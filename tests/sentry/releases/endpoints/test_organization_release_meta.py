@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 from django.urls import reverse
 
 from sentry.models.artifactbundle import ProjectArtifactBundle, ReleaseArtifactBundle

@@ -3,6 +3,7 @@ import {Fragment} from 'react';
 import {SentryTrackingProvider} from 'sentry/scrapsProviders/tracking';
 import {DemoToursProvider} from 'sentry/utils/demoMode/demoTours';
 import {GlobalFeedbackForm} from 'sentry/utils/useFeedbackForm';
+import {AnalyticsXRayOverlayProvider} from 'sentry/views/analyticsXRay/analyticsXRayOverlayProvider';
 import {LastKnownRouteContextProvider} from 'sentry/views/lastKnownRouteContextProvider';
 import {OrganizationContextProvider} from 'sentry/views/organizationContext';
 import {RouteAnalyticsContextProvider} from 'sentry/views/routeAnalyticsContextProvider';
@@ -43,6 +44,7 @@ export function AppProviders({preloadData, children}: AppProvidersProps) {
       LLMContextProvider,
       // Reads the tree LLMContextProvider maintains, so must render inside it.
       SeerXRayOverlayProvider,
+      AnalyticsXRayOverlayProvider,
       GlobalAlertProvider,
     ];
 

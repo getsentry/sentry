@@ -19,7 +19,11 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.project import Project
 from sentry.replays.endpoints.project_replay_endpoint import ProjectReplayEndpoint
 from sentry.replays.lib.storage import RecordingSegmentStorageMeta, make_recording_filename
-from sentry.replays.usecases.reader import download_segment, fetch_segment_metadata
+from sentry.replays.usecases.reader import (
+    download_segment,
+    fetch_segment_metadata,
+    has_bounded_segment_reads,
+)
 
 
 class _SegmentMetadataResponse(TypedDict):
@@ -73,7 +77,7 @@ class ProjectReplayRecordingSegmentDetailsEndpoint(ProjectReplayEndpoint):
             return self.respond({"detail": "Replay recording segment not found."}, status=404)
 
         if request.GET.get("download") is not None:
-            return self.download(segment)
+            return self.download(segment, bounded=has_bounded_segment_reads(project.organization))
         else:
             body: _SegmentDetailsResponse = {
                 "data": {
@@ -89,12 +93,14 @@ class ProjectReplayRecordingSegmentDetailsEndpoint(ProjectReplayEndpoint):
             }
             return self.respond(body)
 
-    def download(self, segment: RecordingSegmentStorageMeta) -> StreamingHttpResponse:
+    def download(
+        self, segment: RecordingSegmentStorageMeta, *, bounded: bool
+    ) -> StreamingHttpResponse:
         with traces.start_span(
             name="ProjectReplayRecordingSegmentDetailsEndpoint.download_segment",
             attributes={"sentry.op": "download_segment"},
         ) as child_span:
-            segment_bytes = download_segment(segment, span=child_span)
+            segment_bytes = download_segment(segment, span=child_span, bounded=bounded)
             segment_reader = BytesIO(segment_bytes)
 
             response = StreamingHttpResponse(

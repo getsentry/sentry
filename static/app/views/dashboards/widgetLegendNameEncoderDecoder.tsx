@@ -4,8 +4,6 @@ import {
   prettifyParsedFunction,
 } from 'sentry/utils/discover/fields';
 
-import type {Widget} from './types';
-
 const SERIES_NAME_DELIMITER = '|~|';
 
 export const WidgetLegendNameEncoderDecoder = {
@@ -29,24 +27,5 @@ export const WidgetLegendNameEncoderDecoder = {
     }
 
     return seriesName;
-  },
-
-  // change timeseries names to SeriesName:widgetID
-  modifyTimeseriesNames<T extends {seriesName: string}>(
-    widget: Widget,
-    timeseriesResults?: T[]
-  ): T[] | undefined {
-    if (!timeseriesResults) {
-      return undefined;
-    }
-
-    return timeseriesResults
-      ? timeseriesResults.map(series => {
-          return {
-            ...series,
-            seriesName: this.encodeSeriesNameForLegend(series.seriesName, widget.id),
-          };
-        })
-      : [];
   },
 };

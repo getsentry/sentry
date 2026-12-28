@@ -7,13 +7,12 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SearchBar} from 'sentry/components/searchBar';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -106,20 +105,20 @@ export default function AdminProjects() {
       ) : isPending ? (
         <LoadingIndicator />
       ) : (
-        <SimpleTable
+        <Table
           columns={COLUMNS}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Created')}</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Created')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
           {data.json.length ? (
             data.json.map(project => (
-              <SimpleTable.Row key={project.id}>
-                <SimpleTable.RowCell>
+              <Table.Row key={project.id}>
+                <Table.RowCell>
                   <Stack>
                     <Link to={`/${project.organization.slug}/${project.slug}/`}>
                       <Text bold variant="accent">
@@ -130,17 +129,15 @@ export default function AdminProjects() {
                       {project.organization.name}
                     </Text>
                   </Stack>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>{project.status}</SimpleTable.RowCell>
-                <SimpleTable.RowCell>
-                  {moment(project.dateCreated).format('ll')}
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+                <Table.RowCell>{project.status}</Table.RowCell>
+                <Table.RowCell>{moment(project.dateCreated).format('ll')}</Table.RowCell>
+              </Table.Row>
             ))
           ) : (
-            <SimpleTable.Empty>{t('No projects found.')}</SimpleTable.Empty>
+            <Table.Empty>{t('No projects found.')}</Table.Empty>
           )}
-        </SimpleTable>
+        </Table>
       )}
 
       {data?.headers.Link && <Pagination {...getPaginationProps(data.headers.Link)} />}

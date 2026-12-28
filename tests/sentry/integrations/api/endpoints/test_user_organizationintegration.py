@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 
 from sentry.roles.manager import OrganizationRole
 from sentry.testutils.cases import APITestCase

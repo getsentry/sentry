@@ -1,6 +1,7 @@
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from django.urls import reverse
 from rest_framework.response import Response
 
@@ -91,6 +92,88 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
             "interval": 3_600_000,
         }
 
+    def test_eps_and_epm(self) -> None:
+        event_counts = [6, 0, 6, 3, 0, 3]
+        logs = []
+        for hour, count in enumerate(event_counts):
+            logs.extend(
+                [
+                    self.create_ourlog(
+                        {"body": "foo"},
+                        timestamp=self.start + timedelta(hours=hour, minutes=minute),
+                    )
+                    for minute in range(count)
+                ],
+            )
+        self.store_eap_items(logs)
+
+        response = self._do_request(
+            data={
+                "start": self.start,
+                "end": self.end,
+                "interval": "1h",
+                "yAxis": ["eps()", "epm()"],
+                "project": self.project.id,
+                "dataset": "logs",
+            },
+        )
+        assert response.status_code == 200, response.content
+        timeseries = {series["yAxis"]: series for series in response.data["timeSeries"]}
+        assert timeseries["eps()"]["values"] == build_expected_timeseries(
+            self.start,
+            3_600_000,
+            [pytest.approx(count / 3600, rel=1e-3) for count in event_counts],
+            sample_count=event_counts,
+            sample_rate=[1 if val else None for val in event_counts],
+            confidence=[any_confidence if val else None for val in event_counts],
+        )
+        assert timeseries["epm()"]["values"] == build_expected_timeseries(
+            self.start,
+            3_600_000,
+            [pytest.approx(count / 60, rel=1e-3) for count in event_counts],
+            sample_count=event_counts,
+            sample_rate=[1 if val else None for val in event_counts],
+            confidence=[any_confidence if val else None for val in event_counts],
+        )
+        assert timeseries["eps()"]["meta"] == {
+            "dataScanned": "full",
+            "valueType": "rate",
+            "valueUnit": "1/second",
+            "interval": 3_600_000,
+        }
+        assert timeseries["epm()"]["meta"] == {
+            "dataScanned": "full",
+            "valueType": "rate",
+            "valueUnit": "1/minute",
+            "interval": 3_600_000,
+        }
+
+    def test_eps_and_epm_in_equation(self) -> None:
+        self.store_eap_items(
+            [
+                self.create_ourlog({"body": "foo"}, timestamp=self.start + timedelta(minutes=1)),
+                self.create_ourlog({"body": "foo"}, timestamp=self.start + timedelta(minutes=2)),
+            ]
+        )
+
+        response = self._do_request(
+            data={
+                "start": self.start,
+                "end": self.end,
+                "interval": "1h",
+                "yAxis": ["equation|eps() * 3600", "equation|epm() * 60"],
+                "project": self.project.id,
+                "dataset": "logs",
+            },
+        )
+        assert response.status_code == 200, response.content
+        timeseries = {series["yAxis"]: series for series in response.data["timeSeries"]}
+        expected = [pytest.approx(2, rel=1e-3), 0, 0, 0, 0, 0]
+        assert [
+            value["value"] for value in timeseries["equation|eps() * 3600"]["values"]
+        ] == expected
+        assert [value["value"] for value in timeseries["equation|epm() * 60"]["values"]] == expected
+
     def test_top_events(self) -> None:
         self.store_eap_items(
             [
@@ -114,6 +197,11 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
                     timestamp=self.start + timedelta(minutes=1),
                     attributes={"environment": {"string_value": "dev"}},
                 ),
+                self.create_ourlog(
+                    {"body": "foo"},
+                    timestamp=self.start + timedelta(minutes=1),
+                    attributes={"environment": {"string_value": "prod"}},
+                ),
             ]
         )
 
@@ -130,6 +218,7 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
                 "dataset": "logs",
                 "excludeOther": 0,
                 "topEvents": 2,
+                "orderby": "-count()",
             }
         )
 
@@ -146,7 +235,7 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
         assert len(timeseries["values"]) == 6
         assert timeseries["yAxis"] == "count()"
         assert timeseries["values"] == build_expected_timeseries(
-            self.start, 60_000, [0, 2, 0, 0, 0, 0], ignore_accuracy=True
+            self.start, 60_000, [0, 3, 0, 0, 0, 0], ignore_accuracy=True
         )
         assert timeseries["groupBy"] == [{"key": "environment", "value": "prod"}]
         assert timeseries["meta"] == {

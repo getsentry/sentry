@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from sentry.api.event_search import (
     ParenExpression,
@@ -14,12 +15,11 @@ from sentry.api.event_search import (
     parse_search_query,
 )
 from sentry.exceptions import InvalidSearchQuery
-from sentry.investigations.models import InvestigationOrchestrationRun
-from sentry.investigations.models.orchestration import (
+from sentry.investigations.services.workflow_report import notebook_report
+from sentry.investigations.statuses import (
     InvestigationOrchestrationPhase,
     InvestigationOrchestrationStatus,
 )
-from sentry.investigations.services.orchestration_events import _report_revision
 from sentry.issues.issue_search import issue_search_config
 from sentry.notebooks.models import Notebook, NotebookActionRequest
 from sentry.notebooks.services.action_requests import LIVE_STATES
@@ -270,13 +270,65 @@ def build_investigation_status(
     return data, fingerprint
 
 
-def _build_next_step(run: InvestigationOrchestrationRun) -> SeerInvestigationNextStep | None:
+@dataclass(frozen=True)
+class MetricWorkflowStatus:
+    investigation: Notebook
+    status: str
+    phase: str
+    projection: dict[str, Any]
+    date_updated: datetime
+    run_id: str | None
+
+    @property
+    def investigation_id(self) -> int:
+        return self.investigation.id
+
+
+def load_investigation_status(investigation: Notebook) -> MetricWorkflowStatus | None:
+    if not (investigation.source_key or "").startswith("v2:metric_open_period:"):
+        return None
+    investigation.refresh_from_db()
+    project_id = (investigation.source.get("snapshot", {}).get("project") or {}).get("id")
+    # The alert thread is a destination for this monitor's project. Notebook links
+    # enforce access at read time, but report text posted to Slack cannot do that.
+    if project_id is None:
+        return None
+    monitor_scope = [int(project_id)]
+    if list(investigation.projects.values_list("id", flat=True)) != monitor_scope:
+        return None
+    evidence = investigation.workflow_evidence_project_ids()
+    if evidence is not None and evidence != monitor_scope:
+        return None
+    report = notebook_report(investigation) or {}
+    status = (
+        report.get("status") or (investigation.workflow_launch or {}).get("status") or "pending"
+    )
+    if not report and investigation.status == "archived":
+        status = "cancelled"
+    return MetricWorkflowStatus(
+        investigation=investigation,
+        status={
+            "running": "processing",
+            "succeeded": "completed",
+            "starting": "pending",
+            "unconfirmed": "pending",
+        }.get(status, status),
+        phase="intake" if report.get("phase") in (None, "workflow") else report["phase"],
+        projection=report,
+        date_updated=investigation.date_updated,
+        run_id=report.get("runId"),
+    )
+
+
+def _build_next_step(run: MetricWorkflowStatus) -> SeerInvestigationNextStep | None:
     """The step Seer suggests after the current report, if it still stands."""
+    if run.run_id is None:
+        return None
     request = NotebookActionRequest.objects.filter(
         notebook_id=run.investigation_id,
-        producer_revision=_report_revision(run),
         primary=True,
         state__in=LIVE_STATES,
+        workflow_run__run_id=run.run_id,
     ).first()  # noqa: S035
     if request is None:
         return None
@@ -287,7 +339,7 @@ def _build_next_step(run: InvestigationOrchestrationRun) -> SeerInvestigationNex
 
 
 def build_investigation_conclusion(
-    run: InvestigationOrchestrationRun,
+    run: MetricWorkflowStatus,
 ) -> SeerInvestigationConclusion | None:
     """Builds the conclusion from the investigation's summary, or None if there is no summary."""
     investigation = run.investigation

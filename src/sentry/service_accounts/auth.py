@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TypeGuard
 
-from sentry import features
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.models.organization import Organization
 from sentry.organizations.services.organization import RpcOrganization, organization_service
@@ -43,10 +42,9 @@ def resolve_service_account(
     for that organization. Every way of authenticating as a service account goes through
     this, so they all apply the same checks.
 
-    Only for organizations with ``organizations:service-accounts``. The credential carries
-    the account's current scopes, read on every request: on control from a read replica of
-    the account, elsewhere from the cell replica. Narrowing, disabling or deleting the
-    account applies once that replica catches up.
+    The credential carries the account's current scopes, read on every request: on control
+    from a read replica of the account, elsewhere from the cell replica. Narrowing,
+    disabling or deleting the account applies once that replica catches up.
     """
     service_account: ServiceAccount | ServiceAccountReplica | None
     organization: Organization | RpcOrganization | None
@@ -72,7 +70,7 @@ def resolve_service_account(
             organization = Organization.objects.get_from_cache(id=service_account.organization_id)
         except Organization.DoesNotExist:
             organization = None
-    if organization is None or not features.has("organizations:service-accounts", organization):
+    if organization is None:
         return None
 
     principal = ServiceAccountPrincipal(

@@ -32,4 +32,21 @@ describe('getRouteStringFromRoutes', () => {
   it('uses unresolved patterns from the absolute child onward across pathless layouts', () => {
     expect(getRouteStringFromRoutes({matches})).toBe('/organizations/:orgId/api-keys/');
   });
+
+  it('uses the generated organization prefix for navigation and the shared path by default', () => {
+    const projectMatches = [
+      {
+        ...matches[1]!,
+        handle: {path: '/projects/', registeredPath: '/organizations/:orgId/projects'},
+      },
+      {...matches[3]!, handle: {path: ':projectId/'}},
+    ];
+
+    expect(getRouteStringFromRoutes({matches: projectMatches})).toBe(
+      '/projects/:projectId/'
+    );
+    expect(
+      getRouteStringFromRoutes({matches: projectMatches, useRegisteredPath: true})
+    ).toBe('/organizations/:orgId/projects/:projectId/');
+  });
 });

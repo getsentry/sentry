@@ -34,10 +34,12 @@ describe('GroupPriority', () => {
           activity: [
             ActivityFeedFixture({
               type: GroupActivityType.SET_PRIORITY,
+              data: {priority: PriorityLevel.HIGH, reason: 'ongoing'},
               user: UserFixture({name: 'John Doe'}),
             }),
             ActivityFeedFixture({
               type: GroupActivityType.SET_PRIORITY,
+              data: {priority: PriorityLevel.HIGH, reason: 'ongoing'},
               user: UserFixture({name: 'Other User'}),
             }),
           ],

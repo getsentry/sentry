@@ -12,6 +12,7 @@ from sentry.integrations.github.status_check import GitHubCheckStatus
 from sentry.integrations.source_code_management.status_check import StatusCheckStatus
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.project import Project
+from sentry.preprod.approvals import approval_matches, snapshot_approval_result
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodComparisonApproval,
@@ -99,7 +100,7 @@ def evaluate_snapshot_status(
     metrics_ids = [m.id for m in snapshot_metrics_map.values()]
     comparisons_qs = PreprodSnapshotComparison.objects.filter(
         head_snapshot_metrics_id__in=metrics_ids,
-    )
+    ).order_by("id")
     comparisons_map: dict[int, PreprodSnapshotComparison] = {
         c.head_snapshot_metrics_id: c for c in comparisons_qs
     }
@@ -111,7 +112,10 @@ def evaluate_snapshot_status(
         approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
     )
     for approval in approval_qs:
-        approvals_map[approval.preprod_artifact_id] = approval
+        metrics = snapshot_metrics_map.get(approval.preprod_artifact_id)
+        comparison = comparisons_map.get(metrics.id) if metrics else None
+        if approval_matches(approval, snapshot_approval_result(comparison)):
+            approvals_map[approval.preprod_artifact_id] = approval
 
     base_artifact_map = PreprodArtifact.get_base_artifacts_for_commit(
         artifacts, require_snapshot_metrics=True

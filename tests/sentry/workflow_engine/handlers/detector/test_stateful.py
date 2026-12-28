@@ -506,7 +506,7 @@ class TestStatefulDetectorActivationId(StatefulDetectorTestCase):
     def fingerprint(self, handler: MockDetectorStateHandler, packet: DataPacket[Any]) -> list[str]:
         detector_result = handler._evaluate(packet)[None].result
 
-        assert detector_result is not None
+        assert isinstance(detector_result, (IssueOccurrence, StatusChangeMessage))
         return list(detector_result.fingerprint)
 
     def stable_fingerprint(self) -> list[str]:

@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       mode:
-        description: 'What to do with the bump: `merge` or `rolling-pr`.'
+        description: 'What to do with the bump: `merge`, `rolling-pr` or `auto-merge`.'
         required: true
         type: string
       app-client-id:

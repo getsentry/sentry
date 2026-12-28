@@ -1,9 +1,10 @@
 import {useNavigate} from 'react-router';
-import {useMutation} from '@tanstack/react-query';
+import {useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {downloadPreprodArtifact} from 'sentry/utils/downloadPreprodArtifact';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -23,6 +24,7 @@ export function useBuildDetailsActions({
 }: UseBuildDetailsActionsProps) {
   const organization = useOrganization();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const {mutate: deleteArtifact, isPending: isDeletingArtifact} = useMutation<
     void,
@@ -125,6 +127,12 @@ export function useBuildDetailsActions({
     },
     onSuccess: () => {
       toast.success(t('Size approved'));
+      return queryClient.invalidateQueries(
+        apiOptions.queryFilter(
+          '/organizations/$organizationIdOrSlug/preprodartifacts/$headArtifactId/build-details/',
+          {path: {organizationIdOrSlug: organization.slug, headArtifactId: artifactId}}
+        )
+      );
     },
     onError: error => {
       if (error.status === 403) {

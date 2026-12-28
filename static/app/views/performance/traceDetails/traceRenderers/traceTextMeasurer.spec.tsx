@@ -30,10 +30,10 @@ describe('TraceTextMeasurer', () => {
       return originalCreateElement.call(document, tagName);
     });
 
-    // @ts-expect-error - we're assigning this so that we can call new without issue.
-    const _measurer = new TraceTextMeasurer(theme);
+    const measurer = new TraceTextMeasurer(theme);
 
     expect(context.font).toBe(`${theme.font.size.xs} ${theme.font.family.sans}`);
+    expect(measurer.measure('.')).toBe(10);
   });
 
   it('falls back to approximated duration widths without a canvas context', () => {

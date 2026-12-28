@@ -1,7 +1,9 @@
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 from scm.errors import ResourceServiceUnavailable
+from scm.providers.bitbucket.provider import BitbucketInstallationProvider, BitbucketProvider
 from scm.providers.cursor_origin.provider import CursorOriginProvider
 from scm.providers.github.provider import GitHubProvider
 from scm.providers.gitlab.provider import GitLabProvider
@@ -9,13 +11,17 @@ from scm.types import Repository
 
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcRemoteException, RpcResponseException
+from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import integration_service
 from sentry.models.repository import Repository as RepositoryModel
 from sentry.scm.private.helpers import (
     fetch_access_token,
+    fetch_installation,
+    fetch_installation_provider,
     fetch_repository,
     fetch_service_provider,
     make_fetchers,
+    make_installation_fetchers,
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import cell_silo_test
@@ -382,6 +388,30 @@ class TestFetchServiceProvider(TestCase):
         assert isinstance(provider, CursorOriginProvider)
         assert provider.installation_id == "inst_01example"
 
+    def test_bitbucket_returns_bitbucket_provider(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization,
+            provider="bitbucket",
+            name="acme",
+            external_id="connect:1234",
+            metadata={"shared_secret": "secret", "base_url": "https://api.bitbucket.org"},
+        )
+        repository: Repository = {
+            "id": 1,
+            "integration_id": integration.id,
+            "name": "acme/widget",
+            "organization_id": self.organization.id,
+            "is_active": True,
+            "external_id": "{a1b2c3d4-0000-0000-0000-000000000000}",
+            "provider_name": "bitbucket",
+            "web_base_url": None,
+            "installation_id": None,
+        }
+
+        provider = fetch_service_provider(self.organization.id, repository)
+
+        assert isinstance(provider, BitbucketProvider)
+
     def test_github_enterprise_without_integration_returns_none(self) -> None:
         repository: Repository = {
             "id": 1,
@@ -505,6 +535,116 @@ class TestMakeFetchers(TestCase):
             provider = fetchers.fetch_provider(self.organization.id, repository)
 
         assert isinstance(provider, GitLabProvider)
+        assert service.get_integration.call_count == 1
+
+
+class TestFetchInstallation(TestCase):
+    def create_bitbucket_integration(self, **kwargs: Any) -> Integration:
+        return self.create_integration(
+            organization=self.organization,
+            provider="bitbucket",
+            name="acme",
+            external_id="connect:1234",
+            metadata={"shared_secret": "secret", "uuid": "{c0ffee00-0000-0000-0000-000000000000}"},
+            **kwargs,
+        )
+
+    def test_returns_installation(self) -> None:
+        integration = self.create_bitbucket_integration()
+
+        assert fetch_installation(self.organization.id, integration.id) == {
+            "id": integration.id,
+            "is_active": True,
+            "provider_name": "bitbucket",
+        }
+
+    def test_disabled_integration_is_inactive(self) -> None:
+        integration = self.create_bitbucket_integration(status=ObjectStatus.DISABLED)
+
+        installation = fetch_installation(self.organization.id, integration.id)
+
+        assert installation is not None
+        assert installation["is_active"] is False
+
+    def test_another_organizations_integration_returns_none(self) -> None:
+        integration = self.create_bitbucket_integration()
+        other_organization = self.create_organization()
+
+        assert fetch_installation(other_organization.id, integration.id) is None
+
+    def test_provider_without_scm_support_returns_none(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization, provider="jira", external_id="jira:1"
+        )
+
+        assert fetch_installation(self.organization.id, integration.id) is None
+
+
+class TestFetchInstallationProvider(TestCase):
+    def test_bitbucket_lists_the_workspace_by_uuid(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization,
+            provider="bitbucket",
+            name="acme",
+            external_id="connect:1234",
+            metadata={"shared_secret": "secret", "uuid": "{c0ffee00-0000-0000-0000-000000000000}"},
+        )
+
+        provider = fetch_installation_provider(
+            self.organization.id,
+            {"id": integration.id, "is_active": True, "provider_name": "bitbucket"},
+        )
+
+        assert isinstance(provider, BitbucketInstallationProvider)
+        assert provider.workspace == "{c0ffee00-0000-0000-0000-000000000000}"
+
+    def test_bitbucket_without_a_uuid_lists_the_workspace_by_name(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization,
+            provider="bitbucket",
+            name="acme",
+            external_id="connect:1234",
+            metadata={"shared_secret": "secret"},
+        )
+
+        provider = fetch_installation_provider(
+            self.organization.id,
+            {"id": integration.id, "is_active": True, "provider_name": "bitbucket"},
+        )
+
+        assert isinstance(provider, BitbucketInstallationProvider)
+        assert provider.workspace == "acme"
+
+    def test_provider_without_an_installation_provider_returns_none(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization, provider="github", external_id="github:1"
+        )
+
+        provider = fetch_installation_provider(
+            self.organization.id,
+            {"id": integration.id, "is_active": True, "provider_name": "github"},
+        )
+
+        assert provider is None
+
+    def test_installation_fetchers_fetch_the_integration_once(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization,
+            provider="bitbucket",
+            name="acme",
+            external_id="connect:1234",
+            metadata={"shared_secret": "secret"},
+        )
+        fetchers = make_installation_fetchers()
+
+        with patch(
+            "sentry.scm.private.helpers.integration_service", wraps=integration_service
+        ) as service:
+            installation = fetchers.fetch_installation(self.organization.id, integration.id)
+            assert installation is not None
+            provider = fetchers.fetch_installation_provider(self.organization.id, installation)
+
+        assert isinstance(provider, BitbucketInstallationProvider)
         assert service.get_integration.call_count == 1
 
 

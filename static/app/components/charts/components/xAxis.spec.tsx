@@ -8,13 +8,25 @@ import {createXAxisOptions} from './xAxis';
 
 const theme = ThemeFixture();
 
+function getTimeAxisLabelFormatter(axis: ReturnType<typeof createXAxisOptions>) {
+  const formatter = axis.type === 'time' ? axis.axisLabel?.formatter : undefined;
+  if (typeof formatter !== 'function') {
+    throw new Error('Expected a time axis with a label formatter');
+  }
+  return (value: number, index: number) =>
+    formatter(value, index, {
+      time: {level: 0, lowerTimeUnit: 'minute', upperTimeUnit: 'minute'},
+      level: 0,
+    });
+}
+
 describe('Chart XAxis', () => {
   beforeEach(() => {
     const user = UserFixture();
     user.options.timezone = 'America/Los_Angeles';
     ConfigStore.set('user', user);
   });
-  let axisLabelFormatter: (value: string | number, index: number) => string;
+  let axisLabelFormatter: (value: number, index: number) => string;
   let xAxisObj!: ReturnType<typeof createXAxisOptions>;
   const props: XAxisProps = {isGroupedByDate: true, theme};
   const timestamp = 1531094400000;
@@ -25,8 +37,7 @@ describe('Chart XAxis', () => {
         beforeEach(() => {
           xAxisObj = createXAxisOptions({...props, period: '7d', utc: false});
 
-          // @ts-expect-error formatter type is missing
-          axisLabelFormatter = xAxisObj.axisLabel!.formatter;
+          axisLabelFormatter = getTimeAxisLabelFormatter(xAxisObj);
         });
 
         it('formats axis label for first data point', () => {
@@ -42,8 +53,7 @@ describe('Chart XAxis', () => {
         beforeEach(() => {
           xAxisObj = createXAxisOptions({...props, period: '7d', utc: true});
 
-          // @ts-expect-error formatter type is missing
-          axisLabelFormatter = xAxisObj.axisLabel!.formatter;
+          axisLabelFormatter = getTimeAxisLabelFormatter(xAxisObj);
         });
 
         it('formats axis label for first data point', () => {
@@ -59,8 +69,7 @@ describe('Chart XAxis', () => {
         beforeEach(() => {
           xAxisObj = createXAxisOptions({...props, useMultilineDate: true, period: '7d'});
 
-          // @ts-expect-error formatter type is missing
-          axisLabelFormatter = xAxisObj.axisLabel!.formatter;
+          axisLabelFormatter = getTimeAxisLabelFormatter(xAxisObj);
         });
 
         it('formats axis label for first data point', () => {
@@ -78,8 +87,7 @@ describe('Chart XAxis', () => {
         beforeEach(() => {
           xAxisObj = createXAxisOptions({...props, period: '24h', utc: false});
 
-          // @ts-expect-error formatter type is missing
-          axisLabelFormatter = xAxisObj.axisLabel!.formatter;
+          axisLabelFormatter = getTimeAxisLabelFormatter(xAxisObj);
         });
 
         it('formats axis label for first data point', () => {
@@ -95,8 +103,7 @@ describe('Chart XAxis', () => {
         beforeEach(() => {
           xAxisObj = createXAxisOptions({...props, period: '24h', utc: true});
 
-          // @ts-expect-error formatter type is missing
-          axisLabelFormatter = xAxisObj.axisLabel!.formatter;
+          axisLabelFormatter = getTimeAxisLabelFormatter(xAxisObj);
         });
 
         it('formats axis label for first data point', () => {
@@ -117,8 +124,7 @@ describe('Chart XAxis', () => {
             utc: true,
           });
 
-          // @ts-expect-error formatter type is missing
-          axisLabelFormatter = xAxisObj.axisLabel!.formatter;
+          axisLabelFormatter = getTimeAxisLabelFormatter(xAxisObj);
         });
 
         it('formats axis label for first data point', () => {

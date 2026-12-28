@@ -23,6 +23,7 @@ export function ExploreControlSection({expanded, ...props}: ExploreControlSectio
   return (
     <Container
       as="aside"
+      background="primary"
       display={{zero: expanded ? 'block' : 'none', xl: 'block'}}
       padding={expanded ? 'md xl' : '0'}
       borderBottomColor={expanded ? {zero: 'primary', xl: 'none'} : 'none'}
@@ -36,16 +37,7 @@ export function ExploreControlSection({expanded, ...props}: ExploreControlSectio
 }
 
 export function ExploreContentSection(props: FlexProps) {
-  return (
-    <Stack
-      {...props}
-      background="primary"
-      flex="1 1 auto"
-      minHeight="0"
-      minWidth="0"
-      padding="xl"
-    />
-  );
+  return <Stack {...props} flex="1 1 auto" minHeight="0" minWidth="0" padding="xl" />;
 }
 
 export function ExploreFilterSection(props: GridProps) {
@@ -65,7 +57,14 @@ function StuckAwareExploreBodySearch({
     offset: Number.parseInt(pageContentTop, 10) ?? 0,
   });
 
-  return <Layout.Body ref={mergedRef} data-stuck={isStuck ? '' : undefined} {...props} />;
+  return (
+    <Layout.Body
+      ref={mergedRef}
+      data-stuck={isStuck ? '' : undefined}
+      background="primary"
+      {...props}
+    />
+  );
 }
 
 export const ExploreBodySearch = styled(StuckAwareExploreBodySearch)`
@@ -74,7 +73,6 @@ export const ExploreBodySearch = styled(StuckAwareExploreBodySearch)`
   position: sticky;
   top: var(${TOP_BAR_HEIGHT_CSS_VAR}, 0px);
   z-index: ${p => p.theme.zIndex.header};
-  background-color: ${p => p.theme.tokens.background.primary};
 
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   padding-bottom: ${p => p.theme.space.xl};
@@ -88,7 +86,6 @@ export const ExploreBodySearch = styled(StuckAwareExploreBodySearch)`
 export function ExploreBodyContent(props: FlexProps) {
   return (
     <Flex
-      background="primary"
       flexGrow={1}
       direction={{zero: 'column', xl: 'row'}}
       padding="0"

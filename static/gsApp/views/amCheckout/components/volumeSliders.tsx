@@ -244,7 +244,7 @@ const DataVolumeItem = styled(PanelItem)`
   display: grid;
   grid-auto-flow: row;
   gap: ${p => p.theme.space['2xl']};
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   width: 100%;
   margin: 0;
   padding-left: 0;
@@ -258,7 +258,7 @@ const StyledHovercard = styled(Hovercard)`
     color: ${p => p.theme.tokens.content.secondary};
     text-transform: uppercase;
     font-size: ${p => p.theme.font.size.sm};
-    border-radius: 6px 6px 0px 0px;
+    border-radius: ${p => p.theme.radius.md} ${p => p.theme.radius.md} 0px 0px;
     padding: ${p => p.theme.space.xl};
   }
   ${Body} {

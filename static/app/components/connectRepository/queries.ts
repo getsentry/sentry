@@ -453,7 +453,7 @@ function mappingHasChanged(
 }
 
 // True for rows sent on save: new rows and seeded rows that changed.
-export function isPendingWrite(
+function isPendingWrite(
   mapping: PathMappingValue,
   seededById: Map<string, RepositoryProjectPathConfig>
 ): boolean {

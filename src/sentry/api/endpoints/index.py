@@ -13,6 +13,10 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.user_examples import UserExamples
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import has_user, require_user
+from sentry.service_accounts.identity import (
+    serialize_service_account_as_self,
+    viewer_service_account,
+)
 from sentry.users.api.serializers.user import UserSerializerResponseSelf
 from sentry.users.models.user import User
 
@@ -69,15 +73,17 @@ class IndexEndpoint(Endpoint):
         and the authenticated user. Use it to check which scopes a token has.
 
         Authentication is optional. `auth` is null unless the request uses a token or API
-        key. `user` is null for anonymous requests and for credentials that don't belong
-        to a user, such as API keys and organization auth tokens.
+        key. `user` is the caller: a user, or a service account in the same shape with `kind`
+        set to `service_account`. It's null for anonymous requests and for credentials that
+        aren't either, such as API keys and organization auth tokens.
         """
         user_data: UserSerializerResponseSelf | None
         if has_user(request.user):
             user = User.objects.get(id=require_user(request).id)
             user_data = serialize(user, user)
         else:
-            user_data = None
+            account = viewer_service_account()
+            user_data = serialize_service_account_as_self(account) if account else None
 
         auth: ApiIndexAuthResponse | None
         if request.auth:

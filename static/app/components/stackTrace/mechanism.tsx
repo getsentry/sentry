@@ -1,0 +1,121 @@
+import type {Theme} from '@emotion/react';
+import {css} from '@emotion/react';
+import styled from '@emotion/styled';
+import {IconOpen} from '@sentry/icons/open';
+
+import {Grid} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
+
+import {AnnotatedText} from 'sentry/components/events/meta/annotatedText';
+import {Hovercard} from 'sentry/components/hovercard';
+import {Pill} from 'sentry/components/pill';
+import {Pills} from 'sentry/components/pills';
+import {t} from 'sentry/locale';
+import type {StackTraceMechanism} from 'sentry/types/stacktrace';
+import {isValidUrl} from 'sentry/utils/string/isValidUrl';
+
+type Props = {data: StackTraceMechanism; meta?: Record<any, any>};
+
+export function Mechanism({data: mechanism, meta: mechanismMeta}: Props) {
+  const {type, description, help_link, handled, source, meta = {}, data = {}} = mechanism;
+
+  const {errno, signal, mach_exception} = meta;
+
+  const linkElement = help_link && isValidUrl(help_link) && (
+    <StyledExternalLink href={help_link}>
+      <IconOpen size="xs" />
+    </StyledExternalLink>
+  );
+
+  const typeName = type || 'unknown';
+
+  const pills = [
+    <Pill key="mechanism" name="mechanism">
+      {description ? (
+        <Hovercard
+          showUnderline
+          header={
+            <Grid as="span" columns="max-content max-content" gap="md" align="center">
+              {t('Details')}
+              {linkElement}
+            </Grid>
+          }
+          body={description}
+        >
+          {typeName}
+        </Hovercard>
+      ) : linkElement ? (
+        <Grid as="span" columns="max-content max-content" gap="xs" align="center">
+          {typeName}
+          {linkElement}
+        </Grid>
+      ) : (
+        typeName
+      )}
+    </Pill>,
+  ];
+
+  if (handled !== null && handled !== undefined) {
+    pills.push(<Pill key="handled" name="handled" value={handled} />);
+  }
+
+  if (errno) {
+    const value = errno.name || errno.number;
+    pills.push(<Pill key="errno" name="errno" value={value} />);
+  }
+
+  if (mach_exception) {
+    const value = mach_exception.name || mach_exception.exception;
+    pills.push(<Pill key="mach" name="mach exception" value={value} />);
+  }
+
+  if (source) {
+    pills.push(<Pill key="source" name="source" value={source} />);
+  }
+
+  if (signal) {
+    const code = signal.code_name || `${t('code')} ${signal.code}`;
+    const name = signal.name || signal.number;
+    const value =
+      signal.code === null || signal.code === undefined ? name : `${name} (${code})`;
+    pills.push(<Pill key="signal" name="signal" value={value} />);
+  }
+
+  for (const [key, value] of Object.entries(data)) {
+    if (!value || typeof value !== 'object') {
+      pills.push(
+        <Pill key={`data:${key}`} name={key}>
+          {mechanismMeta?.data?.[key]?.[''] && !value ? (
+            <AnnotatedText value={value} meta={mechanismMeta?.data?.[key]?.['']} />
+          ) : (
+            value
+          )}
+        </Pill>
+      );
+    }
+  }
+
+  return <StyledPills>{pills}</StyledPills>;
+}
+
+const iconStyle = (p: {theme: Theme}) => css`
+  transition: 0.1s linear color;
+  color: ${p.theme.colors.gray400};
+  :hover {
+    color: ${p.theme.colors.gray800};
+  }
+`;
+
+const StyledExternalLink = styled(ExternalLink)`
+  display: inline-flex !important;
+  ${iconStyle};
+`;
+
+const StyledPills = styled(Pills)`
+  span:nth-of-type(2) {
+    display: inline;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+`;

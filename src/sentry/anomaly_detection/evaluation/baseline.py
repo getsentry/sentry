@@ -3,13 +3,24 @@
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from statistics import median
 
-from sentry.anomaly_detection.contracts import ExpectedValue, SeriesKey
+from sentry.anomaly_detection.contracts import (
+    ExpectedValue,
+    Hour,
+    Level,
+    Minute,
+    SeriesKey,
+    ShapeMultiplier,
+    expected_for,
+    first_minute,
+    hour_of,
+    level_of,
+)
 from sentry.anomaly_detection.evaluation.distributions import MAD_TO_SIGMA
 from sentry.anomaly_detection.evaluation.series import (
-    Series,
+    MinuteSeries,
     is_rate,
     is_share,
     rate_parts,
@@ -90,10 +101,6 @@ class BaselineConfig:
     reach_back_min: int = 25 * 60
 
 
-def _hour(t: datetime) -> datetime:
-    return t.replace(minute=0, second=0, microsecond=0)
-
-
 class Baseline:
     def __init__(
         self, shapes: Mapping[SeriesKey, SeriesShape], cfg: BaselineConfig | None = None
@@ -101,33 +108,33 @@ class Baseline:
         self.shapes = shapes
         self.cfg = cfg or BaselineConfig()
 
-    def shape(self, key: SeriesKey, t: datetime) -> float:
-        """The seasonal shape of t's hour relative to the series' scale, or 1.0 without one.
+    def shape(self, key: SeriesKey, hour: Hour) -> ShapeMultiplier:
+        """The shape multiplier of `hour`, or 1.0 without a stored shape.
 
         Relative shapes keep a level in the series' units, so a level frozen before the first
         daily build still projects correctly after it.
         """
         stored = self.shapes.get(key)
         if stored is None:
-            return 1.0
-        shape = stored.carried(t)
-        return 1.0 if shape is None else shape
+            return ShapeMultiplier(1.0)
+        shape = stored.carried(hour)
+        return ShapeMultiplier(1.0) if shape is None else shape
 
     def expected(
         self,
         key: SeriesKey,
-        series: Series,
-        t: datetime,
-        excluded_minutes: set[datetime],
-        weights: Series | None = None,
-        pending: set[datetime] | None = None,
+        series: MinuteSeries,
+        t: Minute,
+        excluded_minutes: set[Minute],
+        weights: MinuteSeries | None = None,
+        pending: set[Minute] | None = None,
     ) -> ExpectedValue | None:
         """Estimate the level from prior minutes, replacing excluded observations with earlier ones."""
-        points: list[tuple[datetime, float, float]] = []
-        hour_shapes: dict[datetime, float] = {}
+        points: list[tuple[Minute, ShapeMultiplier, float]] = []
+        hour_shapes: dict[Hour, ShapeMultiplier] = {}
 
-        def add(minute: datetime, value: float) -> None:
-            hour = _hour(minute)
+        def add(minute: Minute, value: float) -> None:
+            hour = hour_of(minute)
             if hour not in hour_shapes:
                 hour_shapes[hour] = self.shape(key, hour)
             points.append((minute, hour_shapes[hour], value))
@@ -147,7 +154,7 @@ class Baseline:
             earliest = window_start - self.cfg.reach_back_min * MINUTE
             if (stored := self.shapes.get(key)) is not None:
                 # Stored shapes start at first_hour; an earlier minute's shape would be a guess.
-                earliest = max(earliest, stored.first_hour)
+                earliest = max(earliest, first_minute(stored.first_hour))
             minute = window_start - MINUTE
             while skipped and minute >= earliest:
                 value = series.get(minute)
@@ -157,19 +164,21 @@ class Baseline:
                 minute -= MINUTE
         if len(points) < self.cfg.min_points:
             return None
-        ratios = [value / shape for _, shape, value in points]
-        level = median(ratios)
+        levels = [float(level_of(value, shape)) for _, shape, value in points]
+        level = Level(median(levels))
         band_points, pooled = points, False
-        if level == 0 and any(ratios) and weight_key(key) is not None:
+        if not level and any(levels) and weight_key(key) is not None:
             # A mostly-zero rate's median misses intermittent failures. Pool its events and
             # denominators instead, ignoring recently flagged minutes while a change is pending.
             unflagged = [point for point in points if point[0] not in (pending or ())]
             if unflagged:
-                unflagged_ratios = [(minute, value / shape) for minute, shape, value in unflagged]
-                level = _pooled(unflagged_ratios, weights)
+                unflagged_levels = [
+                    (minute, level_of(value, shape)) for minute, shape, value in unflagged
+                ]
+                level = _pooled(unflagged_levels, weights)
                 band_points, pooled = unflagged, True
 
-        expected = self.shape(key, t) * level
+        expected = expected_for(level, self.shape(key, hour_of(t)))
         offset = offset_for(key)
         return ExpectedValue(
             key,
@@ -181,10 +190,10 @@ class Baseline:
         )
 
     def anchored(
-        self, key: SeriesKey, t: datetime, level: float, sigma: float, point_count: int
+        self, key: SeriesKey, t: Minute, level: Level, sigma: float, point_count: int
     ) -> ExpectedValue:
-        """Project a frozen episode level, in the series' units, through t's seasonal shape."""
-        expected = self.shape(key, t) * level
+        """Project a frozen episode level through t's seasonal shape."""
+        expected = expected_for(level, self.shape(key, hour_of(t)))
         offset = offset_for(key)
         return ExpectedValue(
             key,
@@ -196,24 +205,25 @@ class Baseline:
         )
 
 
-def _pooled(points: list[tuple[datetime, float]], weights: Series | None) -> float:
+def _pooled(points: list[tuple[Minute, Level]], weights: MinuteSeries | None) -> Level:
     if weights:
-        weighted = [(ratio, w) for minute, ratio in points if (w := weights.get(minute))]
+        weighted = [(level, w) for minute, level in points if (w := weights.get(minute))]
         if total := sum(weight for _, weight in weighted):
-            return sum(ratio * weight for ratio, weight in weighted) / total
-    return sum(ratio for _, ratio in points) / len(points)
+            return Level(sum(level * weight for level, weight in weighted) / total)
+    return Level(sum(float(level) for _, level in points) / len(points))
 
 
 def _estimate_band(
     cfg: BaselineConfig,
-    points: list[tuple[datetime, float, float]],
-    level: float,
+    points: list[tuple[Minute, ShapeMultiplier, float]],
+    level: Level,
     expected: float,
     offset: float,
     pooled: bool,
 ) -> tuple[float, float, float]:
     residuals = [
-        math.log((value + offset) / (shape * level + offset)) for _, shape, value in points
+        math.log((value + offset) / (expected_for(level, shape) + offset))
+        for _, shape, value in points
     ]
     if pooled:
         # Most minutes are zero, so a MAD around the median collapses and every routine burst

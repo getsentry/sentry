@@ -2,7 +2,7 @@ import json  # noqa: S003 - urllib3 raises stdlib JSONDecodeError, not simplejso
 from typing import Any
 from unittest.mock import Mock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from cryptography.fernet import Fernet
 from django.test import override_settings

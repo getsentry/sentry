@@ -1,12 +1,11 @@
 import * as Sentry from '@sentry/react';
-import invariant from 'invariant';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {toArray} from 'sentry/utils/array/toArray';
 import {parseEventTimestampMs} from 'sentry/utils/date/eventTimestampMs';
 import {isValidDate} from 'sentry/utils/date/isValidDate';
 import {defined} from 'sentry/utils/defined';
 import type {FeedbackEvent} from 'sentry/utils/feedback/types';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {BreadcrumbFrame, ErrorFrame, RawReplayError} from './types';
 
@@ -25,7 +24,9 @@ export function hydrateErrors(
       // Feedback frame
       if (e.title.includes('User Feedback')) {
         const time = parseEventTimestampMs(e.timestamp_ms);
-        invariant(isValidDate(time), 'feedbackFrame.timestamp is invalid');
+        if (!isValidDate(time)) {
+          throw new Error('feedbackFrame.timestamp is invalid');
+        }
 
         feedbackFrames.push({
           category: 'feedback',
@@ -52,7 +53,9 @@ export function hydrateErrors(
       }
       // Error frame
       const time = parseEventTimestampMs(e.timestamp_ms);
-      invariant(isValidDate(time), 'errorFrame.timestamp is invalid');
+      if (!isValidDate(time)) {
+        throw new Error('errorFrame.timestamp is invalid');
+      }
 
       errorFrames.push({
         category: 'issue' as const,

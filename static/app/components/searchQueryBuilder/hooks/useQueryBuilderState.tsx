@@ -48,6 +48,7 @@ type QueryBuilderState = {
    * 2. A free text value has been typed, but the user has not blurred the input or pressed enter.
    */
   committedQuery: string;
+  committedQueryFromInitialQuery: boolean;
   /**
    * There are certain cases where we want to move the cursor to a different location after
    * a state change. useApplyFocusOverride reads this value and focuses the selected item.
@@ -69,6 +70,7 @@ type UpdateQueryAction = {
   query: string;
   type: 'UPDATE_QUERY';
   focusOverride?: FocusOverride | null;
+  fromInitialQuery?: boolean;
   ignoreDisabled?: boolean;
   shouldCommitQuery?: boolean;
 };
@@ -76,12 +78,6 @@ type UpdateQueryAction = {
 type ResetFocusOverrideAction = {type: 'RESET_FOCUS_OVERRIDE'};
 
 type DeleteTokenAction = {token: ParseResultToken; type: 'DELETE_TOKEN'};
-
-type DeleteTokensAction = {
-  tokens: ParseResultToken[];
-  type: 'DELETE_TOKENS';
-  focusOverride?: FocusOverride;
-};
 
 type DeleteToCursorAction = {
   cursorPosition: number;
@@ -245,7 +241,6 @@ export type QueryBuilderActions =
   | UpdateQueryAction
   | ResetFocusOverrideAction
   | DeleteTokenAction
-  | DeleteTokensAction
   | DeleteToCursorAction
   | UpdateFreeTextActionOnSelect
   | UpdateFreeTextActionOnBlur
@@ -268,35 +263,6 @@ export type QueryBuilderActions =
   | UpdateLogicOperatorAction
   | WrapTokensWithParenthesesAction;
 
-function removeQueryTokensFromQuery(
-  query: string,
-  tokens: Array<TokenResult<Token>>
-): string {
-  if (!tokens.length) {
-    return query;
-  }
-
-  return removeExcessWhitespaceFromParts(
-    query.substring(0, tokens[0]!.location.start.offset),
-    query.substring(tokens.at(-1)!.location.end.offset)
-  );
-}
-
-function deleteQueryTokens(
-  state: QueryBuilderState,
-  action: DeleteTokensAction
-): QueryBuilderState {
-  if (!action.tokens.length) {
-    return state;
-  }
-
-  return {
-    ...state,
-    query: removeQueryTokensFromQuery(state.query, action.tokens),
-    focusOverride: action.focusOverride ?? null,
-  };
-}
-
 function deleteToCursor(
   state: QueryBuilderState,
   action: DeleteToCursorAction,
@@ -305,13 +271,24 @@ function deleteToCursor(
   const {token, cursorPosition, inputValue, direction} = action;
   const deleteBefore = direction === 'before';
 
+  const unmatchedPartners = getUnmatchedParenPartners(
+    parseQuery(state.query) ?? [],
+    deleteBefore ? 0 : token.location.end.offset,
+    deleteBefore ? token.location.start.offset : state.query.length
+  );
+
   const newQuery = deleteBefore
     ? removeExcessWhitespaceFromParts(
         inputValue.slice(cursorPosition),
-        state.query.substring(token.location.end.offset)
+        sliceQueryWithout(
+          state.query,
+          token.location.end.offset,
+          state.query.length,
+          unmatchedPartners
+        )
       )
     : removeExcessWhitespaceFromParts(
-        state.query.substring(0, token.location.start.offset),
+        sliceQueryWithout(state.query, 0, token.location.start.offset, unmatchedPartners),
         inputValue.slice(0, cursorPosition)
       );
 
@@ -620,8 +597,84 @@ function updateFreeText(
   };
 }
 
+function isTokenInRange(token: TokenResult<Token>, start: number, end: number) {
+  return token.location.start.offset >= start && token.location.end.offset <= end;
+}
+
+function getParenBalance(tokens: Array<TokenResult<Token>>) {
+  const countOf = (type: Token) => tokens.filter(token => token.type === type).length;
+  return countOf(Token.L_PAREN) - countOf(Token.R_PAREN);
+}
+
+function getOutOfRangeParenPartners(
+  parsedQuery: ParseResult,
+  start: number,
+  end: number
+) {
+  const isInRange = (token: TokenResult<Token>) => isTokenInRange(token, start, end);
+  const openParens: Array<TokenResult<Token.L_PAREN>> = [];
+  const openingPartners: Array<TokenResult<Token.L_PAREN>> = [];
+  const closingPartners: Array<TokenResult<Token.R_PAREN>> = [];
+
+  for (const token of parsedQuery) {
+    if (token.type === Token.L_PAREN) {
+      openParens.push(token);
+    } else if (token.type === Token.R_PAREN) {
+      const openParen = openParens.pop();
+      if (openParen && isInRange(openParen) !== isInRange(token)) {
+        if (isInRange(openParen)) {
+          closingPartners.push(token);
+        } else {
+          openingPartners.unshift(openParen);
+        }
+      }
+    }
+  }
+
+  return {openingPartners, closingPartners};
+}
+
+function getUnmatchedParenPartners(
+  parsedQuery: ParseResult,
+  start: number,
+  end: number,
+  insertedParenBalance = 0
+) {
+  const keptTokens = parsedQuery.filter(token => !isTokenInRange(token, start, end));
+  const imbalance = insertedParenBalance + getParenBalance(keptTokens);
+  const {openingPartners, closingPartners} = getOutOfRangeParenPartners(
+    parsedQuery,
+    start,
+    end
+  );
+
+  return imbalance > 0
+    ? openingPartners.slice(-imbalance)
+    : closingPartners.slice(0, -imbalance);
+}
+
+function sliceQueryWithout(
+  query: string,
+  start: number,
+  end: number,
+  tokens: Array<TokenResult<Token>>
+): string {
+  const parts: string[] = [];
+  let partStart = start;
+  for (const token of tokens) {
+    if (isTokenInRange(token, start, end)) {
+      parts.push(query.slice(partStart, token.location.start.offset));
+      partStart = token.location.end.offset;
+    }
+  }
+  parts.push(query.slice(partStart, end));
+
+  return removeExcessWhitespaceFromParts(...parts);
+}
+
 function getQueryAroundTokens(
   query: string,
+  parseQuery: (query: string) => ParseResult | null,
   tokens: Array<TokenResult<Token>>,
   text: string
 ): {after: string; before: string} | null {
@@ -635,10 +688,18 @@ function getQueryAroundTokens(
     return null;
   }
 
-  let before = query.slice(0, firstToken.location.start.offset);
-  let after = query.slice(lastToken.location.end.offset);
-  const countOf = (type: Token) => tokens.filter(token => token.type === type).length;
-  if (text === '' && countOf(Token.L_PAREN) === countOf(Token.R_PAREN)) {
+  const start = firstToken.location.start.offset;
+  const end = lastToken.location.end.offset;
+  const unmatchedPartners = getUnmatchedParenPartners(
+    parseQuery(query) ?? [],
+    start,
+    end,
+    getParenBalance(parseQuery(text) ?? [])
+  );
+
+  let before = sliceQueryWithout(query, 0, start, unmatchedPartners);
+  let after = sliceQueryWithout(query, end, query.length, unmatchedPartners);
+  if (text.trim() === '') {
     while (before.trimEnd().endsWith('(') && after.trimStart().startsWith(')')) {
       before = before.trimEnd().slice(0, -1);
       after = after.trimStart().slice(1);
@@ -664,7 +725,7 @@ function replaceTokensWithText(
     focusOverride?: FocusOverride;
   }
 ): QueryBuilderState {
-  const surroundingQuery = getQueryAroundTokens(state.query, tokens, text);
+  const surroundingQuery = getQueryAroundTokens(state.query, parseQuery, tokens, text);
   if (!surroundingQuery) {
     return state;
   }
@@ -1148,6 +1209,7 @@ export function useQueryBuilderState({
   const initialState: QueryBuilderState = {
     query: initialQuery,
     committedQuery: initialQuery,
+    committedQueryFromInitialQuery: false,
     focusOverride: null,
     clearAskSeerFeedback: false,
   };
@@ -1212,12 +1274,6 @@ export function useQueryBuilderState({
               parseQuery,
               shouldCommitQuery: true,
             }),
-            clearAskSeerFeedback: displayAskSeerFeedback ? true : false,
-          };
-        }
-        case 'DELETE_TOKENS': {
-          return {
-            ...deleteQueryTokens(state, action),
             clearAskSeerFeedback: displayAskSeerFeedback ? true : false,
           };
         }
@@ -1317,7 +1373,27 @@ export function useQueryBuilderState({
     ]
   );
 
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const reducerTrackingCommitSource: Reducer<QueryBuilderState, QueryBuilderActions> =
+    useCallback(
+      (state, action) => {
+        const nextState = reducer(state, action);
+        if (nextState.committedQuery === state.committedQuery) {
+          return nextState;
+        }
+
+        return {
+          ...nextState,
+          // A replaceRawSearchKeys rewrite still emits.
+          committedQueryFromInitialQuery:
+            action.type === 'UPDATE_QUERY' &&
+            Boolean(action.fromInitialQuery) &&
+            action.query === nextState.committedQuery,
+        };
+      },
+      [reducer]
+    );
+
+  const [state, dispatch] = useReducer(reducerTrackingCommitSource, initialState);
 
   useEffect(() => {
     if (state.clearAskSeerFeedback) {

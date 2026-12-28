@@ -1,8 +1,10 @@
 import {Fragment, useContext} from 'react';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Container} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
 
+import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -43,10 +45,14 @@ interface CommitsProps {
 function CommitsList({organization, releaseRepos, projectSlug}: CommitsProps) {
   const location = useLocation();
   const params = useParams<{release: string}>();
+  const [{activeRepo, cursor}, setQueryParams] = useQueryStates({
+    activeRepo: parseAsString,
+    cursor: parseAsString,
+  });
   const activeReleaseRepo =
-    releaseRepos.find(repo => repo.name === location.query.activeRepo) ?? releaseRepos[0];
+    releaseRepos.find(repo => repo.name === activeRepo) ?? releaseRepos[0];
 
-  const query = getQuery({location});
+  const query = {...getQuery({location}), cursor: cursor ?? undefined};
   const {
     data,
     isPending: isLoadingCommitList,
@@ -95,7 +101,12 @@ function CommitsList({organization, releaseRepos, projectSlug}: CommitsProps) {
                 ))}
               </PanelBody>
             </Panel>
-            <Pagination {...getPaginationProps(data?.headers.Link)} />
+            <Pagination
+              {...getPaginationProps(data?.headers.Link)}
+              onCursor={newCursor =>
+                setQueryParams({cursor: newCursor ?? null}, {history: 'push'})
+              }
+            />
           </Fragment>
         ) : (
           <EmptyState>
@@ -112,7 +123,7 @@ function CommitsList({organization, releaseRepos, projectSlug}: CommitsProps) {
   );
 }
 
-function Commits() {
+export default function Commits() {
   const organization = useOrganization();
   const params = useParams<{release: string}>();
   const releaseContext = useContext(ReleaseContext);
@@ -160,12 +171,12 @@ function Commits() {
   }
 
   return (
-    <CommitsList
-      releaseRepos={releaseRepos}
-      organization={organization}
-      projectSlug={releaseContext.project.slug}
-    />
+    <AnalyticsArea name="release_commits">
+      <CommitsList
+        releaseRepos={releaseRepos}
+        organization={organization}
+        projectSlug={releaseContext.project.slug}
+      />
+    </AnalyticsArea>
   );
 }
-
-export default Commits;

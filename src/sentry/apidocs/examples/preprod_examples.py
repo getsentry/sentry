@@ -577,6 +577,36 @@ class PreprodExamples:
         ),
     ]
 
+    LIST_SNAPSHOTS = [
+        OpenApiExample(
+            "Snapshots",
+            value=[
+                {
+                    "head_artifact_id": "101",
+                    "project_id": "1",
+                    "project_slug": "my-project",
+                    "app_id": "com.example.app",
+                    "state": "PROCESSED",
+                    "image_count": 42,
+                    "is_selective": False,
+                    "date_added": "2025-01-16T09:12:00+00:00",
+                    "vcs_info": {
+                        "head_sha": "def456abc789",
+                        "base_sha": "abc123def456",
+                        "provider": "github",
+                        "head_repo_name": "org/repo",
+                        "base_repo_name": "org/repo",
+                        "head_ref": "feature/new-onboarding",
+                        "base_ref": "main",
+                        "pr_number": 123,
+                    },
+                },
+            ],
+            status_codes=["200"],
+            response_only=True,
+        ),
+    ]
+
     ASSEMBLE_ARTIFACT = [
         OpenApiExample(
             "Build created",

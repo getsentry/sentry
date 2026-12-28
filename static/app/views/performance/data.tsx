@@ -6,7 +6,7 @@ import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {wrapQueryInWildcards} from 'sentry/components/performance/searchBar';
 import {t, tct} from 'sentry/locale';
-import type {NewQuery, Organization} from 'sentry/types/organization';
+import type {NewQuery} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {isReactNativePlatform} from 'sentry/utils/platform';
@@ -15,18 +15,6 @@ import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 export const DEFAULT_STATS_PERIOD = '14d';
 export const DEFAULT_PROJECT_THRESHOLD = 300;
-
-export const COLUMN_TITLES = [
-  'Transaction',
-  'Project',
-  'TPM',
-  'p50',
-  'p95',
-  'Failure rate',
-  'Apdex',
-  'Users',
-  'User misery',
-];
 
 export const USER_MISERY_TOOLTIP = tct(
   'A configurable score telling you how frequently users are frustrated by your application performance. [link:Learn more.]',
@@ -41,115 +29,29 @@ const TOKEN_KEYS_SUPPORTED_IN_LIMITED_SEARCH = ['transaction'];
 
 export enum PerformanceTerm {
   TPM = 'tpm',
-  THROUGHPUT = 'throughput',
   FAILURE_RATE = 'failureRate',
-  P50 = 'p50',
-  P75 = 'p75',
-  P95 = 'p95',
-  P99 = 'p99',
-  LCP = 'lcp',
-  FCP = 'fcp',
-  FID = 'fid',
-  CLS = 'cls',
   STATUS_BREAKDOWN = 'statusBreakdown',
-  DURATION_DISTRIBUTION = 'durationDistribution',
-  USER_MISERY = 'userMisery',
   APDEX = 'apdex',
-  APP_START_COLD = 'appStartCold',
-  APP_START_WARM = 'appStartWarm',
-  SLOW_FRAMES = 'slowFrames',
-  FROZEN_FRAMES = 'frozenFrames',
-  STALL_PERCENTAGE = 'stallPercentage',
-  MOST_ISSUES = 'mostIssues',
-  MOST_ERRORS = 'mostErrors',
-  SLOW_HTTP_SPANS = 'slowHTTPSpans',
-  TIME_TO_FULL_DISPLAY = 'timeToFullDisplay',
-  TIME_TO_INITIAL_DISPLAY = 'timeToInitialDisplay',
-  MOST_TIME_SPENT_DB_QUERIES = 'mostTimeSpentDbQueries',
-  MOST_TIME_CONSUMING_RESOURCES = 'mostTimeConsumingResources',
-  MOST_TIME_CONSUMING_DOMAINS = 'mostTimeConsumingDomains',
-  HIGHEST_CACHE_MISS_RATE_TRANSACTIONS = 'highestCacheMissRateTransactions',
 }
 
-type TermFormatter = (organization: Organization) => string;
-
-const PERFORMANCE_TERMS: Record<PerformanceTerm, TermFormatter> = {
+const PERFORMANCE_TERMS: Record<PerformanceTerm, () => string> = {
   tpm: () => t('TPM is the number of recorded transaction events per minute.'),
-  throughput: () =>
-    t('Throughput is the number of recorded transaction events per minute.'),
   failureRate: () =>
     t(
       'Failure rate is the percentage of recorded transactions that had a known and unsuccessful status.'
-    ),
-  p50: () => t('p50 indicates the duration that 50% of transactions are faster than.'),
-  p75: () => t('p75 indicates the duration that 75% of transactions are faster than.'),
-  p95: () => t('p95 indicates the duration that 95% of transactions are faster than.'),
-  p99: () => t('p99 indicates the duration that 99% of transactions are faster than.'),
-  lcp: () =>
-    t('Largest contentful paint (LCP) is a web vital meant to represent user load times'),
-  fcp: () =>
-    t('First contentful paint (FCP) is a web vital meant to represent user load times'),
-  fid: () =>
-    t(
-      'First input delay (FID) is a web vital representing load for the first user interaction on a page.'
-    ),
-  cls: () =>
-    t(
-      'Cumulative layout shift (CLS) is a web vital measuring unexpected visual shifting a user experiences.'
     ),
   statusBreakdown: () =>
     t(
       'The breakdown of transaction statuses. This may indicate what type of failure it is.'
     ),
-  durationDistribution: () =>
-    t(
-      'Distribution buckets counts of transactions at specifics times for your current date range'
-    ),
-  userMisery: () =>
-    t(
-      "User Misery is a score that represents the number of unique users who have experienced load times 4x the project's configured threshold. Adjust project threshold in project performance settings."
-    ),
   apdex: () =>
     t(
       'Apdex is the ratio of both satisfactory and tolerable response times to all response times. To adjust the tolerable threshold, go to project performance settings.'
     ),
-  appStartCold: () =>
-    t('Cold start is a measure of the application start up time from scratch.'),
-  appStartWarm: () =>
-    t('Warm start is a measure of the application start up time while still in memory.'),
-  slowFrames: () => t('The count of the number of slow frames in the transaction.'),
-  frozenFrames: () => t('The count of the number of frozen frames in the transaction.'),
-  mostErrors: () => t('Transactions with the most associated errors.'),
-  mostIssues: () => t('The most instances of an issue for a related transaction.'),
-  mostTimeSpentDbQueries: () =>
-    t('Database spans on which the application spent most of its total time.'),
-  mostTimeConsumingResources: () =>
-    t('Render blocking resources on which the application spent most of its total time.'),
-  mostTimeConsumingDomains: () =>
-    t('Outgoing HTTP domains on which the application spent most of its total time.'),
-  highestCacheMissRateTransactions: () =>
-    t('Transactions with the highest cache miss rate.'),
-  slowHTTPSpans: () => t('The transactions with the slowest spans of a certain type.'),
-  stallPercentage: () =>
-    t(
-      'The percentage of the transaction duration in which the application is in a stalled state.'
-    ),
-  timeToFullDisplay: () =>
-    t(
-      'The time between application launch and complete display of all resources and views'
-    ),
-  timeToInitialDisplay: () =>
-    t('The time it takes for an application to produce its first frame'),
 };
 
-export function getTermHelp(
-  organization: Organization,
-  term: keyof typeof PERFORMANCE_TERMS
-): string {
-  if (!Object.hasOwn(PERFORMANCE_TERMS, term)) {
-    return '';
-  }
-  return PERFORMANCE_TERMS[term](organization);
+export function getTermHelp(term: PerformanceTerm): string {
+  return PERFORMANCE_TERMS[term]();
 }
 
 function prepareQueryForLandingPage(searchQuery: any, withStaticFilters: any) {
@@ -206,11 +108,10 @@ export function generateGenericPerformanceEventView(
     version: 2,
   };
 
-  const widths = Array.from<number | string>({length: savedQuery.fields.length}).fill(
-    COL_WIDTH_UNDEFINED
+  const widths = Array.from<string>({length: savedQuery.fields.length}).fill(
+    String(COL_WIDTH_UNDEFINED)
   );
   widths[savedQuery.fields.length - 1] = '110';
-  // @ts-expect-error -- TODO: resolve this types mismatch
   savedQuery.widths = widths;
 
   if (!query.statsPeriod && !hasStartAndEnd) {
@@ -259,12 +160,11 @@ export function generateBackendPerformanceEventView(
     version: 2,
   };
 
-  const widths = Array.from<number | string>({length: savedQuery.fields.length}).fill(
-    COL_WIDTH_UNDEFINED
+  const widths = Array.from<string>({length: savedQuery.fields.length}).fill(
+    String(COL_WIDTH_UNDEFINED)
   );
   widths[savedQuery.fields.length - 1] = '110';
 
-  // @ts-expect-error -- TODO: resolve this types mismatch
   savedQuery.widths = widths;
 
   if (!query.statsPeriod && !hasStartAndEnd) {
@@ -327,11 +227,10 @@ export function generateMobilePerformanceEventView(
     version: 2,
   };
 
-  const widths = Array.from<number | string>({length: savedQuery.fields.length}).fill(
-    COL_WIDTH_UNDEFINED
+  const widths = Array.from<string>({length: savedQuery.fields.length}).fill(
+    String(COL_WIDTH_UNDEFINED)
   );
   widths[savedQuery.fields.length - 1] = '110';
-  // @ts-expect-error -- TODO: resolve this types mismatch
   savedQuery.widths = widths;
 
   if (!query.statsPeriod && !hasStartAndEnd) {
@@ -383,11 +282,10 @@ export function generateFrontendOtherPerformanceEventView(
     version: 2,
   };
 
-  const widths = Array.from<number | string>({length: savedQuery.fields.length}).fill(
-    COL_WIDTH_UNDEFINED
+  const widths = Array.from<string>({length: savedQuery.fields.length}).fill(
+    String(COL_WIDTH_UNDEFINED)
   );
   widths[savedQuery.fields.length - 1] = '110';
-  // @ts-expect-error -- TODO: resolve this types mismatch
   savedQuery.widths = widths;
 
   if (!query.statsPeriod && !hasStartAndEnd) {

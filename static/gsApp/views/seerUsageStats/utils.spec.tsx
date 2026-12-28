@@ -1,4 +1,4 @@
-import {formatCredits, getProductColors, groupCreditsByProduct} from './utils';
+import {formatCreditsAsDollars, getProductColors, groupCreditsByProduct} from './utils';
 
 function creditsGroup(feature: string, credits: number[]) {
   return {
@@ -54,14 +54,15 @@ describe('getProductColors', () => {
   });
 });
 
-describe('formatCredits', () => {
-  it('rounds to whole credits', () => {
-    expect(formatCredits(0)).toBe('0');
-    expect(formatCredits(0.5)).toBe('1');
-    expect(formatCredits(1234.4)).toBe('1,234');
+describe('formatCreditsAsDollars', () => {
+  it('shows credits as dollars at one cent each, rounded to the cent', () => {
+    expect(formatCreditsAsDollars(0)).toBe('$0.00');
+    expect(formatCreditsAsDollars(0.5)).toBe('$0.01');
+    expect(formatCreditsAsDollars(1234.4)).toBe('$12.34');
+    expect(formatCreditsAsDollars(150_000)).toBe('$1,500.00');
   });
 
-  it('shows usage below half a credit as <1', () => {
-    expect(formatCredits(0.4)).toBe('<1');
+  it('shows usage below half a credit as <$0.01', () => {
+    expect(formatCreditsAsDollars(0.4)).toBe('<$0.01');
   });
 });

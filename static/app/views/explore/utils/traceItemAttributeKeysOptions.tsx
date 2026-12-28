@@ -5,12 +5,12 @@ import type {PageFilters} from 'sentry/types/core';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {defined} from 'sentry/utils/defined';
 import {FieldKind} from 'sentry/utils/fields';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {findFreshEmptyPrefixSearchCacheMatch} from './findFreshEmptyPrefixSearchCacheMatch';
 
@@ -126,15 +126,16 @@ export function selectTraceItemTagCollection(
 export function selectTraceItemTagCollection(
   type?: TraceItemAttributeKeysOptions['type']
 ): (data: ApiResponse<TraceItemAttribute[]>) => TagCollection | TraceItemTagCollections {
-  return function (data: ApiResponse<TraceItemAttribute[]>) {
-    const {json} = selectJsonWithHeaders(data);
+  if (type === undefined || Array.isArray(type)) {
+    return selectAllAttributes;
+  }
 
-    if (type === undefined || Array.isArray(type)) {
-      return getTraceItemTagCollection(json);
-    }
+  return data => getTraceItemTagCollection(selectJsonWithHeaders(data).json, type);
+}
 
-    return getTraceItemTagCollection(json, type);
-  };
+// React Query reuses the selected result while the selector and response are stable.
+function selectAllAttributes(data: ApiResponse<TraceItemAttribute[]>) {
+  return getTraceItemTagCollection(selectJsonWithHeaders(data).json);
 }
 
 export function getTraceItemTagCollection(

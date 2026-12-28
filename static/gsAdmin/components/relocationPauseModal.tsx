@@ -80,7 +80,7 @@ export function RelocationPauseModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Pause Relocation</Header>
+      <Header title="Pause Relocation" />
       <Body>
         <form.AppField name="atStep">
           {field => (

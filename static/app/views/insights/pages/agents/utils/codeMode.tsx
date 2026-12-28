@@ -7,6 +7,7 @@ import type {AITraceSpanNode} from './types';
 
 const CODE_MODE_TOOLS = new Set([
   'sentry_api_execute',
+  'execute',
   'execute_code',
   'codemode',
   'code_mode',

@@ -15,6 +15,7 @@ import {getNextSort} from 'sentry/components/tables/getNextSort';
 import {t} from 'sentry/locale';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {userDisplayName} from 'sentry/utils/formatters';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useDeleteFormula} from 'sentry/views/explore/hooks/useDeleteFormula';
@@ -22,7 +23,6 @@ import type {
   FormulaDataset,
   SavedFormula,
 } from 'sentry/views/explore/hooks/useGetSavedFormulas';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 
 import {stripNamePrefix} from './formulaBuilder/draft';
 import {buildTokenMap, FormulaToken, FormulaTokens} from './formulaTokens';

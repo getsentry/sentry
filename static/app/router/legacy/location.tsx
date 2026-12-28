@@ -68,7 +68,8 @@ export function legacyLocationDescriptorToTo(path: LocationDescriptor): To {
     to.search = path.search;
   }
   if (query) {
-    to.search = `?${qs.stringify(query)}`;
+    const search = qs.stringify(query);
+    to.search = search ? `?${search}` : '';
   }
 
   // XXX(epurkhiser): We ignore the location state param

@@ -5,17 +5,19 @@ import styled from '@emotion/styled';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
+import {t} from 'sentry/locale';
 import {ChartRenderingContext} from 'sentry/views/insights/common/components/chart';
 
 export type InsightChartModalOptions = {
   children: React.ReactNode;
-  title: React.ReactNode;
   footer?: React.ReactNode;
   fullscreen?: boolean;
   height?: number;
+  title?: string;
 };
 type Props = ModalRenderProps & InsightChartModalOptions;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function InsightChartModal({
   Header,
   title,
@@ -28,9 +30,7 @@ export default function InsightChartModal({
   return (
     <Fragment>
       <Container fullscreen={fullscreen}>
-        <Header closeButton>
-          <h3>{title}</h3>
-        </Header>
+        <Header title={title ?? t('Chart')} />
 
         <ContentArea fullscreen={fullscreen}>
           <ChartRenderingContext value={{height, isFullscreen: true}}>

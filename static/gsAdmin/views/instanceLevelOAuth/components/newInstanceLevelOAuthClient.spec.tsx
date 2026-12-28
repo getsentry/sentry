@@ -129,14 +129,14 @@ describe('create instance level OAuth client', () => {
     );
     await userEvent.type(
       screen.getByRole('textbox', {name: 'Homepage URL'}),
-      'not-a-url'
+      'ttp://example.com'
     );
     await userEvent.click(screen.getByRole('button', {name: 'Create Client'}));
 
     expect(
       await screen.findByText('Enter valid redirect URLs separated by spaces')
     ).toBeInTheDocument();
-    expect(screen.getByText('Enter a valid URL')).toBeInTheDocument();
+    expect(screen.getByText('Enter a valid http or https URL')).toBeInTheDocument();
     expect(screen.queryByText('Field is required')).not.toBeInTheDocument();
     expect(screen.queryByText('Allowed origins are required')).not.toBeInTheDocument();
     expect(mockPostRequest).not.toHaveBeenCalled();

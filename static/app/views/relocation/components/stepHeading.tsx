@@ -1,5 +1,5 @@
 import styled from '@emotion/styled';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 export const StepHeading = styled((props: React.ComponentProps<typeof motion.h2>) => (
   <motion.h2

@@ -1,3 +1,5 @@
+import {z} from 'zod';
+
 import {t} from 'sentry/locale';
 
 export enum ErrorType {
@@ -9,12 +11,13 @@ export enum ErrorType {
 
 type Error = {message: string; type: ErrorType};
 
-type ResponseFields = 'relayPiiConfig';
+const responseError = z.object({
+  responseJSON: z.object({relayPiiConfig: z.array(z.string())}),
+});
 
-type ResponseError = {responseJSON?: Record<ResponseFields, string[]>};
-
-export function handleError(error: ResponseError): Error {
-  const errorMessage = error.responseJSON?.relayPiiConfig?.[0];
+export function handleError(error: unknown): Error {
+  const errorMessage =
+    responseError.safeParse(error).data?.responseJSON.relayPiiConfig[0];
 
   if (!errorMessage) {
     return {

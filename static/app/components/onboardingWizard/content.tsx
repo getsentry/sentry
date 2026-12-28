@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
@@ -9,22 +10,21 @@ import partition from 'lodash/partition';
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack, type GridProps} from '@sentry/scraps/layout';
+import {ProgressRing} from '@sentry/scraps/progressRing';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {navigateTo} from 'sentry/actionCreators/navigation';
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {useMutateOnboardingTasks} from 'sentry/components/onboarding/useMutateOnboardingTasks';
-import {ProgressRing} from 'sentry/components/progressRing';
 import {t, tct} from 'sentry/locale';
 import {OnboardingTaskKey, type OnboardingTask} from 'sentry/types/onboarding';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {DemoTour, useDemoTours} from 'sentry/utils/demoMode/demoTours';
 import {updateDemoWalkthroughTask} from 'sentry/utils/demoMode/guides';
+import {loadProjectQuery} from 'sentry/utils/url/pageFilterParsers';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useNavigationTour} from 'sentry/views/navigation/navigationTour';
 
@@ -117,6 +117,7 @@ function TaskStatusIcon({status, tooltipText}: TaskStatusIconProps) {
       {status === 'complete' ? (
         <IconCheckmark
           data-test-id="task-status-icon-complete"
+          // oxlint-disable-next-line react/todo
           css={css`
             color: ${theme.tokens.content.accent};
           `}
@@ -125,6 +126,7 @@ function TaskStatusIcon({status, tooltipText}: TaskStatusIconProps) {
       ) : (
         <IconNot
           data-test-id="task-status-icon-skipped"
+          // oxlint-disable-next-line react/todo
           css={css`
             color: ${theme.tokens.content.accent};
           `}
@@ -219,8 +221,10 @@ function Task({task, hidePanel}: TaskProps) {
         window.open(task.location, '_blank');
       }
 
+      const {project: projectIds} = loadProjectQuery(location.search);
+
       if (task.actionType === 'action') {
-        task.action({navigate, location});
+        task.action({navigate, projectIds});
       }
 
       if (task.actionType === 'app') {
@@ -230,11 +234,11 @@ function Task({task, hidePanel}: TaskProps) {
         // Add referrer to all links
         to = {...to, query: {...to.query, referrer: 'onboarding_task'}};
 
-        navigateTo(to, navigate, location);
+        navigateTo(to, navigate, projectIds);
       }
       hidePanel();
     },
-    [task, organization, navigate, location, hidePanel, tours, sidebarTour]
+    [task, organization, navigate, location.search, hidePanel, tours, sidebarTour]
   );
 
   const handleMarkSkipped = () => {

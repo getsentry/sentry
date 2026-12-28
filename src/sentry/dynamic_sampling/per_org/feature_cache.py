@@ -4,7 +4,7 @@ import logging
 from collections.abc import Sequence
 from datetime import timedelta
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.db.models import Exists, OuterRef, QuerySet
 from taskbroker_client.retry import Retry

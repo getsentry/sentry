@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import logging
 
-import orjson
+import meteorjson as orjson
 from arroyo import Topic as ArroyoTopic
 from arroyo.backends.kafka import KafkaPayload, KafkaProducer
 from django.conf import settings
 from redis.client import StrictRedis
 from redis.exceptions import TimeoutError as RedisTimeoutError
 from sentry_redis_tools.clients import RedisCluster
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import Retry
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
@@ -116,7 +115,6 @@ def _process_segment_bytes(segment_bytes: bytes) -> list[KafkaPayload]:
     namespace=spans_process_segments_tasks,
     processing_deadline_duration=65,
     retry=Retry(times=3, delay=5, on=(ProcessingDeadlineExceeded, RedisTimeoutError)),
-    compression_type=CompressionType.ZSTD,
     silo_mode=SiloMode.CELL,
 )
 def process_segment_task(segment_bytes: bytes) -> None:

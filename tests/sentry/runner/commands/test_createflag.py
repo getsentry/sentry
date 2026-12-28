@@ -117,17 +117,6 @@ class TestCreateIssueFlag(CliTestCase):
                         }
                     ],
                 },
-                {
-                    "name": "EA",
-                    "rollout": 0,
-                    "conditions": [
-                        {
-                            "property": "organization_is-early-adopter",
-                            "operator": "equals",
-                            "value": True,
-                        }
-                    ],
-                },
                 {"name": "GA", "rollout": 0, "conditions": []},
             ],
         }

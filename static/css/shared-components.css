@@ -142,15 +142,6 @@ fieldset[disabled] .btn-danger.active {
   text-shadow: none;
 }
 
-pre.plain {
-  background-color: inherit;
-  padding: 0;
-  border: 0;
-  white-space: pre-wrap;
-  word-break: break-all;
-  box-shadow: none;
-}
-
 /**
 * Avatar
 * ============================================================================
@@ -181,16 +172,6 @@ pre.plain {
   margin: 6em auto;
   position: relative;
 
-  .loading-indicator-container {
-    position: relative;
-    width: fit-content;
-    margin: 0 auto;
-    /* Keep antialiased edges inside the clip without changing the outer size. */
-    padding: 0.5px;
-    /* The circular ring's rotating square box must not expand scrollable overflow. */
-    overflow: hidden;
-  }
-
   .loading-indicator {
     position: relative;
     border: 6px solid var(--legacy-white-darkest);
@@ -215,7 +196,7 @@ pre.plain {
 
 .theme-dark .loading .loading-indicator {
   /* theme.tokens.background.primary */
-  background: #272433;
+  background: #2d2b30;
 }
 
 @-webkit-keyframes loading {
@@ -239,42 +220,6 @@ pre.plain {
   100% {
     -webkit-transform: rotate(360deg);
     transform: rotate(360deg);
-  }
-}
-
-/* mini */
-
-.loading.mini {
-  margin: 4px 0;
-  font-size: 13px;
-  height: 24px;
-  width: 24px;
-
-  .loading-indicator-container {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 24px;
-    height: 24px;
-
-    &.relative {
-      position: relative;
-      left: auto;
-      top: auto;
-    }
-  }
-
-  .loading-indicator {
-    margin: 0;
-    width: 23px;
-    height: 23px;
-    border-width: 2px;
-  }
-
-  .loading-message {
-    padding-left: 30px;
-    margin-top: 1px;
-    display: inline-block;
   }
 }
 
@@ -336,11 +281,21 @@ pre.plain {
 .theme-dark .splash-loader code {
   color: #ea95b9;
 }
+.theme-system .splash-loader code {
+  @media (prefers-color-scheme: dark) {
+    color: #ea95b9;
+  }
+}
 .splash-loader small {
-  color: #6a6772;
+  color: #69686e;
 }
 .theme-dark .splash-loader small {
-  color: #b5b0bd;
+  color: #b4b1b6;
+}
+.theme-system .splash-loader small {
+  @media (prefers-color-scheme: dark) {
+    color: #b4b1b6;
+  }
 }
 
 scraps-bleep {
@@ -364,12 +319,12 @@ scraps-bleep::before {
 }
 body.theme-dark scraps-bleep::before {
   /* theme.tokens.content.primary */
-  color: #e9e5eb;
+  color: #e6e5e7;
 }
 body.theme-system scraps-bleep::before {
   @media (prefers-color-scheme: dark) {
     /* theme.content.primary */
-    color: #e9e5eb;
+    color: #e6e5e7;
   }
 }
 @keyframes bleep {
@@ -428,21 +383,6 @@ body.theme-system scraps-bleep::before {
     }
     &:after {
       clear: both;
-    }
-
-    &:hover .permalink {
-      display: inline-block;
-    }
-
-    .permalink {
-      font-size: 12px;
-      line-height: 27px;
-      display: none;
-      position: absolute;
-      top: -1.5px;
-      left: -22px;
-      color: var(--legacy-gray-40);
-      padding: 2px 5px;
     }
 
     a {
@@ -729,12 +669,6 @@ header + .alert {
 
 .nav {
   margin-bottom: 20px;
-
-  .open > a,
-  .open > a:hover,
-  .open > a:active {
-    background: none;
-  }
 }
 
 /**

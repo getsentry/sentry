@@ -39,7 +39,6 @@ describe('flamegraphCanvas', () => {
 
   it('initializes logicalToPhysicalSpace', () => {
     window.devicePixelRatio = 2;
-    // @ts-expect-error partial mock
     const context = makeContextMock({canvas: {width: 100, height: 100}});
     const canvas = makeCanvasMock({getContext: jest.fn().mockReturnValue(context)});
 
@@ -52,7 +51,6 @@ describe('flamegraphCanvas', () => {
 
   it('initializes physicalToLogicalSpace', () => {
     window.devicePixelRatio = 2;
-    // @ts-expect-error partial mock
     const context = makeContextMock({canvas: {width: 100, height: 100}});
     const canvas = makeCanvasMock({getContext: jest.fn().mockReturnValue(context)});
 

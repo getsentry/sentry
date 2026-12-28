@@ -83,7 +83,7 @@ export class SpanTreeNode {
   }
 }
 
-class SpanTree {
+export class SpanTree {
   root: SpanTreeNode;
   orphanedSpans: SpanNodeData[] = [];
   transaction: TransactionSpanData;
@@ -198,5 +198,3 @@ class SpanTree {
     }
   }
 }
-
-export {SpanTree};

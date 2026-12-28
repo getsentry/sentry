@@ -3,7 +3,7 @@ import {useTheme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import type {BarChartSeries} from 'sentry/components/charts/barChart';
@@ -19,7 +19,6 @@ import {Panel} from 'sentry/components/panels/panel';
 import {Placeholder} from 'sentry/components/placeholder';
 import {Redirect} from 'sentry/components/redirect';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getDataDatetime} from 'sentry/views/organizationStats';
@@ -29,7 +28,7 @@ import {isDisplayUtc} from 'sentry/views/organizationStats/utils';
 
 import type {SeerUsageStatsResponse, ProductCredits} from './utils';
 import {
-  formatCredits,
+  formatCreditsAsDollars,
   getProductColors,
   groupCreditsByProduct,
   seerUsageStatsOptions,
@@ -69,11 +68,14 @@ function CreditsChart({
       legend={{right: 10, top: 5}}
       yAxis={{
         min: 0,
-        // Fractional ticks would round to repeated whole-credit labels.
+        // Ticks below a cent would round to repeated labels.
         minInterval: 1,
-        axisLabel: {formatter: (value: number) => formatCredits(value)},
+        axisLabel: {formatter: (value: number) => formatCreditsAsDollars(value)},
       }}
-      tooltip={{trigger: 'axis', valueFormatter: (value: number) => formatCredits(value)}}
+      tooltip={{
+        trigger: 'axis',
+        valueFormatter: (value: number) => formatCreditsAsDollars(value),
+      }}
       series={series}
     />
   );
@@ -99,7 +101,7 @@ function SeerCredits() {
     <Fragment>
       <Panel>
         <ChartContainer>
-          <HeaderTitleLegend>{t('Seer Credits')}</HeaderTitleLegend>
+          <HeaderTitleLegend>{t('Seer Spend')}</HeaderTitleLegend>
           {isPending ? (
             <Placeholder height="200px" />
           ) : (
@@ -107,42 +109,42 @@ function SeerCredits() {
           )}
         </ChartContainer>
       </Panel>
-      <SimpleTable
+      <Table
         columns={COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Feature')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right">{t('Credits')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Feature')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">{t('Spend')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isPending ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : products.length === 0 ? (
-          <SimpleTable.Empty>
-            <Text variant="muted">{t('No Seer credits used in this date range.')}</Text>
-          </SimpleTable.Empty>
+          <Table.Empty>
+            <Text variant="muted">{t('No Seer spend in this date range.')}</Text>
+          </Table.Empty>
         ) : (
           <Fragment>
             {products.map(product => (
-              <SimpleTable.Row key={product.label}>
-                <SimpleTable.RowCell>{product.label}</SimpleTable.RowCell>
-                <SimpleTable.RowCell justify="end">
-                  {formatCredits(product.totalCredits)}
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+              <Table.Row key={product.label}>
+                <Table.RowCell>{product.label}</Table.RowCell>
+                <Table.RowCell justify="end">
+                  {formatCreditsAsDollars(product.totalCredits)}
+                </Table.RowCell>
+              </Table.Row>
             ))}
-            <SimpleTable.Row>
-              <SimpleTable.RowCell>
+            <Table.Row>
+              <Table.RowCell>
                 <Text bold>{t('Total')}</Text>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell justify="end">
-                <Text bold>{formatCredits(totalCredits)}</Text>
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
+              </Table.RowCell>
+              <Table.RowCell justify="end">
+                <Text bold>{formatCreditsAsDollars(totalCredits)}</Text>
+              </Table.RowCell>
+            </Table.Row>
           </Fragment>
         )}
-      </SimpleTable>
+      </Table>
     </Fragment>
   );
 }

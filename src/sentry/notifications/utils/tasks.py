@@ -113,6 +113,10 @@ def async_send_notification(
     silo_mode=SiloMode.CELL,
 )
 def _send_notification(notification_class_name: str, arg_list: Iterable[Mapping[str, Any]]) -> None:
+    # The classes register themselves when imported, and a taskworker may not have imported them
+    # yet: only the endpoints that send them do.
+    import sentry.notifications.notifications.organization_request  # noqa: F401
+
     NotificationClass = get(notification_class_name)
     output_args = []
     output_kwargs = {}

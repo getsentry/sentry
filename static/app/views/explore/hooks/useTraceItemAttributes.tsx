@@ -4,6 +4,7 @@ import {hashKey, useQuery} from '@tanstack/react-query';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {FieldKind} from 'sentry/utils/fields';
@@ -23,7 +24,6 @@ import {
   SENTRY_TRACEMETRIC_NUMBER_TAGS,
   SENTRY_TRACEMETRIC_STRING_TAGS,
 } from 'sentry/views/explore/constants';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {removeHiddenKeys} from 'sentry/views/explore/utils';
 import {
   selectTraceItemTagCollection,
@@ -84,6 +84,9 @@ function getAttributeScopeHash(queryKey: ApiQueryKey) {
   ]);
 }
 
+// A stable selector lets React Query reuse the parsed attributes until the response changes.
+const selectAllAttributes = selectTraceItemTagCollection();
+
 function useTraceItemAttributeConfig({
   traceItemType,
   enabled,
@@ -117,7 +120,7 @@ function useTraceItemAttributeConfig({
       previousQuery && getAttributeScopeHash(previousQuery.queryKey) === scopeHash
         ? previousData
         : undefined,
-    select: selectTraceItemTagCollection(),
+    select: selectAllAttributes,
   });
 
   const allNumberAttributes = useMemo(() => {
@@ -274,7 +277,11 @@ export function useTraceItemAttributes(
   hiddenKeys?: string[]
 ): TraceItemAttributeResult {
   const typedAttributesResult = useTraceItemAttributeConfig(config);
-  return processTraceItemAttributes(typedAttributesResult, type, hiddenKeys);
+  // Keep filtered collections stable so field pickers can reuse their options.
+  return useMemo(
+    () => processTraceItemAttributes(typedAttributesResult, type, hiddenKeys),
+    [typedAttributesResult, type, hiddenKeys]
+  );
 }
 
 export function useTraceItemDatasetAttributes(

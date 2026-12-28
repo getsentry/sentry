@@ -121,8 +121,8 @@ export default Storybook.story('Investigations — Seer status block', story => 
         where nothing further will happen without someone reading the sentence.
       </p>
       <p>
-        <code>cancelled</code> is not in the design. It is here because the projection can
-        report it and the block still has to render something: falling through to{' '}
+        <code>cancelled</code> is not in the design. It is here because a run can end that
+        way and the block still has to render something: falling through to{' '}
         <code>failed</code> would paint a decision someone deliberately made bright red,
         so it gets the neutral treatment instead.
       </p>
@@ -171,12 +171,13 @@ export default Storybook.story('Investigations — Seer status block', story => 
         While the agent is working, <code>toolActivity</code> carries the calls behind the
         current phase — the broad scan, the hypotheses still under investigation, or the
         report block being written. They fill the thinking block the way the Seer agent
-        fills its own: the latest call becomes the live title, and every call is listed
-        inside in the order it ran, each drawn with the same <code>ToolCall</code>. The
-        agent's reasoning sits between the calls it led to, drawn as prose rather than as
-        calls, and never becomes the title. The block is open while the run works and the
-        viewer can fold it away. A stopped run draws no thinking block, since its last
-        calls are history, not status.
+        fills its own: the latest call becomes the live title, and the agent's reasoning
+        is listed inside in the order it happened, drawn as prose and never as the title.
+        Each run of calls between two thoughts folds behind its own line that counts them,
+        and opens to one line per call with a dot for its status: grey while it waits or
+        runs, green once it succeeds, red when it fails. The block and every run of calls
+        start closed, even while the run works. A stopped run draws no thinking block,
+        since its last calls are history, not status.
       </p>
       <Storybook.Demo direction="column" align="stretch" maxHeight="none">
         <Stack gap="xl">

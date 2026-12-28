@@ -14,6 +14,7 @@ import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {
   ChartIntervalUnspecifiedStrategy,
   useChartInterval,
@@ -72,7 +73,6 @@ import {
   isVisualizeEquation,
   isVisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 
 const RESULT_LIMIT = 50;
@@ -130,8 +130,7 @@ export function MetricPanel({
   const setAggregateFields = useSetMetricAggregateFields();
 
   const isHeatmap = visualize.chartType === ChartType.HEATMAP;
-  const showTransformationControls =
-    !isHeatmap && organization.features.includes('explore-interpolation-and-smoothing');
+  const showTransformationControls = !isHeatmap;
 
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval({
     unspecifiedStrategy: ChartIntervalUnspecifiedStrategy.USE_SMALLEST,
@@ -191,8 +190,7 @@ export function MetricPanel({
   });
 
   const contentHeightRef = useRef<number | null>(null);
-  const chartContainerRef = useRef<HTMLDivElement>(null);
-  const {width: chartContainerWidth} = useDimensions({elementRef: chartContainerRef});
+  const {ref: chartContainerRef, width: chartContainerWidth} = useDimensions();
 
   const heatMapBucketDimensions = calculateHeatMapBucketDimensions(
     selection,

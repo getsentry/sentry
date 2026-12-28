@@ -43,8 +43,10 @@ export type EditFormProps = ModalRenderProps & {
 
 // Inner component — only mounted once seeded mappings and the repo default
 // branch are both ready. This lets useScrapsForm receive stable defaultValues.
-interface EditRepositoryFormBodyProps extends Omit<EditFormProps, 'CloseButton'> {
-  allMappings: RepositoryProjectPathConfig[];
+interface EditRepositoryFormBodyProps
+  extends
+    Omit<EditFormProps, keyof ModalRenderProps>,
+    Pick<ModalRenderProps, 'Header' | 'Body' | 'Footer' | 'closeModal'> {
   defaultBranch: string | null;
   invalidateQueries: () => Promise<unknown[]>;
   leftField: ReactNode;
@@ -63,7 +65,6 @@ function EditRepositoryFormBody({
   repositoryId,
   providerKey,
   integrationId,
-  allMappings,
   seededMappings,
   defaultBranch,
   invalidateQueries,
@@ -89,13 +90,6 @@ function EditRepositoryFormBody({
     onSubmit: () => {},
   });
 
-  const existingMappings = allMappings.filter(m => m.repoId !== repositoryId);
-
-  const seededById = useMemo(
-    () => new Map(seededMappings.map(m => [m.id, m])),
-    [seededMappings]
-  );
-
   const editMutation = useMutation({
     mutationFn: editProjectRepoMappings,
     onSuccess: async () => {
@@ -113,7 +107,7 @@ function EditRepositoryFormBody({
           const canSave =
             Boolean(integrationId) &&
             (pathMappings.length > 0 || seededMappings.length > 0) &&
-            !hasExactDuplicate(pathMappings, existingMappings, seededById);
+            !hasExactDuplicate(pathMappings);
 
           const alerts = (
             <Fragment>
@@ -145,8 +139,6 @@ function EditRepositoryFormBody({
                     allowEmpty
                     providerKey={providerKey ?? undefined}
                     defaultBranch={defaultBranch ?? undefined}
-                    existingMappings={existingMappings}
-                    seededById={seededById}
                     projectSlug={project.slug}
                     repositoryId={repositoryId}
                   />
@@ -293,7 +285,6 @@ export function EditRepositoryForm({
       providerKey={providerKey}
       integrationId={integrationId}
       externalId={externalId}
-      allMappings={codeMappingsQuery.data ?? []}
       seededMappings={seededMappings}
       defaultBranch={repoDefaultBranch}
       invalidateQueries={() => invalidateQueries(project)}

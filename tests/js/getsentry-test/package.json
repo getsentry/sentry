@@ -18,6 +18,7 @@
     "./fixtures/featureList": "./fixtures/featureList.ts",
     "./fixtures/invoice": "./fixtures/invoice.ts",
     "./fixtures/invoicePreview": "./fixtures/invoicePreview.ts",
+    "./fixtures/manualPause": "./fixtures/manualPause.ts",
     "./fixtures/metricHistory": "./fixtures/metricHistory.ts",
     "./fixtures/mm1Plans": "./fixtures/mm1Plans.ts",
     "./fixtures/mm2Plans": "./fixtures/mm2Plans.ts",
@@ -43,7 +44,7 @@
     "getsentry": "workspace:@sentry-internal/gs-app@*",
     "getsentry-test": "workspace:@sentry-internal/getsentry-test@*",
     "lodash": "^4.18.1",
-    "moment-timezone": "0.6.2",
+    "moment-timezone": "0.6.6",
     "react": "19.3.0",
     "sentry": "workspace:@sentry-internal/app@*",
     "sentry-fixture": "workspace:@sentry-internal/sentry-test@*"

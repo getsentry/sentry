@@ -1,0 +1,137 @@
+---
+source: tests/sentry/grouping/test_variants.py::test_variants
+---
+app:
+  hash: "e0573985fdf5e4bcc0d1f920cf42a8ca"
+  contributing component: threads
+  hint: None
+  root_component:
+    app*
+      threads*
+        stacktrace*
+          frame (marked out of app by the client)
+            function*
+              "start"
+          frame* (marked in-app by the client)
+            function*
+              "main"
+          frame (marked out of app by the client)
+            function*
+              "UIApplicationMain"
+          frame (marked out of app by the client)
+            function*
+              "-[UIApplication sendAction:to:from:forEvent:]"
+          frame* (marked in-app by the client)
+            function*
+              "SentrySDKSetup.configure"
+          frame* (marked in-app by the client)
+            function*
+              "SentrySDK.capture"
+          frame* (marked in-app by the client)
+            function*
+              "CustomerSentrySDK.capture"
+          frame* (marked in-app by the client)
+            function*
+              "MyApp.SentrySDKHelper.capture"
+          frame* (marked in-app by the client)
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+          frame* (marked in-app by the client)
+            function*
+              "SentryDefaultThreadInspector.getThreadName"
+          frame* (marked in-app by the client)
+            function*
+              "ListAppViewController.highCPULoad"
+          frame* (marked in-app by the client)
+            function*
+              "MyApp.reportInfo"
+          frame* (marked in-app by the client)
+            function*
+              "SentrySDK.capture"
+          frame* (marked in-app by the client)
+            function*
+              "closure in SentrySDK.capture"
+          frame (marked out of app by built-in stacktrace rule (family:native function:?[[]Sentry* -app))
+            function*
+              "-[SentryHub captureMessage:withScope:]"
+          frame (marked out of app by built-in stacktrace rule (family:native function:?[[]Sentry* -app))
+            function*
+              "-[SentryClient captureMessage:withScope:]"
+          frame* (marked in-app by the client)
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+          frame (marked in-app by the client but ignored due to recursion)
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+--------------------------------------------------------------------------
+default:
+  hash: null
+  contributing component: null
+  hint: ignored because app/system threads take precedence
+  root_component:
+    default (ignored because app/system threads take precedence)
+      message (ignored because app/system threads take precedence)
+        "Something happened"
+--------------------------------------------------------------------------
+system:
+  hash: "e84eef509b2bb26fb2d43380d86fff6c"
+  contributing component: threads
+  hint: None
+  root_component:
+    system*
+      threads*
+        stacktrace*
+          frame*
+            function*
+              "start"
+          frame*
+            function*
+              "main"
+          frame*
+            function*
+              "UIApplicationMain"
+          frame (ignored by built-in stacktrace rule (category:internals -group))
+            function*
+              "-[UIApplication sendAction:to:from:forEvent:]"
+          frame*
+            function*
+              "SentrySDKSetup.configure"
+          frame*
+            function*
+              "SentrySDK.capture"
+          frame*
+            function*
+              "CustomerSentrySDK.capture"
+          frame*
+            function*
+              "MyApp.SentrySDKHelper.capture"
+          frame*
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+          frame*
+            function*
+              "SentryDefaultThreadInspector.getThreadName"
+          frame*
+            function*
+              "ListAppViewController.highCPULoad"
+          frame*
+            function*
+              "MyApp.reportInfo"
+          frame*
+            function*
+              "SentrySDK.capture"
+          frame*
+            function*
+              "closure in SentrySDK.capture"
+          frame (ignored by built-in stacktrace rule (family:native function:?[[]Sentry* -group))
+            function*
+              "-[SentryHub captureMessage:withScope:]"
+          frame (ignored by built-in stacktrace rule (family:native function:?[[]Sentry* -group))
+            function*
+              "-[SentryClient captureMessage:withScope:]"
+          frame*
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+          frame (ignored due to recursion)
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"

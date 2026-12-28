@@ -1,5 +1,143 @@
 # Changelog
 
+## 0.10.0
+
+> [!IMPORTANT]
+> The shadcn registry theme now sets Tailwind's breakpoints to the Scraps breakpoints, so Tailwind's responsive variants switch at different widths: `sm:` at 800px instead of 640px, `md:` at 992px instead of 768px, `lg:` at 1200px instead of 1024px, `xl:` at 1440px instead of 1280px, and `2xl:` at 2560px instead of 1536px.
+
+### Breaking Changes 🛠
+
+- (scraps) Use the same prop names across menus and selects by @priscilawebdev in [#135073](https://github.com/getsentry/sentry/pull/135073)
+
+### New Features ✨
+
+#### Scraps
+
+- Drag the BottomSheet from anywhere to close it by @TkDodo in [#134272](https://github.com/getsentry/sentry/pull/134272)
+- Build the shadcn component items from the ui folder by @priscilawebdev with @sentry-junior in [#133370](https://github.com/getsentry/sentry/pull/133370)
+- Add a custom header cell to Table by @JoshuaKGoldberg in [#133478](https://github.com/getsentry/sentry/pull/133478)
+- Add BottomSheet primitive by @TkDodo in [#133412](https://github.com/getsentry/sentry/pull/133412)
+- Reduce the chroma of neutral colors by @Jesse-Box in [#133171](https://github.com/getsentry/sentry/pull/133171)
+- Publish Heading in the shadcn registry by @sentry-junior in [#133337](https://github.com/getsentry/sentry/pull/133337)
+- Publish Text in the shadcn registry by @sentry-junior in [#133333](https://github.com/getsentry/sentry/pull/133333)
+- Dim the page once when backdrops stack by @TkDodo in [#133399](https://github.com/getsentry/sentry/pull/133399)
+
+#### Other
+
+- (analytics) Highlight tracked buttons in Analytics XRay Mode by @ryan953 in [#134628](https://github.com/getsentry/sentry/pull/134628)
+
+### Bug Fixes 🐛
+
+#### Scraps
+
+- Rank Select search matches and ignore object values by @JoshuaKGoldberg in [#135119](https://github.com/getsentry/sentry/pull/135119)
+- Make interactive tooltips keyboard accessible by @TkDodo in [#134893](https://github.com/getsentry/sentry/pull/134893)
+- Match the InfoText underline to the inherited text color by @TkDodo in [#135106](https://github.com/getsentry/sentry/pull/135106)
+- Flip overlays that fit on neither side of their trigger by @JoshuaKGoldberg in [#134933](https://github.com/getsentry/sentry/pull/134933)
+- Route link clicks outside an open overlay client-side by @natemoo-re with @sentry-junior in [#134950](https://github.com/getsentry/sentry/pull/134950)
+- Let clicks through modal padding reach the backdrop by @TkDodo in [#134907](https://github.com/getsentry/sentry/pull/134907)
+- Hide focus ring when the modal dialog takes focus by @cleptric with @sentry-junior in [#134905](https://github.com/getsentry/sentry/pull/134905)
+- Make only the app inert while a modal is open by @TkDodo in [#134451](https://github.com/getsentry/sentry/pull/134451)
+- Keep menus open when users click tooltips by @TkDodo in [#133661](https://github.com/getsentry/sentry/pull/133661)
+- Stop the modal from making the page inert by @scttcper with @claude in [#134353](https://github.com/getsentry/sentry/pull/134353)
+- Guard Tooltip portal creation against missing document.body by @TkDodo with @sentry in [#133744](https://github.com/getsentry/sentry/pull/133744)
+- Hide decorative DropdownButton chevron from assistive tech by @sentry-junior in [#133968](https://github.com/getsentry/sentry/pull/133968)
+- Fix resize handle once and for all I hope by @TkDodo in [#133560](https://github.com/getsentry/sentry/pull/133560)
+- Keep the drag handle accent bar above the top bar by @billyvg with @sentry-junior in [#133468](https://github.com/getsentry/sentry/pull/133468)
+- Fix shadcn destructive contrast and make CSS-only peers optional by @dcramer with @sentry-junior in [#133433](https://github.com/getsentry/sentry/pull/133433)
+- Keep Select open on empty message clicks by @TkDodo in [#133360](https://github.com/getsentry/sentry/pull/133360)
+- Add metric-matched fallback fonts to the Scraps font family variables and tokens by @priscilawebdev with @sentry-junior in [#133352](https://github.com/getsentry/sentry/pull/133352)
+- Set Tailwind's breakpoints to the Scraps breakpoints in the shadcn registry theme by @priscilawebdev with @sentry-junior in [#133352](https://github.com/getsentry/sentry/pull/133352)
+- Ship component docs (`.mdx`) in the package by @priscilawebdev with @sentry-junior in [#133352](https://github.com/getsentry/sentry/pull/133352)
+
+#### Seer
+
+- Move the chat effort picker into a submenu by @vaind in [#134672](https://github.com/getsentry/sentry/pull/134672)
+- Render the chat model picker menu in a portal by @natemoo-re with @sentry-junior in [#134581](https://github.com/getsentry/sentry/pull/134581)
+
+#### Other
+
+- (drawer) Keep keyboard focus inside blocking drawers by @TkDodo in [#133398](https://github.com/getsentry/sentry/pull/133398)
+- (stories) Fix type errors in MDX stories by @natemoo-re with @sentry-junior in [#134943](https://github.com/getsentry/sentry/pull/134943)
+- (tooltip) Announce tooltip content to screen readers by @priscilawebdev in [#133571](https://github.com/getsentry/sentry/pull/133571)
+
+### Documentation 📚
+
+- (scraps) Add a consumer quick start and document custom menu triggers by @priscilawebdev with @sentry-junior in [#133353](https://github.com/getsentry/sentry/pull/133353)
+
+### Internal Changes 🔧
+
+#### Deps
+
+- Replace the framer-motion alias with motion itself by @JoshuaKGoldberg in [#134328](https://github.com/getsentry/sentry/pull/134328)
+- Remove classnames by @JoshuaKGoldberg in [#134323](https://github.com/getsentry/sentry/pull/134323)
+
+#### Lint
+
+- Prefer array entries when loops need the index and item by @TkDodo in [#135281](https://github.com/getsentry/sentry/pull/135281)
+- Disallow local named export lists by @natemoo-re in [#134721](https://github.com/getsentry/sentry/pull/134721)
+- Drop typescript from no-default-exports by @scttcper with @claude in [#133970](https://github.com/getsentry/sentry/pull/133970)
+
+#### Scraps
+
+- Remove the modal CloseButton render prop by @priscilawebdev in [#135268](https://github.com/getsentry/sentry/pull/135268)
+- Reduce Select inference cost by @scttcper with @codex in [#135060](https://github.com/getsentry/sentry/pull/135060)
+- Make the blocking drawer a modal overlay by @TkDodo in [#134507](https://github.com/getsentry/sentry/pull/134507)
+- Share overlay focus management with Drawer by @TkDodo in [#134277](https://github.com/getsentry/sentry/pull/134277)
+- Give Select an explicit inline mode by @TkDodo in [#134128](https://github.com/getsentry/sentry/pull/134128)
+- Use React Aria for modal focus by @TkDodo in [#133589](https://github.com/getsentry/sentry/pull/133589)
+- Use real names for button types and helpers by @TkDodo in [#134118](https://github.com/getsentry/sentry/pull/134118)
+- Stop exporting TableCore by @JoshuaKGoldberg in [#133480](https://github.com/getsentry/sentry/pull/133480)
+- Use Separator for Table header dividers by @natemoo-re with @sentry-junior in [#133813](https://github.com/getsentry/sentry/pull/133813)
+- Move SimpleTable into Scraps as Table by @JoshuaKGoldberg in [#133477](https://github.com/getsentry/sentry/pull/133477)
+- Rename the low-level Table to TableCore by @JoshuaKGoldberg in [#133474](https://github.com/getsentry/sentry/pull/133474)
+- Keep the virtual width lock in SelectMenu by @TkDodo in [#133359](https://github.com/getsentry/sentry/pull/133359)
+- Remove the fixed id from Backdrop by @TkDodo in [#133408](https://github.com/getsentry/sentry/pull/133408)
+
+#### UI
+
+- Name and describe modals and always show their close button by @priscilawebdev in [#134862](https://github.com/getsentry/sentry/pull/134862)
+- Replace automatic console logs with explicit Sentry logs by @nsdeschenes in [#135118](https://github.com/getsentry/sentry/pull/135118)
+- Reduce project selector renders on open and scroll by @scttcper with @codex in [#134954](https://github.com/getsentry/sentry/pull/134954)
+- Make modal Header and Footer consistent by @priscilawebdev in [#134853](https://github.com/getsentry/sentry/pull/134853)
+- Unify page, navigation, and content surfaces by @natemoo-re in [#133765](https://github.com/getsentry/sentry/pull/133765)
+- Make useDimensions a React 19 ref callback by @scttcper with @claude in [#132476](https://github.com/getsentry/sentry/pull/132476)
+
+#### Other
+
+- (explore) Speed up opening and searching Group By by @scttcper with @codex in [#134978](https://github.com/getsentry/sentry/pull/134978)
+- (forms) Remove pulsing animation from field error icon by @aidenbordner with @sentry-junior in [#135126](https://github.com/getsentry/sentry/pull/135126)
+- Move CommonJS global reads to ESM equivalents by @JoshuaKGoldberg in [#133590](https://github.com/getsentry/sentry/pull/133590)
+
+### Other
+
+- deps(ui): Upgrade tsrs to 7.1.0-beta.tsrs9 by @scttcper with @claude in [#132606](https://github.com/getsentry/sentry/pull/132606)
+
+## 0.9.0
+
+### Breaking Changes 🛠
+
+- (scraps) Require accessible names for SegmentedControl and Tabs by @TkDodo in [#133191](https://github.com/getsentry/sentry/pull/133191)
+
+### New Features ✨
+
+#### Scraps
+
+- Publish simple components in the shadcn registry by @priscilawebdev with @sentry-junior in [#133355](https://github.com/getsentry/sentry/pull/133355)
+- Export the props types of 10 components by @priscilawebdev in [#133369](https://github.com/getsentry/sentry/pull/133369)
+- Add a shadcn theme provider that keeps dark mode in sync by @natemoo-re with @sentry-junior in [#133311](https://github.com/getsentry/sentry/pull/133311)
+
+### Bug Fixes 🐛
+
+#### Scraps
+
+- Disallow non-searchable Selects and openMenuOnFocus by @TkDodo in [#133361](https://github.com/getsentry/sentry/pull/133361)
+- Preserve Select footer focus and blur by @TkDodo in [#133358](https://github.com/getsentry/sentry/pull/133358)
+- Keep Select option data out of the DOM by @TkDodo in [#133362](https://github.com/getsentry/sentry/pull/133362)
+- Require columns on Table by @priscilawebdev in [#133354](https://github.com/getsentry/sentry/pull/133354)
+- Match accented and non-ASCII labels in search by @TkDodo in [#133190](https://github.com/getsentry/sentry/pull/133190)
+- Wait for Select menu positioning before scrolling by @TkDodo in [#133230](https://github.com/getsentry/sentry/pull/133230)
+
 ## 0.8.0
 
 ### New Features ✨

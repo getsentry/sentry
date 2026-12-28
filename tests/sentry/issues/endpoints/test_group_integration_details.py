@@ -6,6 +6,7 @@ import responses
 
 from fixtures.vsts import WORK_ITEM_RESPONSE
 from sentry.integrations.example.integration import ExampleIntegration
+from sentry.integrations.gitlab.client import GitLabApiClient
 from sentry.integrations.models import Integration
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.services.integration import integration_service
@@ -16,9 +17,11 @@ from sentry.models.group import Group
 from sentry.models.grouplink import GroupLink
 from sentry.models.organization import Organization
 from sentry.shared_integrations.exceptions import (
+    ApiError,
     IntegrationConfigurationError,
     IntegrationError,
     IntegrationFormError,
+    ProxiedApiHostError,
 )
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.factories import EventType
@@ -38,6 +41,13 @@ def raise_integration_form_error(*args: Any, **kwargs: Any) -> None:
 
 def raise_integration_error(*args: Any, **kwargs: Any) -> None:
     raise IntegrationError("The whole operation was invalid")
+
+
+def raise_integration_error_from_not_found(*args: Any, **kwargs: Any) -> None:
+    try:
+        raise ApiError("Not Found", code=404)
+    except ApiError:
+        raise IntegrationError("Not found")
 
 
 def raise_integration_installation_configuration_error(*args: Any, **kwargs: Any) -> None:
@@ -491,82 +501,6 @@ class GroupIntegrationDetailsTest(APITestCase):
         assert not responses.calls
         assert not GroupLink.objects.filter(group_id=self.group.id).exists()
 
-    @responses.activate
-    def test_put_bitbucket_issue_url(self) -> None:
-        self.login_as(self.user)
-        integration = self.create_integration(
-            organization=self.organization,
-            provider="bitbucket",
-            external_id="connect:123",
-            name="Example User",
-            metadata={
-                "type": "user",
-                "domain_name": "Example User",
-                "base_url": "https://api.bitbucket.org",
-                "shared_secret": "shared-secret",
-                "subject": "connect:123",
-            },
-        )
-        responses.add(
-            responses.GET,
-            "https://api.bitbucket.org/2.0/repositories/myaccount/myrepo/issues/3",
-            json={"id": 3, "title": "Existing issue", "content": {"html": "Description"}},
-        )
-        with self.feature("organizations:integrations-issue-basic"):
-            for data in (
-                {"externalIssue": "https://bitbucket.org/myaccount/myrepo/issues/3"},
-                {
-                    "externalIssue": "https://bitbucket.org/myaccount/myrepo/issues/3/issue-title#comment-1"
-                },
-                {
-                    "externalIssue": "https://bitbucket.org/myaccount/myrepo/issues/3/",
-                    "repo": "myaccount/myrepo",
-                },
-            ):
-                group = self.create_group(project=self.project)
-                path = f"/api/0/organizations/{self.organization.slug}/issues/{group.id}/integrations/{integration.id}/"
-                response = self.client.put(path, data=data)
-                assert response.status_code == 201
-                assert response.data["key"] == "myaccount/myrepo#3"
-                assert GroupLink.objects.filter(
-                    group_id=group.id,
-                    linked_id=response.data["id"],
-                    linked_type=GroupLink.LinkedType.issue,
-                    relationship=GroupLink.Relationship.references,
-                ).exists()
-                org_integration = integration_service.get_organization_integration(
-                    integration_id=integration.id, organization_id=self.organization.id
-                )
-                assert org_integration is not None
-                assert org_integration.config["project_issue_defaults"][str(self.project.id)] == {
-                    "repo": "myaccount/myrepo"
-                }
-        assert len(responses.calls) == 3
-
-    @responses.activate
-    def test_put_bitbucket_issue_url_rejects_mismatched_target(self) -> None:
-        self.login_as(self.user)
-        integration = self.create_integration(
-            organization=self.organization,
-            provider="bitbucket",
-            external_id="connect:123",
-            name="myaccount",
-            metadata={"domain_name": "bitbucket.org/myaccount"},
-        )
-        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
-        with self.feature("organizations:integrations-issue-basic"):
-            for data in (
-                {"externalIssue": "https://other.example.org/myaccount/myrepo/issues/3"},
-                {
-                    "externalIssue": "https://bitbucket.org/myaccount/myrepo/issues/3",
-                    "repo": "myaccount/other-repo",
-                },
-            ):
-                response = self.client.put(path, data=data)
-                assert response.status_code == 400
-        assert not responses.calls
-        assert not GroupLink.objects.filter(group_id=self.group.id).exists()
-
     @mock.patch.object(ExampleIntegration, "get_issue")
     @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
     @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
@@ -602,6 +536,90 @@ class GroupIntegrationDetailsTest(APITestCase):
             call_arg = mock_record_failure.call_args_list[0][0][0]
             assert isinstance(call_arg, IntegrationError)
             assert call_arg.args == ("The whole operation was invalid",)
+
+    def _put_github_issue_with_error(self, status: int) -> None:
+        self.login_as(self.user)
+        integration = self.create_integration(
+            organization=self.organization,
+            provider="github",
+            external_id="github:1",
+            name="example",
+            metadata={
+                "domain_name": "github.com/example",
+                "access_token": "access-token",
+                "expires_at": "3000-01-01T00:00:00Z",
+            },
+        )
+        self.create_repo(name="example/repo", project=self.project, integration_id=integration.id)
+        responses.get(
+            "https://api.github.com/repos/example/repo/issues/321",
+            status=status,
+            json={"message": "error"},
+        )
+        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
+        with self.feature("organizations:integrations-issue-basic"):
+            response = self.client.put(path, data={"repo": "example/repo", "externalIssue": "321"})
+        assert response.status_code == 400, response.content
+
+    @responses.activate
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_put_github_issue_forbidden_halts(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._put_github_issue_with_error(403)
+
+        mock_record_failure.assert_not_called()
+        mock_record_halt.assert_called_once_with(
+            mock.ANY, extra={"broken_integration_reason": "unauthorized"}
+        )
+
+    @responses.activate
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_put_github_issue_not_found_halts(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._put_github_issue_with_error(404)
+
+        mock_record_failure.assert_not_called()
+        mock_record_halt.assert_called_once_with(
+            mock.ANY, extra={"broken_integration_reason": "not_found"}
+        )
+
+    @responses.activate
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_put_github_issue_server_error_fails(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._put_github_issue_with_error(500)
+
+        mock_record_halt.assert_not_called()
+        self.assert_metric_recorded(mock_record_failure, IntegrationError)
+
+    @mock.patch.object(
+        ExampleIntegration, "after_link_issue", side_effect=raise_integration_error_from_not_found
+    )
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_put_after_link_not_found_fails(
+        self, mock_record_failure: Any, mock_record_halt: Any, mock_after_link_issue: Any
+    ) -> None:
+        self.login_as(user=self.user)
+        org = self.organization
+        group = self.create_group()
+        integration = self.create_integration(
+            organization=org, provider="example", name="Example", external_id="example:1"
+        )
+
+        path = f"/api/0/organizations/{org.slug}/issues/{group.id}/integrations/{integration.id}/"
+        with self.feature("organizations:integrations-issue-basic"):
+            response = self.client.put(path, data={"externalIssue": "APP-123"})
+        assert response.status_code == 400
+
+        mock_record_halt.assert_not_called()
+        self.assert_metric_recorded(mock_record_failure, IntegrationError, "Not found")
 
     @mock.patch.object(ExampleIntegration, "after_link_issue")
     @mock.patch("sentry.issues.endpoints.group_integration_details.publish_action")
@@ -896,6 +914,62 @@ class GroupIntegrationDetailsTest(APITestCase):
                 IntegrationConfigurationError,
                 "Repository has no issue tracker.",
             )
+
+    def _post_gitlab_issue_with_error(self, error: ApiError) -> None:
+        self.login_as(self.user)
+        integration, _, _, _ = self.create_identity_integration(
+            user=self.user,
+            organization=self.organization,
+            integration_params={
+                "provider": "gitlab",
+                "external_id": "gitlab.example.com:group",
+                "metadata": {
+                    "base_url": "https://gitlab.example.com",
+                    "domain_name": "gitlab.example.com/group",
+                    "verify_ssl": True,
+                },
+            },
+            identity_params={
+                "external_id": "gitlab123",
+                "data": {"access_token": "access-token"},
+            },
+        )
+        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
+        with (
+            self.feature("organizations:integrations-issue-basic"),
+            mock.patch.object(GitLabApiClient, "create_issue", side_effect=error),
+        ):
+            response = self.client.post(
+                path, data={"project": "1", "title": "title", "description": "description"}
+            )
+        assert response.status_code == 400, response.content
+
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_post_gitlab_host_unreachable_halts(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._post_gitlab_issue_with_error(
+            ProxiedApiHostError(
+                "Unable to reach host: gitlab.example.com",
+                url="https://gitlab.example.com/api/v4/projects/1/issues",
+            )
+        )
+
+        mock_record_failure.assert_not_called()
+        mock_record_halt.assert_called_once_with(
+            mock.ANY, extra={"broken_integration_reason": "host_unreachable"}
+        )
+
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_post_gitlab_server_error_fails(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._post_gitlab_issue_with_error(ApiError("Internal Server Error", code=500))
+
+        mock_record_halt.assert_not_called()
+        self.assert_metric_recorded(mock_record_failure, IntegrationError)
 
     def test_post_feature_disabled(self) -> None:
         self.login_as(user=self.user)

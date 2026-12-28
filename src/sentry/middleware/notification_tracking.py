@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from django.core.cache import cache
 from django.http import HttpRequest
@@ -91,6 +92,9 @@ def _record_page_load(request: HttpRequest, response: HttpResponseBase) -> None:
         return
 
     notification_uuid = request.GET["notification_uuid"]
+    if _is_carried_over(request, notification_uuid):
+        return
+
     link = classify_link(request.get_full_path())
     dedupe_key = (
         f"notifications.tracking.page_load:{md5_text(notification_uuid, link, user.id).hexdigest()}"
@@ -115,3 +119,15 @@ def _record_page_load(request: HttpRequest, response: HttpResponseBase) -> None:
         link=link,
         user_id=user.id,
     )
+
+
+def _is_carried_over(request: HttpRequest, notification_uuid: str) -> bool:
+    """
+    Many frontend links copy the current query into their target, so pages reached from a
+    notification's landing page keep its tracking params. Sentry sets no `Referrer-Policy`, so
+    browsers send the previous page's full URL as `Referer` only for same-origin navigations, and
+    a `Referer` with the same `notification_uuid` means the user came from a page that already
+    had it.
+    """
+    referer_query = parse_qs(urlsplit(request.META.get("HTTP_REFERER", "")).query)
+    return notification_uuid in referer_query.get("notification_uuid", [])

@@ -1,10 +1,10 @@
 import {useEffect} from 'react';
+import {useNavigate} from 'react-router';
 import {useStore} from 'zustand';
 
 import {DEFAULT_APP_ROUTE} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 /**
  * This view is used when a user lands on the route `/` which historically
@@ -17,7 +17,7 @@ import {useNavigate} from 'sentry/utils/useNavigate';
  * TODO: There might be an edge case where user does not have `lastOrganization` set,
  * in which case we should load their list of organizations and make a decision
  */
-function AppRoot() {
+export default function AppRoot() {
   const lastOrganization = useStore(ConfigStore, state => state.lastOrganization);
   const navigate = useNavigate();
 
@@ -34,5 +34,3 @@ function AppRoot() {
 
   return null;
 }
-
-export default AppRoot;

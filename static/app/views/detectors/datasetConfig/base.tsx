@@ -20,6 +20,7 @@ import type {
   ExtrapolationMode,
 } from 'sentry/views/alerts/rules/metric/types';
 import type {FieldValue} from 'sentry/views/discover/table/types';
+import type {SamplingMode} from 'sentry/views/explore/hooks/useProgressiveQuery';
 
 import type {MetricDetectorInterval, MetricDetectorTimePeriod} from './utils/timePeriods';
 
@@ -57,6 +58,7 @@ interface DetectorSeriesQueryOptions {
   query: string;
   end?: string | null;
   extrapolationMode?: ExtrapolationMode;
+  samplingMode?: SamplingMode;
   start?: string | null;
   /**
    * Relative time period for the query. Example: '7d'.

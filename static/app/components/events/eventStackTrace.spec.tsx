@@ -83,27 +83,20 @@ describe('EventStackTrace', () => {
     });
   });
 
-  it('keeps native standalone traces alongside the selected thread and its exception', async () => {
-    const event = EventFixture({...eventWithThreads, platform: 'native'});
+  it.each(['native', 'python'])(
+    'shows the selected %s thread and its exception instead of the standalone trace',
+    async platform => {
+      const event = EventFixture({...eventWithThreads, platform});
 
-    render(<EventStackTrace event={event} group={group} projectSlug={project.slug} />);
+      render(<EventStackTrace event={event} group={group} projectSlug={project.slug} />);
 
-    expect(await screen.findByText('workerFunction')).toBeInTheDocument();
-    expect(screen.getAllByText('WorkerError')).toHaveLength(1);
-    expect(screen.getByText('standaloneFunction')).toBeInTheDocument();
-  });
+      expect(await screen.findByText('workerFunction')).toBeInTheDocument();
+      expect(screen.getAllByText('WorkerError')).toHaveLength(1);
+      expect(screen.queryByText('standaloneFunction')).not.toBeInTheDocument();
+    }
+  );
 
-  it('shows the selected thread and its exception instead of the non-native standalone trace', async () => {
-    const event = EventFixture({...eventWithThreads, platform: 'python'});
-
-    render(<EventStackTrace event={event} group={group} projectSlug={project.slug} />);
-
-    expect(await screen.findByText('workerFunction')).toBeInTheDocument();
-    expect(screen.getAllByText('WorkerError')).toHaveLength(1);
-    expect(screen.queryByText('standaloneFunction')).not.toBeInTheDocument();
-  });
-
-  it('starts native and thread sections collapsed and allows expanding both', async () => {
+  it('starts the thread section collapsed and allows expanding it', async () => {
     const event = EventFixture({...eventWithThreads, platform: 'native'});
 
     render(
@@ -115,12 +108,8 @@ describe('EventStackTrace', () => {
       />
     );
 
-    await userEvent.click(
-      screen.getAllByRole('button', {name: 'View Stack Trace Section'})[0]!
-    );
     await userEvent.click(screen.getByRole('button', {name: 'View Stack Trace Section'}));
 
     expect(await screen.findByText('workerFunction')).toBeVisible();
-    expect(screen.getByText('standaloneFunction')).toBeVisible();
   });
 });

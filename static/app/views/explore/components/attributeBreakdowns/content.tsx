@@ -1,11 +1,11 @@
 import {parseAsString} from 'nuqs';
 
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {
   useQueryParamsQuery,
   useQueryParamsVisualizes,
 } from 'sentry/views/explore/queryParams/context';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 import {getSpansHeatMapYAxis} from 'sentry/views/explore/spans/charts/spansHeatMap';
 import {useSpansDataset} from 'sentry/views/explore/spans/spansQueryParams';
 
@@ -22,7 +22,7 @@ export function AttributeBreakdownsContent() {
   const dataset = useSpansDataset();
 
   const query = useQueryParamsQuery();
-  const {extrapolate} = loadQueryParamsFromLocation(COHORT_QUERY_PARSERS, location);
+  const {extrapolate} = loadQueryParams(COHORT_QUERY_PARSERS, location.query);
 
   if (chartSelection) {
     const visualize = visualizes[chartSelection.chartIndex];

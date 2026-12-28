@@ -17,6 +17,9 @@ import {pathToFileURL} from 'node:url';
  *   new release rebuilds the PR's branch from the default branch. When someone
  *   has pushed their own commit to it, the branch is left alone with a warning,
  *   so the commit is not lost.
+ * - `auto-merge`: like `rolling-pr`, but each time it opens or updates the PR
+ *   it turns on GitHub auto-merge, so the PR merges once its required checks
+ *   pass. A bump that breaks the consumer's CI waits for a fix.
  */
 
 const PACKAGE = '@sentry/api';
@@ -35,6 +38,11 @@ const RELEASE_AGE_ENTRY = /^(\s+-\s*"@sentry\/api@)([^"]+)("\s*)$/m;
  * Return pnpm-workspace.yaml with `@sentry/api` pinned to `version`, in the
  * catalog and in `minimumReleaseAgeExclude`, which lets a fresh release
  * install. Throws when either entry is missing.
+ *
+ * `locking` is the workspace to update the lockfile with. It also keeps the
+ * current version excluded, because pnpm verifies the lockfile, which still
+ * has that version, before it resolves the new pin. Without it, a release
+ * that replaces another one published within a day fails that check.
  */
 export function pinSentryApi(workspace, version) {
   for (const [pattern, name] of [
@@ -48,12 +56,15 @@ export function pinSentryApi(workspace, version) {
       );
     }
   }
-  const catalog = CATALOG_ENTRY.exec(workspace);
-  return {
-    current: catalog[2],
-    workspace: workspace
+  const current = CATALOG_ENTRY.exec(workspace)[2];
+  const pinExcluding = excluded =>
+    workspace
       .replace(CATALOG_ENTRY, (_, key) => `${key}${version}`)
-      .replace(RELEASE_AGE_ENTRY, (_, start, _old, end) => `${start}${version}${end}`),
+      .replace(RELEASE_AGE_ENTRY, (_, start, _old, end) => `${start}${excluded}${end}`);
+  return {
+    current,
+    workspace: pinExcluding(version),
+    locking: pinExcluding(`${current} || ${version}`),
   };
 }
 
@@ -101,18 +112,18 @@ const PINS = {
     file: WORKSPACE,
     version: source => pinSentryApi(source, '0.0.0').current,
     write: version => {
-      writeFileSync(
-        WORKSPACE,
-        pinSentryApi(readFileSync(WORKSPACE, 'utf8'), version).workspace
-      );
+      const {workspace, locking} = pinSentryApi(readFileSync(WORKSPACE, 'utf8'), version);
+      writeFileSync(WORKSPACE, locking);
       run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], {
         stdio: ['ignore', 'inherit', 'inherit'],
       });
+      // The lockfile doesn't record the exclusions, so it stays valid.
+      writeFileSync(WORKSPACE, workspace);
     },
   },
 };
 
-const MODES = ['merge', 'rolling-pr'];
+const MODES = ['merge', 'rolling-pr', 'auto-merge'];
 
 /** The validated `BUMP_PIN` and `BUMP_MODE` settings, and the commit author. */
 export function readConfig(env) {
@@ -193,7 +204,7 @@ function bumpAndMerge(pin, author, latest, title) {
   run('gh', ['pr', 'merge', branch, '--squash', '--admin', '--delete-branch']);
 }
 
-/** Keep one unmerged PR on the newest release. */
+/** Keep one PR on the newest release, and return what `planBump` chose. */
 function bumpRollingPr(pin, author, latest, current, title, body) {
   const pr = openPr(ROLLING_BRANCH);
   // The remote branch's commit, or empty when it does not exist. Pushing with
@@ -224,13 +235,13 @@ function bumpRollingPr(pin, author, latest, current, title, body) {
   const plan = planBump({latest, main: current, branch, foreignCommits});
   if (plan === 'none') {
     console.log(`${PACKAGE} ${latest} is already pinned${branch ? ` in #${pr}` : ''}.`);
-    return;
+    return plan;
   }
   if (plan === 'keep') {
     console.log(
       `::warning::#${pr} has commits not made by this script, so it stays on ${PACKAGE} ${branch}. Rebase it onto ${latest} by hand, or close it to let the next run open a new one.`
     );
-    return;
+    return plan;
   }
 
   console.log(`Pinning ${PACKAGE} ${latest} (the default branch has ${current}).`);
@@ -257,6 +268,7 @@ function bumpRollingPr(pin, author, latest, current, title, body) {
       body,
     ]);
   }
+  return plan;
 }
 
 function main() {
@@ -278,14 +290,19 @@ function main() {
     bumpAndMerge(pin, author, latest, `Bump ${PACKAGE} to ${latest}`);
     return;
   }
-  bumpRollingPr(
+  const autoMerge = mode === 'auto-merge';
+  const plan = bumpRollingPr(
     pin,
     author,
     latest,
     current,
     `chore(deps): Bump ${PACKAGE} to ${latest}`,
-    `Pins ${PACKAGE} to ${release}, so CI checks this repository against the release. getsentry/sentry's \`bump-sentry-api-consumer.yml\` updates this PR when a newer release ships and never merges it.`
+    `Pins ${PACKAGE} to ${release}, so CI checks this repository against the release. getsentry/sentry's \`bump-sentry-api-consumer.yml\` updates this PR when a newer release ships and ${autoMerge ? 'merges it once its required checks pass' : 'never merges it'}.`
   );
+  if (autoMerge && (plan === 'open' || plan === 'update')) {
+    // With a merge queue, GitHub queues the PR instead and ignores --squash.
+    run('gh', ['pr', 'merge', ROLLING_BRANCH, '--auto', '--squash']);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

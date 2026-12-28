@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 from django.db import connections, router
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -23,10 +23,15 @@ from sentry.incidents.typings.metric_detector import (
 from sentry.integrations.slack.message_builder.routing import decode_action_id
 from sentry.integrations.slack.message_builder.types import SlackAction
 from sentry.integrations.types import IntegrationProviderSlug
-from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.investigations.models import WorkflowRun
 from sentry.models.activity import Activity
 from sentry.models.groupopenperiod import GroupOpenPeriod
-from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookStatus
+from sentry.notebooks.models import (
+    Notebook,
+    NotebookSourceType,
+    NotebookStatus,
+    NotebookWorkflowRun,
+)
 from sentry.notifications.models.notificationaction import ActionTarget
 from sentry.notifications.notification_action.registry import metric_alert_handler_registry
 from sentry.notifications.notification_action.utils import (
@@ -34,6 +39,8 @@ from sentry.notifications.notification_action.utils import (
     metric_alert_notification_data_factory,
 )
 from sentry.notifications.platform.templates.metric_alert import MetricAlertNotificationData
+from sentry.notifications.platform.tracking import TRACKING_KILLSWITCH_OPTION_KEY
+from sentry.notifications.platform.types import NotificationSource
 from sentry.seer.models.workflow import SeerWorkflowRunExecution, SeerWorkflowStrategy
 from sentry.seer.workflows.breached_metrics import (
     MetricAlertDefinition,
@@ -42,6 +49,7 @@ from sentry.seer.workflows.breached_metrics import (
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.types.activity import ActivityType
 from sentry.workflow_engine.models import Action, Condition
@@ -111,7 +119,7 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
             "created_by": self.user,
             "title": "Metric investigation",
             "source_type": NotebookSourceType.METRIC_OPEN_PERIOD,
-            "source_key": f"metric_open_period:{self.group.id}:{self.open_period.id}",
+            "source_key": f"v2:metric_open_period:{self.group.id}:{self.open_period.id}",
             "source_revision": 1,
         }
         kwargs.update(overrides)
@@ -153,6 +161,7 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
             payload = mock_client.return_value.chat_postMessage.call_args.kwargs
         return payload["attachments"][0]["blocks"]
 
+    @override_options({TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.METRIC_ALERT]})
     def test_send_alert_via_platform_includes_workflow_link(self) -> None:
         blocks = self._send_platform_alert_and_get_blocks(self._invocation())
 
@@ -194,10 +203,13 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
     @with_feature(["organizations:investigations", "organizations:investigations-slack"])
     def test_unrelated_investigations_do_not_supply_link(self) -> None:
         self._create_investigation(
-            source_key=f"metric_open_period:{self.group.id + 1}:{self.open_period.id}"
+            source_key=f"v2:metric_open_period:{self.group.id + 1}:{self.open_period.id}"
         )
         self._create_investigation(
-            source_key=f"metric_open_period:{self.group.id}:{self.open_period.id + 1}"
+            source_key=f"v2:metric_open_period:{self.group.id}:{self.open_period.id + 1}"
+        )
+        self._create_investigation(
+            source_key=f"metric_open_period:{self.group.id}:{self.open_period.id}"
         )
         self._create_investigation(organization=self.create_organization())
 
@@ -205,8 +217,16 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
 
     def test_completed_investigation_uses_one_data_query(self) -> None:
         notebook = self._create_investigation()
-        self.create_investigation_orchestration_run(
-            notebook, status=InvestigationOrchestrationStatus.COMPLETED
+        run = WorkflowRun.objects.create(
+            organization=self.organization,
+            uuid=uuid.uuid4(),
+            request_id=uuid.uuid4(),
+            user_id=self.user.id,
+            definition={"name": "breached_metrics"},
+            checkpoint={"status": "succeeded"},
+        )
+        NotebookWorkflowRun.objects.create(
+            organization=self.organization, notebook=notebook, run_id=run.uuid
         )
         expected_url = notebook.get_absolute_url()
         connection = connections[router.db_for_read(Notebook)]
@@ -268,9 +288,9 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
         [
             "organizations:investigations",
             "organizations:investigations-slack",
-            "organizations:service-accounts",
         ]
     )
+    @override_options({TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.METRIC_ALERT]})
     def test_send_alert_links_automation_output_for_exact_period(self) -> None:
         earlier_period = OpenPeriodContext.from_group(self.group)
         now = timezone.now()
@@ -289,7 +309,9 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
         self.detector.update(workflow_condition_group=conditions)
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         config = Factories.create_seer_workflow_config(
             self.organization,
@@ -310,9 +332,7 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
             action_id=1,
         )
 
-        with patch(
-            "sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay"
-        ):
+        with patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay"):
             error = MetricAlertDefinition().start_investigation(config, inputs, execution)
 
         assert error is None

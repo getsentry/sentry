@@ -27,16 +27,35 @@ if [ ! -f "$SPEC_DIR/openapi-derefed.json" ]; then
   exit 1
 fi
 
+# Craft refuses to cut a release while one is pending. When that release
+# merges into master, the run for the merge releases whatever landed meanwhile.
+branches=$(timeout 60 git ls-remote --heads origin "refs/heads/${tag_prefix%@}/release/*")
+
+# Fetch the tags after listing the branches, as Craft reads them: a release
+# tags its commit before its branch goes away, so a finished release always
+# shows up as tagged. The checkout's tags can predate a release that finished
+# while this run waited.
+timeout 120 git fetch --quiet --force --tags origin
+
+# Like Craft, count only untagged release branches as pending. A tagged one
+# is a finished release whose branch was left behind, and Craft ignores it.
+pending=''
+while read -r _ ref; do
+  [ -n "$ref" ] || continue
+  tag="$tag_prefix${ref#"refs/heads/${tag_prefix%@}/release/"}"
+  if ! git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+    pending="$pending $ref"
+  fi
+done <<BRANCHES
+$branches
+BRANCHES
+if [ -n "$pending" ]; then
+  skip "A release is still pending:$pending"
+fi
+
 # Automatic releases start after a person cuts the first one from here.
 if ! base=$(git describe --tags --abbrev=0 --match "$tag_prefix*" 2>/dev/null); then
   skip "No $tag_prefix release yet. Cut the first one with the Release workflow."
-fi
-
-# Craft refuses to cut a release while one is pending. When that release
-# merges into master, the run for the merge releases whatever landed meanwhile.
-pending=$(git ls-remote --heads origin "refs/heads/${tag_prefix%@}/release/*")
-if [ -n "$pending" ]; then
-  skip "A release is still pending: $pending"
 fi
 
 # Craft takes the next version from the latest tag in HEAD's history. A newer
@@ -97,11 +116,20 @@ else
   package_changed=true
 fi
 
-# Spec updates are minor releases, as they were in sentry-api-schema. Package
-# changes take craft's bump from their commits. RPC schema changes alone are
-# patches.
+# Spec updates are minor releases, as they were in sentry-api-schema, unless a
+# breaking change since the last release makes them a major: a minor must not
+# remove exports. Package changes take craft's bump from their commits. RPC
+# schema changes alone are patches.
 if [ "$spec_changed" = true ]; then
-  bump='minor'
+  head=$(git rev-parse HEAD)
+  breaking=$(timeout 120 node "$package_dir/test/consumers/pending-major.mjs" "$base" "$head")
+  if [ -n "$breaking" ]; then
+    printf '::notice::Breaking changes since %s make this a major.\n' "$base"
+    printf '%s\n' "$breaking"
+    bump='major'
+  else
+    bump='minor'
+  fi
 elif [ "$package_changed" = true ]; then
   bump='auto'
 elif [ "$rpc_changed" = true ]; then

@@ -927,6 +927,12 @@ class EventsSnubaSearchTestCases(EventsDatasetTestSetup):
         results = self.make_query([self.project], search_filter_query="times_seen:<=1")
         assert set(results) == {self.group2}
 
+        results = self.make_query([self.project], search_filter_query="!times_seen:2")
+        assert set(results) == {self.group2}
+
+        results = self.make_query([self.project], search_filter_query="has:times_seen")
+        assert set(results) == {self.group1, self.group2}
+
     def test_last_seen_filter(self) -> None:
         results = self.make_query(
             search_filter_query="lastSeen:>=%s" % date_to_query_format(self.group1.last_seen)

@@ -64,7 +64,7 @@ function UsageBreakdownField({
 }: {
   field: React.ReactNode;
   value: React.ReactNode;
-  help?: React.ReactNode;
+  help?: string;
 }) {
   return (
     <Stack gap="sm">
@@ -166,9 +166,9 @@ function UsageBreakdownInfo({
                   )}
                 </Fragment>
               }
-              help={tct(
-                "The amount of [budgetTerm] you've used so far on this product in the current month.",
-                {budgetTerm: displayBudgetName(plan)}
+              help={t(
+                "The amount of %s you've used so far on this product in the current month.",
+                displayBudgetName(plan)
               )}
             />
           )}
@@ -188,7 +188,7 @@ function UsageBreakdownInfo({
   );
 }
 
-function DataCategoryUsageBreakdownInfo({
+export function DataCategoryUsageBreakdownInfo({
   subscription,
   category,
   metricHistory,
@@ -269,7 +269,7 @@ function DataCategoryUsageBreakdownInfo({
   );
 }
 
-function ReservedBudgetUsageBreakdownInfo({
+export function ReservedBudgetUsageBreakdownInfo({
   subscription,
   reservedBudget,
   activeProductTrial,
@@ -284,7 +284,7 @@ function ReservedBudgetUsageBreakdownInfo({
 
   const platformReservedField = onTrialOrSponsored
     ? tct('[planName] plan', {planName: plan.name})
-    : tct('[productName] monthly credits', {
+    : tct('[productName] monthly credit', {
         productName: toTitleCase(reservedBudget.productName, {allowInnerUpperCase: true}),
       });
   const formattedPlatformReserved = displayPriceWithCents({
@@ -330,5 +330,3 @@ function ReservedBudgetUsageBreakdownInfo({
     />
   );
 }
-
-export {DataCategoryUsageBreakdownInfo, ReservedBudgetUsageBreakdownInfo};

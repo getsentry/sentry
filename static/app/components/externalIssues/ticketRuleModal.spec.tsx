@@ -3,12 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import type {JsonFormAdapterFieldConfig} from 'sentry/components/backendJsonFormAdapter/types';
@@ -16,7 +11,6 @@ import type {IssueAlertRuleAction} from 'sentry/types/alerts';
 
 import {TicketRuleModal} from './ticketRuleModal';
 
-jest.unmock('sentry/utils/recreateRoute');
 const defaultIssueConfig = [
   {
     name: 'project',
@@ -94,7 +88,6 @@ describe('ProjectAlerts -> TicketRuleModal', () => {
         Body={ModalBody}
         Header={makeClosableHeader(closeModal)}
         Footer={ModalFooter}
-        CloseButton={makeCloseButton(closeModal)}
         closeModal={closeModal}
         link=""
         ticketType=""
@@ -226,7 +219,6 @@ describe('ProjectAlerts -> TicketRuleModal', () => {
           Body={ModalBody}
           Header={makeClosableHeader(closeModal)}
           Footer={ModalFooter}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           link=""
           ticketType=""
@@ -442,7 +434,6 @@ describe('ProjectAlerts -> TicketRuleModal', () => {
           Body={ModalBody}
           Header={makeClosableHeader(closeModal)}
           Footer={ModalFooter}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           link=""
           ticketType=""

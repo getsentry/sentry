@@ -127,6 +127,9 @@ class AuthenticationForm(forms.Form):
             )
             raise forms.ValidationError(self.error_messages["rate_limited"])
 
+        # Before authenticating, so that the error does not depend on the credentials.
+        self.check_for_test_cookie()
+
         self.user_cache = authenticate(username=username, password=password)
         if self.user_cache is None:
             raise forms.ValidationError(
@@ -138,7 +141,6 @@ class AuthenticationForm(forms.Form):
             record_suspended_user_rejection("web_login")
             raise forms.ValidationError(self.error_messages["suspended"])
 
-        self.check_for_test_cookie()
         return self.cleaned_data
 
     def check_for_test_cookie(self) -> None:

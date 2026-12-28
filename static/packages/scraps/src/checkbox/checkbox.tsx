@@ -3,6 +3,7 @@ import {useCallback} from 'react';
 import isPropValid from '@emotion/is-prop-valid';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
+import type {DistributedOmit} from 'type-fest';
 
 import type {FormSize} from '@sentry/scraps/theme';
 import {Tooltip, useDisabledTooltip, type TooltipProps} from '@sentry/scraps/tooltip';
@@ -86,7 +87,7 @@ export interface CheckboxProps extends Omit<
    */
   size?: FormSize;
   /** Tooltip shown on hover or focus. Requires a title when provided. */
-  tooltipProps?: Omit<TooltipProps, 'children' | 'skipWrapper'>;
+  tooltipProps?: DistributedOmit<TooltipProps, 'children' | 'skipWrapper'>;
 }
 
 function preventInteraction(event: React.SyntheticEvent): void {
@@ -131,7 +132,7 @@ export function Checkbox({
       readOnly={props.readOnly}
       {...wrapperProps}
     >
-      <Tooltip skipWrapper {...tooltipProps} title={tooltipProps?.title}>
+      <Tooltip skipWrapper {...(tooltipProps ?? {title: undefined})}>
         <NativeHiddenCheckbox
           ref={mergeRefs(nativeCheckBoxRef, ref)}
           checked={checked !== 'indeterminate' && checked}

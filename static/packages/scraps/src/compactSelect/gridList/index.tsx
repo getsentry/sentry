@@ -73,7 +73,7 @@ interface GridListProps<T extends ListItemBase>
  * inside. Grid lists allow users to focus on those child elements (using the Arrow
  * Left/Right keys) and interact with them, which isn't possible with list boxes.
  */
-function GridList<T extends ListItemBase>({
+export function GridList<T extends ListItemBase>({
   listState,
   size = 'md',
   label,
@@ -172,5 +172,3 @@ function GridList<T extends ListItemBase>({
     </ReserveLeadingSlot>
   );
 }
-
-export {GridList};

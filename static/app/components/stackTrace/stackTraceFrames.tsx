@@ -4,10 +4,10 @@ import styled from '@emotion/styled';
 import {Container} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {displayRawContent as rawStacktraceContent} from 'sentry/components/events/interfaces/crashContent/stackTrace/rawContent';
 import {t} from 'sentry/locale';
 
 import {StackTraceFrameRow} from './frame/frameRow';
+import {displayRawContent as rawStacktraceContent} from './rawContent';
 import {RawStackTraceText} from './rawStackTrace';
 import {useStackTraceContext, useStackTraceViewState} from './stackTraceContext';
 import type {StackTraceFrameHeaderProps} from './types';

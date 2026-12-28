@@ -73,14 +73,15 @@ export async function handleEnroll(challengeData: ChallengeData) {
  * Perform a WebAuthn assertion (login) using an existing credential.
  */
 export async function handleSign(
-  challengeData: Pick<ChallengeData, 'webAuthnAuthenticationData'>
+  challengeData: Pick<ChallengeData, 'webAuthnAuthenticationData'>,
+  signal?: AbortSignal
 ) {
   if (!challengeData.webAuthnAuthenticationData) {
     return null;
   }
   const binaryChallenge = base64urlToUint8(challengeData.webAuthnAuthenticationData);
   const options = decode<PublicKeyCredentialRequestOptions>(binaryChallenge);
-  const credential = await navigator.credentials.get({publicKey: options});
+  const credential = await navigator.credentials.get({publicKey: options, signal});
 
   if (!isPublicKeyCredential(credential)) {
     return null;

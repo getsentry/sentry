@@ -21,7 +21,11 @@ from fixtures.seer.webhooks import MOCK_GROUP_ID, MOCK_RUN_ID
 from sentry.integrations.slack.message_builder.routing import decode_action_id
 from sentry.integrations.slack.message_builder.types import SlackAction
 from sentry.models.organization import Organization
-from sentry.notifications.platform.service import NotificationService
+from sentry.notifications.platform.service import (
+    NotificationService,
+    deserialize_notification_data,
+    serialize_notification_data,
+)
 from sentry.notifications.platform.slack.provider import SlackNotificationProvider, SlackRenderable
 from sentry.notifications.platform.slack.renderers.seer import AUTOFIX_CONFIG, SeerSlackRenderer
 from sentry.notifications.platform.slack.renderers.seer_agent_write_approval import (
@@ -40,20 +44,28 @@ from sentry.notifications.platform.templates.seer import (
     SeerAgentResponse,
     SeerAgentWriteApproval,
     SeerAutofixCodeChange,
+    SeerAutofixError,
     SeerAutofixOutOfCredits,
     SeerAutofixOutOfCreditsTemplate,
     SeerAutofixPullRequest,
+    SeerAutofixStopped,
     SeerAutofixUpdate,
+    SeerAutomationRunStartedTemplate,
     SeerInvestigationConclusionTemplate,
     SeerInvestigationError,
     SeerInvestigationErrorTemplate,
+    SeerInvestigationNextStepsTemplate,
     SeerInvestigationProgress,
     SeerInvestigationStarted,
     SeerInvestigationStartedTemplate,
     SeerInvestigationStatus,
     SeerInvestigationStatusTemplate,
 )
-from sentry.notifications.platform.tracking import NotificationLink, NotificationLinkDecorator
+from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
+    NotificationLink,
+    NotificationLinkDecorator,
+)
 from sentry.notifications.platform.types import (
     NotificationData,
     NotificationProviderKey,
@@ -64,6 +76,7 @@ from sentry.seer.agent.client_models import RepoPRState
 from sentry.seer.autofix.utils import AutofixStoppingPoint
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.options import override_options
+from sentry.utils import json
 
 
 def link_decorator(data: NotificationData) -> NotificationLinkDecorator:
@@ -128,12 +141,7 @@ class SeerSlackRendererTest(TestCase):
         assert isinstance(section_block.accessory, LinkButtonElement)
         assert section_block.accessory.url == data.group_link
 
-    @override_options(
-        {
-            "notifications.tracking.sources": ["seer-autofix-update"],
-            "system.url-prefix": "https://sentry.io",
-        }
-    )
+    @override_options({"system.url-prefix": "https://sentry.io"})
     def test_render_footer_blocks_decorates_group_link(self) -> None:
         data = self._create_update(AutofixStoppingPoint.ROOT_CAUSE)
         decorator = link_decorator(data)
@@ -220,6 +228,7 @@ class SeerSlackRendererTest(TestCase):
         assert element.text is not None
         assert element.text.text == "Fix with Seer"
         assert element.value == AutofixStoppingPoint.ROOT_CAUSE.value
+        assert "style" not in element.to_dict()
 
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
@@ -246,6 +255,7 @@ class SeerSlackRendererTest(TestCase):
         # Second button is trigger for next stage
         assert isinstance(actions_block.elements[1], ButtonElement)
         assert actions_block.elements[1].value == AutofixStoppingPoint.SOLUTION.value
+        assert actions_block.elements[1].style == "primary"
 
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
@@ -290,7 +300,7 @@ class SeerSlackRendererTest(TestCase):
         routing = [decode_action_id(button.action_id or "") for button in pr_buttons]
         assert [r.action for r in routing] == [SlackAction.SEER_AUTOFIX_VIEW_PR] * 2
         assert [r.organization_id for r in routing] == [data.organization_id] * 2
-        assert [r.suffix for r in routing] == ["123", "456"]
+        assert [r.suffix for r in routing] == ["0-123", "1-456"]
 
     def test_render_autofix_update_root_cause_with_handoff_target(self) -> None:
         data = self._create_update(
@@ -311,6 +321,76 @@ class SeerSlackRendererTest(TestCase):
         assert handoff_button.text.text == "Hand off to Cursor"
         assert handoff_button.action_id is not None
         assert handoff_button.action_id.startswith("seer_autofix_handoff::")
+
+    def test_render_autofix_update_stacks_earlier_sections(self) -> None:
+        root_cause = self._create_update(
+            current_point=AutofixStoppingPoint.ROOT_CAUSE,
+            summary="RC",
+            handoff_target="cursor_background_agent",
+        )
+        coding = self._create_update(
+            current_point=AutofixStoppingPoint.CODE_CHANGES,
+            changes=[
+                {
+                    "repo_name": "getsentry/sentry",
+                    "diff": "+fix",
+                    "description": "Fix it",
+                    "title": "fix: Fix it",
+                }
+            ],
+        )
+        data = self._create_update(
+            current_point=AutofixStoppingPoint.OPEN_PR,
+            pull_requests=[{"pr_number": 123, "pr_url": "https://github.com/org/repo/pull/123"}],
+        ).copy(update={"earlier_stages": [root_cause, coding]})
+
+        blocks = SeerSlackRenderer._render_autofix_update(data, link_decorator(data))["blocks"]
+
+        headings = [config["heading"] for config in AUTOFIX_CONFIG.values()]
+        assert [
+            b.text.text
+            for b in blocks
+            if isinstance(b, SectionBlock) and b.text and b.text.text in headings
+        ] == [
+            AUTOFIX_CONFIG[AutofixStoppingPoint.ROOT_CAUSE]["heading"],
+            AUTOFIX_CONFIG[AutofixStoppingPoint.CODE_CHANGES]["heading"],
+            AUTOFIX_CONFIG[AutofixStoppingPoint.OPEN_PR]["heading"],
+        ]
+        assert blocks[0].block_id is not None
+        assert json.loads(blocks[0].block_id) == {"issue": MOCK_GROUP_ID, "run_id": MOCK_RUN_ID}
+        (actions,) = [b for b in blocks if isinstance(b, ActionsBlock)]
+        assert [
+            e.text.text if isinstance(e, LinkButtonElement) and e.text else None
+            for e in actions.elements
+        ] == [
+            "View in Sentry",
+            "View PR (#123)",
+        ]
+
+    def test_autofix_update_with_earlier_round_trips(self) -> None:
+        data = self._create_update(current_point=AutofixStoppingPoint.CODE_CHANGES).copy(
+            update={
+                "earlier_stages": [
+                    self._create_update(
+                        current_point=AutofixStoppingPoint.ROOT_CAUSE,
+                        summary="RC",
+                        handoff_target="cursor_background_agent",
+                    )
+                ]
+            }
+        )
+        assert deserialize_notification_data(serialize_notification_data(data)) == data
+
+    def test_autofix_update_ending_round_trips(self) -> None:
+        for ending in (
+            SeerAutofixError(organization_id=1, error_message="Failed"),
+            SeerAutofixStopped(organization_id=1, reason="R", suggestion="S"),
+            SeerAutofixOutOfCredits(organization_id=1, denial_reason="daily_cap_exceeded"),
+        ):
+            data = self._create_update(current_point=AutofixStoppingPoint.ROOT_CAUSE).copy(
+                update={"ending": ending}
+            )
+            assert deserialize_notification_data(serialize_notification_data(data)) == data
 
     def test_render_autofix_update_root_cause_with_reasoning(self) -> None:
         data = self._create_update(
@@ -532,6 +612,7 @@ class SeerSlackRendererAgentTest(TestCase):
             summary=summary,
         )
 
+    @override_options({TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.SEER_AGENT_RESPONSE]})
     def test_render_agent_response_with_summary(self) -> None:
         seer_run = self.create_seer_run(
             organization=self.organization, seer_run_state_id=MOCK_RUN_ID
@@ -610,7 +691,7 @@ class SeerSlackRendererAgentTest(TestCase):
             pr_creation_error_code="out_of_credits",
         )
         assert SeerSlackRenderer._render_agent_pr_state(pr) == (
-            "Couldn't push to `acme/web`: your organization does not have enough Seer credits"
+            "Couldn't push to `acme/web`: your organization does not have enough Seer credit"
         )
 
     def test_render_agent_response_no_footer_when_url_not_set(self) -> None:
@@ -659,7 +740,28 @@ class SeerAgentWriteApprovalSlackRendererTest(TestCase):
         assert approve_button.value == "link_clicked"
 
 
+class SeerSlackRendererAutomationTest(TestCase):
+    @override_options({"system.url-prefix": "https://sentry.io"})
+    def test_render_automation_run_decorates_links(self) -> None:
+        template = SeerAutomationRunStartedTemplate()
+        data = template.example_data
+
+        renderable, links = NotificationService.render_template(
+            data=data, template=template, provider=SlackNotificationProvider
+        )
+
+        section = renderable["blocks"][0]
+        assert isinstance(section, SectionBlock)
+        assert section.text is not None
+        assert (
+            f"{data.automation_url}?referrer=seer-automation-run-started-slack" in section.text.text
+        )
+        assert f"notification_uuid={data.notification_uuid}" in section.text.text
+        assert links == {NotificationLink.SEER_AUTOMATION, NotificationLink.SEER_AUTOMATION_RUNS}
+
+
 class SeerSlackRendererInvestigationTest(TestCase):
+    @override_options({"system.url-prefix": "https://sentry.io"})
     def test_render_investigation_started_without_user(self) -> None:
         renderable, links = NotificationService.render_template(
             data=SeerInvestigationStarted(
@@ -670,12 +772,15 @@ class SeerSlackRendererInvestigationTest(TestCase):
             provider=SlackNotificationProvider,
         )
 
-        text = "Sentry started a Seer investigation for this alert."
-        assert renderable["text"] == text
+        assert renderable["text"] == "Sentry started a Seer investigation for this alert."
         (message,) = renderable["blocks"]
         assert isinstance(message, MarkdownBlock)
-        assert message.text == text
-        assert links == set()
+        assert message.text.startswith(
+            "Sentry started a [Seer investigation](https://example.sentry.io/seer/investigations/1/"
+            "?referrer=seer-investigation-started-slack"
+        )
+        assert message.text.endswith(") for this alert.")
+        assert links == {NotificationLink.INVESTIGATION}
 
     def test_render_investigation_started(self) -> None:
         renderable, _ = NotificationService.render_template(
@@ -688,18 +793,15 @@ class SeerSlackRendererInvestigationTest(TestCase):
             provider=SlackNotificationProvider,
         )
 
-        text = "<@U0123456789> started a Seer investigation for this alert."
-        assert renderable["text"] == text
+        assert renderable["text"] == ("<@U0123456789> started a Seer investigation for this alert.")
         (block,) = renderable["blocks"]
         assert isinstance(block, MarkdownBlock)
-        assert block.text == text
+        assert block.text.startswith(
+            "<@U0123456789> started a [Seer investigation]"
+            "(https://example.sentry.io/seer/investigations/1/"
+        )
 
-    @override_options(
-        {
-            "notifications.tracking.sources": ["seer-investigation-started"],
-            "system.url-prefix": "https://sentry.io",
-        }
-    )
+    @override_options({"system.url-prefix": "https://sentry.io"})
     def test_render_investigation_link_button(self) -> None:
         url = "https://example.sentry.io/seer/investigations/1/"
         data = NotificationData(
@@ -754,12 +856,7 @@ class SeerSlackRendererInvestigationTest(TestCase):
         assert isinstance(divider, DividerBlock)
         assert isinstance(actions, ActionsBlock)
 
-    @override_options(
-        {
-            "notifications.tracking.sources": ["seer-investigation-status"],
-            "system.url-prefix": "https://sentry.io",
-        }
-    )
+    @override_options({"system.url-prefix": "https://sentry.io"})
     def test_render_investigation_status_decorates_link(self) -> None:
         url = "https://acme.sentry.io/seer/investigations/1/"
 
@@ -863,12 +960,7 @@ class SeerSlackRendererInvestigationTest(TestCase):
 
         assert [block.type for block in renderable["blocks"]][-2:] == ["rich_text", "task_card"]
 
-    @override_options(
-        {
-            "notifications.tracking.sources": ["seer-investigation-conclusion"],
-            "system.url-prefix": "https://sentry.io",
-        }
-    )
+    @override_options({"system.url-prefix": "https://sentry.io"})
     def test_render_investigation_conclusion(self) -> None:
         template = SeerInvestigationConclusionTemplate()
         data = template.example_data
@@ -888,6 +980,7 @@ class SeerSlackRendererInvestigationTest(TestCase):
         assert next_step.text.text == (
             f"*Suggested next step:* {data.next_step['title']}\n{data.next_step['rationale']}"
         )
+        assert next_step.expand is True
         assert isinstance(divider, DividerBlock)
         assert isinstance(actions, ActionsBlock)
         (button,) = actions.elements
@@ -901,6 +994,25 @@ class SeerSlackRendererInvestigationTest(TestCase):
         assert button.style == "primary"
         assert button.value == "link_clicked"
         assert links == {NotificationLink.INVESTIGATION}
+
+    def test_render_investigation_next_steps(self) -> None:
+        template = SeerInvestigationNextStepsTemplate()
+        data = template.example_data
+
+        renderable, _ = NotificationService.render_template(
+            data=data, template=template, provider=SlackNotificationProvider
+        )
+
+        assert renderable["text"] == "Here's what you should do next:"
+        heading, *steps = renderable["blocks"]
+        assert isinstance(heading, SectionBlock)
+        assert heading.expand is None
+        assert len(steps) == len(data.next_steps)
+        for index, (block, step) in enumerate(zip(steps, data.next_steps), start=1):
+            assert isinstance(block, SectionBlock)
+            assert block.text is not None
+            assert block.text.text == f"*{index}. {step['title']}*\n{step['rationale']}"
+            assert block.expand is True
 
     def test_render_investigation_conclusion_with_only_a_summary(self) -> None:
         template = SeerInvestigationConclusionTemplate()

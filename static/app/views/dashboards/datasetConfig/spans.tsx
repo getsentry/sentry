@@ -1,9 +1,8 @@
-import pickBy from 'lodash/pickBy';
-
 import {Link} from '@sentry/scraps/link';
 
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import type {EventsTableData, TableData} from 'sentry/utils/discover/discoverQuery';
 import {emptyStringValue} from 'sentry/utils/discover/emptyFieldValues';
@@ -45,7 +44,6 @@ import type {FieldValueOption} from 'sentry/views/discover/table/queryField';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {useTraceItemSearchQueryBuilderProps} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   hasConditionalAggregateFilter,
   withBaseConditionalAggregateField,
@@ -309,7 +307,11 @@ function getGroupByFieldOptions(organization: Organization, tags?: TagCollection
 
   const filterGroupByOptions = (option: FieldValueOption) => !yAxisFilter(option);
 
-  return pickBy(primaryFieldOptions, filterGroupByOptions);
+  return Object.fromEntries(
+    Object.entries(primaryFieldOptions).filter(([, option]) =>
+      filterGroupByOptions(option)
+    )
+  );
 }
 
 // Filters the primary options in the sort by selector

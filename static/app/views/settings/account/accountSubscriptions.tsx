@@ -40,7 +40,7 @@ const subscriptionsOptions = apiOptions.as<Subscription[]>()(
   {path: {userId: 'me'}, staleTime: 2 * 60 * 1000}
 );
 
-function AccountSubscriptions() {
+export default function AccountSubscriptions() {
   const {
     data: subscriptions = [],
     isPending,
@@ -67,7 +67,7 @@ function AccountSubscriptions() {
 
   subGroups.sort(([a], [b]) => a[0]?.localeCompare(b[0]!)!);
 
-  const subscriptionText = t('Subscriptions');
+  const subscriptionText = t('Marketing Emails');
   return (
     <div>
       <SentryDocumentTitle title={subscriptionText} />
@@ -206,5 +206,3 @@ function AccountSubscriptions() {
     </div>
   );
 }
-
-export default AccountSubscriptions;

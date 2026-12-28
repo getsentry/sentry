@@ -5,6 +5,8 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getEndpointQueryDatetime} from 'sentry/views/organizationStats/usageStatsOrg';
 
+import {displayPriceWithCents} from 'getsentry/utils/billing';
+
 type SeerUsageGroup = {
   by: {category: string; feature: string};
   series: {credits: number[]};
@@ -113,12 +115,13 @@ export function getProductColors(
 }
 
 /**
- * Whole credits, because a credit bills one cent. Usage below half a credit
- * shows as "<1" rather than a misleading 0.
+ * Credits as dollars, at one cent per credit. The stats don't include the
+ * credit price, and members without `org:billing` can't read it. Usage below
+ * half a cent shows as "<$0.01" rather than a misleading $0.00.
  */
-export function formatCredits(credits: number): string {
+export function formatCreditsAsDollars(credits: number): string {
   if (credits > 0 && credits < 0.5) {
-    return '<1';
+    return '<$0.01';
   }
-  return Math.round(credits).toLocaleString();
+  return displayPriceWithCents({cents: Math.round(credits)});
 }

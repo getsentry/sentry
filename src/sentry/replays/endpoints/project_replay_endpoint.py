@@ -1,15 +1,22 @@
 from typing import Any
 
 from rest_framework.exceptions import NotFound, ParseError, PermissionDenied
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 
 from sentry import features
 from sentry.api.api_owners import ApiOwner
-from sentry.api.bases.project import ProjectEndpoint
+from sentry.api.bases.project import ProjectEndpoint, ProjectPermission
 from sentry.exceptions import InvalidSearchQuery
 from sentry.models.project import Project
 from sentry.replays.permissions import has_replay_permission
 from sentry.search.utils import validate_event_id
+
+
+class ProjectReplayPermission(ProjectPermission):
+    scope_map = {
+        "GET": ["project:read", "project:write", "project:admin", "replay:read"],
+    }
 
 
 class ProjectReplayEndpoint(ProjectEndpoint):
@@ -22,6 +29,7 @@ class ProjectReplayEndpoint(ProjectEndpoint):
     """
 
     owner = ApiOwner.DATA_BROWSING
+    permission_classes: tuple[type[BasePermission], ...] = (ProjectReplayPermission,)
 
     def convert_args(
         self, request: Request, *args: Any, **kwargs: Any

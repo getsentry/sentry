@@ -7,11 +7,13 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {useGroupByFields} from 'sentry/views/explore/hooks/useGroupByFields';
 import {useValidatedGroupBys} from 'sentry/views/explore/hooks/useValidatedGroupBys';
 import {HiddenTraceMetricGroupByFields} from 'sentry/views/explore/metrics/constants';
+import {useHiddenTraceMetricFields} from 'sentry/views/explore/metrics/hooks/useHiddenTraceMetricFields';
 import {useValidateMetricsTab} from 'sentry/views/explore/metrics/hooks/useValidateMetricsTab';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
@@ -19,7 +21,6 @@ import {
   useQueryParamsGroupBys,
   useSetQueryParamsGroupBys,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {mergeValidatedGroupByTags} from 'sentry/views/explore/utils/groupByValidation';
 import {sortSearchedAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';
 import {
@@ -76,6 +77,10 @@ export function GroupBySelector({
   });
 
   const traceMetricFilter = createTraceMetricFilter(traceMetric);
+  const hiddenFields = useHiddenTraceMetricFields(
+    [traceMetric],
+    HiddenTraceMetricGroupByFields
+  );
 
   const {data, isLoading} = useQuery({
     ...traceItemAttributeKeysOptions({
@@ -96,7 +101,7 @@ export function GroupBySelector({
     );
     const visibleNumberTags = Object.fromEntries(
       Object.entries(data?.numberAttributes ?? {}).filter(
-        ([key]) => !HiddenTraceMetricGroupByFields.includes(key)
+        ([key]) => !hiddenFields.includes(key)
       )
     );
     const visibleStringTags = Object.fromEntries(
@@ -118,6 +123,7 @@ export function GroupBySelector({
     data?.numberAttributes,
     data?.stringAttributes,
     groupBys,
+    hiddenFields,
     validatedSearchQueryData?.field,
   ]);
 

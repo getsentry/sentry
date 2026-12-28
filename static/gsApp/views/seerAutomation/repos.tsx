@@ -1,4 +1,4 @@
-import {Outlet} from 'react-router';
+import {Outlet, useLocation} from 'react-router';
 import {IconSettings} from '@sentry/icons/settings';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -11,7 +11,6 @@ import {SeerRepoTable} from 'sentry/components/seer/repoTable/seerRepoTable';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import {orgHasCodeReviewFeature} from 'sentry/utils/seer/orgHasCodeReviewFeature';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -40,7 +39,7 @@ export default function SeerAutomationRepos() {
             icon={<IconSettings />}
             to={{
               pathname: `/settings/${organization.slug}/seer/repos/defaults/`,
-              query: location.query,
+              search: location.search,
             }}
           >
             {t('Defaults')}
@@ -60,7 +59,7 @@ export default function SeerAutomationRepos() {
         )}
       />
       <Stack gap="lg" flex="1" minHeight="0" contain="size">
-        <SeerSettingsPageBanners isCodeReviewPage />
+        <SeerSettingsPageBanners />
         <SeerRepoTable />
       </Stack>
       <Outlet />

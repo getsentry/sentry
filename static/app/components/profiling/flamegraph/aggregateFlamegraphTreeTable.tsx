@@ -1,9 +1,9 @@
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {Table} from '@sentry/scraps/table';
 
 import {PerformanceDuration} from 'sentry/components/performanceDuration';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {AggregateProfileSource} from 'sentry/utils/analytics/profilingAnalyticsEvents';
@@ -298,7 +298,7 @@ export function AggregateFlamegraphTreeTable({
         rowCount={rowCount}
         header={
           <Fragment>
-            <SimpleTable.HeaderCell
+            <Table.HeaderCell
               divider={false}
               handleSortClick={onSortBySampleCount}
               sort={sort === 'sample count' ? direction : undefined}
@@ -309,8 +309,8 @@ export function AggregateFlamegraphTreeTable({
                 size="sm"
                 position="top"
               />
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell
+            </Table.HeaderCell>
+            <Table.HeaderCell
               divider={false}
               handleSortClick={onSortByDuration}
               sort={sort === 'duration' ? direction : undefined}
@@ -321,14 +321,14 @@ export function AggregateFlamegraphTreeTable({
                 size="sm"
                 position="top"
               />
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell
+            </Table.HeaderCell>
+            <Table.HeaderCell
               divider={false}
               handleSortClick={onSortByName}
               sort={sort === 'name' ? direction : undefined}
             >
               {t('Frame')}
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
           </Fragment>
         }
       >

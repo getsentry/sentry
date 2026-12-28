@@ -7,11 +7,11 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react';
+import {useLocation} from 'react-router';
+export {Profiler} from 'react';
 import type {Client, Span} from '@sentry/core';
 import {spanToJSON, timestampInSeconds} from '@sentry/core';
 import * as Sentry from '@sentry/react';
-
-import {useLocation} from 'sentry/utils/useLocation';
 
 const MIN_UPDATE_SPAN_TIME = 16; // Frame boundary @ 60fps
 const WAIT_POST_INTERACTION = 50; // Leave a small amount of time for observers and onRenderCallback to log since they come in after they occur and not during.
@@ -31,7 +31,6 @@ function replacePerformanceMeasure(name: string, startMark: string, endMark: str
 }
 
 // This re-export makes it possible to stub out the Profiler globally if required
-export {Profiler};
 
 /**
  * It depends on where it is called but the way we fetch transactions can be empty despite an ongoing transaction existing.

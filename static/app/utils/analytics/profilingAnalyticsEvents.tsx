@@ -68,6 +68,7 @@ export type ProfilingEventParameters = {
     view: string;
   };
   'profiling_views.trace.profile_context.pagination': {direction: string};
+  'profiling_views.view_logs': NoParams;
 };
 
 type EventKey = keyof ProfilingEventParameters;
@@ -104,6 +105,7 @@ export const profilingEventMap: Record<EventKey, string> = {
   'profiling_views.landing.widget.pagination':
     'Profiling Views: Landing Widget Pagination',
   'profiling_views.go_to_transaction': 'Profiling Views: Go to Transaction',
+  'profiling_views.view_logs': 'Profiling Views: View Logs',
 
   'profiling_views.profile_flamegraph': 'Profiling Views: Flamegraph',
   'profiling_views.trace.profile_context.pagination':

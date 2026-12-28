@@ -4,7 +4,7 @@ import os
 from copy import deepcopy
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from fixtures.integrations import FIXTURE_DIRECTORY
 

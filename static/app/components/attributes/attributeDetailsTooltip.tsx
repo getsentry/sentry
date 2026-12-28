@@ -1,5 +1,9 @@
 import {InfoText} from '@sentry/scraps/info';
+import {ExternalLink} from '@sentry/scraps/link';
+import {Text} from '@sentry/scraps/text';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import {
   DEFAULT_TAG_DESCRIPTION,
   FieldValueType,
@@ -32,6 +36,7 @@ export interface AttributeDetailsTooltipProps {
    * attribute more precisely than its storage does, so it is never overridden.
    */
   defaultValueType?: FieldValueType;
+  href?: string;
   isScrubbed?: boolean;
   /**
    * What the attribute is called, when that reads better than its canonical key,
@@ -49,6 +54,7 @@ export function AttributeDetailsTooltip({
   defaultValueType,
   fieldDefinitionType,
   children,
+  href,
   isScrubbed,
   name,
 }: AttributeDetailsTooltipProps) {
@@ -64,27 +70,44 @@ export function AttributeDetailsTooltip({
       : getFieldDefinition(name, fieldDefinitionType));
   const attributeName = name ?? attributeKey;
 
-  return (
-    <InfoText
-      monospace
-      variant="muted"
-      title={
-        <AttributeDetails
-          description={fieldDefinition?.desc ?? DEFAULT_TAG_DESCRIPTION}
-          isAddedBySentry={Boolean(fieldDefinition)}
-          isInternal={
-            user.isStaff &&
-            getAttributeVisibility(attributeKey, attributeName) === 'internal'
-          }
-          isScrubbed={isScrubbed}
-          name={attributeName}
-          valueType={
-            fieldDefinition?.valueType ?? defaultValueType ?? FieldValueType.STRING
-          }
-        />
+  const title = (
+    <AttributeDetails
+      description={fieldDefinition?.desc ?? DEFAULT_TAG_DESCRIPTION}
+      isAddedBySentry={Boolean(fieldDefinition)}
+      isInternal={
+        user.isStaff && getAttributeVisibility(attributeKey, attributeName) === 'internal'
       }
-    >
-      {children ?? attributeName}
+      isScrubbed={isScrubbed}
+      name={attributeName}
+      valueType={fieldDefinition?.valueType ?? defaultValueType ?? FieldValueType.STRING}
+    />
+  );
+  const label = children ?? attributeName;
+
+  if (href) {
+    // Not InfoText, which would put a second tab stop inside the link.
+    return (
+      <Text monospace variant="muted">
+        {styleProps => (
+          <Tooltip
+            aria-label={t('Attribute details')}
+            title={title}
+            skipWrapper
+            showUnderline
+            underlineColor="muted"
+          >
+            <ExternalLink href={href} aria-label={attributeName} {...styleProps}>
+              {label}
+            </ExternalLink>
+          </Tooltip>
+        )}
+      </Text>
+    );
+  }
+
+  return (
+    <InfoText monospace variant="muted" aria-label={t('Attribute details')} title={title}>
+      {label}
     </InfoText>
   );
 }

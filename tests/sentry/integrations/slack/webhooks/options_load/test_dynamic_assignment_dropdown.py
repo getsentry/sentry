@@ -1,6 +1,6 @@
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.models.organization_integration import OrganizationIntegration

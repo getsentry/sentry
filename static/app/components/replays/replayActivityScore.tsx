@@ -9,15 +9,7 @@ import {ScoreBar} from 'sentry/components/scoreBar';
 export function ReplayActivityScore({score}: {score: null | number}) {
   const theme = useTheme();
   const colors = theme.chart.getColorPalette(0);
-  const palette = Array.from<string[]>({length: 10}).fill([colors[0]]);
+  const palette = Array.from<string>({length: 10}).fill(colors[0]);
 
-  return (
-    <ScoreBar
-      size={20}
-      score={score ?? 1}
-      // @ts-expect-error -- TODO: Resolve this mismatch
-      palette={palette}
-      radius={0}
-    />
-  );
+  return <ScoreBar size={20} score={score ?? 1} palette={palette} radius={0} />;
 }

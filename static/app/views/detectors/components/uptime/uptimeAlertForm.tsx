@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useRef, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {useQueryClient} from '@tanstack/react-query';
 import type {IReactionDisposer} from 'mobx';
@@ -32,7 +33,6 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Panel} from 'sentry/components/panels/panel';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {makeAlertsPathname} from 'sentry/views/alerts/pathnames';
@@ -239,7 +239,7 @@ function UptimeAlertFormContent({handleDelete, rule}: Props) {
                 'Are you sure you want to delete "%s"? Once deleted, this alert cannot be recreated automatically.',
                 rule.name
               )}
-              header={<h5>{t('Delete Uptime Rule?')}</h5>}
+              title={t('Delete Uptime Rule?')}
               priority="danger"
               confirmText={t('Delete Rule')}
               onConfirm={handleDelete}

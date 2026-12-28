@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Sequence
 from typing import Any, NamedTuple
 
-import orjson
+import meteorjson as orjson
 
 from sentry import options
 from sentry.spans.segment_key import PayloadKey, SegmentKey

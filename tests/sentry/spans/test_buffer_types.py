@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import orjson
+import meteorjson as orjson
 
 from sentry.spans.buffer_types import (
     EvalshaResult,

@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-import orjson
+import meteorjson as orjson
 from django.http import HttpResponse
 from django.test import override_settings
 from django.utils import timezone

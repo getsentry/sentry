@@ -6,6 +6,7 @@ from snuba_sdk.column import Column
 from snuba_sdk.conditions import Condition, Op
 from snuba_sdk.function import Function
 
+from sentry.exceptions import InvalidSearchQuery
 from sentry.search.events.builder.errors import ErrorsQueryBuilder
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams
 from sentry.snuba.dataset import Dataset
@@ -60,6 +61,22 @@ class ErrorsQueryBuilderTest(TestCase):
                 self.projects,
             ),
         ]
+
+    def test_substatus_filter_is_invalid_search_query(self) -> None:
+        with pytest.raises(InvalidSearchQuery, match="substatus"):
+            ErrorsQueryBuilder(
+                dataset=Dataset.Events,
+                query="substatus:[new,regressed,escalating]",
+                selected_columns=["count()"],
+                params={
+                    "project_id": self.projects,
+                },
+                offset=None,
+                limit=None,
+                config=QueryBuilderConfig(
+                    skip_time_conditions=True,
+                ),
+            )
 
     def test_upsampled_count_legacy_discover_function(self) -> None:
         """Test that the legacy DiscoverFunction for upsampled_count() produces the correct aggregate expression"""

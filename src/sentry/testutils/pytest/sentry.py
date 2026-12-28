@@ -269,6 +269,10 @@ def pytest_configure(config: pytest.Config) -> None:
 
     settings.SENTRY_ALLOW_ORIGIN = "*"
 
+    # Brownouts follow the wall clock, so any test calling a deprecated endpoint would fail at
+    # noon UTC. Tests of brownouts opt back in with `override_settings`.
+    settings.SENTRY_API_DEPRECATION_BROWNOUTS = False
+
     settings.SENTRY_TSDB = "sentry.tsdb.snuba.SnubaTSDB"
     settings.SENTRY_TSDB_OPTIONS = {}
 

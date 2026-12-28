@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from django.db.migrations.state import StateApps
@@ -7,6 +8,7 @@ from sentry.testutils.cases import TestMigrations
 
 
 class UpdateIfSyntaxOnSpansTest(TestMigrations):
+    run_until = date(2026, 10, 22)
     migrate_from = "0015_add_dataset_to_formulas"
     migrate_to = "0016_update_if_syntax_on_spans"
     app = "explore"

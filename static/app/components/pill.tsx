@@ -122,7 +122,7 @@ const StyledPill = styled('li')<{type?: PillType}>`
   display: flex;
   border-radius: ${p => p.theme.radius.md};
   box-shadow: ${p => p.theme.shadow.low};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   max-width: 100%;
   :last-child {
     margin-right: 0;

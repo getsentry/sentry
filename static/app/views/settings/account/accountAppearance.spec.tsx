@@ -16,7 +16,7 @@ function renderAccountNavigation(features: string[]) {
       <SettingsSecondaryNavigation />
     </SecondaryNavigationContextProvider>,
     {
-      organization: OrganizationFixture({features: ['settings-v3', ...features]}),
+      organization: OrganizationFixture({features}),
       initialRouterConfig: {location: {pathname: '/settings/account/details/'}},
     }
   );

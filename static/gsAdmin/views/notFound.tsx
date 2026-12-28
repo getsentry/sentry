@@ -18,6 +18,6 @@ export function NotFound() {
 const HeaderTitle = styled('h3')`
   margin: 0;
   font-size: ${p => p.theme.font.size.xl};
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   color: ${p => p.theme.tokens.content.primary};
 `;

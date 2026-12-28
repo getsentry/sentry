@@ -4,9 +4,9 @@ import {useQueryStates} from 'nuqs';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {DetectorType} from 'sentry/types/workflowEngine/detectors';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {detectorListApiOptions} from 'sentry/views/detectors/hooks';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 
 import {DETECTOR_LIST_PAGE_LIMIT} from './constants';
 import {useDetectorListSort} from './useDetectorListSort';

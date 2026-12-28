@@ -1,5 +1,6 @@
 import moment from 'moment-timezone';
 
+import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 export const prettyDate = (x: moment.MomentInput) => moment(x).format('ll');
@@ -85,4 +86,11 @@ export function getLogQuery(type: string, conditions: QueryConditions) {
   fields = encodeURIComponent(fields);
 
   return `${logBase};query=${query};summaryFields=${fields}`;
+}
+
+export function getCategoryTitleFromApiName(apiName: string) {
+  return (
+    Object.values(DATA_CATEGORY_INFO).find(info => info.name === apiName)?.titleName ??
+    apiName
+  );
 }

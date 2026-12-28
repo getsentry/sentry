@@ -1,4 +1,4 @@
-import {Fragment, useMemo, useRef} from 'react';
+import {Fragment, useMemo} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
@@ -13,7 +13,7 @@ import {
   GridLineLabels,
   GridLineOverlay,
 } from 'sentry/components/checkInTimeline/gridLines';
-import {tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -100,8 +100,7 @@ function useCronLegendStatuses({
 }
 
 export function IssueCronCheckTimeline({group}: {group: Group}) {
-  const elementRef = useRef<HTMLDivElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 500});
   const timeWindowConfig = useIssueTimeWindowConfig({timelineWidth, group});
 
@@ -164,7 +163,7 @@ export function IssueCronCheckTimeline({group}: {group: Group}) {
               <Fragment key={env}>
                 {statEnvironments.length > 1 && (
                   <EnvironmentLabel
-                    title={tct('Environment: [env]', {env})}
+                    title={t('Environment: %s', env)}
                     style={{top: envIndex * totalHeight + timelineHeight}}
                   >
                     {env}

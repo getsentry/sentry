@@ -80,7 +80,7 @@ function SidebarContent() {
       project => {
         return {
           value: project.id,
-          textValue: project.id,
+          textValue: project.slug,
           label: (
             <StyledIdBadge project={project} avatarSize={16} hideOverflow disableLink />
           ),
@@ -92,7 +92,7 @@ function SidebarContent() {
       project => {
         return {
           value: project.id,
-          textValue: project.id,
+          textValue: project.slug,
           label: (
             <StyledIdBadge project={project} avatarSize={16} hideOverflow disableLink />
           ),
@@ -369,7 +369,7 @@ const Heading = styled('div')`
   font-size: ${p => p.theme.font.size.xs};
   text-transform: uppercase;
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   margin-top: ${p => p.theme.space['2xl']};
 `;
 

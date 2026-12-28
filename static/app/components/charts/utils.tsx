@@ -1,5 +1,4 @@
 import * as Sentry from '@sentry/react';
-import orderBy from 'lodash/orderBy';
 import moment from 'moment-timezone';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
@@ -7,13 +6,7 @@ import {formatDateTime} from '@sentry/scraps/dateTime';
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import type {PageFilterDatetime} from 'sentry/types/core';
 import type {ECharts, ReactEchartsRef} from 'sentry/types/echarts';
-import type {
-  EventsStats,
-  GroupedMultiSeriesEventsStats,
-  MultiSeriesEventsStats,
-} from 'sentry/types/organization';
 import {escape} from 'sentry/utils';
-import {defined} from 'sentry/utils/defined';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 
@@ -99,7 +92,7 @@ export class GranularityLadder {
       throw new Error('At least one step in the ladder must start at 0');
     }
 
-    this.steps = orderBy(steps, step => step[0], 'desc');
+    this.steps = steps.toSorted((a, b) => b[0] - a[0]);
   }
 
   getInterval(minutes: number): string {
@@ -273,38 +266,6 @@ export function shouldFetchPreviousPeriod({
   end,
 }: Pick<DateTimeObject, 'start' | 'end' | 'period'>) {
   return !start && !end && canIncludePreviousPeriod(true, period);
-}
-
-/**
- * @deprecated Prefer `isEventsStats`
- */
-function isSingleSeriesStats(
-  data: MultiSeriesEventsStats | EventsStats | GroupedMultiSeriesEventsStats
-): data is EventsStats {
-  return (
-    (defined(data.data) || defined(data.totals)) &&
-    defined(data.start) &&
-    defined(data.end)
-  );
-}
-
-/**
- * @deprecated Prefer `isMultiSeriesEventsStats`
- */
-export function isMultiSeriesStats(
-  data:
-    | MultiSeriesEventsStats
-    | EventsStats
-    | GroupedMultiSeriesEventsStats
-    | null
-    | undefined,
-  isTopN?: boolean
-): data is MultiSeriesEventsStats {
-  return (
-    defined(data) &&
-    ((data.data === undefined && data.totals === undefined) ||
-      (defined(isTopN) && isTopN && defined(data) && !isSingleSeriesStats(data))) // the isSingleSeriesStats check is for topN queries returning null data
-  );
 }
 
 // If dimension is a number convert it to pixels, otherwise use dimension

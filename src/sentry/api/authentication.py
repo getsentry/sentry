@@ -31,11 +31,12 @@ from sentry import features, options
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.auth.superuser import resolve_superuser_access
 from sentry.auth.system import SystemToken, is_internal_ip
+from sentry.db.models.utils import fits_ascii_column
 from sentry.hybridcloud.models import ApiKeyReplica, ApiTokenReplica, OrgAuthTokenReplica
 from sentry.hybridcloud.rpc.service import RpcAuthenticationSetupException, compare_signature
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apikey import ApiKey
-from sentry.models.apitoken import ApiToken
+from sentry.models.apitoken import ApiToken, get_api_token_id_from_auth, is_api_token_auth
 from sentry.models.orgauthtoken import (
     OrgAuthToken,
     is_org_auth_token_auth,
@@ -189,6 +190,35 @@ def update_token_access_record(auth: object) -> None:
     """
     if is_org_auth_token_auth(auth):
         update_org_auth_token_last_used(auth, [])
+    elif is_api_token_auth(auth):
+        measure_api_token_last_used(auth)
+
+
+def measure_api_token_last_used(auth: object) -> None:
+    """
+    Measurement-only probe (SEC-2369): estimate how many DB writes a debounced
+    ``date_last_used`` on ``ApiToken`` would add, without adding the column or
+    writing anything. Mirrors ``update_org_auth_token_last_used``'s cache
+    debounce; on a cache miss it only emits a metric where the DB ``UPDATE``
+    would otherwise happen. Gated by an option so it can run on one region.
+    """
+    if not options.get("apitoken.measure-last-used"):
+        return
+
+    api_token_id = get_api_token_id_from_auth(auth)
+    if api_token_id is None:
+        return
+
+    # Every authenticated request pays this: one metric plus one cache read.
+    metrics.incr("apitoken.last_used.request", skip_internal=False)
+
+    # Debounce like the org-token path: at most one "write" per minute per token.
+    recent_key = f"apitoken:{api_token_id}:last_used_measure"
+    if cache.get(recent_key):
+        return
+    # This is where the real implementation would issue the DB UPDATE.
+    metrics.incr("apitoken.last_used.would_write", skip_internal=False)
+    cache.set(recent_key, 1, timeout=60)
 
 
 class QuietBasicAuthentication(BasicAuthentication):
@@ -304,6 +334,9 @@ class ApiKeyAuthentication(QuietBasicAuthentication):
         # We don't use request, but it needs to be passed through to DRF 3.7+.
         if password:
             return None
+
+        if not fits_ascii_column(ApiKey, "key", userid):
+            raise AuthenticationFailed("API key is not valid")
 
         key: ApiKeyReplica | ApiKey
         if SiloMode.get_current_mode() == SiloMode.CELL:
@@ -581,6 +614,8 @@ class UserAuthTokenAuthentication(StandardAuthentication):
         application_is_inactive = False
 
         if not token:
+            if not fits_ascii_column(ApiToken, "token", token_str):
+                raise AuthenticationFailed("Invalid token")
             token = self._find_or_update_token_by_hash(token_str)
             if isinstance(token, ApiTokenReplica):  # we're running as a CELL silo
                 user = user_service.get_user(user_id=token.user_id)

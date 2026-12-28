@@ -58,7 +58,12 @@ export function translateSentryRoute(tree: SentryRouteObject): RouteObject {
   }
 
   if (redirectTo !== undefined) {
-    return {index: tree.index, path, element: <Redirect to={redirectTo} replace />};
+    return {
+      index: tree.index,
+      path,
+      element: <Redirect to={redirectTo} replace />,
+      handle: {...tree.handle, registeredPath: path},
+    };
   }
 
   // Analytics, referrers, issue tabs, and redirect spans use the unresolved path
@@ -95,10 +100,12 @@ export function translateSentryRoute(tree: SentryRouteObject): RouteObject {
     });
   }
 
+  const orgPath = `/organizations/:orgId${path}`;
   dualRoutes.push({
-    path: `/organizations/:orgId${path}`,
+    path: orgPath,
     element: hasComponent ? getElement(withDomainRedirect(component)) : undefined,
-    handle,
+    // Both variants share handle.path for analytics. Redirects need the registered path.
+    handle: {...handle, registeredPath: orgPath},
     children,
   });
 

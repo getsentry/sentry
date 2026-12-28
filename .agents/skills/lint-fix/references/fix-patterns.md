@@ -256,6 +256,37 @@ Leave `screen:` keys that already have a suppression alone. When the behavior yo
 display={{zero: 'none', 'screen:md': 'flex'}}
 ```
 
+### @sentry/scraps/no-legacy-colors
+
+**What the rule flags**: Any read of the legacy palette, `theme.colors`, on `theme`, `p.theme`, `props.theme`, `useTheme()`, `ThemeFixture()`, or a variable whose name ends in `Theme`. Files in `static/packages/scraps/src/theme/` are exempt.
+
+**Fix**: Replace the palette step with the token for the element's role. These steps have a token with the same value in light and dark mode, so the swap doesn't change rendering. The roles are `accent` (blue), `danger` (red), `warning` (yellow), `success` (green), and `promotion` (pink).
+
+| Before                                     | After                                                                 |
+| ------------------------------------------ | --------------------------------------------------------------------- |
+| `colors.surface500` / `400` / `300`        | `tokens.background.primary` / `secondary` / `tertiary`                |
+| `colors.gray500`                           | `tokens.content.secondary`                                            |
+| `colors.blue500`, `red500`, `pink500`      | `tokens.content.accent`, `content.danger`, `content.promotion`        |
+| `colors.gray400`                           | `tokens.graphics.neutral.vibrant`                                     |
+| `colors.blue400`, `red400`, ...            | `tokens.graphics.accent.vibrant`, `graphics.danger.vibrant`, ...      |
+| `colors.gray100`, `red100`, ... (not blue) | `tokens.background.transparent.neutral.muted`, `...danger.muted`, ... |
+| `colors.gray600` / `gray700`               | `tokens.interactive.link.neutral.hover` / `active`                    |
+| `colors.blue600` / `blue700`               | `tokens.interactive.link.accent.hover` / `active`                     |
+
+Other steps, such as `gray800`, `surface200`, `surface100`, and the `200` and `300` steps, have no token with the same values. Pick the token for what the element is (text, graphic, border, background) and check the result in light and dark mode. Leave a use suppressed when no token fits, such as a chart series palette.
+
+### @sentry/scraps/no-raw-values
+
+**What the rule flags**: A hardcoded value on a theme token scale in Emotion styles: colors (hex, `rgb()`, `hsl()`), spacing, radius, border width, font size, font weight, and line height. Zero, keywords, `em` lengths, `calc()`, and `var()` are allowed. The message names the theme scale to use, such as `theme.space`.
+
+**Fix**: Replace the value with a token from that scale.
+
+- If the value equals a token, use it: `padding: 8px` → `padding: ${p => p.theme.space.md}`.
+- If it doesn't, pick the nearest token and check that the layout still looks right. When the exact value matters (for example, to line up with an icon or a third-party element), leave it suppressed.
+- Font weights off the scale (`bold`, `600`) are reported on purpose, so code moves to the scale. The nearest weight changes how the text looks, so check it.
+- For colors, pick the semantic token for the element's role (`theme.tokens.content.*`, `background.*`, `border.*`), not the token whose light-mode value matches. The color changes in dark mode, so check both schemes.
+- In an inline `style` on a Scraps primitive, use the primitive's prop when it has one: `<Stack padding="xl">`.
+
 ### @sentry/prefer-fake-timers
 
 **What the rule flags**, in a test body that has not turned on fake timers:
@@ -407,3 +438,16 @@ Use the sync form (`act(() => jest.runOnlyPendingTimers())`) when the teardown i
 ```
 
 Use the suggested components. If you need custom behavior, wrap your content in an allowed layout component.
+
+### prefer-tokens
+
+**What the rule flags**: A hardcoded style value that equals a theme token on its property's scale, such as `padding: 8px` (`theme.space.md`) or `font-weight: 500` (`theme.font.weight.sans.medium`). The message names the matching tokens. In `styled` templates the rule also offers one suggestion per token.
+
+**Fix**: Replace the value with the token it names.
+
+- In a `styled` template, apply the suggestion: `padding: ${p => p.theme.space.md};`.
+- In a `css` template or an object style, use the `theme` already in scope (`p.theme`, a `theme => css` callback, or `useTheme()`).
+- In an inline `style` on a Scraps primitive, use the primitive's prop instead when it has one: `<Stack padding="xl">`, `<Flex marginBottom="md">`.
+- When several tokens match, pick the one that fits the element: `font.weight.mono.*` only for monospace text.
+
+Size, radius, border, and typography tokens have the same value in every theme, so these fixes don't change rendering. Color tokens change in dark mode: replace a raw color only when the token is the color the element should have in both schemes. Leave colors that copy another product's UI, such as notification previews, suppressed.

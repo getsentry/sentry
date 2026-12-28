@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext

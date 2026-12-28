@@ -1,5 +1,5 @@
 import {useEffect, useState, type RefObject} from 'react';
-import {useReducedMotion} from 'framer-motion';
+import {useReducedMotion} from 'motion/react';
 
 /** Defers artwork loading and pauses playback while its surface is hidden. */
 export function useArtworkActivity(surface: RefObject<Element | null>) {

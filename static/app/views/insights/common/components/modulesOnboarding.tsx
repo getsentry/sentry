@@ -164,7 +164,7 @@ const SupportedSdkIconContainer = styled('div')`
   background-color: ${p => p.theme.colors.gray100};
   width: 42px;
   height: 42px;
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   &:hover {
     box-shadow: 0 0 0 1px ${p => p.theme.colors.gray200};
   }

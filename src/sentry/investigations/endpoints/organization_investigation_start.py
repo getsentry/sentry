@@ -1,11 +1,7 @@
 from __future__ import annotations
 
-from contextlib import nullcontext
-from uuid import uuid4
-
 from django.db import router, transaction
-from django.utils import timezone
-from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -19,10 +15,10 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.investigations.endpoints.validators import InvestigationStartValidator
 from sentry.investigations.services import breached_metric_orchestration_source, start_investigation
-from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.investigations.services.workflow_runtime import (
+    claim_workflow_launch,
     public_workflow_launch,
-    workflow_launch_request_id,
 )
 from sentry.issues.action_log import action_context_scope
 from sentry.issues.action_log.request import resolve_action_actor, resolve_action_source
@@ -50,16 +46,7 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
 
     @extend_schema(
         operation_id="Start an Investigation",
-        parameters=[
-            GlobalParams.ORG_ID_OR_SLUG,
-            OpenApiParameter(
-                "version",
-                str,
-                OpenApiParameter.QUERY,
-                enum=["2"],
-                description="Use the durable workflow. A manual source requires a non-blank prompt.",
-            ),
-        ],
+        parameters=[GlobalParams.ORG_ID_OR_SLUG],
         request=InvestigationStartValidator,
         responses={
             200: inline_sentry_response_serializer(
@@ -87,24 +74,20 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
     def post(self, request: Request, organization: Organization) -> Response:
         """
         Start an agentic investigation from a source. Returns 201 for a new investigation and
-        200 when a metric source reuses an active one. Use `?version=2` to start the durable
-        workflow from a manual question or a metric open period.
+        200 when a metric source reuses an active one. A manual source requires a non-blank
+        prompt.
         """
         require_authenticated_user(request)
-        use_workflow = request.query_params.get("version") == "2"
         validator = InvestigationStartValidator(data=request.data)
         if not validator.is_valid():
             return Response(validator.errors, status=status.HTTP_400_BAD_REQUEST)
         values = validator.validated_data
-        attempt = None
         try:
             with (
                 action_context_scope(
                     source=resolve_action_source(request), actor=resolve_action_actor(request)
                 ),
-                transaction.atomic(using=router.db_for_write(Notebook))
-                if use_workflow
-                else nullcontext(),
+                transaction.atomic(using=router.db_for_write(Notebook)),
             ):
                 investigation, created = start_investigation(
                     organization=organization,
@@ -114,21 +97,9 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
                     project_ids=values.get("project_ids", []),
                     accessible_project_ids=organization_project_ids(organization),
                     filters=values.get("filters", {}),
-                    use_workflow=use_workflow,
                 )
-                if use_workflow:
-                    investigation = Notebook.objects.select_for_update().get(pk=investigation.pk)
-                    launch = public_workflow_launch(investigation)
-                    if not investigation.notebookworkflowrun_set.exists() and (
-                        launch is None or launch["status"] != "starting"
-                    ):
-                        attempt = {
-                            "attempt": str(uuid4()),
-                            "requestId": str(workflow_launch_request_id(investigation.id)),
-                            "startedAt": timezone.now().isoformat(),
-                            "status": "starting",
-                        }
-                        investigation.update(workflow_launch=attempt)
+                investigation = Notebook.objects.select_for_update().get(pk=investigation.pk)
+                attempt = claim_workflow_launch(investigation)
         except Exception as error:
             response = service_error(error)
             if response is not None:
@@ -144,11 +115,8 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
                 }
             else:
                 workflow_input = breached_metric_orchestration_source(investigation.source)
-            accepted = forward_workflow_request(
-                "POST",
-                "/runs",
-                operation="runs",
-                data={
+            accepted = start_workflow_run(
+                {
                     "workflow": "breached_metrics",
                     "requestId": attempt["requestId"],
                     "input": {**workflow_input, "notebookId": str(investigation.id)},

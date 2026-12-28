@@ -69,8 +69,8 @@ class ReplayDeletionJobDetailResponse(TypedDict):
 
 class ReplayDeletionJobPermission(ProjectPermission):
     scope_map = {
-        "GET": ["project:write", "project:admin"],
-        "POST": ["project:write", "project:admin"],
+        "GET": ["project:write", "project:admin", "replay:write"],
+        "POST": ["project:write", "project:admin", "replay:write"],
     }
 
 

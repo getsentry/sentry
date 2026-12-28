@@ -3,7 +3,7 @@ import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
+import {SEER_EMBED_ICONS} from 'sentry/views/seer/markdown/embeds/embedIcons';
 import {
   type SeerSelectionItemType,
   useSeerSelectionContext,

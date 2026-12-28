@@ -1,14 +1,15 @@
 import {cloneElement, memo} from 'react';
 import styled from '@emotion/styled';
 
+import type {ProjectAvatar} from '@sentry/scraps/avatar';
 import type {LinkProps} from '@sentry/scraps/link';
 import {Link} from '@sentry/scraps/link';
 
 import {t} from 'sentry/locale';
 import type {AvatarProject} from 'sentry/types/project';
 import {getPlatformName} from 'sentry/utils/getPlatformName';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {BadgeDisplayName} from './badgeDisplayName';
 import {BaseBadge, type BaseBadgeProps} from './baseBadge';
@@ -19,6 +20,7 @@ export interface ProjectBadgeProps extends BaseBadgeProps {
    * Accessibility label for overriden badge link (Must set `to` prop)
    */
   ariaLabel?: LinkProps['aria-label'];
+  avatarProps?: Omit<React.ComponentProps<typeof ProjectAvatar>, 'project'>;
   /**
    * If true, this component will not be a link to project details page
    */
@@ -100,4 +102,5 @@ const StyledLink = styled(Link)`
   }
 `;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default memo(ProjectBadge);

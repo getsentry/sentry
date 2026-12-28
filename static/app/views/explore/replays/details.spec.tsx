@@ -398,8 +398,7 @@ describe('ReplayDetails', () => {
   it('should show access denied and not fetch data when user does not have granular replay permissions', () => {
     const organization = OrganizationFixture({
       features: ['session-replay'],
-      hasGranularReplayPermissions: true,
-      replayAccessMembers: [999], // User ID 1 is not in this list
+      access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
     });
 
     render(<ReplayDetails />, {organization, initialRouterConfig});

@@ -10,7 +10,6 @@ import {Heading, Text} from '@sentry/scraps/text';
 import type {TagVariant} from '@sentry/scraps/theme';
 
 import {LoadingError} from 'sentry/components/loadingError';
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {DataGrid, type GridColumnOrder} from 'sentry/components/tables/dataGrid';
 import {TimeSince} from 'sentry/components/timeSince';
@@ -18,6 +17,7 @@ import {t} from 'sentry/locale';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {IssueListSearchBar} from 'sentry/views/issueList/searchBar';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 
 import {
   AUTOFIX_PHASE_LABELS,

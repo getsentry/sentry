@@ -119,7 +119,7 @@ export const BaseRRWebReplayer = styled(BaseRRWebReplayerComponent)`
   }
   .rr-player__frame {
     width: 100% !important;
-    border-radius: 3px 3px 0 0;
+    border-radius: ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']} 0 0;
     border: 1px solid ${p => p.theme.tokens.border.primary};
     overflow: hidden;
   }
@@ -155,7 +155,7 @@ export const BaseRRWebReplayer = styled(BaseRRWebReplayerComponent)`
     display: block;
     padding: ${p => p.theme.space.xl} 0;
     background: ${p => p.theme.tokens.background.primary};
-    border-radius: 0 0 3px 3px;
+    border-radius: 0 0 ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']};
     border: 1px solid ${p => p.theme.tokens.border.primary};
     border-top: none;
     position: relative;
@@ -184,7 +184,7 @@ export const BaseRRWebReplayer = styled(BaseRRWebReplayerComponent)`
       content: '';
       /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
       background: ${p => p.theme.tokens.border.secondary};
-      border-radius: 3px;
+      border-radius: ${p => p.theme.radius['2xs']};
       display: block;
       height: 6px;
       position: absolute;
@@ -203,7 +203,7 @@ export const BaseRRWebReplayer = styled(BaseRRWebReplayerComponent)`
     position: absolute;
     left: 0;
     top: 3px;
-    border-radius: 3px;
+    border-radius: ${p => p.theme.radius['2xs']};
     background: ${p => p.theme.tokens.background.transparent.accent.muted};
   }
 
@@ -271,7 +271,7 @@ export const BaseRRWebReplayer = styled(BaseRRWebReplayerComponent)`
   }
 
   .label {
-    margin: 0 8px;
+    margin: 0 ${p => p.theme.space.md};
   }
 
   .switch input[type='checkbox'] {
@@ -287,7 +287,7 @@ export const BaseRRWebReplayer = styled(BaseRRWebReplayerComponent)`
     display: flex;
     align-items: center;
     margin: 0;
-    padding: 2px 3px;
+    padding: ${p => p.theme.space['2xs']} 3px;
   }
 
   .switch.disabled label {
@@ -302,7 +302,7 @@ export const BaseRRWebReplayer = styled(BaseRRWebReplayerComponent)`
     right: 0;
     bottom: 0;
     border: 1px solid ${p => p.theme.tokens.border.primary};
-    border-radius: 16px;
+    border-radius: ${p => p.theme.radius['2xl']};
   }
 
   .switch label:after {

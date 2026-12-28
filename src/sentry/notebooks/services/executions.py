@@ -7,7 +7,6 @@ from typing import Any
 from uuid import UUID
 
 from django.db import router, transaction
-from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -33,7 +32,6 @@ from sentry.utils.dates import parse_stats_period
 
 MAX_CONTEXT_TEXT_CHARS = 50_000
 MAX_CONTEXT_BYTES = 512 * 1024
-DISPATCH_CLAIM_TIMEOUT = timedelta(minutes=5)
 
 
 def _fingerprint(snapshot: dict[str, Any]) -> str:
@@ -414,68 +412,15 @@ def create_block_execution(
         return execution, True
 
 
-def mark_block_execution_dispatched(
-    execution: NotebookBlockExecution,
-    *,
-    seer_run_id: int,
-    dispatch_claimed_at: datetime | None = None,
-) -> bool:
-    candidates = NotebookBlockExecution.objects.filter(id=execution.id)
-    if dispatch_claimed_at is None:
-        candidates = candidates.filter(status=NotebookBlockExecutionStatus.PENDING)
-    else:
-        candidates = candidates.filter(
-            status=NotebookBlockExecutionStatus.RUNNING,
-            seer_run_id__isnull=True,
-            started_at=dispatch_claimed_at,
-        )
-    updated = candidates.update(
+def mark_block_execution_dispatched(execution: NotebookBlockExecution, *, seer_run_id: int) -> bool:
+    updated = NotebookBlockExecution.objects.filter(
+        id=execution.id, status=NotebookBlockExecutionStatus.PENDING
+    ).update(
         seer_run_id=seer_run_id,
         status=NotebookBlockExecutionStatus.RUNNING,
-        started_at=dispatch_claimed_at or timezone.now(),
+        started_at=timezone.now(),
     )
     return updated == 1
-
-
-def mark_block_execution_dispatch_started(
-    execution: NotebookBlockExecution,
-) -> datetime | None:
-    stale_before = timezone.now() - DISPATCH_CLAIM_TIMEOUT
-    claimed_at = timezone.now()
-    updated = (
-        NotebookBlockExecution.objects.filter(id=execution.id)
-        .filter(
-            Q(status=NotebookBlockExecutionStatus.PENDING)
-            | Q(
-                status=NotebookBlockExecutionStatus.RUNNING,
-                seer_run_id__isnull=True,
-                started_at__lte=stale_before,
-            )
-            | Q(
-                status=NotebookBlockExecutionStatus.RUNNING,
-                seer_run_id__isnull=True,
-                started_at__isnull=True,
-            )
-        )
-        .update(
-            status=NotebookBlockExecutionStatus.RUNNING,
-            started_at=claimed_at,
-        )
-    )
-    return claimed_at if updated == 1 else None
-
-
-def block_execution_needs_dispatch(execution: NotebookBlockExecution) -> bool:
-    if execution.status == NotebookBlockExecutionStatus.PENDING:
-        return True
-    return (
-        execution.status == NotebookBlockExecutionStatus.RUNNING
-        and not execution.seer_run_id
-        and (
-            execution.started_at is None
-            or execution.started_at <= timezone.now() - DISPATCH_CLAIM_TIMEOUT
-        )
-    )
 
 
 def mark_block_execution_resumed(execution: NotebookBlockExecution) -> bool:
@@ -510,25 +455,15 @@ def mark_block_execution_cancelled(
     return updated == 1
 
 
-def mark_block_execution_dispatch_failed(
-    execution: NotebookBlockExecution, *, dispatch_claimed_at: datetime | None = None
-) -> bool:
-    candidates = NotebookBlockExecution.objects.filter(id=execution.id)
-    if dispatch_claimed_at is None:
-        candidates = candidates.filter(
-            status__in=[
-                NotebookBlockExecutionStatus.PENDING,
-                NotebookBlockExecutionStatus.RUNNING,
-            ],
-            seer_run_id__isnull=True,
-        )
-    else:
-        candidates = candidates.filter(
-            status=NotebookBlockExecutionStatus.RUNNING,
-            seer_run_id__isnull=True,
-            started_at=dispatch_claimed_at,
-        )
-    updated = candidates.update(
+def mark_block_execution_dispatch_failed(execution: NotebookBlockExecution) -> bool:
+    updated = NotebookBlockExecution.objects.filter(
+        id=execution.id,
+        status__in=[
+            NotebookBlockExecutionStatus.PENDING,
+            NotebookBlockExecutionStatus.RUNNING,
+        ],
+        seer_run_id__isnull=True,
+    ).update(
         status=NotebookBlockExecutionStatus.FAILED,
         error={
             "code": "dispatch_failed",

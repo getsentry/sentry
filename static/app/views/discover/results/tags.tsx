@@ -5,7 +5,6 @@ import * as Sentry from '@sentry/react';
 import {skipToken, useInfiniteQuery} from '@tanstack/react-query';
 import type {Location, LocationDescriptor} from 'history';
 import isEqual from 'lodash/isEqual';
-import pick from 'lodash/pick';
 
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
@@ -22,6 +21,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {EventView} from 'sentry/utils/discover/eventView';
+import {pick} from 'sentry/utils/object/pick';
 import {PERFORMANCE_URL_PARAM} from 'sentry/utils/performance/constants';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 

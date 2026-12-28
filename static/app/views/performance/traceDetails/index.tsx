@@ -16,15 +16,16 @@ import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
 import {canUseMetricsUI} from 'sentry/views/explore/metrics/metricsFlags';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
-import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
 import {useTrace} from './traceApi/useTrace';
 import {useTraceMeta} from './traceApi/useTraceMeta';
 import {useTraceRootEvent} from './traceApi/useTraceRootEvent';
 import {useTraceTree} from './traceApi/useTraceTree';
+import {useTraceWebVitalMetrics} from './traceApi/useTraceWebVitalMetrics';
 import {TraceAiTab} from './traceDrawer/tabs/traceAiTab';
 import {TraceProfiles} from './traceDrawer/tabs/traceProfiles';
 import type {TraceTree} from './traceModels/traceTree';
+import {FAAS_COLDSTART_ATTRIBUTE} from './traceModels/traceTreeNode/eapSpanNode';
 import {
   DEFAULT_TRACE_VIEW_PREFERENCES,
   getInitialTracePreferences,
@@ -64,7 +65,6 @@ const TRACE_VIEW_PREFERENCES_KEY = 'trace-waterfall-preferences';
 
 export default function TraceView() {
   const params = useParams<{traceSlug?: string}>();
-  useAutoOpenSeerExplorer();
   const traceSlug = useMemo(() => decodeTraceSlug(params.traceSlug), [params.traceSlug]);
 
   const preferences = useMemo(
@@ -110,9 +110,15 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
       'span.status',
       // Marks pageloads of reused pages, see TraceTree.AddServerRenderPlaceholders
       SEARCH_PAGE__SERVER_RENDERING__TYPE,
+      FAAS_COLDSTART_ATTRIBUTE,
     ],
   });
-  const tree = useTraceTree({trace, replay: null});
+  const webVitalMetrics = useTraceWebVitalMetrics({
+    enabled: organization.features.includes('dashboards-web-vitals-trace-metrics'),
+    queryParams,
+    traceSlug,
+  });
+  const tree = useTraceTree({trace, traceSlug, replay: null, webVitalMetrics});
   const overview = useTraceOverviewData({
     logsEnabled,
     meta: meta.data,
@@ -228,7 +234,6 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
               traceSlug={traceSlug}
               traceEventView={traceEventView}
               organization={organization}
-              hideIfNoData={false}
             />
           </Fragment>
         ) : currentTab === TraceLayoutTabKeys.PROFILES ? (
@@ -294,7 +299,6 @@ function TraceInnerLayout(props: FlexProps) {
   return (
     <Stack
       {...props}
-      background="primary"
       gap="md"
       paddingLeft="xl"
       paddingRight="xl"

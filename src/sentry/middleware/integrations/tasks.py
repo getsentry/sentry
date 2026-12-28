@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import requests
 import sentry_sdk
 from requests import Response

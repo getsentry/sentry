@@ -1,6 +1,6 @@
 import type {Tag} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {attributeTypeFromKind} from 'sentry/utils/fields';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 type MockTraceItemAttributeResponse = {
   attributeType: 'string' | 'number' | 'boolean';

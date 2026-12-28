@@ -34,7 +34,7 @@ const authorizationsOptions = apiOptions.as<Authorization[]>()('/api-authorizati
   staleTime: 0,
 });
 
-function AccountAuthorizations() {
+export default function AccountAuthorizations() {
   const api = useApi();
   const queryClient = useQueryClient();
 
@@ -129,8 +129,6 @@ function AccountAuthorizations() {
     </SentryDocumentTitle>
   );
 }
-
-export default AccountAuthorizations;
 
 const PanelItemCenter = styled(PanelItem)`
   align-items: center;

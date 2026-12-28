@@ -1,15 +1,15 @@
-import {Fragment, type PropsWithChildren, useEffect} from 'react';
+import {type PropsWithChildren, useEffect, useState} from 'react';
+import {useLocation} from 'react-router';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {GlobalDrawer} from '@sentry/scraps/drawer';
-import {Container, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Grid, Stack, useResponsivePropValue} from '@sentry/scraps/layout';
 import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {useLocation} from 'sentry/utils/useLocation';
 import {OrganizationContainer} from 'sentry/views/organizationContainer';
 import {RouteAnalyticsContextProvider} from 'sentry/views/routeAnalyticsContextProvider';
 
@@ -38,6 +38,12 @@ function StoriesLanding() {
         gap="xl"
         overflowY="auto"
         paddingBottom="3xl"
+        edgeGutter="0"
+        // Let the hero's background run under the iOS notch. The sidebar covers the left side.
+        style={{
+          marginLeft: 'calc(-1 * var(--safe-area-left, 0px))',
+          marginRight: 'calc(-1 * var(--safe-area-right, 0px))',
+        }}
       >
         <StoryLanding />
       </StoryMainContainer>
@@ -152,31 +158,42 @@ const storiesTracking: React.ComponentProps<
 
 function StoriesLayout(props: PropsWithChildren) {
   useStoriesFavicon();
+  const location = useLocation();
+  // The mobile sidebar is tied to the location it was opened on, so any navigation closes it.
+  const [sidebarOpenedAt, setSidebarOpenedAt] = useState<string | null>(null);
+  const isSidebarOpen = sidebarOpenedAt === location.key;
+  const toggleSidebar = () => setSidebarOpenedAt(isSidebarOpen ? null : location.key);
+
   return (
     <TrackingContextProvider value={storiesTracking}>
-      <Fragment>
-        <GlobalStoryStyles key="global-story-styles" />
-        <RouteAnalyticsContextProvider>
-          <GlobalDrawer>
-            <OrganizationContainer>
+      <RouteAnalyticsContextProvider>
+        <GlobalDrawer>
+          <OrganizationContainer>
+            <Container containerType="inline-size" inset="0" position="absolute">
               <Layout
-                areas='"header header" "sidebar main"'
+                areas={{zero: '"header" "main"', xl: '"header header" "sidebar main"'}}
                 background="primary"
-                columns="256px minmax(0, 1fr)"
-                inset="0"
-                position="absolute"
+                columns={{
+                  zero: 'minmax(0, 1fr)',
+                  xl: `${SIDEBAR_WIDTH.xl} minmax(0, 1fr)`,
+                }}
+                height="100%"
                 rows="auto minmax(0, 1fr)"
               >
+                <GlobalStoryStyles />
                 <HeaderContainer>
-                  <StoryHeader />
+                  <StoryHeader
+                    isSidebarOpen={isSidebarOpen}
+                    onToggleSidebar={toggleSidebar}
+                  />
                 </HeaderContainer>
-                <StorySidebar />
+                <StorySidebar isOpen={isSidebarOpen} />
                 {props.children}
               </Layout>
-            </OrganizationContainer>
-          </GlobalDrawer>
-        </RouteAnalyticsContextProvider>
-      </Fragment>
+            </Container>
+          </OrganizationContainer>
+        </GlobalDrawer>
+      </RouteAnalyticsContextProvider>
     </TrackingContextProvider>
   );
 }
@@ -214,11 +231,15 @@ function getStoryFromParams(
   return undefined;
 }
 
+const SIDEBAR_WIDTH = {zero: '0px', xl: '256px'} as const;
+
 function GlobalStoryStyles() {
   const theme = useTheme();
   const darkTheme = useStoryDarkModeTheme();
   const location = useLocation();
   const isIndex = isLandingPage(location);
+  const sidebarWidth = useResponsivePropValue(SIDEBAR_WIDTH);
+  // oxlint-disable-next-line react/todo
   const styles = css`
     /* match body background with header story styles */
     body {
@@ -241,8 +262,8 @@ function GlobalStoryStyles() {
     /* adjust position of global .messages-container element */
     .messages-container {
       margin-top: 52px;
-      margin-left: 256px;
       z-index: ${theme.zIndex.header};
+      margin-left: ${sidebarWidth};
       background: ${theme.tokens.background.primary};
     }
   `;
@@ -251,12 +272,17 @@ function GlobalStoryStyles() {
 
 const Layout = styled(Grid)`
   --stories-grid-space: 0;
+  padding-left: var(--safe-area-left, 0px);
+  padding-right: var(--safe-area-right, 0px);
 `;
 
 const HeaderContainer = styled('header')`
   grid-area: header;
   z-index: ${p => p.theme.zIndex.header};
   background: ${p => p.theme.tokens.background.primary};
+  /* Run the header under the iOS notch. Its edgeGutter keeps the content clear. */
+  margin-left: calc(-1 * var(--safe-area-left, 0px));
+  margin-right: calc(-1 * var(--safe-area-right, 0px));
 `;
 
 const StoryMainContainer = styled(Stack)`

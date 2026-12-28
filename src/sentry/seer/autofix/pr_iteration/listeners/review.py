@@ -70,14 +70,16 @@ def handle_pull_request_review_for_autofix_iteration(event: PullRequestReviewEve
     delivery_authenticated = not extra.get("skipped-authentication", False)
 
     provider = subscription.get("type")
-    author_id = event.author.get("id")
+    author = event.author
+    author_id = author["id"] if author else None
+    author_username = author["username"] if author else None
 
     log_extra = {
         "provider": provider,
         "review_id": review.get("id"),
         "review_state": review.get("state"),
         "pull_request_id": review.get("pull_request_id"),
-        "author": event.author.get("username"),
+        "author": author_username,
         "author_id": author_id,
         "is_bot": event.is_bot,
         "installation_id": installation_id,
@@ -92,6 +94,12 @@ def handle_pull_request_review_for_autofix_iteration(event: PullRequestReviewEve
         return None
 
     logger.info("autofix.pr_iteration.review_listener.received", extra=log_extra)
+
+    # GitHub reports a null reviewer for deleted ("ghost") accounts. Without an
+    # author there is nobody to gate on repo write access, so don't iterate.
+    if author is None:
+        logger.info("autofix.pr_iteration.review_listener.missing_author", extra=log_extra)
+        return None
 
     # ``subscription["type"]`` is the integration provider slug, so GitHub
     # Enterprise — which delivers the same ``pull_request_review`` events — is
@@ -159,8 +167,8 @@ def handle_pull_request_review_for_autofix_iteration(event: PullRequestReviewEve
                 integration_id=integration.id,
                 pr_number=pr_number,
                 review_id=review_id,
-                author_username=event.author.get("username"),
-                author_external_id=event.author.get("id"),
+                author_username=author_username,
+                author_external_id=author_id,
                 author_is_bot=event.is_bot,
                 delivery_authenticated=delivery_authenticated,
             )

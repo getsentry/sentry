@@ -1,5 +1,7 @@
 from sentry.hybridcloud.models.outbox import CellOutbox, outbox_context
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
+from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.replays.permissions import REPLAY_SCOPES
 from sentry.roles import team_roles
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
@@ -27,6 +29,17 @@ class OrganizationMemberTest(TestCase):
         for org_role in ("admin", "manager", "owner"):
             self.member.role = org_role
             assert omt.get_team_role() == team_roles.get("admin")
+
+    @with_feature("organizations:team-roles")
+    def test_get_scopes_filters_replay_scopes(self) -> None:
+        omt = OrganizationMemberTeam(organizationmember=self.member, team=self.team, role="admin")
+        assert REPLAY_SCOPES <= omt.get_scopes()
+
+        self.organization.update_option("sentry:granular-replay-permissions", True)
+        assert not REPLAY_SCOPES & omt.get_scopes()
+
+        OrganizationMemberReplayAccess.objects.create(organizationmember=self.member)
+        assert REPLAY_SCOPES <= omt.get_scopes()
 
 
 class OrganizationMemberTeamOutboxTest(TestCase):

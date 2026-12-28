@@ -15,10 +15,6 @@ import {Widget} from './widget';
 export const documentation =
   import('!!type-loader!sentry/views/dashboards/widgets/widget/widget');
 
-function BrokenVisualization(): React.ReactNode {
-  throw new Error('Cannot read properties of undefined (reading "series")');
-}
-
 export default Storybook.story('Widget', story => {
   story('Getting Started', () => {
     return (
@@ -310,12 +306,13 @@ function InsightsLineChart() {
           If the visualization (or footer) throws while rendering, the Widget's
           ErrorBoundary hides the raw error from the user and shows a friendly message
           plus a "Give Feedback" button. The underlying error is still reported to Sentry.
+          This demo renders that fallback directly, so it does not throw an error.
         </p>
 
         <SmallStorybookSizingWindow>
           <Widget
             Title={<Widget.WidgetTitle title="epm() : /insights/frontend/assets" />}
-            Visualization={<BrokenVisualization />}
+            Visualization={<Widget.WidgetRenderError />}
           />
         </SmallStorybookSizingWindow>
       </Fragment>

@@ -5,8 +5,10 @@ from enum import StrEnum
 from typing import Any
 
 from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.autofix.pr_iteration.feedback_reactions import sync_feedback_reactions
 from sentry.seer.autofix.pr_iteration.iterations import is_pr_feedback_turn
 from sentry.seer.autofix.pr_iteration.run_markers import (
+    OUT_OF_CREDITS_EXTRA,
     get_run_extra,
     get_seer_run,
     record_run_extras,
@@ -15,9 +17,16 @@ from sentry.seer.autofix.types import PrIterationUnfinishedAction
 from sentry.seer.credits import OUT_OF_CREDITS, SeerCreditDenialReason
 from sentry.seer.models.run import SeerRun
 
-# Run-level SeerRun.extras key. Set when Seer credits refuse the run's next step, which holds
-# its queue and can strand unfinished actions; taken when the next drain dispatches.
-OUT_OF_CREDITS_EXTRA = "pr_iteration_out_of_credits"
+# Goes before the next feedback when the run's last turn ran out of credits before it finished.
+# That turn's request already left the queue, so nothing else asks the agent to finish it. A turn
+# on a branch that moved since starts on the new commit without the edits that weren't pushed,
+# though its history still shows them.
+STOPPED_TURN_NOTE = (
+    "Your previous turn stopped before it finished because the organization ran out of Seer "
+    "credits. First finish the request from that turn, then address the feedback below. Check "
+    "the current code before you continue: changes from that turn that weren't pushed may be "
+    "gone."
+)
 
 
 class StrandedAction(StrEnum):
@@ -80,6 +89,7 @@ def mark_out_of_credits(
             }
     except SeerRun.DoesNotExist:
         return False
+    sync_feedback_reactions.delay(run_id=run_id, organization_id=organization_id)
     return True
 
 
@@ -121,9 +131,21 @@ def _unfinished_action(
     ):
         return "push"
     # Check if the agent's turn ran out of credits mid-run in Seer.
-    if state.status == "error" and state.failure_reason == OUT_OF_CREDITS:
+    if stopped_mid_turn_for_credits(state):
         return "agent_turn"
     return None
+
+
+def stopped_mid_turn_for_credits(state: SeerRunState) -> bool:
+    """Whether the run's last turn ran out of credits in Seer before it finished."""
+    return state.status == "error" and state.failure_reason == OUT_OF_CREDITS
+
+
+def feedback_prompt(state: SeerRunState, feedback: str) -> str:
+    """The next turn's prompt for ``feedback``. A turn credits stopped partway comes first."""
+    if stopped_mid_turn_for_credits(state):
+        return f"{STOPPED_TURN_NOTE}\n\n{feedback}"
+    return feedback
 
 
 def pr_iteration_out_of_credits(
@@ -139,8 +161,21 @@ def pr_iteration_out_of_credits(
     )
 
 
+def clear_stranded_action(*, run_id: int, organization_id: int) -> None:
+    seer_run = get_seer_run(run_id=run_id, organization_id=organization_id)
+    if seer_run is None:
+        return
+
+    try:
+        with record_run_extras(seer_run) as extras:
+            marker = extras.get(OUT_OF_CREDITS_EXTRA)
+            if isinstance(marker, dict):
+                extras[OUT_OF_CREDITS_EXTRA] = {**marker, "stranded_action": None}
+    except SeerRun.DoesNotExist:
+        return
+
+
 def take_out_of_credits(*, run_id: int, organization_id: int) -> OutOfCreditsMarker | None:
-    """Clear the marker as the next step starts, so only one drain redoes a stranded action."""
     seer_run = get_seer_run(run_id=run_id, organization_id=organization_id)
     if seer_run is None or get_run_extra(seer_run, OUT_OF_CREDITS_EXTRA) is None:
         return None

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.utils import timezone
 
 from sentry.notifications.platform.registry import template_registry

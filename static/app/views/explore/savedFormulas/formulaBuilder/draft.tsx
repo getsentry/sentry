@@ -12,7 +12,7 @@ import {
 } from 'sentry/views/explore/savedFormulas/formulaTokens';
 
 /** Names are stored with this prefix so they can't collide with a built in function. */
-const NAME_PREFIX = 'formula.';
+export const FORMULA_NAME_PREFIX = 'formula.';
 
 /** Mirrors the API limits, which keep formulas small enough for the UI to render. */
 export const MAX_PARAMS = 7;
@@ -63,7 +63,9 @@ export function exceedsApiLimits(draft: FormulaDraft) {
 }
 
 export function stripNamePrefix(name: string) {
-  return name.startsWith(NAME_PREFIX) ? name.slice(NAME_PREFIX.length) : name;
+  return name.startsWith(FORMULA_NAME_PREFIX)
+    ? name.slice(FORMULA_NAME_PREFIX.length)
+    : name;
 }
 
 export function toDraft(formula: SavedFormula | undefined): FormulaDraft {
@@ -106,7 +108,7 @@ export function toRequest(draft: FormulaDraft): SavedFormulaRequest & {id?: stri
 
   return {
     ...draft,
-    name: `${NAME_PREFIX}${draft.name}`,
+    name: `${FORMULA_NAME_PREFIX}${draft.name}`,
     formula: addVariableBraces(draft.formula, variableNames(draft)),
     params: draft.params.map((param, order) => ({
       name: param.name,

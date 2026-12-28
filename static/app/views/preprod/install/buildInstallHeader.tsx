@@ -14,8 +14,8 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import * as Layout from 'sentry/components/layouts/thirds';
 import {Placeholder} from 'sentry/components/placeholder';
-import {PreprodBuildsDisplay} from 'sentry/components/preprod/preprodBuildsDisplay';
 import {t} from 'sentry/locale';
+import {PreprodBuildsDisplay} from 'sentry/utils/preprod/preprodBuildsDisplay';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {AppIcon} from 'sentry/views/preprod/components/appIcon';

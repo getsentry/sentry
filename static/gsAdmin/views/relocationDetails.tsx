@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useQuery} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 
@@ -6,6 +7,7 @@ import {OrganizationAvatar} from '@sentry/scraps/avatar';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -14,20 +16,18 @@ import {UserBadge} from 'sentry/components/idBadge/userBadge';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {Truncate} from 'sentry/components/truncate';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getLocalities} from 'sentry/utils/cells';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
 import {CustomerName} from 'admin/components/customerName';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
-import type {ActionItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
+import type {ActionItem} from 'admin/components/dropdownActions';
 import {RelocationAbortModal} from 'admin/components/relocationAbortModal';
 import {RelocationBadge} from 'admin/components/relocationBadge';
 import {RelocationCancelModal} from 'admin/components/relocationCancelModal';
@@ -109,7 +109,7 @@ const orderedRelocationArtifacts = [
 ];
 
 const getArtifactRow = (row: RelocationArtifact) => [
-  <SimpleTable.RowCell key="file">
+  <Table.RowCell key="file">
     <strong>
       <Link
         to={`/_admin/relocations/${row.regionName}/${row.relocation.uuid}/${row.path}/`}
@@ -117,15 +117,15 @@ const getArtifactRow = (row: RelocationArtifact) => [
         {row.path}
       </Link>
     </strong>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="size" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="size" justify="center">
     {row.sizeInKbs} KB
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="description">{row.description}</SimpleTable.RowCell>,
+  </Table.RowCell>,
+  <Table.RowCell key="description">{row.description}</Table.RowCell>,
 ];
 
 const getOrgRow = (row: Organization) => [
-  <SimpleTable.RowCell key="customer">
+  <Table.RowCell key="customer">
     <CustomerName>
       <OrganizationAvatar size={36} organization={row} />
       <div>
@@ -135,15 +135,15 @@ const getOrgRow = (row: Organization) => [
         <Text size="xs"> — {row.slug}</Text>
       </div>
     </CustomerName>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="joined" direction="column" align="end" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="joined" direction="column" align="end" gap="xs">
     {moment(row.dateCreated).format('MMMM YYYY')}
     <Text size="xs">{moment(row.dateCreated).fromNow()}</Text>
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 const getUserRow = (row: any) => [
-  <SimpleTable.RowCell key="user" overflow="visible">
+  <Table.RowCell key="user" overflow="visible">
     <Link to={`/_admin/users/${row.id}/`}>
       <UserBadge
         hideEmail
@@ -151,17 +151,17 @@ const getUserRow = (row: any) => [
         displayName={<Truncate maxLength={40} value={row.name} />}
       />
     </Link>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="email" direction="column" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="email" direction="column" gap="xs">
     <Text>{row.username}</Text>
     {row.username !== row.email && <Text>{row.email}</Text>}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="status" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="status" justify="center">
     {row.isActive ? 'Active' : 'Disabled'}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="joined" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="joined" justify="end">
     {moment(row.dateJoined).fromNow()}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function RelocationDetails() {
@@ -215,7 +215,6 @@ export function RelocationDetails() {
         key: 'artifacts',
         name: 'Show Artifacts',
         help: 'Show all artifacts (files, findings, etc) associated with this relocation for further review. You may need special admin privileges to use this feature.',
-        skipConfirmModal: true,
         onAction: () => {
           // artifact state is either disabled or error
           toast.dismiss();
@@ -236,7 +235,6 @@ export function RelocationDetails() {
         key: 'retry',
         name: 'Retry',
         help: 'Retry this relocation.',
-        skipConfirmModal: true,
         onAction: () => {
           openModal(deps => (
             <RelocationRetryModal
@@ -260,7 +258,6 @@ export function RelocationDetails() {
         key: 'pause',
         name: 'Schedule Pause',
         help: 'Specify the step prior to which this relocation will be autopaused.',
-        skipConfirmModal: true,
         onAction: () => {
           openModal(deps => (
             <RelocationPauseModal
@@ -284,7 +281,6 @@ export function RelocationDetails() {
         key: 'unpause',
         name: 'Unpause',
         help: 'Disable an active or scheduled autopause.',
-        skipConfirmModal: true,
         onAction: () => {
           openModal(deps => (
             <RelocationUnpauseModal
@@ -305,7 +301,6 @@ export function RelocationDetails() {
         key: 'cancel',
         name: 'Schedule Cancellation',
         help: 'Schedule the orderly cancellation of an in-progress relocation.',
-        skipConfirmModal: true,
         onAction: () => {
           openModal(deps => (
             <RelocationCancelModal
@@ -324,7 +319,6 @@ export function RelocationDetails() {
       key: 'abort',
       name: 'Abort',
       help: 'Immediately kill the in-progress relocation - this can be dangerous!',
-      skipConfirmModal: true,
       onAction: () => {
         openModal(deps => (
           <RelocationAbortModal

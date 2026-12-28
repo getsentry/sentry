@@ -40,7 +40,7 @@ export function NavigationTypeGate({children, prebuiltId}: Props) {
   const location = useLocation();
 
   const globalFilters =
-    getDashboardFiltersFromURL(location)?.[DashboardFilterKeys.GLOBAL_FILTER] ?? [];
+    getDashboardFiltersFromURL(location.query)?.[DashboardFilterKeys.GLOBAL_FILTER] ?? [];
   const switcherFilter = getSwitcherFilter(globalFilters, organization);
   const buckets = switcherFilter ? getBucketsFromGlobalFilters([switcherFilter]) : [];
   const hidesThresholds = Boolean(switcherFilter) && !bucketsKeepThresholds(buckets);

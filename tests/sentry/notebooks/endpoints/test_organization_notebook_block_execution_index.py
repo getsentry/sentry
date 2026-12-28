@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from django.urls import reverse
 from django.utils import timezone
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.notebooks.models import NotebookBlockExecution, NotebookBlockExecutionStatus
 from sentry.seer.models.run import SeerRunType
@@ -105,6 +106,10 @@ class NotebookQueryExecutionEndpointTest(APITestCase):
         assert '"environments":["production"]' in prompt
         assert '"releases":["backend@1.2.3"]' in prompt
         assert mock_client.return_value.start_run.call_args.kwargs["record_in_history"] is False
+        assert (
+            mock_client.return_value.start_run.call_args.kwargs["billing_feature"]
+            == billing.SEER_BILLING_FEATURE_INVESTIGATIONS
+        )
 
     @patch("sentry.notebooks.endpoints.organization_notebook_block_execution_index.SeerAgentClient")
     def test_retry_while_running_returns_the_same_execution(self, mock_client: MagicMock) -> None:

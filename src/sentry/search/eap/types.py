@@ -50,6 +50,8 @@ class SearchResolverConfig:
     # Temporary to rollout deprecation
     disable_deprecated_functions: bool = False
     api_attribute_visibility_include_internal_convention_attributes: bool = False
+    # Temporary to rollout OTLP histograms, only used by trace metrics
+    otlp_histograms: bool = False
 
     def extra_conditions(
         self,
@@ -131,3 +133,4 @@ class AdditionalQueries:
     log: list[str] | None = None
     metric: list[str] | None = None
     occurrences: list[str] | None = None
+    enrichment: list[str] | None = None

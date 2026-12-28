@@ -1,13 +1,16 @@
-import pickBy from 'lodash/pickBy';
-
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import type {EventsTableData, TableData} from 'sentry/utils/discover/discoverQuery';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import type {Aggregation, QueryFieldValue} from 'sentry/utils/discover/fields';
-import {AggregationKey, attributeTypeFromKind} from 'sentry/utils/fields';
+import {
+  AggregationKey,
+  attributeTypeFromKind,
+  NO_ARGUMENT_LOG_AGGREGATES,
+} from 'sentry/utils/fields';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {WIDGET_BUILDER_ATTRIBUTE_STALE_TIME} from 'sentry/views/dashboards/constants';
@@ -26,7 +29,6 @@ import {
 import {useLogItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
 import {LOG_AGGREGATES} from 'sentry/views/explore/logs/logsToolbar';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {eventsResponseTransforms} from './utils/eventsResponseTransforms';
 import {handleOrderByReset} from './utils/handleOrderByReset';
@@ -83,6 +85,8 @@ const EAP_AGGREGATIONS = LOG_AGGREGATES.map(
           },
         ],
       };
+    } else if (NO_ARGUMENT_LOG_AGGREGATES.includes(aggregate)) {
+      acc[aggregate] = {isSortable: true, outputType: null, parameters: []};
     } else {
       acc[aggregate] = {
         isSortable: true,
@@ -321,7 +325,11 @@ function getGroupByFieldOptions(organization: Organization, tags?: TagCollection
   const yAxisFilter = filterYAxisOptions();
   const filterGroupByOptions = (option: FieldValueOption) => !yAxisFilter(option);
 
-  return pickBy(primaryFieldOptions, filterGroupByOptions);
+  return Object.fromEntries(
+    Object.entries(primaryFieldOptions).filter(([, option]) =>
+      filterGroupByOptions(option)
+    )
+  );
 }
 
 // Filters the primary options in the sort by selector

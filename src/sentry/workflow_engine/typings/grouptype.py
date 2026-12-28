@@ -2,7 +2,12 @@ from dataclasses import dataclass
 
 from sentry.issues.grouptype import GroupCategory, GroupType
 from sentry.workflow_engine.registry import detector_settings_registry
-from sentry.workflow_engine.types import DetectorSettings, DetectorType, WorkflowEngineAPIOperation
+from sentry.workflow_engine.types import (
+    NO_API_OPERATIONS_AVAILABLE,
+    DetectorSettings,
+    DetectorType,
+    WorkflowEngineAPIOperation,
+)
 
 
 # hidden group type, used for issue stream detector
@@ -18,7 +23,8 @@ class IssueStreamGroupType(GroupType):
     enable_escalation_detection = False
     enable_status_change_workflow_notifications = False
     enable_workflow_notifications = False
-    enable_user_status_and_priority_changes = False
+    enable_user_priority_changes = False
+    enable_user_resolution = False
 
 
 @detector_settings_registry.register(DetectorType.ISSUE_STREAM)
@@ -31,5 +37,22 @@ class IssueStreamDetectorSettings(DetectorSettings):
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {"organization_id": {"type": "integer"}},
+        "additionalProperties": False,
+    }
+
+
+@detector_settings_registry.register(DetectorType.ORGANIZATION_ACTIVITY)
+class OrganizationActivityDetectorSettings(DetectorSettings):
+    api_availability = NO_API_OPERATIONS_AVAILABLE
+    config_schema = {
+        "type": "object",
+        "properties": {
+            "organization_id": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "ID of the organization that owns the activity detector",
+            }
+        },
+        "required": ["organization_id"],
         "additionalProperties": False,
     }

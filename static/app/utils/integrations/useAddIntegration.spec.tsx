@@ -7,7 +7,7 @@ import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 import {toast} from '@sentry/scraps/toast';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
-import * as integrationUtil from 'sentry/utils/integrationUtil';
+import * as analytics from 'sentry/utils/analytics';
 
 import {useAddIntegration} from './useAddIntegration';
 
@@ -295,7 +295,7 @@ describe('useAddIntegration', () => {
 
   it('tracks installation_failed once and not installation_cancelled when closing after a failure', () => {
     const onCancel = jest.fn();
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
     let onClose: (() => void) | undefined;
     let handleError: ((error: string) => void) | undefined;
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(options => {
@@ -332,7 +332,7 @@ describe('useAddIntegration', () => {
 
   it('tracks installation_failed once even when the pipeline fails twice, and calls onError both times', () => {
     const onError = jest.fn();
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
     let handleError: ((error: string) => void) | undefined;
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(options => {
       handleError = options.onError;
@@ -361,7 +361,7 @@ describe('useAddIntegration', () => {
   });
 
   it('tracks installation_cancelled when closing with no failure', () => {
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
     let onClose: (() => void) | undefined;
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(options => {
       onClose = options.onClose;

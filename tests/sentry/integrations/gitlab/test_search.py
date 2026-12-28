@@ -2,7 +2,7 @@ from typing import cast
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs
 
-import orjson
+import meteorjson as orjson
 import responses
 from django.urls import reverse
 from requests import PreparedRequest

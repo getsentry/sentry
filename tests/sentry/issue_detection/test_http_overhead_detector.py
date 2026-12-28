@@ -366,3 +366,15 @@ class HTTPOverheadDetectorTest(TestCase):
         assert self.find_problems(parameterized_path_event)[0].fingerprint == (
             self.find_problems(normal_path_event)[0].fingerprint
         )
+
+    def test_works_with_both_new_and_old_url_keys(self) -> None:
+        url = "https://dogs.are.great/adopt_dont_shop"
+        old_url_key_event = _valid_http_overhead_event(url)
+        new_url_key_event = _valid_http_overhead_event(url)
+        for span in new_url_key_event["spans"]:
+            span["data"]["url.full"] = span["data"].pop("url")
+
+        old_url_key_problems = self.find_problems(old_url_key_event)
+        new_url_key_problems = self.find_problems(new_url_key_event)
+        assert len(old_url_key_problems) == len(new_url_key_problems) == 1
+        assert old_url_key_problems == new_url_key_problems

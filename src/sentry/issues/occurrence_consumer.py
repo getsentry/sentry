@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from arroyo.backends.kafka.consumer import KafkaPayload
 from arroyo.processing.strategies.batching import ValuesBatch
 from arroyo.types import BrokerValue, Message

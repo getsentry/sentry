@@ -16,6 +16,7 @@ export interface Fingerprint {
   id: string;
   latestEvent: Event | null;
   mergedBySeer?: boolean;
+  pendingOperation?: {id: string; kind: 'merge' | 'unmerge'};
 }
 
 export interface FingerprintWithLatestEvent extends Fingerprint {
@@ -94,12 +95,13 @@ export function isAllUnmergedSelected(
   state: Pick<GroupMergedState, 'fingerprintState' | 'unmergeList'>,
   fingerprints: Fingerprint[]
 ) {
-  const busyItems = Array.from(state.fingerprintState.values()).filter(({busy}) => busy);
-
-  return (
-    state.unmergeList.size ===
-    fingerprints.filter(hasLatestEvent).length - busyItems.length
+  const available = fingerprints.filter(
+    row =>
+      row.latestEvent &&
+      !row.pendingOperation &&
+      !state.fingerprintState.get(row.id)?.busy
   );
+  return available.every(row => state.unmergeList.has(row.id));
 }
 
 export function groupMergedReducer(
@@ -177,7 +179,7 @@ export function groupMergedReducer(
         fingerprintState: setFingerprintState(
           state.fingerprintState,
           action.fingerprintIds,
-          // Keep busy until the query refetches and the component remounts
+          // Legacy unmerges have no server-side label. Keep the submitted rows disabled.
           {checked: false, busy: true}
         ),
         unmergeList,
@@ -222,8 +224,7 @@ export function useGroupMergedHashes({
   const [cursor] = useMergedCursor();
   const {
     data,
-    dataUpdatedAt,
-    isError,
+    isLoadingError,
     isPending: isLoading,
     refetch,
   } = useQuery({
@@ -235,13 +236,13 @@ export function useGroupMergedHashes({
         staleTime: 30_000,
       }
     ),
+    refetchOnMount: 'always',
     retry: false,
     select: selectJsonWithHeaders,
   });
 
   return {
-    dataUpdatedAt,
-    error: isError,
+    error: isLoadingError,
     fingerprints: data?.json ?? [],
     loading: isLoading,
     pageLinks: data?.headers.Link,
@@ -253,10 +254,12 @@ export function useGroupMergedState({
   fingerprints,
   groupId,
   organization,
+  refetch,
 }: {
   fingerprints: Fingerprint[];
   groupId: Group['id'];
   organization: Organization;
+  refetch: () => void;
 }) {
   const [state, dispatch] = useReducer(
     groupMergedReducer,
@@ -264,7 +267,7 @@ export function useGroupMergedState({
     createInitialGroupMergedState
   );
   const {isPending: isUnmerging, mutate: unmergeFingerprints} = useMutation<
-    unknown,
+    void,
     RequestError,
     {fingerprintIds: string[]}
   >({
@@ -327,6 +330,7 @@ export function useGroupMergedState({
           onSuccess: () => {
             toast.success(successMessage);
             dispatch({type: 'unmergeSuccess', fingerprintIds});
+            refetch();
           },
           onError: requestError => {
             toast.error(getErrorMessage(requestError, errorMessage));

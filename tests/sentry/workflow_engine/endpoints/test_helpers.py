@@ -7,7 +7,12 @@ from unittest.mock import patch
 from django.db.models import QuerySet
 
 from sentry.workflow_engine.registry import detector_settings_registry, workflow_settings_registry
-from sentry.workflow_engine.types import APIGate, WorkflowEngineAPIOperation, WorkflowType
+from sentry.workflow_engine.types import (
+    APIGate,
+    WorkflowCreationLimit,
+    WorkflowEngineAPIOperation,
+    WorkflowType,
+)
 
 # Any registered organization feature works as a FeatureGate in tests; this one has no
 # effect on the detector endpoints themselves.
@@ -38,6 +43,16 @@ def override_workflow_api_availability(
     settings = workflow_settings_registry.get(workflow_type)
 
     with patch.object(settings, "api_availability", availability):
+        yield
+
+
+@contextmanager
+def override_workflow_creation_limit(
+    workflow_type: WorkflowType, creation_limit: WorkflowCreationLimit
+) -> Iterator[None]:
+    settings = workflow_settings_registry.get(workflow_type)
+
+    with patch.object(settings, "get_creation_limit", return_value=creation_limit):
         yield
 
 

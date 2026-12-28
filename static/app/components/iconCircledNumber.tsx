@@ -22,7 +22,7 @@ const Circle = styled('div')<{size: string}>`
   border: 2px solid;
   font-weight: bold;
   text-align: center;
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
   box-sizing: border-box;
 `;
 

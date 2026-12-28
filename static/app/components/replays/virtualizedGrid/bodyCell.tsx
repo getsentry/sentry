@@ -2,8 +2,7 @@ import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Container, type ContainerProps} from '@sentry/scraps/layout';
-
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
 
 const cellBackground = (p: CellProps & {theme: Theme}) => {
   if (p.isSelected) {
@@ -34,7 +33,7 @@ type CellProps = {
   numeric?: boolean;
 };
 
-export const Cell = styled(SimpleTable.RowCell)<CellProps>`
+export const Cell = styled(Table.RowCell)<CellProps>`
   cursor: ${p => (p.onClick ? 'pointer' : 'inherit')};
 
   ${cellBackground}

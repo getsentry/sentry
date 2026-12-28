@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, wait
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.core.cache import cache
 from django.db.models import Count, Exists, Min, Q, Subquery

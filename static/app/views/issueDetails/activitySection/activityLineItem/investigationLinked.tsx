@@ -55,7 +55,13 @@ export function ActivityLineInvestigationLinked({
     >
       {investigation && variant === 'full' ? (
         <Container paddingTop="sm">
-          <Container width="100%" padding="sm md" borderColor="secondary" radius="md">
+          <Container
+            width="100%"
+            padding="sm md"
+            background="primary"
+            borderColor="secondary"
+            radius="md"
+          >
             <Stack gap="sm">
               <Text as="p" density="comfortable" wordBreak="break-word">
                 {hypothesisStatement}

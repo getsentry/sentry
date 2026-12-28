@@ -28,7 +28,7 @@ type MatchResult = HighlightResult[];
  * @param match.value The entire string that has matches
  * @param match.indices Array of indices that represent matches
  */
-const getFuseMatches = ({value, indices}: Match): MatchResult => {
+export const getFuseMatches = ({value, indices}: Match): MatchResult => {
   if (value === undefined) {
     return [];
   }
@@ -87,5 +87,3 @@ export const highlightFuseMatches = (
 
     return <span key={index}>{text}</span>;
   });
-
-export {getFuseMatches};

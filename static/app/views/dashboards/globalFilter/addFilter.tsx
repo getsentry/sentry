@@ -1,7 +1,6 @@
 import {useMemo, useState} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {IconArrow} from '@sentry/icons/arrow';
-import pick from 'lodash/pick';
 
 import {Tag as TagBadge} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -23,6 +22,7 @@ import {
   prettifyTagKey,
   type FieldDefinition,
 } from 'sentry/utils/fields';
+import {pick} from 'sentry/utils/object/pick';
 import type {SearchBarData} from 'sentry/views/dashboards/datasetConfig/base';
 import {WidgetType, type GlobalFilter} from 'sentry/views/dashboards/types';
 import {shouldExcludeTracingKeys} from 'sentry/views/performance/utils';
@@ -187,7 +187,7 @@ export function AddFilter({
 
                       const newFilter: GlobalFilter = {
                         dataset: selectedDataset,
-                        tag: pick(selectedFilterKey, 'key', 'name', 'kind'),
+                        tag: pick(selectedFilterKey, ['key', 'name', 'kind']),
                         value: defaultFilterValue,
                       };
                       onAddFilter(newFilter);

@@ -1,5 +1,6 @@
 import {t} from 'sentry/locale';
 import {FieldValueType} from 'sentry/utils/fields';
+import * as qs from 'sentry/utils/url/qs';
 import type {
   TraceItemAttribute,
   TraceItemAttributeType,
@@ -75,4 +76,25 @@ export function isAttributeType(
   value: string | undefined
 ): value is TraceItemAttributeType {
   return value !== undefined && Object.hasOwn(ATTRIBUTE_VALUE_TYPES, value);
+}
+
+interface AttributeDetailsTargetOptions {
+  attributeName: string;
+  attributeType: TraceItemAttributeType;
+  organizationSlug: string;
+  projectSlug: string;
+  attributeSource?: TraceItemAttribute['attributeSource']['source_type'];
+}
+
+export function getAttributeDetailsTarget({
+  attributeName,
+  attributeSource,
+  attributeType,
+  organizationSlug,
+  projectSlug,
+}: AttributeDetailsTargetOptions) {
+  return {
+    pathname: `/settings/${organizationSlug}/projects/${projectSlug}/attributes/${attributeType}/${encodeURIComponent(attributeName)}/`,
+    search: qs.stringifySearch({source: attributeSource}),
+  };
 }

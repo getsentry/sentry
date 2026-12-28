@@ -1,19 +1,29 @@
 import {useEffect, useState} from 'react';
+import * as Sentry from '@sentry/react';
 import type {UseQueryResult} from '@tanstack/react-query';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
+import {hasClockDriftCorrectionFeature} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {useTraceState} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 
+import type {WebVitalMetricRow} from './useTraceWebVitalMetrics';
 import {isEmptyTrace} from './utils';
 
 type UseTraceTreeParams = {
   replay: HydratedReplayRecord | null;
   trace: Pick<UseQueryResult<TraceTree.EAPTrace | undefined>, 'status' | 'data'>;
+  traceSlug: string | undefined;
+  webVitalMetrics?: {data: WebVitalMetricRow[] | undefined; isPending: boolean};
 };
 
-export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
+export function useTraceTree({
+  trace,
+  traceSlug,
+  replay,
+  webVitalMetrics,
+}: UseTraceTreeParams): TraceTree {
   const organization = useOrganization();
   const traceState = useTraceState();
 
@@ -33,7 +43,7 @@ export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
       return;
     }
 
-    if (trace.status === 'pending') {
+    if (trace.status === 'pending' || webVitalMetrics?.isPending) {
       setTree(t => (t.type === 'loading' ? t : TraceTree.Loading(organization)));
       return;
     }
@@ -43,6 +53,23 @@ export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
         replay,
         preferences: traceState.preferences,
         organization,
+        webVitalMetrics: webVitalMetrics?.data,
+      });
+
+      const clockDriftCorrectionEnabled =
+        traceState.preferences.clock_drift_correction &&
+        hasClockDriftCorrectionFeature(organization);
+
+      Sentry.metrics.count('ui.trace.load', 1, {
+        attributes: {
+          // The metric's own trace is the one of the Sentry UI, not the one being viewed
+          viewed_trace_id: traceSlug,
+          clock_drift_correction_enabled: clockDriftCorrectionEnabled,
+          // Drift is only detected while the correction is enabled, so leave this out otherwise
+          needs_clock_drift_correction: clockDriftCorrectionEnabled
+            ? newTree.clock_drift_correction_count > 0
+            : undefined,
+        },
       });
 
       setTree(newTree);
@@ -50,7 +77,15 @@ export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
       return;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- Preference updates modify the existing tree; rebuilding it would discard expansion, zoom, and selection state.
-  }, [organization, replay, trace.status, trace.data]);
+  }, [
+    organization,
+    replay,
+    trace.status,
+    trace.data,
+    traceSlug,
+    webVitalMetrics?.isPending,
+    webVitalMetrics?.data,
+  ]);
 
   return tree;
 }

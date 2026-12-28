@@ -38,7 +38,8 @@ RESOLUTION_ACTIVITIES = frozenset(
     }
 )
 
-# Seer workflow steps that need an assignee for notification. Never sampled.
+# Seer workflow steps that need an assignee for notification: the only activities that
+# dispatch a run.
 SEER_START_ACTIVITIES = frozenset(
     {
         ActivityType.SEER_RCA_STARTED,

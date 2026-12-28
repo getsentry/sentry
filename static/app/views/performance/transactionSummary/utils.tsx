@@ -10,8 +10,8 @@ import {
   generateContinuousProfileFlamechartRouteWithQuery,
   generateProfileFlamechartRouteWithQuery,
 } from 'sentry/utils/profiling/routes';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
@@ -21,12 +21,8 @@ import {getTransactionSummaryBaseUrl} from './pathnames';
 export {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
 
 export enum DisplayModes {
-  DURATION_PERCENTILE = 'durationpercentile',
   DURATION = 'duration',
-  LATENCY = 'latency',
   TREND = 'trend',
-  VITALS = 'vitals',
-  USER_MISERY = 'usermisery',
 }
 
 export enum TransactionFilterOptions {

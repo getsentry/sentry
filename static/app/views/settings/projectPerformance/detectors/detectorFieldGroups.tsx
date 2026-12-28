@@ -1,6 +1,5 @@
 import {t} from 'sentry/locale';
 import {AI_DETECTED_ISSUE_TYPES, IssueTitle, IssueType} from 'sentry/types/group';
-import {safeGetQsParam} from 'sentry/utils/integrationUtil';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 
 import {
@@ -76,8 +75,8 @@ const formatCount = (value: number | ''): string => '' + value;
 type DetectorSettingsOptions = {
   hasAIIssueDetection: boolean;
   hasAccess: boolean;
-  hasWebVitalsSeerSuggestions: boolean;
   isResetting: boolean;
+  issueType: string | null;
   performanceIssueSettings: ProjectPerformanceSettings;
   projectSlug: string;
   resetVersion: number;
@@ -227,11 +226,6 @@ function getDetectorAdminFields(): Record<string, DetectorBooleanDefinition> {
       label: t('Potential Database Query Injection Vulnerability Detection'),
       defaultValue: true,
     },
-    [IssueTitle.WEB_VITALS]: {
-      name: DetectorConfigAdmin.WEB_VITALS_ENABLED,
-      label: t('Web Vitals Detection'),
-      defaultValue: true,
-    },
     [aiDetectedGroupTitle]: {
       name: DetectorConfigAdmin.AI_ISSUE_DETECTION_ENABLED,
       label: t('AI Issue Detection'),
@@ -248,8 +242,8 @@ function getDetectorAdminFields(): Record<string, DetectorBooleanDefinition> {
 export function getProjectDetectorSettings({
   hasAccess,
   hasAIIssueDetection,
-  hasWebVitalsSeerSuggestions,
   isResetting,
+  issueType,
   performanceIssueSettings,
   projectSlug,
   resetVersion,
@@ -257,7 +251,6 @@ export function getProjectDetectorSettings({
   const disabledReason = hasAccess
     ? t('Detection of this issue has been disabled.')
     : null;
-  const issueType = safeGetQsParam('issueType');
   const fieldSettings = {
     isResetting,
     performanceIssueSettings,
@@ -644,35 +637,6 @@ export function getProjectDetectorSettings({
         />,
       ],
       initiallyCollapsed: issueType !== IssueType.QUERY_INJECTION_VULNERABILITY,
-    },
-    {
-      title: IssueTitle.WEB_VITALS,
-      fields: hasWebVitalsSeerSuggestions
-        ? [
-            <RangeField
-              key={DetectorConfigCustomer.WEB_VITALS_COUNT}
-              {...fieldSettings}
-              definition={{
-                name: DetectorConfigCustomer.WEB_VITALS_COUNT,
-                label: t('Minimum Sample Count'),
-                defaultValue: 10,
-                help: t(
-                  'Setting the value to 10, means that web vital issues will only be created if there are at least 10 samples of the web vital type.'
-                ),
-                tickValues: [0, allowedCountValues.length - 1],
-                allowedValues: allowedCountValues,
-                showTickLabels: true,
-                formatLabel: formatCount,
-                disabled: !(
-                  hasAccess &&
-                  performanceIssueSettings[DetectorConfigAdmin.WEB_VITALS_ENABLED]
-                ),
-                disabledReason,
-              }}
-            />,
-          ]
-        : [],
-      initiallyCollapsed: issueType !== IssueType.WEB_VITALS,
     },
     {
       title: aiDetectedGroupTitle,

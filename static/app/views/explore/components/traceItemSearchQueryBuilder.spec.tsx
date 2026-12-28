@@ -15,8 +15,8 @@ import {
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {useSpanSearchQueryBuilderProps} from 'sentry/components/performance/spanSearchQueryBuilder';
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {
   TraceItemSearchQueryBuilder,
@@ -437,6 +437,28 @@ describe('useTraceItemSearchQueryBuilderProps', () => {
     });
 
     expect(result.current.allowRegexOperators).toBe(true);
+  });
+
+  it('allows the cross-attribute key when allowCrossAttribute is passed', () => {
+    const {result} = renderHookWithProviders(useTraceItemSearchQueryBuilderProps, {
+      initialProps: {
+        ...defaultInitialProps,
+        allowCrossAttribute: true,
+        itemType: TraceItemDataset.LOGS,
+      },
+      organization,
+    });
+
+    expect(result.current.allowCrossAttribute).toBe(true);
+  });
+
+  it('does not allow the cross-attribute key when allowCrossAttribute is not passed and the flag is enabled', () => {
+    const {result} = renderHookWithProviders(useTraceItemSearchQueryBuilderProps, {
+      initialProps: {...defaultInitialProps, itemType: TraceItemDataset.LOGS},
+      organization: OrganizationFixture({features: ['ourlogs-cross-attribute-searches']}),
+    });
+
+    expect(result.current.allowCrossAttribute).toBeFalsy();
   });
 
   it('does not allow regex operators when the dataset is spans', () => {

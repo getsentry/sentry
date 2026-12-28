@@ -3,7 +3,7 @@ import {useEffect, useId, useState, useTransition} from 'react';
 import isPropValid from '@emotion/is-prop-valid';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {BoundaryContextProvider} from '@sentry/scraps/boundaryContext';
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
@@ -39,9 +39,11 @@ export type SlideOverPanelProps = {
   'data-test-id'?: string;
   height?: string;
   mode?: 'blocking' | 'passive';
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
   panelWidth?: string;
   position?: 'right' | 'bottom' | 'left';
   ref?: React.Ref<HTMLDivElement>;
+  tabIndex?: number;
   /** Override placement to clear banners above the panel. */
   topOffset?: string;
 };
@@ -53,9 +55,11 @@ export function SlideOverPanel({
   children,
   className,
   height,
+  onKeyDown,
   position,
   panelWidth,
   ref,
+  tabIndex,
   topOffset,
 }: SlideOverPanelProps) {
   const theme = useTheme();
@@ -101,6 +105,8 @@ export function SlideOverPanel({
     <BoundaryContextProvider value={id}>
       <_SlideOverPanel
         ref={ref}
+        tabIndex={tabIndex}
+        onKeyDown={onKeyDown}
         id={id}
         mode={mode}
         top={contentTop}
@@ -191,6 +197,10 @@ const _SlideOverPanel = styled(motion.div, {
               right: 0;
               bottom: 0;
               left: auto;
+
+              /* Flush with the viewport edge, so clear the iOS notch and home indicator */
+              padding-right: var(--safe-area-right, 0px);
+              padding-bottom: var(--safe-area-bottom, 0px);
             `
           : css`
               position: relative;

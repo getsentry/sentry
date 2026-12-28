@@ -156,5 +156,9 @@ export const WEB_VITALS_DETAILS_TRACE_METRICS_PREBUILT_CONFIG: PrebuiltDashboard
       layout: {y: 10, w: 5, h: 2, x: 0, minH: 2},
     }),
   ],
-  onboarding: {type: 'module', moduleName: ModuleName.VITAL},
+  onboarding: {
+    type: 'module',
+    moduleName: ModuleName.VITAL,
+    requiredProjectFlags: ['hasTraceMetrics'],
+  },
 };

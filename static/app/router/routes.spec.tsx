@@ -1,9 +1,11 @@
 import {matchRoutes, Outlet, type RouteObject} from 'react-router';
 import * as Sentry from '@sentry/react';
+import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import * as constants from 'sentry/constants';
+import {ConfigStore} from 'sentry/stores/configStore';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {AuthenticatedApiErrorHandler} from 'sentry/views/app/authenticatedApiErrorHandler';
@@ -129,7 +131,6 @@ describe('buildRoutes()', () => {
           'projects/javascript/keys/key-1/',
           [
             {type: 'link', label: 'Settings', to: '/settings/'},
-            {type: 'project', to: '/settings/:orgId/projects/:projectId/'},
             {
               type: 'link',
               label: 'Client Keys',
@@ -301,6 +302,80 @@ describe('buildRoutes()', () => {
       ['/organizations/test-org/performance/pageloads/', '/insights/frontend/pageloads/'],
     ])('redirects %s to %s', (from, to) => {
       expect(getRedirectTarget(buildRoutes(), from)).toBe(to);
+    });
+  });
+
+  describe('legacy project settings redirects', () => {
+    const organization = OrganizationFixture({slug: 'org-slug'});
+    const initialConfig = ConfigStore.getState();
+
+    afterEach(() => {
+      ConfigStore.loadInitialData(initialConfig);
+    });
+
+    it.each(['', 'alerts/', 'alerts/rules/', 'alerts/rules/123/'])(
+      'redirects the legacy project settings path ending in %s on a customer domain',
+      async suffix => {
+        jest.spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get').mockReturnValue(true);
+        ConfigStore.set('customerDomain', {
+          subdomain: organization.slug,
+          organizationUrl: 'https://org-slug.sentry.io',
+          sentryUrl: 'https://sentry.io',
+        });
+        ConfigStore.set('features', new Set(['system:multi-region']));
+
+        const from = `/settings/org-slug/project-slug/${suffix}`;
+        const to = `/settings/projects/project-slug/${suffix}`;
+        const routes = buildRoutes();
+        const matches = matchRoutes(routes, from)!;
+        const settingsIndex = matches.findIndex(({route}) => route.path === '/settings/');
+        const branch = matches
+          .slice(settingsIndex)
+          .reduceRight<RouteObject[]>(
+            (children, {route}) =>
+              children.length
+                ? [
+                    {
+                      ...route,
+                      index: false,
+                      element: route.path === '/settings/' ? undefined : route.element,
+                      children,
+                    },
+                  ]
+                : [{...route, children: undefined}],
+            []
+          );
+
+        expect(getMatchedPaths(routes, to)).toContain('projects/:projectId/');
+        const {router} = render(<Outlet />, {
+          organization,
+          initialRouterConfig: {
+            location: {pathname: `${from}?q=1#section`},
+            route: '/',
+            children: [...branch, {path: to, element: <div />}],
+          },
+        });
+
+        await waitFor(() =>
+          expect(router.location).toMatchObject({
+            pathname: to,
+            search: '?q=1',
+            hash: '#section',
+          })
+        );
+        expect(router.historyAction).toBe('REPLACE');
+      }
+    );
+
+    it('keeps the organization slug in the destination on the main domain', () => {
+      jest.spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get').mockReturnValue(false);
+
+      expect(
+        getRedirectTarget(
+          buildRoutes(),
+          '/settings/org-slug/project-slug/alerts/rules/123/'
+        )
+      ).toBe('/settings/org-slug/projects/project-slug/alerts/rules/123/');
     });
   });
 

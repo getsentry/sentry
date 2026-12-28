@@ -93,15 +93,17 @@ function isIterated(node: ESTree.Node): boolean {
 export const noManualTable = defineRule({
   meta: {
     type: 'suggestion',
-    docs: {description: 'Disallow tables built by hand instead of with SimpleTable.'},
+    docs: {
+      description: 'Disallow tables built by hand instead of with the Scraps Table.',
+    },
     schema: [],
     messages: {
       tableElement:
-        "Use SimpleTable from 'sentry/components/tables/simpleTable' instead of a raw <{{element}}>.",
+        "Use Table from '@sentry/scraps/table' instead of a raw <{{element}}>.",
       panelHeaderColumns:
-        "This PanelHeader is laid out as table columns. Use SimpleTable from 'sentry/components/tables/simpleTable' instead.",
+        "This PanelHeader is laid out as table columns. Use Table from '@sentry/scraps/table' instead.",
       sharedGridTemplate:
-        "This grid template is shared by a header and repeated rows, like a table. Use SimpleTable from 'sentry/components/tables/simpleTable' instead.",
+        "This grid template is shared by a header and repeated rows, like a table. Use Table from '@sentry/scraps/table' instead.",
     },
   },
   create(context) {

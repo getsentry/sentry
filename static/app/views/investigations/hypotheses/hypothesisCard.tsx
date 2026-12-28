@@ -100,7 +100,7 @@ export function HypothesisCard({
       <Flex justify="between" align="center" gap="sm">
         <Flex align="center" gap="md" wrap="wrap" minWidth={0}>
           <HypothesisNumber size="xs" variant="muted" tabular>
-            {/* `order` is zero-based in the projection; people count from one. */}
+            {/* `order` is zero-based in the data; people count from one. */}
             {t('Hypothesis %s', hypothesis.order + 1)}
           </HypothesisNumber>
           <HypothesisStatus hypothesis={hypothesis} />
@@ -238,7 +238,7 @@ const HypothesisNumber = styled(Text)`
 
 const HypothesisTitle = styled(Heading)`
   color: ${p => p.theme.tokens.content.headings};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const HypothesisDescription = styled(Text)`
@@ -261,7 +261,7 @@ const Card = styled(Stack)`
 
   /* The explanation that stands. */
   &[data-border='accent'] {
-    border-width: 2px;
+    border-width: ${p => p.theme.border.xl};
     border-bottom-width: 3px;
     border-color: ${p => p.theme.tokens.border.accent.vibrant};
   }

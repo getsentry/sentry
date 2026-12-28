@@ -5,7 +5,7 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 interface Props extends SVGIconProps {
   bars?: 0 | 1 | 2 | 3;
 }
-function IconCellSignal({ref, bars = 3, ...props}: Props) {
+export function IconCellSignal({ref, bars = 3, ...props}: Props) {
   const theme = useResolvedTheme();
   const firstBarColor = bars > 0 ? theme.tokens.content.secondary : theme.colors.gray200;
   const secondBarColor = bars > 1 ? theme.tokens.content.secondary : theme.colors.gray200;
@@ -21,5 +21,3 @@ function IconCellSignal({ref, bars = 3, ...props}: Props) {
 }
 
 IconCellSignal.displayName = 'IconCellSignal';
-
-export {IconCellSignal};

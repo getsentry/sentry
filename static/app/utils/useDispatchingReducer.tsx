@@ -12,7 +12,6 @@ import type {ReducerAction} from 'sentry/types/reducerAction';
  */
 
 interface MiddlewareArgs<State, Action> {
-  ['before action']: [S: Readonly<State>, A: Action];
   ['before next state']: [P: Readonly<State>, S: Readonly<State>, A: Action];
 }
 
@@ -28,7 +27,6 @@ type MiddlewaresEvent<R extends React.Reducer<any, any>> = {
 
 export class DispatchingReducerEmitter<R extends React.Reducer<any, any>> {
   listeners: MiddlewaresEvent<R> = {
-    'before action': new Set<DispatchingReducerMiddleware<R>['before action']>(),
     'before next state': new Set<DispatchingReducerMiddleware<R>['before next state']>(),
   };
 
@@ -36,36 +34,21 @@ export class DispatchingReducerEmitter<R extends React.Reducer<any, any>> {
     key: K,
     fn: DispatchingReducerMiddleware<R>[K]
   ) {
-    const store = this.listeners[key];
-    if (!store) {
-      throw new Error(`Unsupported reducer middleware: ${key}`);
-    }
-
-    store.add(fn);
+    this.listeners[key].add(fn);
   }
 
   off<K extends keyof DispatchingReducerMiddleware<R>>(
     key: K,
     listener: DispatchingReducerMiddleware<R>[K]
   ) {
-    const store = this.listeners[key];
-    if (!store) {
-      throw new Error(`Unsupported reducer middleware: ${key}`);
-    }
-
-    store.delete(listener);
+    this.listeners[key].delete(listener);
   }
 
   emit<K extends keyof DispatchingReducerMiddleware<R>>(
     key: K,
     ...args: MiddlewareArgs<ReducerState<R>, ReducerAction<R>>[K]
   ) {
-    const store = this.listeners[key];
-    if (!store) {
-      throw new Error(`Unsupported reducer middleware: ${key}`);
-    }
-
-    store.forEach(fn => fn(...args));
+    this.listeners[key].forEach(fn => fn(...args));
   }
 }
 
@@ -82,7 +65,6 @@ function update<R extends React.Reducer<any, any>>(
   let start = state;
   while (actions.length > 0) {
     const next = actions.shift()!;
-    emitter.emit('before action', start, next);
     const nextState = reducer(start, next);
     emitter.emit('before next state', start, nextState, next);
     start = nextState;

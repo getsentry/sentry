@@ -18,7 +18,7 @@ function McpPromptsLandingPage() {
   );
 }
 
-function PageWithProviders() {
+export default function PageWithProviders() {
   const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.SPANS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
@@ -32,5 +32,3 @@ function PageWithProviders() {
     </ModulePageProviders>
   );
 }
-
-export default PageWithProviders;

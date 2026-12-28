@@ -1,19 +1,24 @@
-import {Fragment, useCallback} from 'react';
+import {Fragment, useCallback, useState} from 'react';
 import {IconGithub} from '@sentry/icons/github';
 import {IconGoogle} from '@sentry/icons/google';
 import {IconVsts} from '@sentry/icons/vsts';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {Image} from '@sentry/scraps/image';
 import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import {slot} from '@sentry/scraps/slot';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {AuthConfig} from 'sentry/types/auth';
-import type {EmailAuthResult} from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
+import type {
+  EmailAuthResult,
+  EmailVerificationRequired,
+} from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
 import type {AuthenticatedResult, MfaMethod} from 'sentry/views/authV2/authLogin/types';
 
 import {EmailAuth} from './emailAuth';
+import {EmailVerification} from './emailVerification';
 import {SecondFactorAuth} from './secondFactorAuth';
 
 type AuthProviderLinkKey = keyof Pick<
@@ -50,9 +55,19 @@ function AccountAuthenticationRoot({
   onMfaRequired,
   showEmailAuth = true,
 }: AccountAuthenticationProps) {
+  const [emailVerification, setEmailVerification] = useState<EmailVerificationRequired>();
+  // Kept after going back, so the email doesn't have to be typed again.
+  const [enteredEmail, setEnteredEmail] = useState<string>();
   const handleAuthResult = useCallback(
-    (result: EmailAuthResult) => {
+    (result: EmailAuthResult | EmailVerificationRequired) => {
+      if (result.status === 'email-verification-required') {
+        setEmailVerification(result);
+        setEnteredEmail(result.credentials.email);
+        return;
+      }
+
       if (result.status === 'mfa-required') {
+        setEmailVerification(undefined);
         onMfaRequired(result.methods);
         return;
       }
@@ -72,7 +87,19 @@ function AccountAuthenticationRoot({
     );
   }
 
-  const authProviderButtons = (
+  if (emailVerification) {
+    return (
+      <EmailVerification
+        credentials={emailVerification.credentials}
+        maskedEmail={emailVerification.maskedEmail}
+        organizationSlug={organizationSlug}
+        onAuthResult={handleAuthResult}
+        onBack={() => setEmailVerification(undefined)}
+      />
+    );
+  }
+
+  const builtInProviderButtons = (
     Object.entries(AUTH_PROVIDER_CONFIG) as Array<
       [AuthProviderLinkKey, (typeof AUTH_PROVIDER_CONFIG)[AuthProviderLinkKey]]
     >
@@ -80,9 +107,25 @@ function AccountAuthenticationRoot({
     const href = authConfig?.[key];
     return href ? [{...provider, href, id: key}] : [];
   });
+  const socialProviderButtons = (authConfig?.socialLoginProviders ?? []).map(
+    provider => ({
+      id: provider.key,
+      label: provider.label,
+      href: provider.loginLink,
+      icon: (
+        <Image src={provider.iconUrl} alt="" width="14px" height="14px" loading="eager" />
+      ),
+    })
+  );
+  const authProviderButtons = [...builtInProviderButtons, ...socialProviderButtons];
   const hasAuthProviderButtons = authProviderButtons.length > 0;
+  // More than three buttons in one row truncates their labels on the narrow
+  // login card, so wrap into rows of at most three, balanced across rows.
+  const authProviderColumns = Math.ceil(
+    authProviderButtons.length / Math.ceil(authProviderButtons.length / 3)
+  );
   const authProviderGrid = hasAuthProviderButtons ? (
-    <Grid columns={`repeat(${authProviderButtons.length}, minmax(0, 1fr))`} gap="sm">
+    <Grid columns={`repeat(${authProviderColumns}, minmax(0, 1fr))`} gap="sm">
       {authProviderButtons.map(button => (
         <LinkButton key={button.id} href={button.href} icon={button.icon} size="sm">
           {button.label}
@@ -117,6 +160,7 @@ function AccountAuthenticationRoot({
 
         {showEmailAuth && (
           <EmailAuth
+            defaultEmail={enteredEmail}
             organizationSlug={organizationSlug}
             onAuthResult={handleAuthResult}
           />

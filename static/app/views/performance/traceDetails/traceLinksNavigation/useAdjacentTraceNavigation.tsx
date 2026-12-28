@@ -4,7 +4,6 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {LinkProps} from '@sentry/scraps/link';
 
-import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t, tct} from 'sentry/locale';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -101,11 +100,6 @@ export function useAdjacentTraceNavigation({
     links,
   });
 
-  const dateSelection = useMemo(
-    () => normalizeDateTimeParams(location.query),
-    [location.query]
-  );
-
   return {
     ariaLabel,
     icon,
@@ -115,7 +109,6 @@ export function useAdjacentTraceNavigation({
     to: getTraceDetailsUrl({
       traceSlug: traceId ?? '',
       spanId: traceSpanId,
-      dateSelection,
       timestamp: linkedTraceWindowTimestamp,
       location,
       organization,

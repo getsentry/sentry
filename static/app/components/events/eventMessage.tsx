@@ -32,6 +32,7 @@ export function EventMessage({
     typeof message === 'string' ? <AnsiText>{message}</AnsiText> : message;
   const renderedMessage = message ? (
     <Tooltip
+      aria-label={t('Event message')}
       title={
         <Text as="div" align="left">
           {messageContent}
@@ -61,7 +62,7 @@ const LevelMessageContainer = styled('div')`
   display: flex;
   gap: ${p => p.theme.space.xs};
   align-items: center;
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
   overflow: hidden;
 `;
 

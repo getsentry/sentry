@@ -1,18 +1,16 @@
-import {useContext} from 'react';
+import {Fragment, useContext} from 'react';
+import {Outlet} from 'react-router';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {redirectToProject} from 'sentry/actionCreators/redirectToProject';
+import {GlobalModal} from '@sentry/scraps/modal';
+
+import {translateSentryRoute} from 'sentry/router/translateSentryRoute';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 
 import {ProjectRouteContext, ProjectRouteProvider} from './projectRouteContext';
-
-jest.unmock('sentry/utils/recreateRoute');
-jest.mock('sentry/actionCreators/redirectToProject', () => ({
-  redirectToProject: jest.fn(),
-}));
 
 function ProjectSlug() {
   const project = useContext(ProjectRouteContext);
@@ -123,33 +121,6 @@ describe('ProjectRouteProvider', () => {
     expect(detailedProjectRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('redirects when project was renamed (API returns different slug)', async () => {
-    ProjectsStore.loadInitialData([]);
-    MockApiClient.addMockResponse({
-      url: `/organizations/${org.slug}/projects/`,
-      body: [],
-    });
-    // Simulate a renamed project: request with old slug, API returns project with new slug
-    // This happens because the backend follows the redirect internally
-    MockApiClient.addMockResponse({
-      url: `/projects/${org.slug}/${project.slug}/`,
-      body: ProjectFixture({slug: 'renamed-project'}),
-    });
-
-    render(
-      <ProjectRouteProvider projectSlug={project.slug}>{null}</ProjectRouteProvider>,
-      {organization: org}
-    );
-
-    await waitFor(() => {
-      expect(redirectToProject).toHaveBeenCalledWith('renamed-project');
-    });
-
-    expect(
-      screen.queryByText('The project you were looking for was not found.')
-    ).not.toBeInTheDocument();
-  });
-
   it('shows missing membership when user lacks access and membership', async () => {
     const noAccessProject = ProjectFixture({hasAccess: false, isMember: false});
     ProjectsStore.loadInitialData([noAccessProject]);
@@ -173,27 +144,56 @@ describe('ProjectRouteProvider', () => {
     expect(detailedProjectRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('redirects when project is in store but API returns a different slug', async () => {
-    ProjectsStore.loadInitialData([project]);
-    MockApiClient.addMockResponse({
-      url: `/projects/${org.slug}/${project.slug}/`,
-      body: ProjectFixture({slug: 'renamed-project'}),
-    });
+  it.each([true, false])(
+    'redirects a renamed project and keeps the settings tab (old slug in store: %s)',
+    async oldSlugInStore => {
+      ProjectsStore.loadInitialData(oldSlugInStore ? [project] : []);
+      MockApiClient.addMockResponse({
+        url: `/organizations/${org.slug}/projects/`,
+        body: [],
+      });
+      MockApiClient.addMockResponse({
+        url: `/projects/${org.slug}/${project.slug}/`,
+        body: ProjectFixture({slug: 'renamed-project'}),
+      });
 
-    render(
-      <ProjectRouteProvider projectSlug={project.slug}>
-        <ProjectSlug />
-      </ProjectRouteProvider>,
-      {organization: org}
-    );
+      render(
+        <Fragment>
+          <GlobalModal />
+          <Outlet />
+        </Fragment>,
+        {
+          organization: org,
+          initialRouterConfig: {
+            location: {
+              pathname: `/settings/${org.slug}/projects/${project.slug}/keys/?q=${project.slug}#keys`,
+            },
+            route: '/',
+            children: [
+              translateSentryRoute({
+                path: '/settings/:orgId/projects/:projectId/',
+                component: () => (
+                  <ProjectRouteProvider projectSlug={project.slug}>
+                    <Outlet />
+                  </ProjectRouteProvider>
+                ),
+                children: [{path: 'keys/', component: ProjectSlug}],
+              }),
+            ],
+          },
+        }
+      );
 
-    await waitFor(() => {
-      expect(redirectToProject).toHaveBeenCalledWith('renamed-project');
-    });
-
-    expect(screen.queryByText(project.slug)).not.toBeInTheDocument();
-    expect(
-      screen.queryByText('The project you were looking for was not found.')
-    ).not.toBeInTheDocument();
-  });
+      expect(
+        await screen.findByRole('button', {name: 'Continue to renamed-project'})
+      ).toHaveAttribute(
+        'href',
+        `/settings/${org.slug}/projects/renamed-project/keys/?q=${project.slug}#keys`
+      );
+      expect(screen.queryByText(project.slug)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('The project you were looking for was not found.')
+      ).not.toBeInTheDocument();
+    }
+  );
 });

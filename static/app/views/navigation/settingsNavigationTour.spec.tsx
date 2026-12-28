@@ -38,7 +38,7 @@ function Tour() {
 
 jest.mock('sentry/utils/analytics');
 
-const organization = OrganizationFixture({features: ['settings-v3']});
+const organization = OrganizationFixture();
 
 describe('Settings navigation tour', () => {
   let dismissRequest: jest.Mock;
@@ -55,11 +55,6 @@ describe('Settings navigation tour', () => {
       method: 'PUT',
       body: {},
     });
-  });
-
-  it('does not show for the old navigation', () => {
-    render(<Tour />, {organization: OrganizationFixture()});
-    expect(screen.queryByText('Tour entry')).not.toBeInTheDocument();
   });
 
   it('guides users through two steps without leaving the app', async () => {

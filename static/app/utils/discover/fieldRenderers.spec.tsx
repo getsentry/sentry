@@ -306,6 +306,42 @@ describe('getFieldRenderer', () => {
     );
   });
 
+  it('links the project column to a dashboard scoped to that project', () => {
+    const widget = WidgetFixture({
+      widgetType: WidgetType.RELEASE,
+      queries: [
+        {
+          linkedDashboards: [{dashboardId: '123', field: 'project'}],
+          aggregates: [],
+          columns: [],
+          conditions: '',
+          name: '',
+          orderby: '',
+        },
+      ],
+    });
+
+    const renderer = getFieldRenderer(
+      'project',
+      {project: 'string'},
+      undefined,
+      widget,
+      {}
+    );
+
+    render(
+      renderer(
+        {project: Number(project.id)},
+        {location, navigate: jest.fn(), organization, theme, projects: [project]}
+      ) as React.ReactElement<any, any>
+    );
+
+    expect(screen.getByRole('link')).toHaveAttribute(
+      'href',
+      `/organizations/org-slug/dashboard/123/?project=${project.id}`
+    );
+  });
+
   it('can render dashboard links to additional datasets', () => {
     const widget = WidgetFixture({
       widgetType: WidgetType.SPANS,
@@ -543,6 +579,22 @@ describe('getFieldRenderer', () => {
 
     expect(screen.getByTestId('letter_avatar-avatar')).toBeInTheDocument();
     expect(screen.getByText('text@example.com')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['id:tenant:42', 'tenant:42'],
+    ['ip:2001:db8::1', '2001:db8::1'],
+  ])('preserves colons in the user value %s', (userValue, expected) => {
+    const renderer = getFieldRenderer('user', {user: 'string'});
+
+    render(
+      renderer(
+        {...data, user: userValue},
+        {location, navigate: jest.fn(), organization, theme}
+      ) as React.ReactElement
+    );
+
+    expect(screen.getByText(expected)).toBeInTheDocument();
   });
 
   it('can render null user fields', () => {

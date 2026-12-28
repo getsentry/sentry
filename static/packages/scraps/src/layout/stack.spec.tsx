@@ -7,7 +7,7 @@ import {expectTypeOf} from 'expect-type';
 import type {Responsive} from '@sentry/scraps/layout';
 import {lightTheme as theme} from '@sentry/scraps/theme';
 
-import {Stack, type StackProps, type StackPropsWithRenderFunction} from './stack';
+import {Stack, type StackProps} from './stack';
 
 function ThemeWrapper({children}: {children: React.ReactNode}) {
   return <ThemeProvider theme={theme}>{children}</ThemeProvider>;
@@ -265,7 +265,7 @@ describe('Stack', () => {
       expectTypeOf(props.children).toEqualTypeOf<React.ReactNode | undefined>();
     });
     it('render prop signature limits children to (props: {className: string}) => React.ReactNode | undefined', () => {
-      const props: StackPropsWithRenderFunction<any> = {children: () => {}};
+      const props: React.ComponentProps<typeof Stack> = {children: () => null};
       expectTypeOf(props.children).toEqualTypeOf<
         (props: {className: string}) => React.ReactNode | undefined
       >();

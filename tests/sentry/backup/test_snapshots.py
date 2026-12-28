@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from sentry.backup.comparators import get_default_comparators

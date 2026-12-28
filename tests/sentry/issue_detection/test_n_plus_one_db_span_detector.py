@@ -16,6 +16,7 @@ from sentry.issues.grouptype import PerformanceNPlusOneGroupType
 from sentry.issues.issue_occurrence import IssueEvidence
 from sentry.models.options.project_option import ProjectOption
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.issue_detection.event_generators import create_event, create_span, get_event
 
 
@@ -191,6 +192,44 @@ class NPlusOneDBSpanDetectorTest(unittest.TestCase):
         assert index_fingerprint
         assert new_fingerprint
         assert index_fingerprint != new_fingerprint
+
+    def _event_with_span_groups(self, extra_column: str | None = None) -> dict[str, Any]:
+        event = get_event("n-plus-one-db/n-plus-one-in-django-index-view")
+        [problem] = self.find_problems(event)
+        for span in event["spans"]:
+            if span["span_id"] in problem.cause_span_ids:
+                span["sentry_tags"] = {"group": "1111111111111111"}
+            elif span["span_id"] in problem.offender_span_ids:
+                # A new column changes the description and Sentry's span hash, but not Relay's
+                # span group, which collapses select lists.
+                if extra_column:
+                    span["description"] = span["description"].replace(
+                        "SELECT ", f"SELECT `books_author`.`{extra_column}`, ", 1
+                    )
+                    span["hash"] = f"hash-with-{extra_column}"
+                span["sentry_tags"] = {"group": "2222222222222222"}
+        return event
+
+    def test_fingerprint_ignores_select_list_with_span_group(self) -> None:
+        event = self._event_with_span_groups()
+        event_with_new_column = self._event_with_span_groups(extra_column="bio")
+
+        [problem] = self.find_problems(event)
+        [problem_with_new_column] = self.find_problems(event_with_new_column)
+        assert problem.fingerprint != problem_with_new_column.fingerprint
+
+        with override_options({"performance.issues.db.fingerprint-use-span-group": True}):
+            [problem] = self.find_problems(event)
+            [problem_with_new_column] = self.find_problems(event_with_new_column)
+        assert problem.fingerprint == problem_with_new_column.fingerprint
+
+    def test_fingerprint_falls_back_to_span_hash_without_span_group(self) -> None:
+        event = get_event("n-plus-one-db/n-plus-one-in-django-index-view")
+        [problem] = self.find_problems(event)
+
+        with override_options({"performance.issues.db.fingerprint-use-span-group": True}):
+            [problem_with_option] = self.find_problems(event)
+        assert problem_with_option.fingerprint == problem.fingerprint
 
     def test_detects_n_plus_one_with_multiple_potential_sources(self) -> None:
         event = get_event("n-plus-one-db/n-plus-one-in-django-with-odd-db-sources")

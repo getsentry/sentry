@@ -63,13 +63,11 @@ export function makeFormatTo(
   from: ProfilingFormatterUnit | string,
   to: ProfilingFormatterUnit | string
 ) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  if (durationMappings[from] === undefined) {
+  if (durationMappings[from as ProfilingFormatterUnit] === undefined) {
     throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);
   }
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  if (durationMappings[to] === undefined) {
-    throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);
+  if (durationMappings[to as ProfilingFormatterUnit] === undefined) {
+    throw new Error(`Cannot format unit ${to}, duration mapping is not defined`);
   }
   if (from === to) {
     return (v: number) => {
@@ -85,10 +83,8 @@ export function formatTo(
   from: ProfilingFormatterUnit | string,
   to: ProfilingFormatterUnit | string
 ) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  const fromMultiplier = Math.log10(durationMappings[from]);
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  const toMultiplier = Math.log10(durationMappings[to]);
+  const fromMultiplier = Math.log10(durationMappings[from as ProfilingFormatterUnit]);
+  const toMultiplier = Math.log10(durationMappings[to as ProfilingFormatterUnit]);
   const value = v * Math.pow(10, fromMultiplier - toMultiplier);
   return value;
 }
@@ -104,8 +100,7 @@ export function makeFormatter(
   from: ProfilingFormatterUnit | string,
   precision = 2
 ): (value: number) => string {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  const multiplier = durationMappings[from];
+  const multiplier = durationMappings[from as ProfilingFormatterUnit];
 
   if (multiplier === undefined) {
     throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);
@@ -190,8 +185,7 @@ function pad(n: number, slots: number) {
 }
 
 export function makeTimelineFormatter(from: ProfilingFormatterUnit | string) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  const multiplier = durationMappings[from];
+  const multiplier = durationMappings[from as ProfilingFormatterUnit];
 
   if (multiplier === undefined) {
     throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);

@@ -1,19 +1,15 @@
 from typing import Any, NotRequired, TypedDict
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q
-from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from sentry import newsletter
 from sentry.auth import password_validation
-from sentry.auth.email import ascii_casefold
+from sentry.users.api.parsers.email import AllowedEmailField
 from sentry.users.models.user import User
 from sentry.utils.dates import get_timezone_choices
-from sentry.utils.email.address import is_valid_email_address
 
 MISSING_PASSWORD_OR_U2F_CODE = "missing_password_or_u2f"
-EMAIL_ALREADY_REGISTERED = _("An account is already registered with that email address.")
 
 
 class RegistrationRequest(TypedDict):
@@ -48,7 +44,7 @@ class AuthVerifyValidator(serializers.Serializer[AuthVerifyRequest]):
 
 
 class RegistrationValidator(serializers.Serializer[RegistrationRequest]):
-    email = serializers.EmailField(max_length=128)
+    email = AllowedEmailField(max_length=128, for_registration=True)
     name = serializers.CharField(max_length=200)
     password = serializers.CharField(trim_whitespace=False)
     subscribe = serializers.BooleanField(required=True)
@@ -60,18 +56,6 @@ class RegistrationValidator(serializers.Serializer[RegistrationRequest]):
         super().__init__(*args, **kwargs)
         if not newsletter.backend.is_enabled():
             self.fields.pop("subscribe")
-
-    def validate_email(self, value: str) -> str:
-        if not is_valid_email_address(value):
-            raise serializers.ValidationError(_("Enter a valid email address."))
-        # Only ASCII case differences make two addresses the same, but login
-        # looks users up with username__iexact (Postgres UPPER()), so registration must
-        # also reject addresses that UPPER() folds onto an existing user
-        if User.objects.filter(
-            Q(username__iexact=value) | Q(email__iexact=value) | Q(email_unique__iexact=value)
-        ).exists():
-            raise serializers.ValidationError(EMAIL_ALREADY_REGISTERED)
-        return ascii_casefold(value)
 
     def validate(self, data: RegistrationRequest) -> RegistrationRequest:
         try:

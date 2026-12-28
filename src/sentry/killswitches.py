@@ -181,18 +181,6 @@ ALL_KILLSWITCH_OPTIONS = {
             "project_id": "A project ID to filter events by.",
         },
     ),
-    "issues.severity.skip-seer-requests": KillswitchInfo(
-        description="""
-        Do not make requests to Seer.
-
-        This is intended as a hard stop on making calls to Seer where Seer
-        may be broken and otherwise causing interruptions or delays to ingestion.
-        Skipping the dependencies on Seer should remove it from the critical path.
-        """,
-        fields={
-            "project_id": "A project ID to filter events by.",
-        },
-    ),
     "spans.drop-in-buffer": KillswitchInfo(
         description="""
         Drop spans.
@@ -240,9 +228,9 @@ ALL_KILLSWITCH_OPTIONS = {
     ),
     "unmerge.killswitch-projects": KillswitchInfo(
         description="""
-        Halt the self-chaining unmerge task for the given projects.
-
-        Note that this will orphan any events that havne't been moved to the new group.
+        Stop unmerge workers for the given projects. Resumable unmerges keep their
+        fingerprint locks and saved progress so they can continue once the switch clears.
+        A halted legacy unmerge can leave events that have not yet moved orphaned.
         """,
         fields={
             "project_id": "A project ID to halt unmerge for.",

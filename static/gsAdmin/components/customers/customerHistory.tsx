@@ -1,10 +1,10 @@
 import moment from 'moment-timezone';
 
 import {Stack, Container} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {DataCategory} from 'sentry/types/core';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 
@@ -69,7 +69,7 @@ export function CustomerHistory({orgId, ...props}: Props) {
         });
 
         return [
-          <SimpleTable.RowCell key="period" direction="column" align="start" gap="xs">
+          <Table.RowCell key="period" direction="column" align="start" gap="xs">
             {moment(row.periodStart).format('ll')} › {moment(row.periodEnd).format('ll')}
             <Text size="xs">
               {row.plan} — {row.planName}
@@ -80,16 +80,16 @@ export function CustomerHistory({orgId, ...props}: Props) {
                 </span>
               )}
             </Text>
-          </SimpleTable.RowCell>,
-          <SimpleTable.RowCell key="onDemand" justify="end">
+          </Table.RowCell>,
+          <Table.RowCell key="onDemand" justify="end">
             <Text align="right">
               {formatCurrency(row.onDemandSpend)} /{' '}
               {row.onDemandMaxSpend === -1
                 ? 'unlimited'
                 : formatCurrency(row.onDemandMaxSpend)}
             </Text>
-          </SimpleTable.RowCell>,
-          <SimpleTable.RowCell key="reserved" justify="end">
+          </Table.RowCell>,
+          <Table.RowCell key="reserved" justify="end">
             <Stack gap="xs" align="end">
               {sortedCategories
                 .filter(({reserved}) => reserved !== RESERVED_BUDGET_QUOTA)
@@ -116,8 +116,8 @@ export function CustomerHistory({orgId, ...props}: Props) {
                 );
               })}
             </Stack>
-          </SimpleTable.RowCell>,
-          <SimpleTable.RowCell key="gifted" justify="end">
+          </Table.RowCell>,
+          <Table.RowCell key="gifted" justify="end">
             <Stack gap="xs" align="end">
               {sortedCategories
                 .filter(category => category.reserved !== RESERVED_BUDGET_QUOTA)
@@ -144,8 +144,8 @@ export function CustomerHistory({orgId, ...props}: Props) {
                 );
               })}
             </Stack>
-          </SimpleTable.RowCell>,
-          <SimpleTable.RowCell key="usage" justify="end">
+          </Table.RowCell>,
+          <Table.RowCell key="usage" justify="end">
             <Stack gap="xs" align="end">
               {sortedCategories.map(({category, usage}) => (
                 <div key={category}>
@@ -169,7 +169,7 @@ export function CustomerHistory({orgId, ...props}: Props) {
                 </div>
               ))}
             </Stack>
-          </SimpleTable.RowCell>,
+          </Table.RowCell>,
         ];
       }}
       {...props}

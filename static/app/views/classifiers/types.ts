@@ -19,7 +19,9 @@ type TelemetryClassifierBase = {
   id: string;
   name: string;
   naturalLanguagePrompt: string | null;
+  prebuiltClassifierDescription: string | null;
   prebuiltClassifierKey: string | null;
+  prebuiltClassifierName: string | null;
   projectId: string;
   resultAttribute: string;
   status: 'disabled' | 'enabled';

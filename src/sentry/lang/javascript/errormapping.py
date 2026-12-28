@@ -8,7 +8,7 @@ from collections.abc import Callable, MutableMapping
 from typing import Any
 from urllib.parse import parse_qsl
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.core.cache import cache
 

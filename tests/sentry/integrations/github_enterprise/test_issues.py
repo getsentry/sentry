@@ -2,7 +2,7 @@ from functools import cached_property
 from typing import cast
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.test import RequestFactory

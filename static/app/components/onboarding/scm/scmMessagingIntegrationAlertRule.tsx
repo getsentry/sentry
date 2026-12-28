@@ -5,14 +5,14 @@ import {Select} from '@sentry/scraps/select';
 
 import {t} from 'sentry/locale';
 import {
+  type IssueAlertNotificationProps,
+  getProviderDetails,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {
   ChannelField,
   ChannelSelect,
   useMessagingIntegrationAlertRule,
 } from 'sentry/views/projectInstall/messagingIntegrationAlertRule';
-import {
-  type IssueAlertNotificationProps,
-  providerDetails,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
 
 import type {ScmAnalyticsFlow} from './scmAnalyticsFlow';
 
@@ -29,7 +29,7 @@ import type {ScmAnalyticsFlow} from './scmAnalyticsFlow';
  * option lists) and the same provider sentence as the classic layout, so copy
  * and behavior stay in lockstep; only the presentation differs.
  */
-type Props = IssueAlertNotificationProps & {analyticsFlow: ScmAnalyticsFlow};
+type Props = IssueAlertNotificationProps & {analyticsFlow?: ScmAnalyticsFlow};
 
 export function ScmMessagingIntegrationAlertRule({analyticsFlow, ...props}: Props) {
   const {
@@ -58,7 +58,7 @@ export function ScmMessagingIntegrationAlertRule({analyticsFlow, ...props}: Prop
 
   return (
     <Stack gap="md">
-      {providerDetails[provider as keyof typeof providerDetails]?.makeSentence({
+      {getProviderDetails(provider)?.makeSentence({
         providerName: (
           <FullWidthSelect
             aria-label={t('provider')}
@@ -81,23 +81,16 @@ export function ScmMessagingIntegrationAlertRule({analyticsFlow, ...props}: Prop
           // flexibleControlStateSize collapses the (empty) control-state column
           // that otherwise reserves a fixed 24px, so the full-width select can
           // fill the row.
-          <ChannelField
-            name="channel"
-            error={channelError}
-            inline={false}
-            flexibleControlStateSize
-          >
-            {() => (
-              <FullWidthChannelSelect
-                provider={provider}
-                options={channelOptions}
-                value={channel}
-                isLoading={isChannelLoading}
-                disabled={!integration}
-                onChange={onChannelChange}
-                onCreateOption={onCreateChannel}
-              />
-            )}
+          <ChannelField error={channelError} inline={false} flexibleControlStateSize>
+            <FullWidthChannelSelect
+              provider={provider}
+              options={channelOptions}
+              value={channel}
+              isLoading={isChannelLoading}
+              disabled={!integration}
+              onChange={onChannelChange}
+              onCreateOption={onCreateChannel}
+            />
           </ChannelField>
         ),
       })}

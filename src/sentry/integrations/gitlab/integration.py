@@ -192,8 +192,7 @@ class GitlabIntegration(
         # so plain ApiError bubbles up directly. 403/404 indicate a terminally
         # broken integration (blocked account, revoked access, deleted group).
         if isinstance(exc, ApiError):
-            # 400 also covers a group or project path GitLab can't resolve.
-            if exc.code in (400, 404):
+            if exc.code == 404:
                 return "configuration_error"
             # The instance URL redirects, e.g. http to https. Redirects aren't followed for a
             # token refresh, so it fails until the URL is fixed.
@@ -530,12 +529,6 @@ The following issues were detected after merging:
 class GitlabPRCommentWorkflow(PRCommentWorkflow):
     referrer = Referrer.GITLAB_PR_COMMENT_BOT
     referrer_id = GITLAB_PR_BOT_REFERRER
-
-    @staticmethod
-    def format_comment_subtitle(subtitle: str | None) -> str:
-        if subtitle is None:
-            return ""
-        return subtitle[:47] + "..." if len(subtitle) > 50 else subtitle
 
     @staticmethod
     def format_comment_url(url: str, referrer: str) -> str:

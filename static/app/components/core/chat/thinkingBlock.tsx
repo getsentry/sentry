@@ -67,6 +67,13 @@ interface ThinkingBlockProps {
   startTime: Date;
   title: string;
   children?: React.ReactNode;
+  /**
+   * Whether the block starts open, read only when it mounts. Left out, it opens
+   * while thinking is active and closes when `endTime` arrives. Given, it starts
+   * that way and stays as the viewer leaves it, even when thinking ends — for
+   * surfaces where the reasoning is background the viewer opens on purpose.
+   */
+  defaultExpanded?: boolean;
   endTime?: Date;
   /**
    * Whether to lead the title with the Seer icon. Turn it off when the block
@@ -81,20 +88,20 @@ export function ThinkingBlock({
   startTime,
   endTime,
   children,
+  defaultExpanded,
   showIcon = true,
 }: ThinkingBlockProps) {
   const {t} = useTranslation();
   const elapsed = useElapsedTime(startTime, endTime);
   const isActive = !endTime;
-  // ponytail: null = no user interaction, falls through to isActive default
-  const [override, setOverride] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    if (!isActive) {
-      // oxlint-disable-next-line react/set-state-in-effect
+  const [override, setOverride] = useState<boolean | null>(defaultExpanded ?? null);
+  const [wasActive, setWasActive] = useState(isActive);
+  if (wasActive !== isActive) {
+    setWasActive(isActive);
+    if (!isActive && defaultExpanded === undefined) {
       setOverride(null);
     }
-  }, [isActive]);
+  }
 
   const titleRef = useRef<HTMLSpanElement>(null);
   const baseTitle = title.replace(/[.…\s]+$/u, '');

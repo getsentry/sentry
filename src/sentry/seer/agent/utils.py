@@ -3,7 +3,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypeAlias
 
-import orjson
+import meteorjson as orjson
 from django.core.exceptions import BadRequest
 
 from sentry import quotas

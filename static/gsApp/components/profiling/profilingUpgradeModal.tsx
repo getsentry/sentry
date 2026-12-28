@@ -1,5 +1,6 @@
 import type {ComponentProps} from 'react';
 import {useEffect} from 'react';
+import {useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
@@ -26,7 +27,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import {PlanTable} from 'getsentry/components/upgradeNowModal/planTable';
 import {usePreviewData} from 'getsentry/components/upgradeNowModal/usePreviewData';
@@ -41,8 +42,8 @@ type Props = ModalRenderProps &
     subscription: Subscription;
   };
 
-function UpsellModal(props: Props) {
-  const {organization, subscription} = props;
+export function UpsellModal(props: Props) {
+  const {organization, subscription, Header} = props;
   const hasBillingAccess = organization.access?.includes('org:billing');
 
   const navigate = useNavigate();
@@ -51,10 +52,10 @@ function UpsellModal(props: Props) {
   useEffect(() => {
     if (error && hasBillingAccess) {
       navigate(
-        normalizeUrl({
-          pathname: `/checkout/${organization.slug}/`,
-          query: {referrer: 'profiling_upgrade_modal-preview_error'},
-        }),
+        {
+          pathname: normalizeUrl(`/checkout/${organization.slug}/`),
+          search: qs.stringifySearch({referrer: 'profiling_upgrade_modal-preview_error'}),
+        },
         {replace: true}
       );
     }
@@ -76,10 +77,11 @@ function UpsellModal(props: Props) {
 
   return (
     <HighlightModalContainer>
+      <Header aria-label={t('Performance Monitoring and Profiling that scales')} />
       <Grid columns={{zero: '1fr', xl: '1fr auto'}} gap={{xl: '2xl'}} marginBottom="xl">
         <UpsellContent>
           <SubheaderPrimary>{t('Updates to Sentry')}</SubheaderPrimary>
-          <Header>{t('Performance Monitoring and Profiling that scales')}</Header>
+          <Headline>{t('Performance Monitoring and Profiling that scales')}</Headline>
           <p>
             {t(
               'Get full visibility into the performance and stability of your application'
@@ -140,7 +142,7 @@ const SubheaderPrimary = styled(Subheader)`
   color: ${p => p.theme.tokens.content.accent};
 `;
 
-const Header = styled('h1')`
+const Headline = styled('h1')`
   font-size: ${p => p.theme.font.size.xl};
   font-weight: bold;
   margin: ${p => p.theme.space.md} 0;
@@ -167,8 +169,6 @@ export const modalCss = css`
     overflow: hidden;
   }
 `;
-
-export default UpsellModal;
 
 type ActionButtonsProps = {
   hasPriceChange: boolean;
@@ -222,10 +222,12 @@ function ActionButtons({
     } catch (err) {
       Sentry.captureException(err);
       navigate(
-        normalizeUrl({
-          pathname: `/checkout/${organization.slug}/`,
-          query: {referrer: 'profiling_upgrade_modal-update_plan-error'},
-        }),
+        {
+          pathname: normalizeUrl(`/checkout/${organization.slug}/`),
+          search: qs.stringifySearch({
+            referrer: 'profiling_upgrade_modal-update_plan-error',
+          }),
+        },
         {replace: true}
       );
     }
@@ -249,7 +251,10 @@ function ActionButtons({
         {t('Update Now')}
       </Button>
       <LinkButton
-        to={`/checkout/${organization.slug}/?referrer=profiling_onboard_modal-owner-modal`}
+        to={{
+          pathname: `/checkout/${organization.slug}/`,
+          search: qs.stringifySearch({referrer: 'profiling_onboard_modal-owner-modal'}),
+        }}
         onClick={onClickManageSubscription}
       >
         {t('Manage Subscription')}

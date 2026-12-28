@@ -4,7 +4,7 @@ import copy
 from collections.abc import Iterator, Mapping, MutableMapping
 from typing import TYPE_CHECKING, Any, TypedDict, cast
 
-import orjson
+import meteorjson as orjson
 from rest_framework import serializers
 from sentry_relay.processing import (
     convert_datascrubbing_config,

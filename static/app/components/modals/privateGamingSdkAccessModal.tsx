@@ -1,11 +1,11 @@
 import {Fragment, useEffect, useState} from 'react';
+import {useLocation} from 'react-router';
 import {IconGithub} from '@sentry/icons/github';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
 import {Prose} from '@sentry/scraps/text';
@@ -25,7 +25,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useLocation} from 'sentry/utils/useLocation';
 
 const GAMING_PLATFORMS = Object.values(ConsolePlatform);
 
@@ -192,9 +191,7 @@ export function PrivateGamingSdkAccessModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <h3>{tct('Request [sdkName] SDK Access', {sdkName})}</h3>
-      </Header>
+      <Header title={t('Request %(sdkName)s SDK Access', {sdkName})} />
       <Body>
         <Fragment>
           {showSuccessView ? (
@@ -270,20 +267,18 @@ export function PrivateGamingSdkAccessModal({
         </Fragment>
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          {showSuccessView ? (
-            <Button variant="primary" onClick={closeModal}>
-              {t('Done')}
-            </Button>
-          ) : (
-            <Fragment>
-              <Button onClick={closeModal}>{t('Cancel')}</Button>
-              {hasGithubIdentity && (
-                <form.SubmitButton>{t('Send Invitation')}</form.SubmitButton>
-              )}
-            </Fragment>
-          )}
-        </Grid>
+        {showSuccessView ? (
+          <Button variant="primary" onClick={closeModal}>
+            {t('Done')}
+          </Button>
+        ) : (
+          <Fragment>
+            <Button onClick={closeModal}>{t('Cancel')}</Button>
+            {hasGithubIdentity && (
+              <form.SubmitButton>{t('Send Invitation')}</form.SubmitButton>
+            )}
+          </Fragment>
+        )}
       </Footer>
     </form.AppForm>
   );

@@ -30,7 +30,6 @@ describe('UserPermissionsModal', () => {
         Header={ModalSection}
         Body={ModalSection as ModalRenderProps['Body']}
         Footer={ModalSection as ModalRenderProps['Footer']}
-        CloseButton={ModalSection}
       />
     );
 
@@ -79,7 +78,6 @@ describe('UserPermissionsModal', () => {
         Header={ModalSection}
         Body={ModalSection as ModalRenderProps['Body']}
         Footer={ModalSection as ModalRenderProps['Footer']}
-        CloseButton={ModalSection}
       />
     );
 

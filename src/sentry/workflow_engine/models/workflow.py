@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import builtins
 import logging
 from dataclasses import replace
-from typing import Any, ClassVar, TypeAlias, TypedDict
+from typing import Any, ClassVar, TypedDict
 
 from django.conf import settings
 from django.db import models
@@ -21,7 +22,13 @@ from sentry.workflow_engine.models.data_condition_group import (
     DataConditionGroupSnapshot,
 )
 from sentry.workflow_engine.processors.evaluations import DataConditionGroupEvaluation
-from sentry.workflow_engine.types import ConditionError, WorkflowEventData, WorkflowType
+from sentry.workflow_engine.registry import workflow_settings_registry
+from sentry.workflow_engine.types import (
+    ConditionError,
+    WorkflowEventData,
+    WorkflowSettings,
+    WorkflowType,
+)
 
 from .json_config import JSONConfigBase
 
@@ -54,16 +61,14 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
     Workflows are triggered by other systems. For example, alert workflows are triggered
     after detectors have been processed.
 
-    Not every workflow is user-facing. The `type` field says what the workflow is for, and the public
-    API only exposes workflows with a type in `VISIBLE_WORKFLOW_TYPES`
+    Not every workflow is user-facing. The `type` field says what the workflow is for, and
+    the `workflow_settings_registry` indicates the API availability for that type.
     """
 
     __relocation_scope__ = RelocationScope.Organization
 
     objects: ClassVar[WorkflowManager] = WorkflowManager()
     objects_for_deletion: ClassVar[BaseManager[Workflow]] = BaseManager()
-
-    Type: TypeAlias = WorkflowType
 
     name = models.CharField(max_length=256)
     organization = FlexibleForeignKey("sentry.Organization")
@@ -101,20 +106,6 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
 
     DEFAULT_FREQUENCY = 30
 
-    config_schema = {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Workflow Schema",
-        "type": "object",
-        "properties": {
-            "frequency": {
-                "description": "How often the workflow should fire for a Group (minutes)",
-                "type": "integer",
-                "minimum": 0,
-            },
-        },
-        "additionalProperties": False,
-    }
-
     __repr__ = sane_repr("organization_id")
 
     class Meta:
@@ -130,6 +121,10 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
         indexes = [
             models.Index(fields=["type", "organization"], name="workflow_type_org_idx"),
         ]
+
+    @property
+    def settings(self) -> builtins.type[WorkflowSettings]:
+        return workflow_settings_registry.get(self.type)
 
     def get_audit_log_data(self) -> dict[str, Any]:
         return {"name": self.name, "type": self.type}
@@ -215,9 +210,6 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
             group, workflow_event_data, when_data_conditions
         )
         return group_evaluation, remaining_conditions
-
-
-VISIBLE_WORKFLOW_TYPES = frozenset({WorkflowType.ALERT})
 
 
 def get_slow_conditions(workflow: Workflow) -> list[DataCondition]:

@@ -21,6 +21,7 @@ export const TableGrid = styled('table')<TableGridProps>`
   box-sizing: border-box;
   border-collapse: collapse;
   margin: 0;
+  background: ${p => p.theme.tokens.background.primary};
 
   ${p =>
     p.hiddenColumnIndexes?.map(
@@ -40,6 +41,12 @@ const subgrid = css`
 
 export const TableHead = styled('thead')<{sticky?: boolean}>`
   ${subgrid}
+  background: ${p => p.theme.tokens.background.primary};
+
+  &:first-child {
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+  }
 
   ${p =>
     p.sticky &&
@@ -73,10 +80,6 @@ export function TableHeadCell(props: FlexProps<'th'>) {
   return <Flex as="th" position="relative" minWidth={0} {...props} />;
 }
 
-export const TableCell = styled('td')`
-  min-width: 0;
-`;
-
 export const TableStatusCell = styled('td')`
   grid-column: 1 / -1;
   width: 100%;
@@ -91,13 +94,9 @@ export const fullWidthCellStyle = css`
   padding: 0;
 `;
 
-export const statusCellStyle = (p: {theme: Theme}) => css`
+export const emptyCellStyle = (p: {theme: Theme}) => css`
   min-height: 200px;
   padding: ${p.theme.space.xl};
-`;
-
-export const emptyCellStyle = (p: {theme: Theme}) => css`
-  ${statusCellStyle(p)}
   color: ${p.theme.tokens.content.secondary};
   font-size: ${p.theme.font.size.md};
 `;

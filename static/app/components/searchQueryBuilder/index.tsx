@@ -1,4 +1,4 @@
-import {useCallback, useEffectEvent, useLayoutEffect, useRef} from 'react';
+import {useCallback, useRef} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconCase} from '@sentry/icons/case';
@@ -17,8 +17,6 @@ import {t} from 'sentry/locale';
 import type {SavedSearchType, Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
 import type {FieldKind} from 'sentry/utils/fields';
-import {useDimensions} from 'sentry/utils/useDimensions';
-import {usePrevious} from 'sentry/utils/usePrevious';
 
 import {useOnChange} from './hooks/useOnChange';
 import {
@@ -75,6 +73,7 @@ export interface SearchQueryBuilderProps {
    * Indicates the usage of the search bar for analytics
    */
   searchSource: string;
+  allowCrossAttribute?: boolean;
   /**
    * When true, the regex operators ("matches regex", "does not match regex") are
    * offered for string filters, and key://pattern// values are parsed as regexes.
@@ -341,9 +340,16 @@ function SearchQueryBuilderUI({
   trailingItems,
   onChange,
 }: SearchQueryBuilderProps) {
-  const {committedQuery, parsedQuery, query, dispatch} = useSearchQueryBuilderState();
-  const {wrapperRef, actionBarRef, size, menuPresentation, panelRef, setMenuContainer} =
-    useSearchQueryBuilderLayout();
+  const {parsedQuery, query} = useSearchQueryBuilderState();
+  const {
+    wrapperRef,
+    actionBarRef,
+    actionBarWidth,
+    size,
+    menuPresentation,
+    panelRef,
+    setMenuContainer,
+  } = useSearchQueryBuilderLayout();
   const {skipNextSearchQueryBuilderAutoFocusRef} = useSearchQueryBuilderAI();
   const autoFocusOnMount = useRef(
     // oxlint-disable-next-line react/refs
@@ -360,23 +366,7 @@ function SearchQueryBuilderUI({
     [skipNextSearchQueryBuilderAutoFocusRef, wrapperRef]
   );
 
-  useOnChange({onChange});
-
-  const previousCommittedQuery = usePrevious(committedQuery);
-  const syncInitialQuery = useEffectEvent((newInitialQuery: string) => {
-    // An unsearched commit from this render must win, or useOnChange searches a
-    // query the builder no longer shows and the URL and builder swap forever.
-    if (committedQuery !== previousCommittedQuery) {
-      return;
-    }
-
-    dispatch({type: 'UPDATE_QUERY', query: newInitialQuery, ignoreDisabled: true});
-  });
-  useLayoutEffect(() => {
-    syncInitialQuery(initialQuery);
-  }, [initialQuery]);
-
-  const {width: actionBarWidth} = useDimensions({elementRef: actionBarRef});
+  useOnChange({initialQuery, onChange});
 
   const searchBar = (
     <Wrapper

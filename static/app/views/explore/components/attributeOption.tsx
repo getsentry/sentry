@@ -1,8 +1,8 @@
 import type {SelectOption} from '@sentry/scraps/compactSelect';
 
 import type {Tag, TagCollection} from 'sentry/types/group';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {classifyTagKey, FieldKind, prettifyTagKey} from 'sentry/utils/fields';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {AttributeDetails} from './attributeDetails';
 import {TypeBadge} from './typeBadge';

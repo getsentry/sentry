@@ -9,7 +9,9 @@ import {ProjectsStore} from 'sentry/stores/projectsStore';
 
 import {
   getMonitorScopeProjects,
+  getPermissionLevel,
   getServiceAccountProjectIds,
+  PERMISSIONS,
   ProjectSelector,
   type ProjectSelection,
 } from './serviceAccountAccess';
@@ -207,5 +209,34 @@ describe('getMonitorScopeProjects', () => {
       ])
     ).toEqual({allProjects: false, projectIds: ['1', '2']});
     expect(getMonitorScopeProjects([])).toEqual({allProjects: false, projectIds: []});
+  });
+});
+
+describe('getPermissionLevel', () => {
+  it("treats a resource's highest scope as implying the lower ones", () => {
+    const scopes = new Set([
+      'event:write',
+      'org:admin',
+      'seer:write',
+      'project:releases',
+    ]);
+    const levels = Object.fromEntries(
+      PERMISSIONS.map(permission => [
+        permission.resource,
+        getPermissionLevel(permission, scopes),
+      ])
+    );
+
+    expect(levels).toEqual({
+      Event: 'write',
+      Alerts: 'no-access',
+      Project: 'no-access',
+      Release: 'admin',
+      Organization: 'admin',
+      Team: 'no-access',
+      Member: 'no-access',
+      Distribution: 'no-access',
+      Seer: 'write',
+    });
   });
 });

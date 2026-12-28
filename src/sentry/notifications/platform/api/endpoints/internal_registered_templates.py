@@ -15,7 +15,6 @@ from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.slack.provider import SlackNotificationProvider
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
-    LinkTextBlock,
     NotificationData,
     NotificationProviderKey,
     NotificationRenderedTemplate,
@@ -55,8 +54,9 @@ def _serialize_blocks(blocks: list[NotificationTextBlock]) -> list[dict[str, Any
     serialized_blocks = []
     for block in blocks:
         serialized_block = {"type": block.type, "text": block.text}
-        if isinstance(block, LinkTextBlock):
-            serialized_block["url"] = block.url
+        for attr in ("url", "prefix", "suffix"):
+            if value := getattr(block, attr, None):
+                serialized_block[attr] = value
         serialized_blocks.append(serialized_block)
     return serialized_blocks
 

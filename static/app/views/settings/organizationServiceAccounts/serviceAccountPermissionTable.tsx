@@ -1,8 +1,7 @@
 import {Stack} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tn} from 'sentry/locale';
 import {
   getPermissionLevel,
@@ -29,37 +28,37 @@ export function PermissionCount({scopes}: {scopes: string[]}) {
 export function ServiceAccountPermissionTable({scopes}: {scopes: string[]}) {
   const selected = new Set(scopes);
   return (
-    <SimpleTable
+    <Table
       columns={COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Resource')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Access')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Resource')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Access')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {PERMISSIONS.map(permission => {
         const level = getPermissionLevel(permission, selected);
         return (
-          <SimpleTable.Row key={permission.resource}>
-            <SimpleTable.RowCell>
+          <Table.Row key={permission.resource}>
+            <Table.RowCell>
               <Stack gap="xs">
                 <Text bold>{permission.label ?? permission.resource}</Text>
                 <Text size="sm" variant="muted">
                   {permission.help}
                 </Text>
               </Stack>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+            </Table.RowCell>
+            <Table.RowCell justify="end">
               <Text variant={level === 'no-access' ? 'muted' : 'primary'}>
                 {Object.entries(permission.choices).find(
                   ([choiceLevel]) => choiceLevel === level
                 )?.[1].label ?? t('No Access')}
               </Text>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
-    </SimpleTable>
+    </Table>
   );
 }

@@ -1,20 +1,14 @@
 from unittest.mock import MagicMock, Mock, call, patch
 
-import orjson
-import responses
-
 from sentry.integrations.msteams.notifications import send_notification_as_msteams
-from sentry.models.activity import Activity
-from sentry.notifications.notifications.activity.note import NoteActivityNotification
 from sentry.silo.base import SiloMode
-from sentry.testutils.cases import MSTeamsActivityNotificationTest, TestCase
+from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.notifications import (
     DummyNotification,
     DummyNotificationWithMoreFields,
 )
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.testutils.skips import requires_snuba
-from sentry.types.activity import ActivityType
 from sentry.types.actor import Actor
 
 pytestmark = [requires_snuba]
@@ -172,65 +166,4 @@ class MSTeamsNotificationTest(TestCase):
 
         mock_send_card.assert_has_calls(
             [call("some_conversation_id", TEST_CARD), call("some_conversation_id", TEST_CARD)]
-        )
-
-
-class MSTeamsNotificationIntegrationTest(MSTeamsActivityNotificationTest):
-    """
-    Test the MS Teams notification flow end to end without mocking out functions.
-    """
-
-    def _setup_msteams_api(self) -> None:
-        responses.add(
-            method=responses.POST,
-            url="https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token",
-            body='{"access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx", "expires_in": "1234567890"}',
-            status=200,
-            content_type="application/json",
-        )
-
-        responses.add(
-            method=responses.POST,
-            url="https://testserviceurl.com/testendpoint/v3/conversations",
-            body='{"id": "some_conversation_id"}',
-            status=200,
-            content_type="application/json",
-        )
-
-        responses.add(
-            method=responses.POST,
-            url="https://testserviceurl.com/testendpoint/v3/conversations/some_conversation_id/activities",
-            body='{"ok": true}',
-            status=200,
-            content_type="application/json",
-        )
-
-    def setUp(self) -> None:
-        super().setUp()
-        self._setup_msteams_api()
-
-    @responses.activate
-    def test_send_note_activity_notification(self) -> None:
-        notification = NoteActivityNotification(
-            Activity(
-                project=self.project,
-                group=self.group,
-                user_id=self.user.id,
-                type=ActivityType.NOTE,
-                data={"text": "text", "mentions": []},
-            )
-        )
-
-        with self.tasks():
-            notification.send()
-
-        data = orjson.loads(responses.calls[-1].request.body)
-
-        attachment = data["attachments"][0]
-        assert "AdaptiveCard" == attachment["content"]["type"]
-        assert 4 == len(attachment["content"]["body"])
-
-        assert (
-            f"New comment by {self.user.get_display_name()}"
-            == attachment["content"]["body"][0]["text"]
         )

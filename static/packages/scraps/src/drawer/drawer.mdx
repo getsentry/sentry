@@ -101,7 +101,7 @@ The `mode` option on `openDrawer` controls scroll locking, click-outside, and UR
 
 ### `'blocking'`
 
-The default. Use when the drawer requires the user's full attention. The intro example above uses blocking mode — clicking outside the panel closes it.
+The default. Use when the drawer requires the user's full attention. Like a modal, a blocking drawer makes the rest of the app inert, so users cannot interact with the page behind it. The intro example above uses blocking mode — clicking outside the panel closes it.
 
 ```jsx
 openDrawer(() => <DrawerHeader>My Drawer</DrawerHeader>, {
@@ -156,13 +156,13 @@ function MyPage() {
 
 ### Click Outside
 
-In `'blocking'` mode, clicking outside the drawer closes it. For fine-grained control, use `shouldCloseOnInteractOutside` — a function that receives the interacted element and returns `false` to prevent closing.
+In `'blocking'` mode, a click on the backdrop closes the drawer, as it does for a modal. To keep the drawer open, return `false` from `shouldCloseOnInteractOutside`. It receives the backdrop element.
 
 ```jsx
-// Don't close when clicking links:
+// Close only through the close button or Escape:
 openDrawer(() => null, {
   ariaLabel: 'My Drawer',
-  shouldCloseOnInteractOutside: element => element.tagName !== 'A',
+  shouldCloseOnInteractOutside: () => false,
 });
 ```
 

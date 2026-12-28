@@ -7,7 +7,6 @@ from rest_framework import serializers
 from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.serializers import ListField
 
-from sentry import features
 from sentry.api.helpers.timeseries_transformations import parse_transformations
 from sentry.api.utils import handle_query_errors
 from sentry.constants import ALL_ACCESS_PROJECTS
@@ -155,6 +154,7 @@ class MetricSerializer(serializers.Serializer):
             "counter",
             "gauge",
             "distribution",
+            "histogram",
         ],
         required=True,
         help_text="The type of the metric.",
@@ -342,13 +342,6 @@ class ExploreSavedQuerySerializer(serializers.Serializer[object, ExploreSavedQue
                         visualization_transformations.append(
                             cast(Sequence[str], visualization["transformations"])
                         )
-        if visualization_transformations and not features.has(
-            "organizations:explore-interpolation-and-smoothing",
-            self.context["organization"],
-            actor=self.context["user"],
-        ):
-            raise ParseError(detail="You do not have access to query transformations.")
-
         for transformations in visualization_transformations:
             with handle_query_errors():
                 parse_transformations(transformations)

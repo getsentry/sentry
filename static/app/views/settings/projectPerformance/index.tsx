@@ -1,5 +1,6 @@
 import {Fragment} from 'react';
 import {useQuery} from '@tanstack/react-query';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Container} from '@sentry/scraps/layout';
 
@@ -14,7 +15,6 @@ import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {useHasSeerWebVitalsSuggestions} from 'sentry/views/insights/browser/webVitals/utils/useHasSeerWebVitalsSuggestions';
 import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermissionAlert';
@@ -37,6 +37,7 @@ export {retentionPrioritiesLabels} from './samplingPriorities/retentionPriorityS
 export function ProjectPerformance() {
   const organization = useOrganization();
   const {projectId: projectSlug} = useParams<{projectId: string}>();
+  const [issueType] = useQueryState('issueType', parseAsString);
   const {
     detectorResetVersion,
     isResettingDetectorSettings,
@@ -64,7 +65,6 @@ export function ProjectPerformance() {
     isError: isErrorProject,
   } = useDetailedProject({projectSlug, orgSlug: organization.slug});
 
-  const hasWebVitalsSeerSuggestions = useHasSeerWebVitalsSuggestions(project);
   const hasAIIssueDetection =
     organization.features.includes('ai-issue-detection') &&
     areAiFeaturesAllowed(organization);
@@ -116,8 +116,8 @@ export function ProjectPerformance() {
   const detectorGroups = getProjectDetectorSettings({
     hasAccess: hasWriteAccess,
     hasAIIssueDetection,
-    hasWebVitalsSeerSuggestions,
     isResetting: isResettingDetectorSettings,
+    issueType,
     performanceIssueSettings,
     projectSlug,
     resetVersion: detectorResetVersion,

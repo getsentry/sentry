@@ -1,4 +1,5 @@
 import {useEffect} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {useQuery} from '@tanstack/react-query';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -13,12 +14,11 @@ import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 
-import {makeFeedbackPathname} from './feedback/pathnames';
 import {getTraceDetailsUrl} from './performance/traceDetails/traceUrl';
 
 /**
@@ -35,10 +35,9 @@ import {getTraceDetailsUrl} from './performance/traceDetails/traceUrl';
  */
 export function ProjectEventRedirect() {
   const organization = useOrganization();
-  const location = useLocation();
+  const {pathname, search} = useLocation();
   const navigate = useNavigate();
   const params = useParams<{eventId: string; projectId: string}>();
-  const datetimeSelection = normalizeDateTimeParams(location.query);
 
   const {
     data: event,
@@ -63,17 +62,17 @@ export function ProjectEventRedirect() {
       return;
     }
 
-    // If the event has a group ID, navigate to the issue event page
+    const query = qs.parse(search);
     if (event.groupID && event.eventID) {
       if ('feedback' in event.contexts) {
         navigate(
           {
             pathname: makeFeedbackPathname({path: '/', organization}),
-            query: {
+            search: qs.stringifySearch({
               feedbackSlug: event.projectSlug
                 ? `${event.projectSlug}:${event.groupID}`
                 : event.groupID,
-            },
+            }),
           },
           {replace: true}
         );
@@ -83,7 +82,7 @@ export function ProjectEventRedirect() {
       navigate(
         {
           pathname: `/organizations/${organization.slug}/issues/${event.groupID}/events/${event.eventID}/`,
-          query: {project: location.query.project, referrer: location.query.referrer},
+          search: qs.stringifySearch({project: query.project, referrer: query.referrer}),
         },
         {replace: true}
       );
@@ -93,20 +92,20 @@ export function ProjectEventRedirect() {
     // For events without a group ID (e.g., transaction events), try to navigate to trace details
     const traceId = event.contexts?.trace?.trace_id;
     if (traceId) {
-      const timestamp = getEventTimestampInSeconds(event);
+      const trace = getTraceDetailsUrl({
+        organization,
+        traceSlug: traceId,
+        dateSelection: normalizeDateTimeParams(query),
+        timestamp: getEventTimestampInSeconds(event),
+        eventId: event.eventID,
+        location: {pathname, query},
+      });
       navigate(
-        getTraceDetailsUrl({
-          organization,
-          traceSlug: traceId,
-          dateSelection: datetimeSelection,
-          timestamp,
-          eventId: event.eventID,
-          location,
-        }),
+        {pathname: trace.pathname, search: qs.stringifySearch(trace.query ?? {})},
         {replace: true}
       );
     }
-  }, [event, organization, datetimeSelection, location, navigate]);
+  }, [event, organization, pathname, search, navigate]);
 
   if (error) {
     const notFound = error instanceof RequestError && error.status === 404;

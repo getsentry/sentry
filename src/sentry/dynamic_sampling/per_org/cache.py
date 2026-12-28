@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 
 from sentry import options

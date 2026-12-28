@@ -11,7 +11,6 @@ import {
   MouseInteractions,
   type eventWithTime as TEventWithTime,
 } from '@sentry/rrweb';
-import invariant from 'invariant';
 
 export type {serializedNodeWithId} from '@sentry/rrweb-snapshot';
 export type {fullSnapshotEvent, incrementalSnapshotEvent} from '@sentry/rrweb';
@@ -205,7 +204,9 @@ export function isErrorFrame(frame: ReplayFrame | undefined): frame is ErrorFram
 
 export function getFrameOpOrCategory(frame: ReplayFrame) {
   const val = ('op' in frame && frame.op) || ('category' in frame && frame.category);
-  invariant(val, 'Frame has no category or op');
+  if (!val) {
+    throw new Error('Frame has no category or op');
+  }
   return val;
 }
 
@@ -245,10 +246,6 @@ export function isMemoryFrame(frame: SpanFrame): frame is MemoryFrame {
     'memory' in frame.data &&
     Number.isFinite(frame.data.memory?.usedJSHeapSize)
   );
-}
-
-export function isPaintFrame(frame: SpanFrame): frame is PaintFrame {
-  return frame.op === 'paint';
 }
 
 export function isSlowClickFrame(frame: BreadcrumbFrame): frame is SlowClickFrame {
@@ -440,7 +437,6 @@ export type MemoryFrame = Overwrite<
 export type NavigationFrame = HydratedSpan<
   'navigation.navigate' | 'navigation.reload' | 'navigation.back_forward'
 >;
-type PaintFrame = HydratedSpan<'paint'>;
 export type RequestFrame = HydratedSpan<
   'resource.fetch' | 'resource.xhr' | 'resource.http'
 >;

@@ -147,8 +147,9 @@ function stateReducer(state: State, replayerAction: ReplayerAction): State {
     case 'didSpeedStateChange':
       return {...state, currentSpeed: replayerAction.speedState.context.timer.speed};
     default:
-      // @ts-expect-error TS(2339): Property 'type' does not exist on type 'never'.
-      throw new Error('Unknown action: ' + replayerAction.type);
+      throw new Error(
+        'Unknown action: ' + (replayerAction satisfies never as {type: string}).type
+      );
   }
 }
 

@@ -169,7 +169,7 @@ class CheckSuiteEvent:
 class PullRequestReviewEvent:
     action: PullRequestReviewAction
     pull_request_review: PullRequestReviewEventData
-    author: Author
+    author: Author | None
     is_bot: bool
     subscription_event: SubscriptionEvent
 

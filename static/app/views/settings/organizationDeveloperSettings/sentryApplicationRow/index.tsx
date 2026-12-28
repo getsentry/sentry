@@ -89,7 +89,7 @@ const SentryAppBox = styled('div')`
 
 const SentryAppDetails = styled(Flex)`
   align-items: center;
-  margin-top: 6px;
+  margin-top: ${p => p.theme.space.sm};
   font-size: 0.8em;
 `;
 

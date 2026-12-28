@@ -131,8 +131,8 @@ def _claim(handoff: AgentHandoff, *, same_ip: bool) -> ClaimedHandoff:
     try:
         flow_instructions = get_flow(handoff.flow).render(
             handoff.context,
-            user_id=user.id,
-            organization_id=context.organization.id,
+            user=user,
+            organization_context=context,
         )
     except InvalidHandoffContext:
         raise HandoffClaimFailed(ClaimFailureReason.SETUP_UNAVAILABLE)

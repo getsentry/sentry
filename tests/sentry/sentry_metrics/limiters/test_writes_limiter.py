@@ -4,6 +4,7 @@ from sentry.sentry_metrics.configuration import RELEASE_HEALTH_PG_NAMESPACE
 from sentry.sentry_metrics.indexer.base import UseCaseKeyCollection
 from sentry.sentry_metrics.indexer.limiters.writes import WritesLimiter
 from sentry.sentry_metrics.use_case_id_registry import UseCaseID
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 
 WRITES_LIMITERS = {
@@ -16,8 +17,8 @@ def get_writes_limiter(namespace: str) -> WritesLimiter:
 
 
 MOCK_USE_CASE_ID_WRITES_LIMIT_QUOTA_OPTIONS = {
-    UseCaseID.TRANSACTIONS: "sentry-metrics.writes-limiter.limits.transactions",
-    UseCaseID.SPANS: "sentry-metrics.writes-limiter.limits.uc1",
+    UseCaseID.SESSIONS: "sentry-metrics.writes-limiter.limits.releasehealth",
+    UseCaseID.METRIC_STATS: "sentry-metrics.writes-limiter.limits.uc1",
     UseCaseID.PROFILES: "sentry-metrics.writes-limiter.limits.uc2",
 }
 
@@ -29,8 +30,8 @@ MOCK_USE_CASE_ID_WRITES_LIMIT_QUOTA_OPTIONS = {
 def test_writes_limiter_no_limits() -> None:
     with override_options(
         {
-            "sentry-metrics.writes-limiter.limits.transactions.global": [],
-            "sentry-metrics.writes-limiter.limits.transactions.per-org": [],
+            "sentry-metrics.writes-limiter.limits.releasehealth.global": [],
+            "sentry-metrics.writes-limiter.limits.releasehealth.per-org": [],
             "sentry-metrics.writes-limiter.limits.uc1.global": [],
             "sentry-metrics.writes-limiter.limits.uc1.per-org": [],
             "sentry-metrics.writes-limiter.limits.uc2.global": [],
@@ -41,11 +42,11 @@ def test_writes_limiter_no_limits() -> None:
 
         use_case_keys = UseCaseKeyCollection(
             {
-                UseCaseID.TRANSACTIONS: {
+                UseCaseID.SESSIONS: {
                     1: {"a", "b", "c"},
                     2: {"a", "b", "c"},
                 },
-                UseCaseID.SPANS: {
+                UseCaseID.METRIC_STATS: {
                     10: {"x", "y", "z"},
                     11: {"a", "b", "c"},
                 },
@@ -67,8 +68,8 @@ def test_writes_limiter_no_limits() -> None:
 def test_writes_limiter_doesnt_limit() -> None:
     with override_options(
         {
-            "sentry-metrics.writes-limiter.limits.transactions.global": [],
-            "sentry-metrics.writes-limiter.limits.transactions.per-org": [
+            "sentry-metrics.writes-limiter.limits.releasehealth.global": [],
+            "sentry-metrics.writes-limiter.limits.releasehealth.per-org": [
                 {"window_seconds": 10, "granularity_seconds": 10, "limit": 1}
             ],
             "sentry-metrics.writes-limiter.limits.uc1.global": [],
@@ -85,11 +86,11 @@ def test_writes_limiter_doesnt_limit() -> None:
 
         use_case_keys = UseCaseKeyCollection(
             {
-                UseCaseID.TRANSACTIONS: {
+                UseCaseID.SESSIONS: {
                     1: {"a"},
                     2: {"b"},
                 },
-                UseCaseID.SPANS: {
+                UseCaseID.METRIC_STATS: {
                     3: {"c", "d"},
                     4: {"e", "f"},
                 },
@@ -112,8 +113,8 @@ def test_writes_limiter_doesnt_limit() -> None:
 def test_writes_limiter_org_limit() -> None:
     with override_options(
         {
-            "sentry-metrics.writes-limiter.limits.transactions.global": [],
-            "sentry-metrics.writes-limiter.limits.transactions.per-org": [
+            "sentry-metrics.writes-limiter.limits.releasehealth.global": [],
+            "sentry-metrics.writes-limiter.limits.releasehealth.per-org": [
                 {"window_seconds": 10, "granularity_seconds": 10, "limit": 0}
             ],
             "sentry-metrics.writes-limiter.limits.uc1.global": [],
@@ -130,11 +131,11 @@ def test_writes_limiter_org_limit() -> None:
 
         use_case_keys = UseCaseKeyCollection(
             {
-                UseCaseID.TRANSACTIONS: {
+                UseCaseID.SESSIONS: {
                     1: {"a"},
                     2: {"b"},
                 },
-                UseCaseID.SPANS: {
+                UseCaseID.METRIC_STATS: {
                     3: {"c", "d"},
                     4: {"e", "f"},
                 },
@@ -172,10 +173,10 @@ def test_writes_limiter_org_limit() -> None:
 def test_writes_limiter_global_limit() -> None:
     with override_options(
         {
-            "sentry-metrics.writes-limiter.limits.transactions.global": [
+            "sentry-metrics.writes-limiter.limits.releasehealth.global": [
                 {"window_seconds": 10, "granularity_seconds": 10, "limit": 1}
             ],
-            "sentry-metrics.writes-limiter.limits.transactions.per-org": [],
+            "sentry-metrics.writes-limiter.limits.releasehealth.per-org": [],
             "sentry-metrics.writes-limiter.limits.uc1.global": [
                 {"window_seconds": 10, "granularity_seconds": 10, "limit": 2}
             ],
@@ -192,11 +193,11 @@ def test_writes_limiter_global_limit() -> None:
         # individually, but not in total.
         use_case_keys = UseCaseKeyCollection(
             {
-                UseCaseID.TRANSACTIONS: {
+                UseCaseID.SESSIONS: {
                     1: {"a"},
                     2: {"b"},
                 },
-                UseCaseID.SPANS: {
+                UseCaseID.METRIC_STATS: {
                     3: {"c", "d"},
                     4: {"e", "f"},
                 },
@@ -211,6 +212,10 @@ def test_writes_limiter_global_limit() -> None:
             assert len(state.dropped_strings) == 6
 
 
+# The limiter counts in fixed 10-second windows aligned to the clock. Freeze the clock
+# so every check_write_limits call lands in the same window, instead of a later call
+# getting a fresh quota when the test runs across a window boundary.
+@freeze_time("2000-01-01")
 @patch(
     "sentry.sentry_metrics.indexer.limiters.writes.USE_CASE_ID_WRITES_LIMIT_QUOTA_OPTIONS",
     MOCK_USE_CASE_ID_WRITES_LIMIT_QUOTA_OPTIONS,
@@ -222,10 +227,10 @@ def test_writes_limiter_respects_use_case_id() -> None:
     """
     with override_options(
         {
-            "sentry-metrics.writes-limiter.limits.transactions.global": [
+            "sentry-metrics.writes-limiter.limits.releasehealth.global": [
                 {"window_seconds": 10, "granularity_seconds": 10, "limit": 6}
             ],
-            "sentry-metrics.writes-limiter.limits.transactions.per-org": [],
+            "sentry-metrics.writes-limiter.limits.releasehealth.per-org": [],
             "sentry-metrics.writes-limiter.limits.uc1.global": [
                 {"window_seconds": 10, "granularity_seconds": 10, "limit": 6}
             ],
@@ -236,15 +241,15 @@ def test_writes_limiter_respects_use_case_id() -> None:
             "sentry-metrics.writes-limiter.limits.uc2.per-org": [],
         },
     ):
-        writes_limiter_perf = get_writes_limiter(RELEASE_HEALTH_PG_NAMESPACE)
+        writes_limiter = get_writes_limiter(RELEASE_HEALTH_PG_NAMESPACE)
 
         use_case_keys = UseCaseKeyCollection(
             {
-                UseCaseID.TRANSACTIONS: {
+                UseCaseID.SESSIONS: {
                     1: {"a", "b", "c"},
                     2: {"a", "b", "c"},
                 },
-                UseCaseID.SPANS: {
+                UseCaseID.METRIC_STATS: {
                     10: {"x", "y", "z"},
                     11: {"a", "b", "c"},
                 },
@@ -255,10 +260,10 @@ def test_writes_limiter_respects_use_case_id() -> None:
             }
         )
 
-        with writes_limiter_perf.check_write_limits(use_case_keys) as state:
+        with writes_limiter.check_write_limits(use_case_keys) as state:
             assert len(state.dropped_strings) == 0
 
-        with writes_limiter_perf.check_write_limits(use_case_keys) as state:
+        with writes_limiter.check_write_limits(use_case_keys) as state:
             assert len(state.dropped_strings) == 18
 
         writes_limiter_rh = get_writes_limiter(RELEASE_HEALTH_PG_NAMESPACE)

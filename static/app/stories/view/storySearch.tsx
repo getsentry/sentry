@@ -1,4 +1,5 @@
 import {useMemo, useRef, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconSearch} from '@sentry/icons/search';
 
@@ -12,8 +13,6 @@ import {isComponentCategory} from 'sentry/stories/componentCategories';
 import {storyFrontmatterIndex, storyHeadingIndex} from 'sentry/stories/storyManifest';
 import {fzf} from 'sentry/utils/search/fzf';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {StoryTreeNode} from './storyTree';
@@ -277,6 +276,7 @@ export function StorySearch() {
         noOptionsMessage={({inputValue: query}) =>
           query ? t('No stories match "%s"', query) : t('Type to search stories...')
         }
+        searchable
         openMenuOnFocus
         dropdownIndicator={null}
         leadingItems={<IconSearch size="sm" aria-hidden />}
@@ -291,7 +291,6 @@ export function StorySearch() {
 const StorySearchContainer = styled('div')`
   position: relative;
   width: 320px;
-  flex-grow: 1;
+  max-width: 100%;
   z-index: ${p => p.theme.zIndex.header};
-  margin-left: -${p => p.theme.space.xl};
 `;

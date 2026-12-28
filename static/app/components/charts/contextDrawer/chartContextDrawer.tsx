@@ -4,12 +4,12 @@ import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 import {Badge} from '@sentry/scraps/badge';
 import {DrawerBody, DrawerHeader} from '@sentry/scraps/drawer';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
-import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
-import {useAnnotationItems} from 'sentry/components/charts/annotations/useAnnotationItems';
+import {totalAnnotationCount} from 'sentry/components/charts/annotations/kinds';
+import type {AnnotationClickDetails} from 'sentry/components/charts/annotations/types';
+import {useAnnotationStats} from 'sentry/components/charts/annotations/useAnnotationStats';
 import {DroppedDataPanel} from 'sentry/components/droppedData/drawer/droppedDataPanel';
 import {
   droppedAndFilteredLabel,
@@ -19,7 +19,7 @@ import {
 import {
   unexpectedDroppedShare,
   type AskSeerHandler,
-  type DroppedDataScope,
+  type DroppedOutcomeFilter,
 } from 'sentry/components/droppedData/outcomeSections';
 import {
   useDroppedData,
@@ -39,6 +39,7 @@ const CHART_CONTEXT_TABS = ['dropped-data', 'annotations'] as const;
 type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
 
 export interface ChartContextDrawerTarget {
+  clicked?: AnnotationClickDetails;
   focus?: TimeRange;
   tab?: ChartContextTab;
 }
@@ -49,9 +50,9 @@ export const CHART_CONTEXT_TAB_PARSERS = {
 
 interface ChartContextDrawerProps extends UseDroppedDataParams {
   source: DroppedDataAnalyticsSource;
-  annotationKinds?: readonly AnnotationKind[];
   onAskSeer?: AskSeerHandler;
   showAnnotationTabs?: boolean;
+  showDroppedDataTab?: boolean;
 }
 
 export function ChartContextDrawer({
@@ -59,59 +60,41 @@ export function ChartContextDrawer({
   interval,
   projects,
   source,
-  annotationKinds = [],
   onAskSeer,
   showAnnotationTabs = false,
+  showDroppedDataTab = true,
 }: ChartContextDrawerProps) {
   const organization = useOrganization();
-  const [scope, setScope] = useState<DroppedDataScope>('unexpected');
+  const [outcomeFilter, setOutcomeFilter] = useState<DroppedOutcomeFilter>('unexpected');
   const [{contextTab}, setTabQuery] = useQueryStates(CHART_CONTEXT_TAB_PARSERS);
-  const hasDroppedDataTab = organization.features.includes(
-    'explore-data-fidelity-annotations'
-  );
+  const hasDroppedDataTab =
+    showDroppedDataTab &&
+    organization.features.includes('explore-data-fidelity-annotations');
   const defaultTab: ChartContextTab = hasDroppedDataTab ? 'dropped-data' : 'annotations';
   const shownContextTab =
     contextTab === 'dropped-data' && !hasDroppedDataTab ? null : contextTab;
   const tab = showAnnotationTabs ? (shownContextTab ?? defaultTab) : 'dropped-data';
 
-  const {droppedEvents, acceptedEvents} = useDroppedData({dataset, interval, projects});
-  const itemsByKind = useAnnotationItems({
-    dataset,
-    interval,
-    enabled: showAnnotationTabs,
-  });
-  const annotationItems = annotationKinds.flatMap(kind => itemsByKind[kind] ?? []);
-
-  const scopeControl =
-    tab === 'dropped-data' ? (
-      <SegmentedControl
-        aria-label={t('Filter dropped events')}
-        size="xs"
-        value={scope}
-        onChange={nextScope => {
-          setScope(nextScope);
-          trackAnalytics('explore.dropped_data.scope_toggled', {
-            organization,
-            dataset,
-            source,
-            scope: nextScope,
-          });
-        }}
-      >
-        <SegmentedControl.Item key="unexpected">{t('Unexpected')}</SegmentedControl.Item>
-        <SegmentedControl.Item key="all">{t('All')}</SegmentedControl.Item>
-      </SegmentedControl>
-    ) : null;
+  const {droppedEvents, acceptedEvents} = useDroppedData(
+    {dataset, interval, projects},
+    {enabled: hasDroppedDataTab}
+  );
+  const {
+    stats,
+    isLoading: isAnnotationStatsLoading,
+    isError: isAnnotationStatsError,
+    refetch: refetchAnnotationStats,
+  } = useAnnotationStats({dataset, interval, enabled: showAnnotationTabs});
 
   const droppedDataPanel = (
     <DroppedDataPanel
       dataset={dataset}
       interval={interval}
       projects={projects}
-      scope={scope}
+      outcomeFilter={outcomeFilter}
       source={source}
       onAskSeer={onAskSeer}
-      onScopeChange={setScope}
+      onOutcomeFilterChange={setOutcomeFilter}
     />
   );
 
@@ -134,10 +117,13 @@ export function ChartContextDrawer({
     {
       key: 'annotations',
       label: t('Annotations'),
-      badge: annotationItems.length,
+      badge: stats ? totalAnnotationCount(stats.counts) : undefined,
       panel: (
         <AnnotationsPanel
-          items={annotationItems}
+          counts={stats?.counts ?? []}
+          isLoading={isAnnotationStatsLoading}
+          isError={isAnnotationStatsError}
+          onRetry={() => void refetchAnnotationStats()}
           dataset={dataset}
           interval={interval}
           source={source}
@@ -180,7 +166,6 @@ export function ChartContextDrawer({
                   ))}
                 </TabList>
               }
-              actions={scopeControl}
             >
               {tabs.find(({key}) => key === tab)?.panel}
             </ChartContextDrawerLayout>
@@ -189,7 +174,6 @@ export function ChartContextDrawer({
       ) : (
         <ChartContextDrawerLayout
           title={<Text size="md">{droppedAndFilteredLabel(dataset)}</Text>}
-          actions={scopeControl}
         >
           {droppedDataPanel}
         </ChartContextDrawerLayout>
@@ -206,25 +190,17 @@ interface ChartContextTabItem {
 }
 
 interface ChartContextDrawerLayoutProps {
-  actions: ReactNode;
   children: ReactNode;
   title: ReactNode;
 }
 
-function ChartContextDrawerLayout({
-  title,
-  actions,
-  children,
-}: ChartContextDrawerLayoutProps) {
+function ChartContextDrawerLayout({title, children}: ChartContextDrawerLayoutProps) {
   return (
     <Fragment>
       <DrawerHeader>
-        <Flex flex="1" align="center" justify="between" gap="md" paddingRight="lg">
-          <Container flex="1" minWidth="0">
-            {title}
-          </Container>
-          {actions}
-        </Flex>
+        <Container flex="1" minWidth="0" paddingRight="lg">
+          {title}
+        </Container>
       </DrawerHeader>
       <Stack flex="1" padding="0">
         {props => <DrawerBody {...props}>{children}</DrawerBody>}

@@ -49,6 +49,7 @@ export function ScmFeatureInfoCards({
         return (
           <Tooltip
             key={feature}
+            aria-label={t('Feature availability')}
             title={disabledProduct?.reason}
             disabled={!isDisabled}
             delay={100}

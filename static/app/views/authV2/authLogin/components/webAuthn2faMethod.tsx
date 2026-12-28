@@ -74,13 +74,15 @@ export function WebAuthn2FAMethod({
     }
 
     const webAuthnChallenge = challenge.result.challenge;
-    let cancelled = false;
+    // Browsers allow only one pending credentials request, so a ceremony left
+    // running after this method goes inactive would make the next one fail.
+    const controller = new AbortController();
 
     async function authenticate() {
       try {
-        const response = await handleSign(webAuthnChallenge);
+        const response = await handleSign(webAuthnChallenge, controller.signal);
 
-        if (cancelled) {
+        if (controller.signal.aborted) {
           return;
         }
 
@@ -91,7 +93,7 @@ export function WebAuthn2FAMethod({
 
         submitResponse(JSON.parse(response) as WebAuthnResponse);
       } catch (caughtError) {
-        if (cancelled) {
+        if (controller.signal.aborted) {
           return;
         }
 
@@ -102,9 +104,7 @@ export function WebAuthn2FAMethod({
 
     void authenticate();
 
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [attempt, challenge.result, isActive]);
 

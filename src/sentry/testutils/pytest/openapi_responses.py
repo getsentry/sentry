@@ -15,9 +15,9 @@ start, so it's never stale. ``SENTRY_OPENAPI_SPEC`` points at an already built
 
 Findings are keyed (rule, path, scope, key): the endpoint's source file, its
 class and method, and the status. That's the API guidelines signature, so the
-baseline entries can join that tooling's exceptions.json later. Each process
-writes its findings to ``.artifacts/openapi-response-check/report-*.json``, and
-``make api-response-baseline`` records them in BASELINE_PATH.
+baseline entries live in that tooling's exceptions.json. Each process writes its
+findings to ``.artifacts/openapi-response-check/report-*.json``, and
+``make api-baseline ARGS="--update"`` records them in BASELINE_PATH.
 See https://github.com/getsentry/sentry/issues/131073.
 """
 
@@ -34,15 +34,20 @@ import threading
 import time
 from collections.abc import Callable, Generator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlsplit
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test.client import Client
 from django.urls import Resolver404
 from openapi_schema_validator import OAS30ReadValidator
 from referencing import Registry, Resource
+
+if TYPE_CHECKING:
+    # pytest loads this plugin before Django is configured
+    from sentry.api.base import Endpoint as ApiEndpoint
+    from sentry.apidocs.hooks import HTTP_METHOD_NAME
 
 ENV_VAR = "SENTRY_OPENAPI_RESPONSE_CHECK"
 SPEC_ENV_VAR = "SENTRY_OPENAPI_SPEC"
@@ -50,11 +55,16 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 REPORT_DIR = REPO_ROOT / ".artifacts/openapi-response-check"
 GENERATED_SPEC = REPORT_DIR / "openapi.json"
 GENERATION_FAILED = REPORT_DIR / "openapi.failed"
-BASELINE_PATH = REPO_ROOT / "tests/apidocs/openapi-response-baseline.json"
+# shared with the API guidelines tooling, which owns every other rule's entries
+BASELINE_PATH = REPO_ROOT / "api_exceptions/exceptions.json"
 # S035 is taken by a flake8 rule
 UNDOCUMENTED_STATUS = "S036"
 BODY_MISMATCH = "S037"
 UNOWNED = "unowned"
+# the report shape. Bump it when the shape changes, so tools/api_guidelines/openapi_response.py
+# and the baseline bot skip older reports. Keep in sync with REPORT_VERSION there and the version
+# in backend.yml's report artifact name
+REPORT_VERSION = 2
 
 HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 SPEC_URI = "urn:sentry-openapi"
@@ -84,6 +94,7 @@ class Endpoint:
     path: str
     scope: str
     owner: str
+    publish_status: str
     line: int
 
 
@@ -94,6 +105,7 @@ class Finding:
     scope: str
     key: str
     owner: str
+    publish_status: str
     line: int
     operation_id: str
     message: str
@@ -116,9 +128,8 @@ def documented_path(route: str) -> str:
 
 class SchemaIndex:
     def __init__(self, spec: dict[str, Any]) -> None:
-        self.prefix = prefix = urlsplit(spec["servers"][0]["url"]).path.rstrip("/")
+        self.prefix = urlsplit(spec["servers"][0]["url"]).path.rstrip("/")
         self.operations: dict[str, dict[str, Operation]] = {}
-        routes: list[tuple[int, int, re.Pattern[str], dict[str, Operation]]] = []
         for template, item in spec["paths"].items():
             ops = {
                 method: Operation(template, method, op.get("operationId", ""), op["responses"])
@@ -126,29 +137,30 @@ class SchemaIndex:
                 if method in HTTP_METHODS
             }
             self.operations[template] = ops
-            regex = re.compile(
-                "^" + re.sub(r"\\\{[^}]+\\\}", "[^/]+", re.escape(prefix + template)) + "$"
-            )
-            # Literal segments beat parameters, so `/issues/autofix/` doesn't
-            # resolve to `/issues/{issue_id}/`.
-            routes.append((template.count("{"), -len(template), regex, ops))
-        routes.sort(key=lambda r: (r[0], r[1]))
-        self.routes = [(regex, ops) for _, _, regex, ops in routes]
-
-    def find(self, method: str, path: str) -> Operation | None:
-        for regex, ops in self.routes:
-            if regex.match(path):
-                return ops.get(method)
-        return None
 
     def find_route(self, method: str, route: str) -> Operation | None:
-        """Finds the operation of a request whose path is an alias of the documented one."""
-        path = documented_path(route).removeprefix(self.prefix)
-        return self.operations.get(path, {}).get(method)
+        """Finds the operation of the URL route that served a request. A request path can also
+        match a parameter route, i.e `/integrations/coding-agents/` and `/integrations/{id}/`, so
+        the path alone could check a response against another endpoint's schema."""
+        documented = documented_path(route)
+        # a route outside the API, i.e the web app's `/`, would otherwise match the API index
+        if not documented.startswith(self.prefix + "/"):
+            return None
+        path = documented.removeprefix(self.prefix)
+        operations = self.operations.get(path)
+        # the schema build names a group like (?:issues|groups) {var}, while the hand-written docs
+        # in api-docs/ use one of its words
+        group = re.search(r"\(\?:([\w|-]+)\)", route)
+        if operations is None and group is not None and "{var}" in path:
+            for word in group.group(1).split("|"):
+                operations = self.operations.get(path.replace("{var}", word, 1))
+                if operations is not None:
+                    break
+        return (operations or {}).get(method)
 
 
 @functools.cache
-def endpoint_for(view_class: type, method: str) -> Endpoint:
+def endpoint_for(view_class: type[ApiEndpoint], method: str) -> Endpoint:
     """Names an endpoint method the way the API endpoint owner map does."""
     source = Path(inspect.getsourcefile(view_class) or "")
     try:
@@ -160,6 +172,7 @@ def endpoint_for(view_class: type, method: str) -> Endpoint:
         path=path,
         scope=f"{view_class.__name__}.{method}",
         owner=getattr(owner, "value", None) or UNOWNED,
+        publish_status=view_class.publish_status[cast("HTTP_METHOD_NAME", method.upper())].value,
         line=_method_line(view_class, method, source),
     )
 
@@ -203,26 +216,32 @@ class Checker:
         self.skipped = 0
         self.seconds = 0.0
 
-    def check(self, request_path: str, method: str, response: Any) -> None:
+    def check(self, method: str, response: Any) -> None:
         start = time.perf_counter()
         try:
-            self._check(request_path, method.lower(), response)
+            self._check(method.lower(), response)
         finally:
             self.seconds += time.perf_counter() - start
 
-    def _check(self, path: str, method: str, response: Any) -> None:
-        operation = self.index.find(method, path)
+    def _check(self, method: str, response: Any) -> None:
+        operation = None
         view_class = None
         # the client resolves the URL lazily, and a response that never went through URL
         # resolution has no resolver_match at all
         try:
             match: Any = getattr(response, "resolver_match", None)
             view_class = getattr(getattr(match, "func", None), "view_class", None)
-            if operation is None and view_class is not None:
+            if view_class is not None:
                 operation = self.index.find_route(method, match.route)
         except Resolver404:
             pass
-        if operation is None or view_class is None:
+        # the API catch-all shares the index's route, and a hand-written doc in api-docs/ can
+        # document a method the view doesn't declare
+        if (
+            operation is None
+            or view_class is None
+            or method.upper() not in getattr(view_class, "publish_status", {})
+        ):
             self.skipped += 1
             return
         self.checked += 1
@@ -291,6 +310,7 @@ class Checker:
                 scope=endpoint.scope,
                 key=signature[3],
                 owner=endpoint.owner,
+                publish_status=endpoint.publish_status,
                 line=endpoint.line,
                 operation_id=operation.operation_id,
                 message=message,
@@ -302,6 +322,7 @@ class Checker:
 
     def report(self) -> dict[str, Any]:
         return {
+            "version": REPORT_VERSION,
             "checked": self.checked,
             "skipped": self.skipped,
             "check_seconds": self.seconds,
@@ -412,9 +433,7 @@ class Plugin:
             response = request(client, **kwargs)
             checker = self.get_checker()
             if checker is not None:
-                checker.check(
-                    kwargs.get("PATH_INFO", ""), kwargs.get("REQUEST_METHOD", ""), response
-                )
+                checker.check(kwargs.get("REQUEST_METHOD", ""), response)
             return response
 
         return wrapper
@@ -429,7 +448,7 @@ class Plugin:
         if self.mode == "strict" and self.checker is not None and self.checker.new_in_test:
             raise OpenAPIResponseMismatch(
                 "Responses the OpenAPI schema doesn't document. Fix the endpoint or its "
-                "@extend_schema, or record them with `make api-response-baseline`:\n"
+                '@extend_schema, or record them with `make api-baseline ARGS="--update"`:\n'
                 + "\n".join(
                     f"  {f.rule} {f.scope} ({f.path}): {f.message}"
                     for f in self.checker.new_in_test
@@ -438,11 +457,18 @@ class Plugin:
         return result
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
-        if self.checker is None:
-            return
         workerinput = getattr(session.config, "workerinput", None)
         worker = workerinput["workerid"] if workerinput else "main"
-        report = self.checker.report() | {"spec_seconds": self.spec_seconds}
+        if self.checker is not None:
+            report = self.checker.report() | {"spec_seconds": self.spec_seconds}
+        else:
+            # without a report, a run whose schema didn't build would read as having no findings
+            error = self.error
+            if error is None and GENERATION_FAILED.exists():
+                error = GENERATION_FAILED.read_text()
+            if error is None:
+                return
+            report = {"version": REPORT_VERSION, "error": error}
         REPORT_DIR.mkdir(parents=True, exist_ok=True)
         (REPORT_DIR / f"report-{worker}.json").write_bytes(orjson.dumps(report))
 
@@ -455,7 +481,16 @@ class Plugin:
                 f"skipped, no schema: {self.error or GENERATION_FAILED.read_text()}"
             )
             return
-        reports = [orjson.loads(p.read_bytes()) for p in sorted(REPORT_DIR.glob("report-*.json"))]
+        reports: list[dict[str, Any]] = []
+        for path in sorted(REPORT_DIR.glob("report-*.json")):
+            report = orjson.loads(path.read_bytes())
+            # a worker that timed out waiting for the schema has nothing to add up
+            if "error" in report:
+                terminalreporter.write_line(
+                    f"{path.stem} couldn't run the check: {report['error']}"
+                )
+                continue
+            reports.append(report)
         findings: dict[tuple[str, ...], dict[str, Any]] = {}
         for report in reports:
             for f in report["findings"]:

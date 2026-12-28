@@ -1,6 +1,6 @@
 import os
 
-import orjson
+import meteorjson as orjson
 
 import sentry
 

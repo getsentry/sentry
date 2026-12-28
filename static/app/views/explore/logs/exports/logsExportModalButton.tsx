@@ -5,6 +5,7 @@ import {
 } from 'sentry/components/exports/useDataExport';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ExploreExportModalButton} from 'sentry/views/explore/components/exports/exploreExportModalButton';
@@ -16,7 +17,6 @@ import type {
   OurLogsResponseItem,
 } from 'sentry/views/explore/logs/types';
 import {useQueryParamsSearch} from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export interface LogsQueryInfo {
   dataset: 'logs';

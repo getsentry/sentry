@@ -8,20 +8,26 @@ import {HighlightModalContainer} from 'sentry/components/highlightModalContainer
 import {t, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {getTrialDaysLeft, getTrialLength, isTrial} from 'getsentry/utils/billing';
 
 import {Details} from './details';
 
-type Props = ModalRenderProps & {
-  organization: Organization;
-  source: string;
-  subscription: Subscription;
-};
+type Props = ModalRenderProps & {organization: Organization; source: string};
 
-function UpsellModal({source, organization, subscription}: Props) {
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function UpsellModal({source, organization, Header}: Props) {
+  const subscription = useSubscription({organization});
+
+  if (!subscription) {
+    return <SubscriptionLoadingFallback organization={organization} />;
+  }
+
   const canTrial = subscription.canTrial && !isTrial(subscription);
+  const title = isTrial(subscription)
+    ? t('Your trial is currently active')
+    : t('Try the upgrade. Regret less.');
   const headerMessage = isTrial(subscription) ? (
     <div>
       <Subheader>
@@ -31,7 +37,7 @@ function UpsellModal({source, organization, subscription}: Props) {
           getTrialDaysLeft(subscription)
         )}
       </Subheader>
-      <Header>{t('Your trial is currently active')}</Header>
+      <Headline>{title}</Headline>
     </div>
   ) : (
     <div>
@@ -40,12 +46,13 @@ function UpsellModal({source, organization, subscription}: Props) {
           ? t('%s-day Business Trial', getTrialLength(organization))
           : t('Next stop - Business Plan')}
       </Subheader>
-      <Header>{t('Try the upgrade. Regret less.')}</Header>
+      <Headline>{title}</Headline>
     </div>
   );
 
   return (
     <HighlightModalContainer>
+      <Header aria-label={title} />
       <div data-test-id="try-business-modal">
         {headerMessage}
         <Details
@@ -59,7 +66,7 @@ function UpsellModal({source, organization, subscription}: Props) {
   );
 }
 
-const Header = styled('div')`
+const Headline = styled('div')`
   font-size: ${p => p.theme.font.size.xl};
   font-weight: bold;
   margin: ${p => p.theme.space.md} 0;
@@ -82,5 +89,3 @@ export const modalCss = css`
     overflow: hidden;
   }
 `;
-
-export default withSubscription(UpsellModal);

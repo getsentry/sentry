@@ -18,23 +18,24 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {IdBadge} from 'sentry/components/idBadge';
 import {LoadingError} from 'sentry/components/loadingError';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {capitalize} from 'sentry/utils/string/capitalize';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 type ProjectMapping = [sentryProjectId: number, vercelProjectId: string];
 
@@ -120,6 +121,41 @@ export function VercelIntegrationForm({
   const {openModal} = useModal();
   const getSaveErrorMessage = useSaveErrorMessage();
   const mutation = useMutation(mutationOptions);
+  const rotation = useMutation({
+    mutationFn: () =>
+      fetchMutation<{failedProjectIds: string[]; projectsUpdated: number}>({
+        method: 'POST',
+        url: getApiUrl(
+          '/organizations/$organizationIdOrSlug/integrations/$integrationId/vercel/rotate-token/',
+          {path: {organizationIdOrSlug: organization.slug, integrationId: integration.id}}
+        ),
+      }),
+    retry: false,
+    onSuccess: ({failedProjectIds, projectsUpdated}) => {
+      if (!failedProjectIds.length) {
+        toast.success(
+          projectsUpdated
+            ? t('Rotated the auth token. Redeploy in Vercel to use it.')
+            : t('Rotated the auth token. No projects were linked.')
+        );
+      }
+    },
+    onError: error => {
+      const detail =
+        error instanceof RequestError ? error.responseJSON?.detail : undefined;
+      toast.error(
+        typeof detail === 'string'
+          ? detail
+          : t("Couldn't confirm the token rotation. Try again.")
+      );
+    },
+  });
+  const isBusy = mutation.isPending || rotation.isPending;
+  const canRotate =
+    organization.features.includes('integrations-vercel-token-rotation') &&
+    organization.access.includes('org:integrations') &&
+    (organization.access.includes('org:write') ||
+      organization.access.includes('org:admin'));
 
   const field = projectMappingsFieldSchema.safeParse(
     integration.configOrganization?.find(
@@ -197,28 +233,28 @@ export function VercelIntegrationForm({
           'Link each Vercel project to the Sentry project it reports to. Sentry adds the environment variables your app needs to send errors and upload source maps. Redeploy in Vercel to apply them.'
         )}
       </Text>
-      <SimpleTable
+      <Table
         columns={COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Vercel project')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell />
-            <SimpleTable.HeaderCell>{t('Sentry project')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right">
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Vercel project')}</Table.HeaderCell>
+            <Table.HeaderCell />
+            <Table.HeaderCell>{t('Sentry project')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">
               <Button
                 size="xs"
                 icon={<IconAdd />}
                 onClick={openLinkModal}
-                disabled={mutation.isPending}
+                disabled={isBusy}
               >
                 {t('Link Project')}
               </Button>
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {mappings.length === 0 ? (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyMessage
               icon={<IconVercel />}
               title={t('No linked projects')}
@@ -234,15 +270,15 @@ export function VercelIntegrationForm({
             >
               {t('Link a Vercel project to set up its Sentry environment variables.')}
             </EmptyMessage>
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : (
           mappings.map(([sentryProjectId, vercelProjectId]) => {
             const vercelProject = vercelProjectsById.get(vercelProjectId);
             const sentryProject = sentryProjectsById.get(sentryProjectId);
 
             return (
-              <SimpleTable.Row key={vercelProjectId}>
-                <SimpleTable.RowCell gap="md">
+              <Table.Row key={vercelProjectId}>
+                <Table.RowCell gap="md">
                   {vercelProject ? (
                     <Fragment>
                       <IconVercel />
@@ -268,11 +304,11 @@ export function VercelIntegrationForm({
                       )}
                     />
                   )}
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   <IconArrow size="xs" direction="right" />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   {sentryProject ? (
                     <IdBadge
                       project={sentryProject}
@@ -283,16 +319,14 @@ export function VercelIntegrationForm({
                   ) : (
                     <NotFound title={t('This Sentry project was deleted.')} />
                   )}
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell justify="end">
+                </Table.RowCell>
+                <Table.RowCell justify="end">
                   <Confirm
                     onConfirm={() => handleUnlink(vercelProjectId)}
-                    header={
-                      <Heading as="h4">
-                        {vercelProject
-                          ? t('Unlink %s?', vercelProject.label)
-                          : t('Unlink this Vercel project?')}
-                      </Heading>
+                    title={
+                      vercelProject
+                        ? t('Unlink %s?', vercelProject.label)
+                        : t('Unlink this Vercel project?')
                     }
                     message={
                       <Stack gap="md">
@@ -309,7 +343,7 @@ export function VercelIntegrationForm({
                       </Stack>
                     }
                     confirmText={t('Unlink')}
-                    disabled={mutation.isPending}
+                    disabled={isBusy}
                   >
                     <Button
                       icon={<IconDelete />}
@@ -319,21 +353,68 @@ export function VercelIntegrationForm({
                         pendingVercelProjectIds !== undefined &&
                         !pendingVercelProjectIds.has(vercelProjectId)
                       }
-                      disabled={mutation.isPending}
+                      disabled={isBusy}
                       aria-label={t('Unlink')}
                       tooltipProps={{title: t('Unlink')}}
                     />
                   </Confirm>
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+              </Table.Row>
             );
           })
         )}
-      </SimpleTable>
-      <CompleteOnVercelButton
-        hasLinkedProjects={mappings.length > 0}
-        isSaving={mutation.isPending}
-      />
+      </Table>
+      {canRotate && (
+        <Stack gap="md">
+          <Flex align="center" justify="between" gap="md">
+            <Stack gap="xs">
+              <Heading as="h4">{t('Authentication token')}</Heading>
+              <Text variant="muted">
+                {t(
+                  'All linked Vercel projects in this organization share a token for releases and source map uploads.'
+                )}
+              </Text>
+            </Stack>
+            <Confirm
+              title={t('Rotate auth token?')}
+              message={
+                <Stack gap="md">
+                  <Text>
+                    {t(
+                      'Sentry will replace SENTRY_AUTH_TOKEN across all linked Vercel accounts. If the integration uses the old default permissions, Sentry will switch it to org:ci.'
+                    )}
+                  </Text>
+                  <Text>
+                    {t(
+                      'All previous tokens for the linked Vercel internal integration will expire immediately, even if no projects are linked or every update fails. Builds using those tokens may fail.'
+                    )}
+                  </Text>
+                </Stack>
+              }
+              onConfirm={() => rotation.mutate()}
+              confirmText={t('Rotate token')}
+              disabled={isBusy}
+            >
+              <Button size="sm" disabled={isBusy} busy={rotation.isPending}>
+                {t('Rotate auth token')}
+              </Button>
+            </Confirm>
+          </Flex>
+          {rotation.data?.failedProjectIds.length ? (
+            <Alert variant="warning" role="alert">
+              {t(
+                'The old tokens expired. Sentry could not update %s. Check project access and environment variables in Vercel, then rotate again.',
+                oxfordizeArray(
+                  rotation.data.failedProjectIds.map(
+                    id => vercelProjectsById.get(id)?.label ?? id
+                  )
+                )
+              )}
+            </Alert>
+          ) : null}
+        </Stack>
+      )}
+      <CompleteOnVercelButton hasLinkedProjects={mappings.length > 0} isSaving={isBusy} />
     </Stack>
   );
 }
@@ -406,9 +487,7 @@ function LinkProjectModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{t('Link Vercel Project')}</Heading>
-      </Header>
+      <Header title={t('Link Vercel Project')} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="vercelProjectId">
@@ -449,20 +528,18 @@ function LinkProjectModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex justify="end" gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.Subscribe
-            selector={state =>
-              state.values.vercelProjectId !== '' && state.values.sentryProjectId !== ''
-            }
-          >
-            {hasSelection => (
-              <form.SubmitButton disabled={!hasSelection}>
-                {t('Link Project')}
-              </form.SubmitButton>
-            )}
-          </form.Subscribe>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.Subscribe
+          selector={state =>
+            state.values.vercelProjectId !== '' && state.values.sentryProjectId !== ''
+          }
+        >
+          {hasSelection => (
+            <form.SubmitButton disabled={!hasSelection}>
+              {t('Link Project')}
+            </form.SubmitButton>
+          )}
+        </form.Subscribe>
       </Footer>
     </form.AppForm>
   );

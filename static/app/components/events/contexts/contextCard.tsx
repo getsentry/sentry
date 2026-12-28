@@ -1,4 +1,3 @@
-import {useTheme} from '@emotion/react';
 import startCase from 'lodash/startCase';
 
 import {Flex} from '@sentry/scraps/layout';
@@ -87,7 +86,6 @@ export function ContextCardContent({
 export function ContextCard({alias, event, type, project, value = {}}: ContextCardProps) {
   const location = useLocation();
   const organization = useOrganization();
-  const theme = useTheme();
 
   if (isEmptyObject(value)) {
     return null;
@@ -116,13 +114,7 @@ export function ContextCard({alias, event, type, project, value = {}}: ContextCa
           <div>{getContextTitle({alias, type, value})}</div>
           <div style={{minWidth: 14}}>
             <ErrorBoundary customComponent={null}>
-              {getContextIcon({
-                alias,
-                type,
-                value,
-                contextIconProps: {size: 'sm'},
-                theme,
-              })}
+              {getContextIcon({alias, type, value, contextIconProps: {size: 'sm'}})}
             </ErrorBoundary>
           </div>
         </Flex>

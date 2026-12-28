@@ -4,13 +4,6 @@ import styled from '@emotion/styled';
 import {Container, Grid} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {Assembly} from 'sentry/components/events/interfaces/frame/assembly';
-import {FrameRegisters} from 'sentry/components/events/interfaces/frame/frameRegisters';
-import {usePrismTokensSourceContext} from 'sentry/components/events/interfaces/frame/usePrismTokensSourceContext';
-import {
-  hasAssembly,
-  hasContextRegisters,
-} from 'sentry/components/events/interfaces/frame/utils';
 import {parseAssembly} from 'sentry/components/events/interfaces/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
@@ -21,7 +14,11 @@ import {t} from 'sentry/locale';
 import {getFileExtension} from 'sentry/utils/fileExtension';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {Assembly} from './assembly';
+import {FrameRegisters} from './frameRegisters';
 import {FrameVariablesGrid} from './frameVariablesGrid';
+import {usePrismTokensSourceContext} from './usePrismTokensSourceContext';
+import {hasAssembly, hasContextRegisters} from './utils';
 
 interface FrameContentProps {
   effectiveContext?: Array<[number, string | null]>;
@@ -93,9 +90,13 @@ export function FrameContent({
         ) : hasSourceContext ? (
           <Grid width="100%" minWidth="0" columns="minmax(min-content, max-content) 1fr">
             {contextLines.map(([lineNumber, lineValue], lineIndex) => (
-              <FrameSourceRow
+              <Grid
                 key={`${lineNumber}-${lineIndex}`}
-                isActive={lineNumber === frame.lineNo}
+                column="1 / -1"
+                columns="subgrid"
+                align="start"
+                minWidth="0"
+                background={lineNumber === frame.lineNo ? 'secondary' : undefined}
               >
                 <FrameSourceLineNumber
                   aria-label={`Line ${lineNumber}`}
@@ -116,7 +117,7 @@ export function FrameContent({
                     </span>
                   ))}
                 </FrameSourceCode>
-              </FrameSourceRow>
+              </Grid>
             ))}
           </Grid>
         ) : shouldShowNoDetails ? (
@@ -134,14 +135,12 @@ export function FrameContent({
           />
         ) : null}
         {hasFrameRegisters ? (
-          <Container borderTopColor="primary">
-            <FrameRegisters
-              registers={expandedFrameRegisters}
-              collapsedByDefault={collapseRegisters}
-              meta={meta?.registers}
-              deviceArch={event.contexts?.device?.arch}
-            />
-          </Container>
+          <FrameRegisters
+            registers={expandedFrameRegisters}
+            collapsedByDefault={collapseRegisters}
+            meta={meta?.registers}
+            deviceArch={event.contexts?.device?.arch}
+          />
         ) : null}
         {hasFrameAssembly ? (
           <Container borderTopColor="primary">
@@ -152,15 +151,6 @@ export function FrameContent({
     </Activity>
   );
 }
-
-const FrameSourceRow = styled('div')<{isActive: boolean}>`
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: start;
-  min-width: 0;
-  background: ${p => (p.isActive ? p.theme.tokens.background.secondary : 'transparent')};
-`;
 
 const FrameSourceLineNumber = styled('div')<{isActive: boolean}>`
   display: flex;

@@ -1661,6 +1661,30 @@ class OrganizationEventsSpansEndpointTest(OrganizationEventsEndpointTestBase):
         assert len(response.data["data"]) == 1
         assert response.data["data"][0]["span.description"] == "select * from database"
 
+    def test_cross_attribute_key_is_free_text(self) -> None:
+        self.store_spans(
+            [
+                self.create_span({"description": "cache:timeout"}, start_ts=self.ten_mins_ago),
+                self.create_span(
+                    {"description": "request failed", "tags": {"error.kind": "timeout"}},
+                    start_ts=self.ten_mins_ago,
+                ),
+            ]
+        )
+
+        response = self.do_request(
+            {
+                "field": ["description"],
+                "query": "*:timeout",
+                "project": self.project.id,
+                "dataset": "spans",
+            },
+            features={"organizations:ourlogs-cross-attribute-searches": True},
+        )
+
+        assert response.status_code == 200, response.content
+        assert [row["description"] for row in response.data["data"]] == ["cache:timeout"]
+
     def test_free_text_wildcard_filter(self) -> None:
         spans = [
             self.create_span(

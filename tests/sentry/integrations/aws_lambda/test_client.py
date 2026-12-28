@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import boto3
-import orjson
+import meteorjson as orjson
 
 from sentry.integrations.aws_lambda.client import gen_aws_client
 from sentry.testutils.cases import TestCase

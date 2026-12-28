@@ -65,10 +65,9 @@ describe('commitRow', () => {
 
     await userEvent.click(screen.getByText(/Invite/));
 
-    // @ts-expect-error we are mocking this import
-    expect(openInviteMembersModal.mock.calls[0][0].initialData[0].emails).toEqual(
-      new Set(['author@commit.com'])
-    );
+    expect(
+      jest.mocked(openInviteMembersModal).mock.calls[0]?.[0]?.initialData?.[0]?.emails
+    ).toEqual(new Set(['author@commit.com']));
   });
 
   it('renders commit info', () => {

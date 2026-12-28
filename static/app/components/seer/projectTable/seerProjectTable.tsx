@@ -271,7 +271,7 @@ export function SeerProjectTable() {
               <LoadingError message={error?.message} />
             </InfiniteTable.Status>
           ) : data.length === 0 ? (
-            <InfiniteTable.Empty>
+            <InfiniteTable.Status>
               {searchTerm
                 ? agentFilter === 'all'
                   ? tct('No projects found matching [searchTerm]', {
@@ -286,7 +286,7 @@ export function SeerProjectTable() {
                   : tct('No projects found with [agentFilter]', {
                       agentFilter: <code>{agentFilter}</code>,
                     })}
-            </InfiniteTable.Empty>
+            </InfiniteTable.Status>
           ) : (
             <Fragment>
               <InfiniteTable.Body

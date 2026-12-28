@@ -1,19 +1,19 @@
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
 
 import {BreakdownCell} from './styles';
 
 describe('trace table cells', () => {
   it('renders a table cell without forwarding highlightedSliceName', () => {
     render(
-      <SimpleTable>
-        <SimpleTable.Row>
+      <Table>
+        <Table.Row>
           <BreakdownCell aria-label="Span breakdown" highlightedSliceName="database">
             Breakdown
           </BreakdownCell>
-        </SimpleTable.Row>
-      </SimpleTable>
+        </Table.Row>
+      </Table>
     );
 
     const cell = screen.getByRole('cell', {name: 'Span breakdown'});

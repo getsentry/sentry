@@ -45,6 +45,7 @@ export function useTrackAnalyticsOnSpanMigrationError({
     });
 
     info(
+      // oxlint-disable-next-line react/todo
       fmt`dashboards2.span_migration.results_check:
       organization: ${organization.slug}
       widgetId: ${widget.id},

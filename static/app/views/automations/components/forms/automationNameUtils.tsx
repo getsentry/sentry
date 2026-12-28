@@ -3,8 +3,8 @@ import {t} from 'sentry/locale';
 import {ActionTarget, ActionType, type Action} from 'sentry/types/workflowEngine/actions';
 import type {AutomationBuilderState} from 'sentry/views/automations/components/automationBuilderContext';
 
-const MAX_ACTIONS_IN_NAME = 3;
-const MAX_NAME_LENGTH = 256;
+export const MAX_ACTIONS_IN_NAME = 3;
+export const MAX_NAME_LENGTH = 256;
 
 /**
  * Gets a human-readable description of a single action
@@ -88,4 +88,3 @@ export function getAutomationName(builderState: AutomationBuilderState): string 
 }
 
 // Export constants for testing
-export {MAX_ACTIONS_IN_NAME, MAX_NAME_LENGTH};

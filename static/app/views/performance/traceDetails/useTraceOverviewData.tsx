@@ -54,7 +54,7 @@ function getProjectIds(result: TraceProjectResult | undefined): string[] {
   );
 }
 
-function getDateTimeQuery(queryParams: TraceViewQueryParams) {
+export function getDateTimeQuery(queryParams: TraceViewQueryParams) {
   if (queryParams.timestamp) {
     const timestampMs = queryParams.timestamp * 1000;
     const oneDayMs = 24 * 60 * 60 * 1000;

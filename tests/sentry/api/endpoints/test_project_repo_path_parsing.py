@@ -302,6 +302,32 @@ class ProjectStacktraceLinkGithubTest(BaseStacktraceLinkTest):
             "stackRoot": "com/example/foo/",
         }
 
+    def test_java_platform_without_usable_module(self) -> None:
+        for stack_path, abs_path, module, src_file, stack_root, source_root in (
+            ("core.clj", "core.clj", None, "src/app/core.clj", "", "src/app/"),
+            ("utils.dart", "/build/app/lib/utils.dart", None, "lib/utils.dart", "/build/app/", ""),
+            ("res://ui/base.gd", "res://ui/base.gd", None, "ui/base.gd", "res://", ""),
+            ("Foo.java", "Foo.java", "Foo", "src/Foo.java", "", "src/"),
+        ):
+            with self.subTest(stack_path=stack_path):
+                resp = self.make_post(
+                    f"https://github.com/getsentry/sentry/blob/master/{src_file}",
+                    stack_path,
+                    module=module,
+                    abs_path=abs_path,
+                    platform="java",
+                )
+                assert resp.status_code == 200, resp.content
+                assert resp.data["stackRoot"] == stack_root
+                assert resp.data["sourceRoot"] == source_root
+
+    def test_filename_without_extension(self) -> None:
+        resp = self.make_post(
+            "https://github.com/getsentry/sentry/blob/master/src/Foo", "Foo", platform="java"
+        )
+        assert resp.status_code == 400, resp.content
+        assert resp.data == {"detail": "Needs extension"}
+
     def test_short_path(self) -> None:
         source_url = "https://github.com/getsentry/sentry/blob/main/project_stacktrace_link.py"
         stack_path = "sentry/project_stacktrace_link.py"

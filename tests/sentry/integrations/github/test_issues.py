@@ -5,7 +5,7 @@ from typing import Any, cast
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.test import RequestFactory
@@ -64,56 +64,10 @@ class GitHubIssueBasicAllSiloTest(TestCase):
             yield
 
     @responses.activate
-    def test_get_create_issue_config_without_group(self) -> None:
-        responses.add(
-            responses.GET,
-            "https://api.github.com/installation/repositories",
-            json={
-                "total_count": 2,
-                "repositories": [
-                    {"id": 1, "full_name": "getsentry/sentry", "name": "sentry"},
-                    {"id": 2, "full_name": "getsentry/other", "name": "other", "archived": True},
-                ],
-            },
-        )
-        responses.add(
-            responses.POST,
-            "https://api.github.com/graphql",
-            json=assignee_response("leeandher", "Lee Ander"),
-        )
-
-        responses.add(
-            responses.GET,
-            "https://api.github.com/repos/getsentry/sentry/labels",
-            json=[
-                {"name": "bug"},
-                {"name": "not-bug"},
-            ],
-        )
-
-        install = self.install
-        config = install.get_create_issue_config(None, self.user, params={})
-        [repo_field, assignee_field, label_field] = config
-        assert repo_field["name"] == "repo"
-        assert repo_field["type"] == "select"
-        assert repo_field["label"] == "GitHub Repository"
-        assert assignee_field["name"] == "assignee"
-        assert assignee_field["type"] == "select"
-        assert assignee_field["label"] == "Assignee"
-        assert assignee_field["choices"] == (
-            ("", "Unassigned"),
-            ("leeandher", "Lee Ander (@leeandher)"),
-        )
-        assert label_field["name"] == "labels"
-        assert label_field["type"] == "select"
-        assert label_field["label"] == "Labels"
-
-    @responses.activate
     def test_get_create_issue_config_prefetches_options_without_group(self) -> None:
-        with self.feature("organizations:github-issue-form-prefetch"):
-            config = self.install.get_create_issue_config(
-                None, self.user, params={"repo": "getsentry/sentry"}
-            )
+        config = self.install.get_create_issue_config(
+            None, self.user, params={"repo": "getsentry/sentry"}
+        )
 
         [repo_field, assignee_field, label_field] = config
         assert len(responses.calls) == 0
@@ -582,6 +536,19 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
             "repo": "getsentry/sentry",
         }
 
+    @responses.activate
+    def test_get_issue_rejects_non_numeric_issue_number(self) -> None:
+        self.create_repo(
+            name="getsentry/sentry", project=self.project, integration_id=self.integration.id
+        )
+        data = {"repo": "getsentry/sentry", "externalIssue": "x/%2e%2e/%2e%2e/%2e%2e/user"}
+
+        with pytest.raises(IntegrationFormError) as exc:
+            self.install.get_issue(data["externalIssue"], data=data)
+
+        assert exc.value.field_errors == {"externalIssue": "Issue number must be numeric"}
+        assert len(responses.calls) == 0
+
     def test_performance_issues_content(self) -> None:
         """Test that a GitHub issue created from a performance issue has the expected title and description"""
         event = self.create_performance_issue()
@@ -681,17 +648,6 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
         )
 
         responses.add(
-            responses.POST,
-            "https://api.github.com/graphql",
-            json=assignee_response("MeredithAnya"),
-        )
-        responses.add(
-            responses.GET,
-            "https://api.github.com/repos/getsentry/sentry/labels",
-            json=[{"name": "bug"}, {"name": "enhancement"}],
-        )
-
-        responses.add(
             responses.GET,
             "https://api.github.com/installation/repositories",
             json={
@@ -704,28 +660,14 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
         )
 
         create_config = self.install.get_create_issue_config(group=event.group, user=self.user)
-        assert create_config[0]["choices"] == [("getsentry/sentry", "sentry")]
-
-        responses.add(
-            responses.POST,
-            "https://api.github.com/graphql",
-            json=assignee_response("MeredithAnya"),
-        )
-        responses.add(
-            responses.GET,
-            "https://api.github.com/repos/getsentry/hello/labels",
-            json=[{"name": "bug"}, {"name": "enhancement"}],
-        )
+        assert create_config[0]["choices"] == []
 
         # create an issue
         data = {"params": {"repo": "getsentry/hello"}}
         create_config = self.install.get_create_issue_config(
             group=event.group, user=self.user, **data
         )
-        assert create_config[0]["choices"] == [
-            ("getsentry/hello", "hello"),
-            ("getsentry/sentry", "sentry"),
-        ]
+        assert create_config[0]["choices"] == [("getsentry/hello", "hello")]
         # link an issue
         data = {"params": {"repo": "getsentry/hello"}}
         assert event.group is not None
@@ -858,7 +800,8 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
                 "project_issue_defaults": {str(group.project_id): {"repo": "getsentry/sentry"}}
             },
         )
-        fields = self.install.get_create_issue_config(group, self.user)
+        install = cast(GitHubIntegration, self.integration.get_installation(self.organization.id))
+        fields = install.get_create_issue_config(group, self.user)
         for field in fields:
             if field["name"] == "repo":
                 repo_field = field

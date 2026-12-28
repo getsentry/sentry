@@ -101,9 +101,7 @@ export function DroppedDataChart({
     };
   }, [droppedEvents, colors, selection]);
 
-  const totalDropped = droppedEvents
-    .filter(event => isOutcomeSelected(selection, event.outcome))
-    .reduce((sum, event) => sum + event.count, 0);
+  const totalDropped = droppedEvents.reduce((sum, event) => sum + event.count, 0);
 
   return (
     <Stack gap="md">
@@ -136,6 +134,8 @@ export function DroppedDataChart({
             plottables={plottables}
             showLegend="never"
             disableZoom
+            cursor="crosshair"
+            yAxisMinInterval={1}
           />
         ) : legendItems.length > 0 ? (
           <Flex height="100%" align="center">

@@ -1,5 +1,6 @@
 import styled from '@emotion/styled';
 
+import {FiltersGrid} from 'sentry/components/replays/layout/filtersGrid';
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
 import {t} from 'sentry/locale';
 import {
@@ -7,7 +8,6 @@ import {
   type TraceItemSearchQueryBuilderProps,
   type useTraceItemSearchQueryBuilderProps,
 } from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
-import {FiltersGrid} from 'sentry/views/explore/replays/detail/filtersGrid';
 
 import {OpenInLogsButton} from './openInLogsButton';
 

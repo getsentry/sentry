@@ -2,8 +2,9 @@ import {useMemo} from 'react';
 import {createLoader, parseAsString} from 'nuqs';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {decodeScalar} from 'sentry/utils/queryString';
-import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 
 // Every key normalizeDateTimeParams reads for start/end/statsPeriod, as lists so it can skip invalid repeats.
 export const traceDateTimeParsers = {
@@ -15,6 +16,16 @@ export const traceDateTimeParsers = {
   start: parseAsRawList,
   statsPeriod: parseAsRawList,
 };
+
+export function getTraceTimeRange({
+  start,
+  end,
+  statsPeriod,
+}: ReturnType<typeof normalizeDateTimeParams>):
+  | {end: string; start: string}
+  | {statsPeriod: string} {
+  return start && end ? {start, end} : {statsPeriod: statsPeriod ?? DEFAULT_STATS_PERIOD};
+}
 
 const loadTraceViewQueryParams = createLoader({
   ...traceDateTimeParsers,

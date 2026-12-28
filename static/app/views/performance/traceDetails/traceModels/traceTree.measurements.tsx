@@ -1,5 +1,12 @@
 import type {Measurement} from 'sentry/types/event';
 import {MobileVital, WebVital} from 'sentry/utils/fields';
+import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
+import {
+  webVitalMetricName,
+  webVitalScoreAttribute,
+} from 'sentry/views/explore/metrics/virtualMetricNames';
+import {ORDER} from 'sentry/views/insights/browser/webVitals/types';
+import type {WebVitalMetricRow} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 
 import type {BaseNode} from './traceTreeNode/baseNode';
 import type {TraceTree} from './traceTree';
@@ -174,6 +181,65 @@ export function collectTraceMeasurements(
   }
 
   return indicators;
+}
+
+export function omitWebVitalMeasurements(
+  measurements: Record<string, Measurement> | undefined
+): Record<string, Measurement> | undefined {
+  return (
+    measurements &&
+    Object.fromEntries(
+      Object.entries(measurements).filter(([key]) => !WEB_VITALS_LOOKUP.has(key))
+    )
+  );
+}
+
+/**
+ * Matches web vital metric samples to trace tree nodes for anchoring onto the trace waterfall.
+ */
+export function collectWebVitalMetrics(
+  tree: TraceTree,
+  traceNode: BaseNode,
+  rows: WebVitalMetricRow[],
+  traceStart: number
+): void {
+  const nodes = new Map<string, BaseNode>();
+  traceNode.forEachChild(node => nodes.set(node.id, node));
+
+  const measurements = new Map<BaseNode, Record<string, Measurement>>();
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const spanId =
+      row[TraceMetricKnownFieldKey.OLD_SPAN_ID] || row[TraceMetricKnownFieldKey.SPAN_ID];
+    const node = (spanId && nodes.get(spanId)) || traceNode;
+    const vital = ORDER.find(
+      v => webVitalMetricName(v) === row[TraceMetricKnownFieldKey.METRIC_NAME]
+    );
+    if (!vital || seen.has(vital)) {
+      continue;
+    }
+    seen.add(vital);
+    const nodeMeasurements = measurements.get(node) ?? {};
+    nodeMeasurements[vital] = {value: Number(row[TraceMetricKnownFieldKey.METRIC_VALUE])};
+    const ratio = row[webVitalScoreAttribute(vital)];
+    if (typeof ratio === 'number') {
+      nodeMeasurements[`score.ratio.${vital}`] = {value: ratio};
+    }
+    measurements.set(node, nodeMeasurements);
+  }
+
+  for (const [node, nodeMeasurements] of measurements) {
+    tree.indicators = tree.indicators.concat(
+      collectTraceMeasurements(
+        tree,
+        node,
+        traceNode.traceOrigin || (node === traceNode ? traceStart : node.space[0]),
+        nodeMeasurements,
+        tree.vitals,
+        tree.vital_types
+      )
+    );
+  }
 }
 
 function isStandaloneSpanMeasurementNode(node: BaseNode): boolean {

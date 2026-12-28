@@ -1,9 +1,6 @@
 import {duration} from 'moment-timezone';
 
-import type {
-  ArchivedReplayRecord,
-  HydratedReplayRecord,
-} from 'sentry/views/explore/replays/types';
+import type {ArchivedReplayRecord, HydratedReplayRecord} from 'sentry/types/replay';
 
 export function ReplayRecordFixture(
   replayRecord: Partial<HydratedReplayRecord> = {}

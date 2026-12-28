@@ -41,6 +41,27 @@ describe('initializeSdk', () => {
     );
   });
 
+  it('keeps console breadcrumbs without forwarding console calls as logs', () => {
+    initializeSdk({
+      ...window.__initialData,
+      sentryConfig: {allowUrls: [], dsn: '', release: '', tracePropagationTargets: []},
+    });
+
+    const options = jest.mocked(Sentry.init).mock.lastCall?.[0];
+    expect(options?.integrations).not.toContainEqual(
+      expect.objectContaining({name: 'ConsoleLogs'})
+    );
+
+    const crumb = {category: 'console', message: 'Loading widget'};
+    expect(options?.beforeBreadcrumb?.(crumb, {})).toEqual(crumb);
+    expect(
+      options?.beforeBreadcrumb?.(
+        {category: 'console', message: 'Hey, you opened the console!'},
+        {}
+      )
+    ).toBeNull();
+  });
+
   it('drops unhandled rejections from crypto wallet extensions', () => {
     initializeSdk({
       ...window.__initialData,

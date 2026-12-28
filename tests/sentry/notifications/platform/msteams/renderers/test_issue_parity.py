@@ -17,13 +17,18 @@ from sentry.notifications.platform.templates.issue import (
     IssueNotificationData,
     SerializableRuleProxy,
 )
-from sentry.notifications.platform.tracking import NotificationLinkDecorator
+from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
+    NotificationLinkDecorator,
+)
 from sentry.notifications.platform.types import (
     NotificationProviderKey,
     NotificationRenderedTemplate,
+    NotificationSource,
 )
 from sentry.notifications.types import NotificationOrigin
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 
 
 def without_integration_id(card: Any) -> Any:
@@ -38,6 +43,7 @@ def without_integration_id(card: Any) -> Any:
     return card
 
 
+@override_options({TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.ISSUE]})
 class IssueCardLegacyParityTest(TestCase):
     """
     The platform renderer must produce the same card as the legacy issue alert card builder for

@@ -32,33 +32,30 @@ describe('useLogsTimeseriesRequest', () => {
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
   });
 
-  it.each([false, true])(
-    'deduplicates transformations and adds a raw count with the feature enabled=%s',
-    enabled => {
-      const {result} = renderHookWithProviders(
-        () => useLogsTimeseriesRequest({enabled: true, timeseriesIngestDelay: 0n}),
-        {
-          organization: OrganizationFixture({
-            features: enabled ? ['explore-interpolation-and-smoothing'] : [],
-          }),
-          additionalWrapper: Wrapper,
-          initialRouterConfig: {
-            location: {pathname: '/', query: {aggregateField: aggregateFields}},
-          },
-        }
-      );
+  it('deduplicates transformations and adds a raw count', () => {
+    const {result} = renderHookWithProviders(
+      () => useLogsTimeseriesRequest({enabled: true, timeseriesIngestDelay: 0n}),
+      {
+        organization: OrganizationFixture(),
+        additionalWrapper: Wrapper,
+        initialRouterConfig: {
+          location: {pathname: '/', query: {aggregateField: aggregateFields}},
+        },
+      }
+    );
 
-      expect(result.current.enabled).toBe(true);
-      expect(result.current.yAxis).toEqual(
-        enabled
-          ? ['count(message)', 'count(message)', 'count(message)']
-          : ['count(message)']
-      );
-      expect(result.current.transformations).toEqual(
-        enabled ? [['fill(zero)'], ['smooth(sma,3)'], []] : undefined
-      );
-    }
-  );
+    expect(result.current.enabled).toBe(true);
+    expect(result.current.yAxis).toEqual([
+      'count(message)',
+      'count(message)',
+      'count(message)',
+    ]);
+    expect(result.current.transformations).toEqual([
+      ['fill(zero)'],
+      ['smooth(sma,3)'],
+      [],
+    ]);
+  });
 
   it('requests raw overrides independently of visible transformations', () => {
     const {result} = renderHookWithProviders(
@@ -69,9 +66,7 @@ describe('useLogsTimeseriesRequest', () => {
           yAxesOverride: ['count(message)'],
         }),
       {
-        organization: OrganizationFixture({
-          features: ['explore-interpolation-and-smoothing'],
-        }),
+        organization: OrganizationFixture({}),
         additionalWrapper: Wrapper,
         initialRouterConfig: {
           location: {pathname: '/', query: {aggregateField: aggregateFields}},

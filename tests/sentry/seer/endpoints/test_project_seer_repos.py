@@ -86,7 +86,7 @@ class ProjectSeerRepoGetBaseTest(APITestCase):
 
     def test_unsupported_provider_returns_404(self) -> None:
         self.create_seer_project_repository(self.project, repository=self.repo1)
-        self.repo1.provider = "integrations:bitbucket"
+        self.repo1.provider = "integrations:vsts"
         self.repo1.save()
 
         self.get_error_response(status_code=404)
@@ -258,7 +258,7 @@ class ProjectSeerRepoPutBaseTest(APITestCase):
 
     def test_unsupported_provider_returns_404(self) -> None:
         self.create_seer_project_repository(self.project, repository=self.repo1)
-        self.repo1.provider = "integrations:bitbucket"
+        self.repo1.provider = "integrations:vsts"
         self.repo1.save()
 
         self.get_error_response(branchName="develop", status_code=404)
@@ -398,7 +398,7 @@ class ProjectSeerRepoDeleteSeatBasedBillingTest(APITestCase):
 
     def test_unsupported_provider_returns_404(self) -> None:
         self.create_seer_project_repository(self.project, repository=self.repo1)
-        self.repo1.provider = "integrations:bitbucket"
+        self.repo1.provider = "integrations:vsts"
         self.repo1.save()
 
         self.get_error_response(status_code=404)
@@ -648,7 +648,7 @@ class ProjectSeerReposGetBaseTest(APITestCase):
         unsupported_repo = self.create_repo(
             project=self.project,
             name="getsentry/other",
-            provider="integrations:bitbucket",
+            provider="integrations:vsts",
             external_id="333",
         )
         self.create_seer_project_repository(self.project, repository=self.repo1)
@@ -674,6 +674,31 @@ class ProjectSeerReposGetSeatBasedBillingTest(ProjectSeerReposGetBaseTest):
 
         response = self.get_success_response()
         assert len(response.data) == 0
+
+    def _configure_integrationless_repo(self) -> Repository:
+        repo = self.create_repo(
+            project=self.project,
+            name="getsentry/orphaned",
+            provider="integrations:github",
+            external_id="333",
+        )
+        self.create_seer_project_repository(self.project, repository=repo)
+        return repo
+
+    def test_seer_leaves_out_repo_without_integration(self) -> None:
+        self.create_seer_project_repository(self.project, repository=self.repo1)
+        self._configure_integrationless_repo()
+
+        response = self.get_success_response(extra_headers={"HTTP_X_SEER_REFERRER": "seer-agent"})
+
+        assert [r["name"] for r in response.data] == ["sentry"]
+
+    def test_user_still_sees_repo_without_integration(self) -> None:
+        self._configure_integrationless_repo()
+
+        response = self.get_success_response()
+
+        assert [r["name"] for r in response.data] == ["orphaned"]
 
 
 @with_feature("organizations:token-billed-seer-enabled")

@@ -11,7 +11,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {OrganizationAuthList} from './organizationAuthList';
 
-function OrganizationAuth() {
+export default function OrganizationAuth() {
   const organization = useOrganization();
 
   const {
@@ -72,5 +72,3 @@ function OrganizationAuth() {
     </SentryDocumentTitle>
   );
 }
-
-export default OrganizationAuth;

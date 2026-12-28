@@ -24,6 +24,7 @@ export function ReplayViewScale({isLoading}: Props) {
   return (
     <Tooltip
       skipWrapper
+      aria-label={t('Replay scale')}
       title={
         <Tooltip.Grid>
           <DescriptionList gap="md 2xl" nowrap terms="strong">

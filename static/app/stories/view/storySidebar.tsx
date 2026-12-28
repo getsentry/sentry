@@ -1,10 +1,26 @@
 import styled from '@emotion/styled';
 
+import {Stack} from '@sentry/scraps/layout';
+
 import {CategorizedStoryTree} from './storyTree';
 
-export function StorySidebar() {
+export const STORY_SIDEBAR_ID = 'story-sidebar';
+
+export function StorySidebar(props: {isOpen: boolean}) {
   return (
-    <SidebarContainer key="sidebar" ref={scrollIntoView}>
+    <SidebarContainer
+      // remount on open so the hidden mobile sidebar scrolls to the current story
+      key={props.isOpen ? 'open' : 'closed'}
+      ref={scrollIntoView}
+      as="nav"
+      id={STORY_SIDEBAR_ID}
+      area={{zero: 'main', xl: 'sidebar'}}
+      display={{zero: props.isOpen ? 'flex' : 'none', xl: 'flex'}}
+      gap="xl"
+      minHeight="0"
+      overflowY="auto"
+      background="primary"
+    >
       <CategorizedStoryTree />
     </SidebarContainer>
   );
@@ -16,17 +32,11 @@ function scrollIntoView(node: HTMLElement | null) {
     ?.scrollIntoView({behavior: 'instant', block: 'nearest'});
 }
 
-const SidebarContainer = styled('nav')`
-  grid-area: sidebar;
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.xl};
-  min-height: 0;
-  z-index: 0;
+const SidebarContainer = styled(Stack)`
+  /* cover z-indexed story content on small screens, but stay below the header and overlays */
+  z-index: ${p => p.theme.zIndex.header - 1};
   /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
   box-shadow: 1px 0 0 0 ${p => p.theme.tokens.border.primary};
-  background: ${p => p.theme.tokens.background.primary};
-  overflow-y: auto;
   ul,
   li {
     list-style: none;

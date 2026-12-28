@@ -18,6 +18,7 @@ from sentry.shared_integrations.exceptions import (
     ApiError,
     ApiHostError,
     ApiTimeoutError,
+    ProxiedApiAuthorizationError,
     ProxiedApiHostError,
 )
 from sentry.silo.base import SiloMode
@@ -25,6 +26,7 @@ from sentry.silo.util import (
     PROXY_ERROR_HEADER,
     PROXY_OI_HEADER,
     PROXY_PATH,
+    PROXY_PROVIDER_STATUS_HEADER,
     PROXY_SIGNATURE_HEADER,
     PROXY_TIMEOUT_HEADER,
 )
@@ -301,6 +303,29 @@ class IntegrationProxyClientTest(TestCase):
         ):
             client.post("/some/endpoint")
 
+        assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_failed_authorization_is_not_retried(self) -> None:
+        proxy_url = "http://controlserver/api/0/internal/integration-proxy/"
+        responses.add(
+            responses.GET,
+            proxy_url,
+            status=502,
+            headers={
+                PROXY_ERROR_HEADER: "authorization_failed",
+                PROXY_PROVIDER_STATUS_HEADER: "404",
+            },
+        )
+        client = self.client_cls(org_integration_id=self.oi_id)
+
+        with raises(
+            ProxiedApiAuthorizationError,
+            match=r"^Unable to authorize the request to host: example.com \(via integration proxy\)$",
+        ) as excinfo:
+            client.get("/some/endpoint")
+
+        assert excinfo.value.provider_status == 404
         assert len(responses.calls) == 1
 
     @responses.activate

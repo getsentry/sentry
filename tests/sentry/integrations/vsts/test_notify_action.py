@@ -1,7 +1,7 @@
 from time import time
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import responses
 
 from fixtures.vsts import GET_PROJECTS_RESPONSE, WORK_ITEM_RESPONSE

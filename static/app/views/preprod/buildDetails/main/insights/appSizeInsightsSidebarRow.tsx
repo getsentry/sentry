@@ -169,7 +169,7 @@ export function AppSizeInsightsSidebarRow({
           <Button
             size="sm"
             onClick={handleToggleExpanded}
-            style={{marginBottom: isExpanded ? '16px' : '0'}}
+            style={{marginBottom: isExpanded ? theme.space.xl : '0'}}
             icon={
               <IconChevron
                 style={{
@@ -388,7 +388,7 @@ function OptimizableImageFileRow({
             {file.path}
           </Text>
           {hasMetadata && (
-            <Tooltip title={tooltipContent} skipWrapper>
+            <Tooltip aria-label={t('Image metadata')} title={tooltipContent} skipWrapper>
               <Flex align="center" flexShrink={0}>
                 <IconFlag size="xs" variant="muted" />
               </Flex>

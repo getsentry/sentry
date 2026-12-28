@@ -29,7 +29,12 @@ from sentry.workflow_engine.endpoints.organization_detector_index import (
 from sentry.workflow_engine.endpoints.organization_workflow_index import (
     OrganizationWorkflowIndexEndpoint,
 )
+from sentry.workflow_engine.types import FeatureGate, WorkflowEngineAPIOperation, WorkflowType
 from tests.sentry.apidocs import generate_schema
+from tests.sentry.workflow_engine.endpoints.test_helpers import (
+    GATE_FEATURE,
+    override_workflow_api_availability,
+)
 
 
 @pytest.mark.parametrize(
@@ -223,6 +228,32 @@ def test_public_endpoint_query_parameters(
     assert expected_names <= query_parameters.keys()
     for name in array_names:
         assert query_parameters[name]["schema"]["type"] == "array"
+
+
+def test_workflow_type_parameter_documents_types_some_organizations_can_query() -> None:
+    path = "/api/0/organizations/{organization_id_or_slug}/workflows/"
+
+    route = path.removeprefix("/").replace(
+        "{organization_id_or_slug}", "<str:organization_id_or_slug>"
+    )
+
+    feature_gated_availability = {WorkflowEngineAPIOperation.LIST: FeatureGate(GATE_FEATURE)}
+
+    with override_workflow_api_availability(
+        WorkflowType.SEER_INVESTIGATION, feature_gated_availability
+    ):
+        schema = generate_schema(route, view=OrganizationWorkflowIndexEndpoint)
+
+    (type_parameter,) = [
+        parameter
+        for parameter in schema["paths"][path]["get"]["parameters"]
+        if parameter["name"] == "type"
+    ]
+
+    assert type_parameter["schema"]["items"]["enum"] == [
+        WorkflowType.ALERT,
+        WorkflowType.SEER_INVESTIGATION,
+    ]
 
 
 def test_trace_item_attributes_expand_is_experimental() -> None:

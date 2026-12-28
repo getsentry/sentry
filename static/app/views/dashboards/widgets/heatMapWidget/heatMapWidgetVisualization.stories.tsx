@@ -2,8 +2,10 @@ import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {CodeBlock} from '@sentry/scraps/codeBlock';
+import {Heading} from '@sentry/scraps/text';
 
 import * as Storybook from 'sentry/stories';
+import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 
 import {sampleLatencyHeatMap} from './fixtures/sampleLatencyHeatMap';
 import {HeatMap} from './plottables/heatMap';
@@ -178,7 +180,55 @@ export default Storybook.story('HeatMapWidgetVisualization', story => {
     }
     return <TooltipActionsStory />;
   });
+
+  story('Low Confidence Data', () => {
+    const lowConfidence = withLowConfidenceBuckets(sampleLatencyHeatMap, [
+      [8, 12],
+      [30, 34],
+    ]);
+
+    return (
+      <Fragment>
+        <p>
+          Items with <code>confidence: 'low'</code> are estimated from too few samples to
+          be reliable. With <code>showConfidence</code>,{' '}
+          <code>HeatMapWidgetVisualization</code> hatches over any bucket with low
+          confidence data, stripes its colored cells, and the tooltip labels them.
+        </p>
+
+        <Heading as="h3" size="md">
+          Two low-confidence intervals
+        </Heading>
+        <LargeWidget>
+          <HeatMapWidgetVisualization
+            showConfidence
+            plottables={[new HeatMap(lowConfidence)]}
+          />
+        </LargeWidget>
+      </Fragment>
+    );
+  });
 });
+
+type LowConfidenceBuckets = [start: number, end: number];
+
+function withLowConfidenceBuckets(
+  heatMapSeries: HeatMapSeries,
+  buckets: LowConfidenceBuckets[]
+): HeatMapSeries {
+  const {start, bucketSize} = heatMapSeries.meta.xAxis;
+
+  return {
+    ...heatMapSeries,
+    values: heatMapSeries.values.map(item => {
+      const bucket = Math.round((item.xAxis - start) / (bucketSize * 1000));
+
+      return buckets.some(([first, last]) => bucket >= first && bucket <= last)
+        ? {...item, confidence: 'low'}
+        : item;
+    }),
+  };
+}
 
 const LargeWidget = styled('div')`
   position: relative;

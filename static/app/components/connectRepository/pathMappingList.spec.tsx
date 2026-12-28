@@ -2,8 +2,6 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 
-import type {RepositoryProjectPathConfig} from 'sentry/types/integrations';
-
 import {PathMappingList} from './pathMappingList';
 import type {PathMappingValue} from './type';
 
@@ -21,12 +19,10 @@ function renderList({
   pathMappings,
   defaultBranch,
   providerKey,
-  existingMappings,
   allowEmpty,
 }: {
   allowEmpty?: boolean;
   defaultBranch?: string;
-  existingMappings?: RepositoryProjectPathConfig[];
   initialPathMappings?: PathMappingValue[];
   pathMappings?: PathMappingValue[];
   providerKey?: string;
@@ -48,7 +44,6 @@ function renderList({
           allowEmpty={allowEmpty}
           defaultBranch={defaultBranch}
           providerKey={providerKey}
-          existingMappings={existingMappings}
         />
       </form.AppForm>
     );
@@ -396,28 +391,6 @@ describe('PathMappingList', () => {
       ).toBeInTheDocument();
     });
 
-    it('shows warning icon and across-repos alert when an existing mapping on another repo has the same pair', async () => {
-      renderList({
-        pathMappings: [
-          {id: '1', stackRoot: 'src/', sourceRoot: 'src/app/', branch: 'main'},
-        ],
-        existingMappings: [
-          {
-            repoName: 'getsentry/relay',
-            stackRoot: 'src/',
-            sourceRoot: 'src/app/',
-          } as RepositoryProjectPathConfig,
-        ],
-      });
-
-      expect(screen.getByRole('img', {name: 'Warning'})).toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', {name: 'Expand path mapping'}));
-
-      expect(screen.getByText(/getsentry\/relay/)).toBeInTheDocument();
-      expect(screen.getByText(/Only one can be used for matching/)).toBeInTheDocument();
-    });
-
     it('still only disables add-another when roots are exact duplicates, not distinct pairs', () => {
       renderList({
         pathMappings: [
@@ -476,9 +449,6 @@ describe('PathMappingList', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Expand path mapping'}));
 
       expect(screen.getByRole('link', {name: 'Code Owners'})).toBeInTheDocument();
-      expect(
-        screen.queryByText(/Only one can be used for matching/)
-      ).not.toBeInTheDocument();
     });
   });
 

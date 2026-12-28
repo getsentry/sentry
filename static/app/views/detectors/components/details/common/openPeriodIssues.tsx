@@ -5,7 +5,7 @@ import {useQueryStates} from 'nuqs';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {Duration} from 'sentry/components/duration';
@@ -19,7 +19,6 @@ import {GroupStatusTag} from 'sentry/components/group/inboxBadges/groupStatusTag
 import {GroupHeaderRow} from 'sentry/components/groupHeaderRow';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeAgoCell} from 'sentry/components/workflowEngine/gridCell/timeAgoCell';
 import {DetailSection} from 'sentry/components/workflowEngine/ui/detailSection';
 import {t, tn} from 'sentry/locale';
@@ -89,17 +88,17 @@ function OpenPeriodsSubTable({groupId, onZoom}: OpenPeriodsSubTableProps) {
         const openPeriodEnd = period.end ? new Date(period.end) : undefined;
         const openPeriodDurationSeconds = getOpenPeriodDurationSeconds(period, now);
         return (
-          <SimpleTable.Row key={`${period.start}-${idx}`}>
-            <SimpleTable.RowCell>
+          <Table.Row key={`${period.start}-${idx}`}>
+            <Table.RowCell>
               {/* TODO: Status Color */}
               <Text tabular>#{period.id}</Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Text>
                 {t('Started')} <DateTime date={openPeriodStart} />
               </Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Text>
                 {openPeriodEnd ? (
                   <Fragment>
@@ -109,16 +108,16 @@ function OpenPeriodsSubTable({groupId, onZoom}: OpenPeriodsSubTableProps) {
                   t('Ongoing')
                 )}
               </Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Duration seconds={openPeriodDurationSeconds} abbreviation />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+            </Table.RowCell>
+            <Table.RowCell justify="end">
               <Button size="xs" onClick={() => onZoom(openPeriodStart, openPeriodEnd)}>
                 {t('Zoom')}
               </Button>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
     </SubTable>
@@ -129,23 +128,23 @@ function OpenPeriodsSubTableSkeleton() {
   return (
     <SubTable>
       {[0, 1, 2].map(i => (
-        <SimpleTable.Row key={i}>
-          <SimpleTable.RowCell>
+        <Table.Row key={i}>
+          <Table.RowCell>
             <Placeholder height="20px" width="24px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" width="60%" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" width="40%" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" width="50%" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="end">
+          </Table.RowCell>
+          <Table.RowCell justify="end">
             <Placeholder height="24px" width="48px" />
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
     </SubTable>
   );
@@ -167,54 +166,49 @@ function LatestGroupWithOpenPeriods({
 
   if (!group || isError) {
     return (
-      <SimpleTable>
-        <SimpleTable.Empty>
+      <Table>
+        <Table.Empty>
           <EmptyStateWarning small>
             {t('Failed to load the latest issue')}
           </EmptyStateWarning>
-        </SimpleTable.Empty>
-      </SimpleTable>
+        </Table.Empty>
+      </Table>
     );
   }
 
   return (
-    <SimpleTable
+    <Table
       columns={OPEN_PERIOD_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Issue')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Last Seen')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Assignee')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Issue')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Last Seen')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Assignee')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
-      <SimpleTable.Row>
+      <Table.Row>
         <EventOrGroupCell>
           <GroupHeaderRow data={group} />
         </EventOrGroupCell>
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <GroupStatusTag fontSize="md">{group.substatus ?? group.status}</GroupStatusTag>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <TimeAgoCell date={group.lastSeen} />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <IssueAssigneeSelector group={group} />
-        </SimpleTable.RowCell>
-      </SimpleTable.Row>
+        </Table.RowCell>
+      </Table.Row>
 
-      <SimpleTable.Row>
-        <SimpleTable.RowCell
-          align="stretch"
-          column="1 / -1"
-          direction="column"
-          padding="0"
-        >
+      <Table.Row>
+        <Table.RowCell align="stretch" column="1 / -1" direction="column" padding="0">
           <OpenPeriodsSubTable groupId={group.id} onZoom={zoomToOpenPeriodRange} />
-        </SimpleTable.RowCell>
-      </SimpleTable.Row>
-    </SimpleTable>
+        </Table.RowCell>
+      </Table.Row>
+    </Table>
   );
 }
 
@@ -287,20 +281,20 @@ export function DetectorDetailsOpenPeriodIssues({
             intervalSeconds={intervalSeconds}
           />
         ) : (
-          <SimpleTable>
-            <SimpleTable.Empty>
+          <Table>
+            <Table.Empty>
               <EmptyStateWarning small withIcon={false}>
                 {t('No ongoing issue found for this monitor')}
               </EmptyStateWarning>
-            </SimpleTable.Empty>
-          </SimpleTable>
+            </Table.Empty>
+          </Table>
         )}
       </ErrorBoundary>
     </DetailSection>
   );
 }
 
-const EventOrGroupCell = styled(SimpleTable.RowCell)`
+const EventOrGroupCell = styled(Table.RowCell)`
   & > div {
     overflow: hidden;
   }
@@ -314,7 +308,7 @@ const OPEN_PERIOD_SUB_COLUMNS: TableColumnConfig[] = [
   {key: 'zoom', width: 'min-content'},
 ];
 
-const StyledSubTable = styled(SimpleTable)`
+const StyledSubTable = styled(Table)`
   background-color: ${p => p.theme.tokens.background.secondary};
   border: 0;
 `;
@@ -323,6 +317,6 @@ function SubTable(props: ComponentProps<typeof StyledSubTable>) {
   return <StyledSubTable columns={OPEN_PERIOD_SUB_COLUMNS} {...props} />;
 }
 
-const SmallEmptyState = styled(SimpleTable.Empty)`
+const SmallEmptyState = styled(Table.Empty)`
   min-height: unset;
 `;

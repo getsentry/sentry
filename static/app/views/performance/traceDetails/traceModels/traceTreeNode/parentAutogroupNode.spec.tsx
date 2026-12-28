@@ -485,6 +485,33 @@ describe('ParentAutogroupNode', () => {
       expect(tree.list).toContain(childNode);
     });
 
+    it('should list tail children when collapsing with a collapsed tail', () => {
+      const extra = createMockExtra();
+      const headNode = new EapSpanNode(null, makeEAPSpan({event_id: 'head'}), extra);
+      const tailNode = new EapSpanNode(null, makeEAPSpan({event_id: 'tail'}), extra);
+      const childNode = new EapSpanNode(
+        tailNode,
+        makeEAPSpan({event_id: 'child'}),
+        extra
+      );
+      tailNode.children = [childNode];
+      tailNode.expanded = false;
+      const node = new ParentAutogroupNode(
+        null,
+        makeParentAutogroup({}),
+        extra,
+        headNode,
+        tailNode
+      );
+      const tree = createMockTraceTree();
+      tree.list = [node];
+      node.expanded = true;
+
+      node.expand(false, tree);
+
+      expect(tree.list).toEqual([node, childNode]);
+    });
+
     it('should return false when already in target expanded state', () => {
       const extra = createMockExtra();
       const autogroupValue = makeParentAutogroup({});

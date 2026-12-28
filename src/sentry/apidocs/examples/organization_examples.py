@@ -269,6 +269,7 @@ class OrganizationExamples:
                 ],
                 "experiments": {},
                 "isDefault": False,
+                "isTest": False,
                 "defaultRole": "member",
                 "orgRoleList": ORG_ROLE_LIST,
                 "teamRoleList": TEAM_ROLE_LIST,
@@ -302,6 +303,7 @@ class OrganizationExamples:
                 "autoOpenPrs": False,
                 "defaultCodingAgent": "seer",
                 "defaultCodingAgentIntegrationId": None,
+                "seerInvestigationSlackChannelId": None,
                 "defaultAutomatedRunStoppingPoint": "code_changes",
                 "agenticTriageCohort": None,
                 "issueAlertsThreadFlag": True,
@@ -395,6 +397,7 @@ class OrganizationExamples:
                         "hasInsightsMCP": False,
                         "hasLogs": False,
                         "hasTraceMetrics": False,
+                        "hasAiConversations": False,
                         "platform": "node",
                         "platforms": [],
                         "latestRelease": None,
@@ -460,6 +463,7 @@ class OrganizationExamples:
                     "hasInsightsMCP": False,
                     "hasLogs": False,
                     "hasTraceMetrics": False,
+                    "hasAiConversations": False,
                     "latestRelease": None,
                 }
             ],
@@ -534,6 +538,18 @@ class OrganizationExamples:
         )
     ]
 
+    RETRIEVE_SDK_DEFAULTS = [
+        OpenApiExample(
+            "Retrieve an organization's SDK setup defaults",
+            value={
+                "replaysSessionSampleRate": 0.1,
+                "replaysOnErrorSampleRate": 1.0,
+            },
+            status_codes=["200"],
+            response_only=True,
+        ),
+    ]
+
     UPDATE_ORG_MEMBER = [
         OpenApiExample(
             "Update organization member",
@@ -549,6 +565,7 @@ class OrganizationExamples:
                     "avatarUrl": "https://secure.gravatar.com/avatar/16aeb26c5fdba335c7078e9e9ddb5149?s=32&d=mm",
                     "isActive": True,
                     "isSuspended": False,
+                    "kind": "user",
                     "hasPasswordAuth": True,
                     "isManaged": False,
                     "dateJoined": "2021-07-06T21:13:58.375239Z",
@@ -569,9 +586,7 @@ class OrganizationExamples:
                     "authenticators": [],
                     "canReset2fa": True,
                 },
-                "role": "member",
                 "orgRole": "member",
-                "roleName": "Member",
                 "pending": False,
                 "expired": False,
                 "flags": {
@@ -668,6 +683,7 @@ class OrganizationExamples:
                             "avatarUrl": "https://gravatar.com/avatar/bf99685de539465db9208ab3a888843ba0e5e85b1f156084484c7c6c31312be5?s=32&d=mm",
                             "isActive": True,
                             "isSuspended": False,
+                            "kind": "user",
                             "hasPasswordAuth": False,
                             "isManaged": False,
                             "dateJoined": "2023-08-07T12:32:09.091427Z",
@@ -712,6 +728,7 @@ class OrganizationExamples:
                         "avatarUrl": "https://gravatar.com/avatar/bf99685de539465db9208ab3a888843ba0e5e85b1f156084484c7c6c31312be5?s=32&d=mm",
                         "isActive": True,
                         "isSuspended": False,
+                        "kind": "user",
                         "hasPasswordAuth": False,
                         "isManaged": False,
                         "dateJoined": "2023-08-07T12:32:09.091427Z",
@@ -749,6 +766,7 @@ class OrganizationExamples:
                         "avatarUrl": "https://gravatar.com/avatar/bf99685de539465db9208ab3a888843ba0e5e85b1f156084484c7c6c31312be5?s=32&d=mm",
                         "isActive": True,
                         "isSuspended": False,
+                        "kind": "user",
                         "hasPasswordAuth": False,
                         "isManaged": False,
                         "dateJoined": "2023-08-07T12:32:09.091427Z",

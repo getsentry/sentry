@@ -82,9 +82,10 @@ export function SentryOverlayProvider({children}: PropsWithChildren) {
   const value = useMemo(
     () => ({
       contentTop,
+      getAppElement,
       headerHeight: `${PRIMARY_HEADER_HEIGHT}px`,
       location,
-      modal: {getAppElement, boundaryComponent: ModalErrorBoundary},
+      modal: {boundaryComponent: ModalErrorBoundary},
       drawer: {boundaryComponent: DrawerErrorBoundary, widthStorage: drawerWidthStorage},
     }),
     [contentTop, location]

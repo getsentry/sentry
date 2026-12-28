@@ -83,9 +83,7 @@ export function ReprocessingEventModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <h4>{t('Reprocess Events')}</h4>
-      </Header>
+      <Header title={t('Reprocess Events')} />
       <Body>
         <Introduction>
           {t(
@@ -175,10 +173,8 @@ export function ReprocessingEventModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Reprocess Events')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Reprocess Events')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

@@ -85,7 +85,7 @@ const SidebarFooter = styled('div')`
   }
   h2 {
     font-size: ${p => p.theme.font.size.lg};
-    font-weight: normal;
+    font-weight: ${p => p.theme.font.weight.sans.regular};
     margin-bottom: 0.5rem;
   }
 `;

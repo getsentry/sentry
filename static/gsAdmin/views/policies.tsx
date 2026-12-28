@@ -7,26 +7,26 @@ import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {PageHeader} from 'admin/components/pageHeader';
 import {AddPolicyModal} from 'admin/components/policies/addPolicyModal';
 
 const getRow = (row: any) => [
-  <SimpleTable.RowCell key="policy">
+  <Table.RowCell key="policy">
     <strong>
       <Link to={`/_admin/policies/${row.slug}/`}>{row.name}</Link>
     </strong>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="version" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="version" justify="center">
     {row.version ? row.version : 'n/a'}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="updated" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="updated" justify="end">
     {row.updatedAt ? moment(row.updatedAt).fromNow() : 'n/a'}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function Policies() {

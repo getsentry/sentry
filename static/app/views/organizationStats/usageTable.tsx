@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconGraph} from '@sentry/icons/graph';
@@ -7,20 +8,18 @@ import {IconWarning} from '@sentry/icons/warning';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {IdBadge} from 'sentry/components/idBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {Panel} from 'sentry/components/panels/panel';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {DataCategoryInfo} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
 import type {SettingsEntryPoint} from 'sentry/utils/analytics/settingsAnalyticsEvents';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {formatUsageWithUnits, getFormatUsageOptions} from './utils';
 
@@ -77,7 +76,7 @@ function UsageTableRow({
   showStoredOutcome?: boolean;
 }) {
   const navigate = useNavigate();
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const {
     project,
     projectLink,
@@ -91,7 +90,7 @@ function UsageTableRow({
   } = stat;
 
   return (
-    <SimpleTable.Row>
+    <Table.Row>
       <RowCellProject>
         <Link to={projectLink}>
           <StyledIdBadge
@@ -154,7 +153,7 @@ function UsageTableRow({
             data-test-id={project.slug}
             size="xs"
             onClick={() => {
-              updateProjects([parseInt(project.id, 10)], location, navigate, {
+              updateProjects([parseInt(project.id, 10)], getLocation, navigate, {
                 save: true,
                 environments: [], // Clear environments when switching projects
               });
@@ -175,7 +174,7 @@ function UsageTableRow({
           </LinkButton>
         </Grid>
       </RowCellStat>
-    </SimpleTable.Row>
+    </Table.Row>
   );
 }
 
@@ -198,20 +197,18 @@ export function UsageTable({
   }
 
   return (
-    <SimpleTable
+    <Table
       columns={USAGE_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
+        <Table.HeaderRow>
           {headers.map((header, i) => (
-            <SimpleTable.HeaderCell key={i}>{header}</SimpleTable.HeaderCell>
+            <Table.HeaderCell key={i}>{header}</Table.HeaderCell>
           ))}
-        </SimpleTable.HeaderRow>
+        </Table.HeaderRow>
       }
     >
-      {isLoading && <SimpleTable.Loading />}
-      {!isLoading && isEmpty && (
-        <SimpleTable.Empty>{t('No data available')}</SimpleTable.Empty>
-      )}
+      {isLoading && <Table.Loading />}
+      {!isLoading && isEmpty && <Table.Empty>{t('No data available')}</Table.Empty>}
       {!isLoading &&
         usageStats.map(stat => (
           <UsageTableRow
@@ -221,7 +218,7 @@ export function UsageTable({
             stat={stat}
           />
         ))}
-    </SimpleTable>
+    </Table>
   );
 }
 
@@ -256,7 +253,7 @@ export const CellProject = styled(CellStat)`
   justify-content: left;
 `;
 
-const RowCellStat = styled(SimpleTable.RowCell)`
+const RowCellStat = styled(Table.RowCell)`
   ${cellStatStyle}
 `;
 

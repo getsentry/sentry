@@ -1,8 +1,7 @@
 import * as Sentry from '@sentry/react';
-import invariant from 'invariant';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {isValidDate} from 'sentry/utils/date/isValidDate';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {RawSpanFrame, SpanFrame} from './types';
 import {isMemoryFrame, isSpanFrame} from './types';
@@ -21,8 +20,12 @@ export function hydrateSpans(
         const start = new Date(frame.startTimestamp * 1000);
         const end = new Date(frame.endTimestamp * 1000);
 
-        invariant(isValidDate(start), 'spanFrame.startTimestamp is invalid');
-        invariant(isValidDate(end), 'spanFrame.endTimestamp is invalid');
+        if (!isValidDate(start)) {
+          throw new Error('spanFrame.startTimestamp is invalid');
+        }
+        if (!isValidDate(end)) {
+          throw new Error('spanFrame.endTimestamp is invalid');
+        }
 
         const hydratedFrame: SpanFrame = {
           ...frame,

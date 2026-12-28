@@ -172,11 +172,6 @@ class SearchAgentTranslateEndpoint(OrganizationEndpoint):
             organization,
             actor=request.user,
         )
-        options["reflection_step"] = features.has(
-            "organizations:seer-assisted-query-reflection",
-            organization,
-            actor=request.user,
-        )
         options["code_mode"] = code_mode_toggle and features.has(
             "organizations:seer-assisted-query-codemode",
             organization,

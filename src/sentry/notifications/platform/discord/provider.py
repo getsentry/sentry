@@ -19,6 +19,7 @@ from sentry.notifications.platform.threading import ThreadContext
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
     LinkTextBlock,
+    MarkdownSection,
     NotificationData,
     NotificationProviderKey,
     NotificationRenderedTemplate,
@@ -28,6 +29,7 @@ from sentry.notifications.platform.types import (
     NotificationTargetResourceType,
     NotificationTextBlock,
     NotificationTextBlockType,
+    join_rendered_text,
 )
 from sentry.organizations.services.organization.model import RpcOrganizationSummary
 from sentry.shared_integrations.exceptions import IntegrationError
@@ -111,6 +113,8 @@ class DiscordRenderer(NotificationRenderer[DiscordRenderable]):
                 description.append(f"\n```{cls.render_text_blocks(block.blocks)}```")
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 description.append(f"\n>>> {cls.render_text_blocks(block.blocks)}")
+            elif block.type == NotificationSectionType.MARKDOWN:
+                description.append(f"\n{MarkdownSection.render_blocks(block.blocks)}")
         return "".join(description)
 
     @classmethod
@@ -124,19 +128,21 @@ class DiscordRenderer(NotificationRenderer[DiscordRenderable]):
         texts = []
         for block in blocks:
             if block.type == NotificationTextBlockType.PLAIN_TEXT:
-                texts.append(block.text)
+                texts.append(block.add_affixes(block.text))
             elif block.type == NotificationTextBlockType.BOLD_TEXT:
-                texts.append(f"**{block.text}**")
+                texts.append(block.add_affixes(f"**{block.text}**"))
             elif block.type == NotificationTextBlockType.ITALIC_TEXT:
-                texts.append(f"*{block.text}*")
+                texts.append(block.add_affixes(f"*{block.text}*"))
             elif block.type == NotificationTextBlockType.CODE:
-                texts.append(f"`{block.text}`")
+                texts.append(block.add_affixes(f"`{block.text}`"))
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
                 if include_links:
-                    texts.append(f"[{block.text}]({block.url})")
+                    texts.append(block.add_affixes(f"[{block.text}]({block.url})"))
                 else:
-                    texts.append(f"{block.text} ({block.url})")
-        return " ".join(texts)
+                    texts.append(block.add_affixes(f"{block.text} ({block.url})"))
+            elif block.type == NotificationTextBlockType.LINE_BREAK:
+                texts.append("\n")
+        return join_rendered_text(texts)
 
 
 @provider_registry.register(NotificationProviderKey.DISCORD)

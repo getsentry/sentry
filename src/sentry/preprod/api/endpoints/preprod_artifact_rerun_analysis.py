@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 
-import orjson
+import meteorjson as orjson
 from django.db import router, transaction
 from rest_framework.request import Request
 from rest_framework.response import Response

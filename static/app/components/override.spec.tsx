@@ -34,14 +34,16 @@ describe('Override', () => {
     expect(screen.getByTestId('override-wrapper')).toHaveTextContent('org-slug');
   });
 
-  it('picks up a new override when the registry is updated before re-render', () => {
+  // Overrides are registered once before React renders, and the React Compiler
+  // memoizes the lookup per name, so a registry update shows up on the next mount.
+  it('picks up a registry update on the next mount', () => {
     registerOverride('sidebar:billing-status', ({organization}) => (
       <OverrideWrapper key={0} organization={organization}>
         Old Hook
       </OverrideWrapper>
     ));
 
-    const {rerender} = render(
+    const {unmount} = render(
       <Override name="sidebar:billing-status" organization={OrganizationFixture()} />
     );
 
@@ -53,7 +55,8 @@ describe('Override', () => {
       </OverrideWrapper>
     ));
 
-    rerender(
+    unmount();
+    render(
       <Override name="sidebar:billing-status" organization={OrganizationFixture()} />
     );
 

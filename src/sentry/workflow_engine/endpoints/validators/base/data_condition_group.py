@@ -8,6 +8,7 @@ from sentry.workflow_engine.endpoints.validators.base.data_condition import (
     BaseDataConditionValidator,
     DataConditionInput,
 )
+from sentry.workflow_engine.endpoints.validators.error_codes import CONDITION_GROUP_ERROR_CODES
 from sentry.workflow_engine.endpoints.validators.utils import remove_items_by_api_input
 from sentry.workflow_engine.models import DataConditionGroup
 from sentry.workflow_engine.models.data_condition import (
@@ -82,7 +83,8 @@ class BaseDataConditionGroupValidator(CamelSnakeSerializer[Any]):
         handler = get_condition_handler(Condition(condition_type))
         if handler is None or handler.group != self.handler_group:
             raise serializers.ValidationError(
-                f"Condition type '{condition_type}' is not a valid {self.handler_group} condition"
+                f"Condition type '{condition_type}' is not a valid {self.handler_group} condition",
+                code=CONDITION_GROUP_ERROR_CODES[self.handler_group],
             )
 
     def _validate_logic_type(self, condition_data: list[dict[str, Any]], logic_type: str) -> None:

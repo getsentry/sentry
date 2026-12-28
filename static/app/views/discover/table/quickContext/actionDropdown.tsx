@@ -80,7 +80,7 @@ export function ActionDropDown(props: Props) {
 
     navigate({
       ...location,
-      query: {...location?.query, query: newFilters.formatString()},
+      query: {...location?.query, cursor: undefined, query: newFilters.formatString()},
     });
   }
 

@@ -7,9 +7,7 @@ import {
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
-import RecoveryOptionsModal from './recoveryOptionsModal';
+import {RecoveryOptionsModal} from './recoveryOptionsModal';
 
 describe('RecoveryOptionsModal', () => {
   const closeModal = jest.fn();
@@ -34,7 +32,6 @@ describe('RecoveryOptionsModal', () => {
         Footer={styledWrapper()}
         authenticatorName="Authenticator App"
         closeModal={closeModal}
-        CloseButton={makeCloseButton(() => {})}
       />
     );
   }

@@ -5,12 +5,26 @@ import type {SelectValue} from '@sentry/scraps/menu';
 
 export type {SelectValue} from '@sentry/scraps/menu';
 
-/** Content components receive public option data, without implementation props. */
-export interface SelectComponents<Option extends SelectValue<any> = SelectValue<any>> {
-  MultiValueLabel?: React.ComponentType<{children: React.ReactNode; option: Option}>;
-  OptionLabel?: React.ComponentType<{option: Option}>;
-  Value?: React.ComponentType<{option: Option}>;
+/**
+ * OptionLabel receives entries from `options` and can use their custom fields.
+ * With `creatable`, Value and MultiValueLabel can also receive an option built
+ * from the user's input with only a label and value.
+ */
+export interface SelectComponents<
+  TMenuOption extends SelectValue<unknown> = SelectValue<unknown>,
+  TSelectedOption extends SelectValue<unknown> = TMenuOption,
+> {
+  MultiValueLabel?: React.ComponentType<{
+    children: React.ReactNode;
+    option: TSelectedOption;
+  }>;
+  OptionLabel?: React.ComponentType<{option: TMenuOption}>;
+  Value?: React.ComponentType<{option: TSelectedOption}>;
 }
+
+export type SelectOptions<TOption> = ReadonlyArray<
+  TOption | {options: readonly TOption[]; label?: React.ReactNode}
+>;
 
 type NonArray<T> = T extends readonly unknown[] ? never : T;
 

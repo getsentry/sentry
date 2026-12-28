@@ -41,6 +41,7 @@ import {CheckStatus, type CheckStatusBucket} from './types';
 import {UptimeChecksTable} from './uptimeChecksTable';
 import {UptimeIssues} from './uptimeIssues';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function UptimeAlertDetails() {
   const {detectorId, projectId} = useParams<{detectorId: string; projectId: string}>();
 
@@ -123,10 +124,13 @@ export default function UptimeAlertDetails() {
   const uptimeSub = detector.dataSources[0].queryObj;
 
   const canEdit = hasEveryAccess(['alerts:write'], {organization, project});
-  const permissionTooltipText = tct(
-    'Ask your organization owner or manager to [settingsLink:enable alerts access] for you.',
-    {settingsLink: <Link to={`/settings/${organization.slug}/`} />}
-  );
+  const permissionTooltip = {
+    'aria-label': t('Alert permissions'),
+    title: tct(
+      'Ask your organization owner or manager to [settingsLink:enable alerts access] for you.',
+      {settingsLink: <Link to={`/settings/${organization.slug}/`} />}
+    ),
+  };
 
   return (
     <Stack flex={1}>
@@ -160,12 +164,12 @@ export default function UptimeAlertDetails() {
           uptimeDetector={detector}
           onToggleStatus={data => toggleStatus(data)}
           disabled={!canEdit}
-          {...(canEdit ? {} : {tooltipProps: {title: permissionTooltipText}})}
+          {...(canEdit ? {} : {tooltipProps: permissionTooltip})}
         />
         <LinkButton
           icon={<IconEdit />}
           disabled={!canEdit}
-          tooltipProps={{title: canEdit ? undefined : permissionTooltipText}}
+          tooltipProps={canEdit ? undefined : permissionTooltip}
           to={makeAlertsPathname({
             path: `/uptime-rules/${project.slug}/${detectorId}/`,
             organization,

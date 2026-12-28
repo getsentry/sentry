@@ -4,9 +4,8 @@ import {IconBusiness} from '@sentry/icons/business';
 
 import {Feature} from 'sentry/components/acl/feature';
 
-import PowerFeatureHovercard from 'getsentry/components/powerFeatureHovercard';
-import {withSubscription} from 'getsentry/components/withSubscription';
-import type {Subscription} from 'getsentry/types';
+import {PowerFeatureHovercard} from 'getsentry/components/powerFeatureHovercard';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 
 const SSO = 'sso';
 const ALLOCATIONS = 'allocations-upsell';
@@ -34,28 +33,20 @@ const POWER_FEATURE_CONFIG = [
   {id: TEAM_ROLES, features: ['team-roles'], partial: false},
 ];
 
-type Props = {children: React.ReactNode; subscription: Subscription; id?: string};
+type Props = {children: React.ReactNode; id?: string};
 
-function LabelWithPowerIcon({children, id, subscription}: Props) {
-  // Must return React Elements
-  // @see https://github.com/DefinitelyTyped/DefinitelyTyped/issues/20544
+export function LabelWithPowerIcon({children, id}: Props) {
+  const subscription = useSubscription();
+  const config = POWER_FEATURE_CONFIG.find(c => c.id === id);
 
-  if (id === undefined) {
+  // Render the label right away while the subscription loads, so navigation
+  // labels don't pop in after the rest of the sidebar. The power icon follows.
+  if (!config || !subscription?.plan || subscription.planDetails?.isEnterprise) {
     return children;
   }
 
-  const config = POWER_FEATURE_CONFIG.find(c => c.id === id)!;
-
-  if (config === undefined) {
-    return children as React.ReactElement;
-  }
-
-  if (!subscription?.plan || subscription.planDetails?.isEnterprise) {
-    return children as React.ReactElement;
-  }
-
   const {partial, features} = config;
-  const leftAligned = TABLE_ITEMS.includes(id);
+  const leftAligned = TABLE_ITEMS.includes(config.id);
 
   const renderDisabled = () => (
     <StyledLabel leftAligned={leftAligned}>
@@ -63,7 +54,7 @@ function LabelWithPowerIcon({children, id, subscription}: Props) {
       <ClassNames>
         {({css}) => (
           <PowerFeatureHovercard
-            {...{id, partial, features}}
+            {...{id: config.id, partial, features}}
             containerClassName={css`
               display: flex;
               align-items: center;
@@ -94,5 +85,3 @@ const StyledLabel = styled('div')<{leftAligned?: boolean}>`
     margin-left: ${p => p.theme.space.md};
   }
 `;
-
-export default withSubscription(LabelWithPowerIcon, {noLoader: true});

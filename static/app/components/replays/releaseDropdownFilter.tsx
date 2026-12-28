@@ -1,18 +1,21 @@
 import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
+import {useQueryState} from 'nuqs';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t} from 'sentry/locale';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
+import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeReleaseDrawerPathname} from 'sentry/views/explore/releases/utils/pathnames';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 
 export function ReleaseDropdownFilter({version}: {version: string}) {
   const location = useLocation();
+  const [projectIds] = useQueryState('project', parseAsStringArray);
   const navigate = useNavigate();
   const organization = useOrganization();
 
@@ -34,9 +37,9 @@ export function ReleaseDropdownFilter({version}: {version: string}) {
           onAction: () =>
             navigate(
               makeReleaseDrawerPathname({
-                location,
+                query: location.query,
                 release: version,
-                projectId: location?.query.project,
+                projectId: projectIds,
                 source: 'replay-tags',
               })
             ),

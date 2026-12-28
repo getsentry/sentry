@@ -365,6 +365,44 @@ class TestReplayGranularPermissions(APITestCase):
             response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {api_token.token}")
             assert response.status_code == 403
 
+    def test_personal_token_with_replay_read_scope(self) -> None:
+        with self.feature("organizations:session-replay"):
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                api_token = ApiToken.objects.create(
+                    user=self.user_with_access, scope_list=["replay:read"]
+                )
+
+            url = f"/api/0/organizations/{self.organization.slug}/replays/"
+            response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {api_token.token}")
+            assert response.status_code == 200
+
+    def test_personal_token_with_replay_read_scope_still_needs_allowlist(self) -> None:
+        with self.feature("organizations:session-replay"):
+            self._enable_granular_permissions()
+            OrganizationMemberReplayAccess.objects.create(
+                organizationmember=self.member_with_access
+            )
+
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                api_token = ApiToken.objects.create(
+                    user=self.user_without_access, scope_list=["replay:read"]
+                )
+
+            url = f"/api/0/organizations/{self.organization.slug}/replays/"
+            response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {api_token.token}")
+            assert response.status_code == 403
+
+    def test_personal_token_without_replay_or_org_scope_denied(self) -> None:
+        with self.feature("organizations:session-replay"):
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                api_token = ApiToken.objects.create(
+                    user=self.user_with_access, scope_list=["dashboard:read"]
+                )
+
+            url = f"/api/0/organizations/{self.organization.slug}/replays/"
+            response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {api_token.token}")
+            assert response.status_code == 403
+
     def test_sentry_app_with_event_read_scope_has_access(self) -> None:
         """SentryApp with event:read scope should have access to replays"""
         with self.feature("organizations:session-replay"):

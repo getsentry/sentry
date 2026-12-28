@@ -375,10 +375,11 @@ test('an empty shard does not fall back to running all workspace tests', async t
   }
 });
 
-test('parallel workspace reports retain repository paths and combine without overwrites', async t => {
+test('parallel workspace reports retain repository paths and combine with the previous balance', async t => {
   const {directory, write, copy, env} = fixture(t);
   copy('tests/js/test-balancer/resultsProcessor.ts');
   copy('tests/js/test-balancer/combine.ts');
+  copy('tests/js/test-balancer/smoothBalance.ts');
   const workspaces = ['static/app', 'static/gsApp'];
   await Promise.all(
     workspaces.map(async workspace => {
@@ -391,7 +392,8 @@ test('parallel workspace reports retain repository paths and combine without ove
         import writeReport from ${JSON.stringify(processor)};
         writeReport({testResults: [
           {testFilePath: ${JSON.stringify(path.join(directory, workspace, 'example.spec.ts'))}, numFailingTests: 0, perfStats: {runtime: 123}},
-          {testFilePath: ${JSON.stringify(path.join(directory, workspace, 'failed.spec.ts'))}, numFailingTests: 1, perfStats: {runtime: 999}}
+          {testFilePath: ${JSON.stringify(path.join(directory, workspace, 'failed.spec.ts'))}, numFailingTests: 1, perfStats: {runtime: 999}},
+          {testFilePath: ${JSON.stringify(path.join(directory, workspace, 'crashed.spec.ts'))}, numFailingTests: 0, perfStats: {runtime: 0}, testExecError: {message: 'Cannot find module'}}
         ]});
       `;
       await exec(process.execPath, ['--input-type=module', '-e', source], {
@@ -413,13 +415,32 @@ test('parallel workspace reports retain repository paths and combine without ove
       readFileSync(path.join(reportDirectory, filename), 'utf8')
     );
   }
-  await exec(process.execPath, ['tests/js/test-balancer/combine.ts', 'artifacts'], {
-    cwd: directory,
-    env,
-  });
+  // failed.spec.ts still exists but reported no duration, because it failed.
+  write('static/app/failed.spec.ts', '');
+  write(
+    'previous-balance/jest-balance.json',
+    JSON.stringify({
+      '/static/app/example.spec.ts': 321,
+      '/static/app/failed.spec.ts': 400,
+      '/static/app/deleted.spec.ts': 500,
+    })
+  );
+  await exec(
+    process.execPath,
+    [
+      'tests/js/test-balancer/combine.ts',
+      'artifacts',
+      'previous-balance/jest-balance.json',
+    ],
+    {cwd: directory, env}
+  );
   assert.deepEqual(
     JSON.parse(readFileSync(path.join(directory, 'jest-balance.json'), 'utf8')),
-    {'/static/app/example.spec.ts': 123, '/static/gsApp/example.spec.ts': 123}
+    {
+      '/static/app/example.spec.ts': 222,
+      '/static/app/failed.spec.ts': 400,
+      '/static/gsApp/example.spec.ts': 123,
+    }
   );
 });
 

@@ -7,7 +7,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.contrib import messages
@@ -19,6 +19,7 @@ from django.http.request import HttpRequest
 from django.http.response import HttpResponse, HttpResponseBase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 from sentry import audit_log, features, options
@@ -46,6 +47,7 @@ from sentry.auth.idpmigration import (
 from sentry.auth.partnership_configs import ChannelName
 from sentry.auth.provider import MigratingIdentityId, Provider
 from sentry.auth.providers.fly.provider import FlyOAuth2Provider
+from sentry.auth.sign_in_verification import is_verification_required
 from sentry.auth.store import FLOW_LOGIN, FLOW_SETUP_PROVIDER, AuthHelperSessionStore
 from sentry.auth.superuser import is_active_superuser
 from sentry.auth.view import AuthView
@@ -117,6 +119,14 @@ ERR_USER_SUSPENDED = _("Your account has been suspended.")
 
 ERR_MERGE_FAILED = _(
     "Unable to merge accounts. Please verify your email address to link your SSO identity."
+)
+
+# The login page of an install with one organization can offer only SSO, so it needs the reset.
+ERR_LOGIN_BEFORE_LINKING = _(
+    # The line break keeps the text clear of the alert's close button.
+    "This browser is new to your account.\n"
+    '<a href="{login_url}">Log in with your password</a> or '
+    '<a href="{recover_url}">reset your password</a>, then sign in with SSO again.'
 )
 
 
@@ -539,7 +549,7 @@ class AuthIdentityHandler:
         # violation since one might exist for (provider, user) as well as
         # (provider, ident)
         assert self.user.is_authenticated
-        with outbox_context(transaction.atomic(router.db_for_write(AuthIdentity))):
+        with outbox_context(transaction.atomic(router.db_for_write(AuthIdentity)), flush=True):
             deletion_result = (
                 AuthIdentity.objects.exclude(id=auth_identity.id)
                 .filter(auth_provider=self.auth_provider, user_id=self.user.id)
@@ -825,6 +835,17 @@ class AuthIdentityHandler:
             elif op == "login" and not self._logged_in_user:
                 # confirm authentication, login
                 if self._login_form.is_valid():
+                    login_user = self._login_form.get_user()
+                    # This page has no step to enter an emailed code.
+                    if login_user and is_verification_required(self.request, login_user):
+                        message = format_html(
+                            str(ERR_LOGIN_BEFORE_LINKING),
+                            login_url=reverse("sentry-login"),
+                            recover_url=reverse("sentry-account-recover"),
+                        )
+                        messages.add_message(self.request, messages.ERROR, message)
+                        return self._build_confirmation_response(is_new_account)
+
                     # This flow is special.  If we are going through a 2FA
                     # flow here (login returns False) we want to instruct the
                     # system to return upon completion of the 2fa flow to the
@@ -833,7 +854,7 @@ class AuthIdentityHandler:
                     # If there is no 2fa we don't need to do this and can just
                     # go on.
                     try:
-                        self._login(self._login_form.get_user())
+                        self._login(login_user)
                     except self._NotCompletedSecurityChecks:
                         return self._post_login_redirect()
                 else:

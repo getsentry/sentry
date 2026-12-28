@@ -9,6 +9,7 @@ import {getAggregateAlias, parseFunction} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {Dataset} from 'sentry/views/alerts/rules/metric/types';
+import {getClassifierDetailPath} from 'sentry/views/classifiers/utils';
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
 import {getDetectorDataset} from 'sentry/views/detectors/datasetConfig/getDetectorDataset';
 import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
@@ -23,7 +24,9 @@ import {DEFAULT_PROJECT_THRESHOLD} from 'sentry/views/performance/data';
 interface GetDetectorDestinationOptions {
   organization: Organization;
   projectId: string | number;
-  snubaQuery: SnubaQuery;
+  snubaQuery: Omit<SnubaQuery, 'id'>;
+  aggregateOnly?: boolean;
+  classifierId?: number;
   detectorName?: string | null;
   end?: string | null;
   start?: string | null;
@@ -43,6 +46,7 @@ function convertTimeWindowSecondsToInterval(timeWindowSeconds: number): string {
 }
 
 function getDetectorDiscoverUrl({
+  aggregateOnly,
   detectorName,
   organization,
   projectId,
@@ -78,10 +82,11 @@ function getDetectorDiscoverUrl({
     id: undefined,
     name: detectorName || 'Transactions',
     dataset:
-      snubaQuery.dataset === Dataset.ERRORS
+      aggregateOnly || snubaQuery.dataset === Dataset.ERRORS
         ? DiscoverDatasets.ERRORS
         : DiscoverDatasets.TRANSACTIONS,
-    fields,
+    fields: aggregateOnly ? [snubaQuery.aggregate] : fields,
+    ...(aggregateOnly && {yAxis: [snubaQuery.aggregate]}),
     orderby: `-${aggregateAlias}`,
     query: datasetConfig.toSnubaQueryString(snubaQuery),
     version: 2,
@@ -212,11 +217,12 @@ function getDetectorMetricsUrl({
  * - LOGS: Open in Logs
  * - METRICS: Open in Application Metrics
  * - ERRORS: Open in Discover
+ * - CLASSIFIERS: Open in Classifiers
  */
 export function getDetectorOpenInDestination(
   options: GetDetectorDestinationOptions
 ): OpenInDestination | null {
-  const {snubaQuery} = options;
+  const {classifierId, organization, snubaQuery} = options;
 
   if (!defined(snubaQuery)) {
     return null;
@@ -238,6 +244,13 @@ export function getDetectorOpenInDestination(
       return {buttonText: t('Open in Explore'), to: getDetectorExploreUrl(options)};
     case DetectorDataset.ERRORS:
       return {buttonText: t('Open in Explore'), to: getDetectorDiscoverUrl(options)};
+    case DetectorDataset.CLASSIFIERS:
+      return classifierId
+        ? {
+            buttonText: t('Open in Classifiers'),
+            to: getClassifierDetailPath(organization.slug, String(classifierId)),
+          }
+        : null;
     case DetectorDataset.RELEASES:
       // Releases/crash-free alerts don't have a corresponding explore view
       return null;

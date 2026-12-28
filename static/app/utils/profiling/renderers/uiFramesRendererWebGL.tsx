@@ -23,8 +23,9 @@ import {UIFramesRenderer} from './UIFramesRenderer';
 const PHYSICAL_SPACE_PX = new Rect(0, 0, 1, 1);
 const CONFIG_TO_PHYSICAL_SPACE = mat3.create();
 const VERTICES_PER_FRAME = 6;
+const UNIFORMS = ['u_border_width', 'u_model', 'u_projection'] as const;
 
-class UIFramesRendererWebGL extends UIFramesRenderer {
+export class UIFramesRendererWebGL extends UIFramesRenderer {
   ctx: WebGLRenderingContext | null = null;
   program: WebGLProgram | null = null;
 
@@ -33,27 +34,20 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
   frame_types: Float32Array = new Float32Array();
   bounds: Float32Array = new Float32Array();
 
-  colorMap = new Map<string | number, number[]>();
-
   attributes: {
     a_bounds: number | null;
     a_frame_type: number | null;
     a_position: number | null;
   } = {a_bounds: null, a_frame_type: null, a_position: null};
 
-  uniforms: {
-    u_border_width: WebGLUniformLocation | null;
-    u_model: WebGLUniformLocation | null;
-    u_projection: WebGLUniformLocation | null;
-  } = {u_border_width: null, u_model: null, u_projection: null};
+  uniforms: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> = {
+    u_border_width: null,
+    u_model: null,
+    u_projection: null,
+  };
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    uiFrames: UIFrames,
-    theme: FlamegraphTheme,
-    options: {draw_border: boolean} = {draw_border: false}
-  ) {
-    super(canvas, uiFrames, theme, options);
+  constructor(canvas: HTMLCanvasElement, uiFrames: UIFrames, theme: FlamegraphTheme) {
+    super(canvas, uiFrames, theme);
 
     const initialized = this.initCanvasContext();
     if (!initialized) {
@@ -171,8 +165,7 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
     this.program = createProgram(this.ctx, vertexShader, fragmentShader);
 
     // initialize uniforms
-    for (const uniform in this.uniforms) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+    for (const uniform of UNIFORMS) {
       this.uniforms[uniform] = getUniform(this.ctx, this.program, uniform);
     }
 
@@ -211,16 +204,6 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
 
     // Use shader program
     this.ctx.useProgram(this.program);
-  }
-
-  getColorForFrame(type: 'frozen' | 'slow') {
-    if (type === 'frozen') {
-      return this.theme.COLORS.UI_FRAME_COLOR_FROZEN;
-    }
-    if (type === 'slow') {
-      return this.theme.COLORS.UI_FRAME_COLOR_SLOW;
-    }
-    throw new Error(`Invalid frame type - ${type}`);
   }
 
   draw(configViewToPhysicalSpace: mat3): void {
@@ -272,5 +255,3 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
     );
   }
 }
-
-export {UIFramesRendererWebGL};

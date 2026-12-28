@@ -18,7 +18,7 @@ from sentry.seer.autofix.pr_iteration.listeners.review import (
 )
 from sentry.seer.autofix.pr_iteration.nudge import NudgeKind
 from sentry.seer.models import SeerUnavailableError
-from sentry.seer.models.run import SeerRunPrIteration
+from sentry.seer.models.run import SeerRunFeedbackReaction, SeerRunPrIteration
 from sentry.tasks.seer.pr_iteration import _REVIEW_PAGE_SIZE, trigger_pr_iteration_from_review
 from sentry.testutils.cases import TestCase
 from sentry.viewer_context import Actor, ActorType, ViewerContext, get_viewer_context
@@ -255,6 +255,9 @@ class TriggerPrIterationFromReviewTest(TestCase):
         self.mock_actions.get_repository_user_permission.return_value = {"data": {"perms": "write"}}
         self.mock_find_user.return_value = self.user
 
+    def _tracked_for_reactions(self) -> set[tuple[str, str]]:
+        return set(SeerRunFeedbackReaction.objects.values_list("source_type", "source_id"))
+
     def _agent_state(self, blocks: list[MemoryBlock] | None = None) -> SeerRunState:
         return SeerRunState(
             run_id=67890,
@@ -467,19 +470,11 @@ class TriggerPrIterationFromReviewTest(TestCase):
         )
         self.mock_consume.assert_called_once()
 
-        # Each inline comment and the review body is acked with :eyes:.
-        self.mock_actions.create_pull_request_review_reaction.assert_called_once_with(
-            self.mock_make_scm.return_value, "7", "500", "eyes"
-        )
-        assert self.mock_actions.create_review_comment_reaction.call_count == 2
-        reacted_ids = {
-            c.args[2] for c in self.mock_actions.create_review_comment_reaction.call_args_list
+        assert self._tracked_for_reactions() == {
+            ("github-pr-review-body", "500"),
+            ("github-pr-review-comment", "1"),
+            ("github-pr-review-comment", "2"),
         }
-        assert reacted_ids == {"1", "2"}
-        assert all(
-            c.args[3] == "eyes"
-            for c in self.mock_actions.create_review_comment_reaction.call_args_list
-        )
 
     def test_paginates_review_comments(self) -> None:
         # A full first page (>= page size) must fetch a second page; every
@@ -554,11 +549,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
         # The GitHub id rides along so commit attribution can build the noreply email.
         assert source.user.id == "999"
 
-        # The review body is acked with :eyes:; there is no inline comment to react to.
-        self.mock_actions.create_pull_request_review_reaction.assert_called_once_with(
-            self.mock_make_scm.return_value, "7", "500", "eyes"
-        )
-        self.mock_actions.create_review_comment_reaction.assert_not_called()
+        assert self._tracked_for_reactions() == {("github-pr-review-body", "500")}
 
     def test_body_author_read_from_review_not_gate_actor(self) -> None:
         # The body avatar author comes from the fetched review's author, not the
@@ -597,10 +588,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
         source = self.mock_enqueue.call_args.kwargs["feedback"].source
         assert isinstance(source, GithubPrReviewCommentFeedbackSource)
 
-        # The single inline comment is acked with :eyes:.
-        self.mock_actions.create_review_comment_reaction.assert_called_once()
-        assert self.mock_actions.create_review_comment_reaction.call_args.args[2] == "1"
-        assert self.mock_actions.create_review_comment_reaction.call_args.args[3] == "eyes"
+        assert self._tracked_for_reactions() == {("github-pr-review-comment", "1")}
 
     def test_empty_review_is_skipped(self) -> None:
         # A bare approve: no body text AND no inline comments.
@@ -651,8 +639,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
         assert len([s for s in sources if isinstance(s, GithubPrReviewCommentFeedbackSource)]) == 1
         assert len([s for s in sources if isinstance(s, GithubPrReviewBodyFeedbackSource)]) == 1
         self.mock_consume.assert_called_once()
-        self.mock_actions.create_review_comment_reaction.assert_called_once()
-        assert self.mock_actions.create_review_comment_reaction.call_args.args[3] == "eyes"
+        assert ("github-pr-review-comment", "1") in self._tracked_for_reactions()
 
     def test_human_review_without_inline_comments_still_iterates(self) -> None:
         # The bot guard must not touch a human summary-only review.
@@ -721,8 +708,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
 
         self.mock_enqueue.assert_called()
         self.mock_consume.assert_not_called()
-        self.mock_actions.create_review_comment_reaction.assert_not_called()
-        self.mock_actions.create_pull_request_review_reaction.assert_not_called()
+        assert self._tracked_for_reactions() == set()
 
     def test_bot_review_capped_when_prior_iterations_recorded_bot_feedback(self) -> None:
         # Bot reviews recorded as automated feedback trip the cap, so bot-vs-agent
@@ -741,7 +727,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
             self._run(author_is_bot=True)
 
         self.mock_consume.assert_not_called()
-        self.mock_actions.create_review_comment_reaction.assert_not_called()
+        assert self._tracked_for_reactions() == set()
 
     def test_bot_review_proceeds_when_prior_iteration_had_human_feedback(self) -> None:
         # One human feedback item in a drained iteration makes it manual, which
@@ -790,7 +776,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
 
         self.mock_enqueue.assert_not_called()
         self.mock_consume.assert_not_called()
-        self.mock_actions.create_review_comment_reaction.assert_not_called()
+        assert self._tracked_for_reactions() == set()
 
     def test_bot_review_proceeds_without_repo_write_access(self) -> None:
         # A bot account is never a repo collaborator, so it skips the gate.
@@ -804,7 +790,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
         self.mock_enqueue.assert_called()
         self.mock_consume.assert_called_once()
         self.mock_actions.get_repository_user_permission.assert_not_called()
-        self.mock_actions.create_review_comment_reaction.assert_called_once()
+        assert ("github-pr-review-comment", "1") in self._tracked_for_reactions()
 
         # The review still counts as automated, so the streak cap can stop it later.
         self.mock_find_user.assert_not_called()
@@ -825,7 +811,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
         self.mock_actions.get_repository_user_permission.assert_called_once()
         self.mock_enqueue.assert_not_called()
         self.mock_consume.assert_not_called()
-        self.mock_actions.create_review_comment_reaction.assert_not_called()
+        assert self._tracked_for_reactions() == set()
 
     def test_bot_review_proceeds_without_author_username(self) -> None:
         # GitHub always sends a login, but the bot path must not depend on one.
@@ -864,8 +850,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
 
         self.mock_enqueue.assert_not_called()
         self.mock_consume.assert_not_called()
-        self.mock_actions.create_review_comment_reaction.assert_not_called()
-        self.mock_actions.create_pull_request_review_reaction.assert_not_called()
+        assert self._tracked_for_reactions() == set()
         # Nothing will run this review, so no iteration row waits for it.
         assert not SeerRunPrIteration.objects.filter(seer_run__seer_run_state_id=67890).exists()
         mock_nudge.assert_called_once_with(
@@ -901,10 +886,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
         assert isinstance(source, GithubPrReviewCommentFeedbackSource)
         assert source.comment.id == 1
         self.mock_consume.assert_called_once()
-        self.mock_actions.create_review_comment_reaction.assert_called_once_with(
-            self.mock_make_scm.return_value, "7", "1", "eyes"
-        )
-        self.mock_actions.create_pull_request_review_reaction.assert_not_called()
+        assert self._tracked_for_reactions() == {("github-pr-review-comment", "1")}
 
     def test_opt_in_with_pr_iteration_on_queues_the_whole_review(self) -> None:
         self.project.update_option("sentry:seer_pr_iteration", True)

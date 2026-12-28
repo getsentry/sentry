@@ -58,11 +58,11 @@ from sentry.search.events.constants import DURATION_UNITS, SIZE_UNITS
 from sentry.search.events.fields import get_function_alias, is_function
 from sentry.search.events.types import SAMPLING_MODES, SnubaParams
 from sentry.service_accounts.principal import ServiceAccountPrincipal
-from sentry.snuba import discover, metrics_enhanced_performance, metrics_performance
+from sentry.snuba import discover
 from sentry.snuba.dataset import Dataset
-from sentry.snuba.metrics.extraction import MetricSpecType
 from sentry.snuba.utils import (
     DATASET_LABELS,
+    LEGACY_METRICS_DATASET_LABELS,
     PUBLIC_DATASET_LABELS,
     get_dataset,
 )
@@ -83,15 +83,21 @@ logger = logging.getLogger(__name__)
 LEGACY_DATASETS_DEPRECATION_DATE = datetime(2026, 12, 4, tzinfo=UTC)
 LEGACY_DATASETS_BROWNOUT_KEY = "api.deprecation.legacy-datasets"
 LEGACY_DATASETS_GONE_MESSAGE = (
-    "The transactions, discover, and events datasets are no longer available through the API. "
+    "The transactions, discover, events, metrics, and metricsEnhanced datasets are no longer "
+    "available through the API. "
     "Query the spans or errors dataset instead: "
     "https://www.sentry.help/en/articles/17632566-migrating-from-the-transactions-and-discover-api-datasets"
 )
 LEGACY_DATASETS_GONE_RESPONSE = OpenApiResponse(
-    description="The transactions, discover, and events datasets are deprecated and no longer available."
+    description=(
+        "The transactions, discover, events, metrics, and metricsEnhanced datasets are deprecated "
+        "and no longer available."
+    )
 )
+# metrics and metricsEnhanced are aliases that query transactions.
 _LEGACY_DATASET_LABELS = frozenset(
     {Dataset.Discover.value, Dataset.Events.value, Dataset.Transactions.value}
+    | LEGACY_METRICS_DATASET_LABELS
 )
 _LEGACY_DATASET_REQUESTED_DATASET_ATTRIBUTE = "api.deprecated.legacy_dataset.requested_dataset"
 
@@ -212,8 +218,6 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
         result = get_dataset(dataset_label)
         if result is None:
             raise ParseError(detail=f"dataset must be one of: {', '.join(PUBLIC_DATASET_LABELS)}")
-        if result is metrics_performance and request.GET.get("useOnDemandMetrics") != "true":
-            result = metrics_enhanced_performance
         sentry_sdk.set_tag("query.dataset", dataset_label)
         sentry_sdk.set_attribute("query.dataset", dataset_label)
         return result
@@ -320,15 +324,6 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
             name=name,
             has_results="true" if bool(cursor) else "false",
         )
-
-    def handle_on_demand(self, request: Request) -> tuple[bool, MetricSpecType]:
-        use_on_demand_metrics = request.GET.get("useOnDemandMetrics") == "true"
-        on_demand_metric_type = MetricSpecType.SIMPLE_QUERY
-        on_demand_metric_type_value = request.GET.get("onDemandType")
-        if use_on_demand_metrics and on_demand_metric_type_value:
-            on_demand_metric_type = MetricSpecType(on_demand_metric_type_value)
-
-        return use_on_demand_metrics, on_demand_metric_type
 
     def save_split_decision(
         self,
@@ -742,10 +737,6 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
                             transform_alias_to_input_format=transform_alias_to_input_format,
                             use_rpc=use_rpc,
                         )
-                        if request.query_params.get("useOnDemandMetrics") == "true":
-                            results[key]["isMetricsExtractedData"] = self._query_if_extracted_data(
-                                results, key, query_columns
-                            )
                     else:
                         column = resolve_axis_column(
                             query_columns[0],
@@ -815,21 +806,6 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
                 serialized_result["meta"] = meta
 
             return serialized_result
-
-    def _query_if_extracted_data(
-        self, results: dict[str, Any], key: str, query_columns: list[str]
-    ) -> bool:
-        ret_value = False
-        try:
-            for c in query_columns:
-                # At least one of the columns has required extracted data
-                if results[key][c].get("meta", {}).get("isMetricsExtractedData"):
-                    ret_value = True
-                    break
-        except Exception as error:
-            sentry_sdk.capture_exception(error)
-
-        return ret_value
 
     def serialize_multiple_axis(
         self,

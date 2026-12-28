@@ -124,8 +124,7 @@ function BasePlayerRoot({
           height: windowDimensions.height,
           scale,
         });
-        // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-        viewEl.current.style['transform-origin'] = 'top left';
+        viewEl.current.style.transformOrigin = 'top left';
         viewEl.current.style.transform = `scale(${scale})`;
         viewEl.current.style.width = `${videoDimensions.width * scale}px`;
         viewEl.current.style.height = `${videoDimensions.height * scale}px`;

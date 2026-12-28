@@ -3,7 +3,7 @@ from typing import TypedDict, cast
 from unittest import mock
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.urls import reverse
 from sentry_relay.auth import generate_key_pair
 

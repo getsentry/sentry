@@ -1,5 +1,6 @@
 import {useContext, useState} from 'react';
 import styled from '@emotion/styled';
+import type {DistributedPick} from 'type-fest';
 
 import {SelectField} from 'sentry/components/forms/fields/selectField';
 import {FormContext} from 'sentry/components/forms/formContext';
@@ -7,14 +8,21 @@ import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t} from 'sentry/locale';
 import {useProjects} from 'sentry/utils/useProjects';
 
+type SelectProps = React.ComponentProps<typeof SelectField>;
+type LinkedSelectProps =
+  | 'menuFooter'
+  | 'menuPortalTarget'
+  | 'openMenuOnFocus'
+  | 'searchable';
+type EnvironmentSelectProps = Partial<Omit<SelectProps, LinkedSelectProps>> &
+  DistributedPick<SelectProps, LinkedSelectProps>;
+
 export interface EnvironmentConfig {
-  fieldProps?: Partial<React.ComponentProps<typeof SelectField>>;
+  fieldProps?: EnvironmentSelectProps;
   includeAllEnvironments?: boolean;
 }
 
-type EnvironmentFieldProps = Partial<React.ComponentProps<typeof SelectField>> & {
-  includeAllEnvironments?: boolean;
-};
+type EnvironmentFieldProps = EnvironmentSelectProps & {includeAllEnvironments?: boolean};
 
 const ENV_FIELD_NAME = 'environment';
 
@@ -30,15 +38,16 @@ export function EnvironmentField({
 
   const environments = projects.find(p => p.id === projectId)?.environments ?? [];
 
-  const choices = [
-    ...(includeAllEnvironments ? [['', t('All Environments')] as const] : []),
-    ...(newEnvironment ? [[newEnvironment, newEnvironment] as const] : []),
-    ...(environments?.map(environment => [environment, environment] as const) ?? []),
+  const options = [
+    ...(includeAllEnvironments ? [{value: '', label: t('All Environments')}] : []),
+    ...(newEnvironment ? [{value: newEnvironment, label: newEnvironment}] : []),
+    ...(environments?.map(environment => ({value: environment, label: environment})) ??
+      []),
   ];
 
   return (
     <StyledEnvironmentField
-      choices={choices}
+      options={options}
       inline={false}
       flexibleControlStateSize
       stacked

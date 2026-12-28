@@ -1,4 +1,4 @@
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -6,16 +6,18 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import type {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {ScmFeatureSelectionPanel} from 'sentry/components/onboarding/scm/scmFeatureSelectionPanel';
-import type {CreatedProject} from 'sentry/components/onboarding/scm/scmMessagingSetup';
 import {ScmPlatformFeaturesCore} from 'sentry/components/onboarding/scm/scmPlatformFeaturesCore';
 import {
-  DEFAULT_SCM_FEATURES,
   getPlatformInfo,
   toSelectedSdk,
 } from 'sentry/components/onboarding/scm/scmPlatformHelpers';
 import {ScmStepLayout} from 'sentry/components/onboarding/scm/scmStepLayout';
 import {useScmPlatformDetection} from 'sentry/components/onboarding/scm/useScmPlatformDetection';
-import {useScmProjectCreation} from 'sentry/components/onboarding/scm/useScmProjectCreation';
+import {
+  type CreatedProject,
+  useScmProjectCreation,
+} from 'sentry/components/onboarding/scm/useScmProjectCreation';
+import {useScmSelectedFeatures} from 'sentry/components/onboarding/scm/useScmSelectedFeatures';
 import {t} from 'sentry/locale';
 import type {Repository} from 'sentry/types/integrations';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
@@ -25,10 +27,9 @@ import type {StepProps} from './types';
 
 interface ScmPlatformFeaturesProps {
   createdProject: CreatedProject | undefined;
-  deferProjectCreation: boolean;
   onComplete: StepProps['onComplete'];
   onCreatedProjectChange: (createdProject: CreatedProject) => void;
-  onFeaturesChange: (features: ProductSolution[] | undefined) => void;
+  onFeaturesChange: (features: ProductSolution[]) => void;
   onPlatformChange: (platform: OnboardingSelectedSDK | undefined) => void;
   selectedFeatures: ProductSolution[] | undefined;
   selectedPlatform: OnboardingSelectedSDK | undefined;
@@ -38,7 +39,6 @@ interface ScmPlatformFeaturesProps {
 
 export function ScmPlatformFeatures({
   createdProject,
-  deferProjectCreation,
   onComplete,
   onCreatedProjectChange,
   onFeaturesChange,
@@ -68,7 +68,11 @@ export function ScmPlatformFeatures({
   )?.platform;
   const currentPlatformKey = selectedPlatform?.key ?? detectedPlatformKey;
 
-  const currentFeatures = selectedFeatures ?? DEFAULT_SCM_FEATURES;
+  const {currentFeatures, isPending: isFeaturesPending} = useScmSelectedFeatures({
+    selectedFeatures,
+    selectedPlatform,
+    selectedRepository,
+  });
 
   const setPlatform = (platformKey: typeof currentPlatformKey) => {
     if (!platformKey) {
@@ -80,18 +84,13 @@ export function ScmPlatformFeatures({
     }
   };
 
-  // Control auto-creates the project and needs both stores loaded. Treatment
-  // only stages platform/features here; its messaging step owns creation.
-  const autoCreateDataPending = !deferProjectCreation && isDataPending;
-
   async function handleContinue() {
     // Persist derived defaults if the user accepted them without an explicit click
     if (currentPlatformKey && !selectedPlatform?.key) {
       setPlatform(currentPlatformKey);
     }
-    if (!selectedFeatures) {
-      onFeaturesChange(currentFeatures);
-    }
+    // After setPlatform, which clears the features.
+    onFeaturesChange(currentFeatures);
 
     // Auto-create the project with defaults, then advance to setup-docs.
     if (!currentPlatformKey) {
@@ -102,11 +101,6 @@ export function ScmPlatformFeatures({
       return;
     }
     const platform = selectedPlatform ?? toSelectedSdk(info);
-
-    if (deferProjectCreation) {
-      onComplete(platform, {product: currentFeatures});
-      return;
-    }
 
     // `platform` is forwarded because setPlatform's context update has not
     // propagated to the captured onComplete closure yet, and goNextStep's
@@ -149,7 +143,6 @@ export function ScmPlatformFeatures({
             selectedRepository={selectedRepository}
             selectedPlatform={selectedPlatform}
             onPlatformChange={onPlatformChange}
-            onFeaturesChange={onFeaturesChange}
           />
         </MotionStack>
         <MotionContainer {...ONBOARDING_ENTER}>
@@ -180,7 +173,9 @@ export function ScmPlatformFeatures({
                 features: currentFeatures,
               }}
               onClick={handleContinue}
-              disabled={!currentPlatformKey || isCreating || autoCreateDataPending}
+              disabled={
+                !currentPlatformKey || isCreating || isDataPending || isFeaturesPending
+              }
               busy={isCreating}
             >
               {t('Continue')}

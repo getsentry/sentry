@@ -66,7 +66,10 @@ class SnapshotApproverResponseDict(TypedDict, total=False):
         ApiDescription("Username of the approver, or GitHub login for approvals from GitHub"),
     ]
     avatar_url: Annotated[
-        Url | None, ApiDescription("Avatar URL of the approver. Only set for approvals from GitHub")
+        Url | None,
+        ApiDescription(
+            "Avatar URL of the approver. Not set when the approver has no uploaded avatar or gravatar"
+        ),
     ]
     approved_at: Annotated[
         IsoDateTime | None, ApiDescription("When the approval was given (ISO 8601)")
@@ -252,4 +255,26 @@ class LatestBaseSnapshotResponseDict(TypedDict, total=False):
     vcs_info: Annotated[
         LatestBaseSnapshotVcsInfoResponseDict,
         ApiDescription("Version control details of the build"),
+    ]
+
+
+class SnapshotListItemResponseDict(TypedDict):
+    head_artifact_id: Annotated[
+        str,
+        ApiDescription("ID of the build the snapshot belongs to, which identifies the snapshot"),
+    ]
+    project_id: Annotated[str, ApiDescription("ID of the project")]
+    project_slug: Annotated[str, ApiDescription("Slug of the project")]
+    app_id: Annotated[str | None, ApiDescription("App identifier of the build")]
+    state: Annotated[
+        str, ApiDescription("State of the build: UPLOADING, UPLOADED, PROCESSED or FAILED")
+    ]
+    image_count: Annotated[int, ApiDescription("Number of images in the snapshot")]
+    is_selective: Annotated[
+        bool, ApiDescription("Whether the upload contained only a subset of the app's images")
+    ]
+    date_added: Annotated[IsoDateTime, ApiDescription("When the build was uploaded (ISO 8601)")]
+    vcs_info: Annotated[
+        VcsInfoResponseDict,
+        ApiDescription("Version control details of the build. Empty when the build has none"),
     ]

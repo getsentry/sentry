@@ -1,3 +1,4 @@
+import {createPath, type Path} from 'react-router';
 import styled from '@emotion/styled';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconDelete} from '@sentry/icons/delete';
@@ -6,8 +7,7 @@ import {IconGroup} from '@sentry/icons/group';
 import {IconInput} from '@sentry/icons/input';
 import {IconStar} from '@sentry/icons/star';
 import {useMutation} from '@tanstack/react-query';
-import type {Location} from 'history';
-import cloneDeep from 'lodash/cloneDeep';
+import {createSerializer, useQueryState} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
@@ -35,7 +35,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
@@ -53,10 +53,12 @@ import {checkUserHasEditAccess} from 'sentry/views/dashboards/utils/checkUserHas
 
 import {DEFAULT_SORT} from './settings';
 
+const serializeDashboardSort = createSerializer({sort: parseAsScalar});
+
 type Props = {
   dashboards: DashboardListItem[] | undefined;
   isOnlyPrebuilt: boolean;
-  location: Location;
+  location: Path;
   onDashboardsChange: () => void;
   organization: Organization;
   isLoading?: boolean;
@@ -220,6 +222,7 @@ export function DashboardTable({
   isLoading,
   isOnlyPrebuilt,
 }: Props) {
+  const [sort] = useQueryState('sort', parseAsScalar);
   const {mutate: updateEditAccess} = useMutation({
     mutationFn: (dashboard: DashboardListItem) =>
       fetchMutation({
@@ -239,7 +242,7 @@ export function DashboardTable({
   const handleDeleteDashboard = useDeleteDashboard({onSuccess: onDashboardsChange});
   const handleChangeEditAccess =
     (dashboard: DashboardListItem) => (newDashboardPermissions: DashboardPermissions) => {
-      const dashboardCopy = cloneDeep(dashboard);
+      const dashboardCopy = structuredClone(dashboard);
       dashboardCopy.permissions = newDashboardPermissions;
 
       updateEditAccess(dashboardCopy);
@@ -271,7 +274,7 @@ export function DashboardTable({
     }
 
     const sortKey = SortKeys[column.key as keyof typeof SortKeys];
-    const urlSort = decodeScalar(location.query.sort, DEFAULT_SORT);
+    const urlSort = sort ?? DEFAULT_SORT;
     const currentDirection =
       urlSort === sortKey.asc ? 'asc' : urlSort === sortKey.desc ? 'desc' : undefined;
     const isCurrentSort = currentDirection !== undefined;
@@ -280,18 +283,14 @@ export function DashboardTable({
       align: 'left',
       direction:
         !isCurrentSort || column.key === 'createdBy' ? undefined : currentDirection,
-      to: {
-        ...location,
-        query: {
-          ...location.query,
-          sort: isCurrentSort && currentDirection === 'asc' ? sortKey.desc : sortKey.asc,
-        },
-      },
+      to: serializeDashboardSort(createPath(location), {
+        sort: isCurrentSort && currentDirection === 'asc' ? sortKey.desc : sortKey.asc,
+      }),
     };
   }
 
   const renderBodyCell = (
-    column: GridColumnOrder<string>,
+    column: GridColumnOrder<ResponseKeys>,
     dataRow: DashboardListItem
   ) => {
     if (column.key === ResponseKeys.FAVORITE) {
@@ -376,7 +375,6 @@ export function DashboardTable({
       return <Text ellipsis>{dataRow.description}</Text>;
     }
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     return <span>{dataRow[column.key]}</span>;
   };
 

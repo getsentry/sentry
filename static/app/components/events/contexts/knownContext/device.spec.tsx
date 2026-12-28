@@ -96,6 +96,34 @@ describe('DeviceContext', () => {
     ]);
   });
 
+  it('shows inferred screen values when only the resolution is sent', () => {
+    render(
+      <ContextCard
+        event={EventFixture()}
+        type="device"
+        alias="device"
+        value={{type: 'device', screen_resolution: '1920x1080'}}
+      />
+    );
+
+    expect(screen.getByText('1920x1080 (FHD)')).toBeInTheDocument();
+    expect(screen.getByText('1920')).toBeInTheDocument();
+    expect(screen.getByText('1080')).toBeInTheDocument();
+  });
+
+  it('shows the inferred resolution when only screen pixels are sent', () => {
+    render(
+      <ContextCard
+        event={EventFixture()}
+        type="device"
+        alias="device"
+        value={{type: 'device', screen_width_pixels: 1280, screen_height_pixels: 720}}
+      />
+    );
+
+    expect(screen.getByText('1280x720 (WXGA)')).toBeInTheDocument();
+  });
+
   it('renders with meta annotations correctly', () => {
     const event = EventFixture({_meta: {contexts: {device: MOCK_REDACTION}}});
 

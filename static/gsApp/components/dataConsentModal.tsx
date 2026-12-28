@@ -22,6 +22,8 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
+
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function DataConsentModal({closeModal}: ModalRenderProps) {
   const organization = useOrganization();
 
@@ -50,6 +52,7 @@ export default function DataConsentModal({closeModal}: ModalRenderProps) {
         height="200px"
         overflow="hidden"
         radius="md md 0 0"
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           margin: -${theme.space['3xl']} -${theme.space['2xl']} 0;
 
