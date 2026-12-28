@@ -41,6 +41,27 @@ def test_refresh_identity_github_unavailable(status: int) -> None:
         _refresh()
 
 
+@pytest.mark.parametrize(
+    ("remaining", "message"),
+    [
+        ("0", "API rate limit exceeded for user ID 1."),
+        ("4999", "You have exceeded a secondary rate limit."),
+    ],
+)
+@responses.activate
+def test_refresh_identity_rate_limited_with_403(remaining: str, message: str) -> None:
+    responses.add(
+        responses.GET,
+        ORGS_URL,
+        status=403,
+        headers={"x-ratelimit-remaining": remaining},
+        json={"message": message},
+    )
+
+    with pytest.raises(GitHubApiError):
+        _refresh()
+
+
 @responses.activate
 def test_refresh_identity_connection_error() -> None:
     # No response is registered, so the request fails to connect.
