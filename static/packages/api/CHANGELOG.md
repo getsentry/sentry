@@ -1,3 +1,9 @@
+## 4.15.0
+
+### Bug Fixes 🐛
+
+- (sentry-apps) Use the shared organization access check by @dcramer and @Jeffreyhung with @sentry-junior in [#135984](https://github.com/getsentry/sentry/pull/135984)
+
 ## 4.14.0
 
 ### New Features ✨
