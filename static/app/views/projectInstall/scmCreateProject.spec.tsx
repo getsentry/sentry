@@ -26,6 +26,7 @@ import type {RequestOptions} from 'sentry/api';
 import type {AgenticProgressRun} from 'sentry/components/onboarding/agenticProgress/types';
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import type {ProjectDetailsFormState} from 'sentry/components/onboarding/scm/scmProjectDetailsTypes';
+import {registerOverride} from 'sentry/overrideRegistry';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
@@ -757,6 +758,121 @@ describe('ScmCreateProject', () => {
       })
     );
     expect(savedState).not.toHaveProperty('selectedRepository');
+  });
+
+  describe('with tracing on by default', () => {
+    const tracingOrganization = OrganizationFixture({
+      features: ['onboarding-tracing-by-default'],
+    });
+
+    beforeEach(() => {
+      registerOverride('react-hook:use-tracing-by-default-eligibility', () => ({
+        isEligible: true,
+        isPending: false,
+      }));
+    });
+
+    afterEach(() => {
+      registerOverride('react-hook:use-tracing-by-default-eligibility', () => ({
+        isEligible: false,
+        isPending: false,
+      }));
+    });
+
+    it('selects tracing for a supported platform and sends it to the setup docs', async () => {
+      const {project} = mockProjectCreation('python-django', 'python-django');
+      const {router} = render(<ScmCreateProject />, {organization: tracingOrganization});
+
+      await userEvent.click(await screen.findByText('Search'));
+      await userEvent.keyboard('Django');
+      await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+
+      expect(await screen.findByRole('checkbox', {name: /Tracing/})).toBeChecked();
+      await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
+
+      await waitFor(() => {
+        expect(router.location.pathname).toContain(`/${project.slug}/getting-started/`);
+      });
+      expect(router.location.query.product).toEqual([
+        ProductSolution.ERROR_MONITORING,
+        ProductSolution.PERFORMANCE_MONITORING,
+      ]);
+    });
+
+    it('hides the products and blocks creation until the default is known', async () => {
+      registerOverride('react-hook:use-tracing-by-default-eligibility', () => ({
+        isEligible: false,
+        isPending: true,
+      }));
+      const {createRequest} = mockProjectCreation('python-django', 'python-django');
+      render(<ScmCreateProject />, {organization: tracingOrganization});
+
+      await userEvent.click(await screen.findByText('Search'));
+      await userEvent.keyboard('Django');
+      await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+
+      expect(await screen.findByRole('group', {name: 'Products'})).toHaveAttribute(
+        'aria-busy',
+        'true'
+      );
+      expect(screen.queryByRole('checkbox', {name: /Tracing/})).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
+      expect(createRequest).not.toHaveBeenCalled();
+    });
+
+    it('keeps the selection when the framework modal returns the same platform', async () => {
+      render(<ScmCreateProject />, {organization: tracingOrganization});
+      renderGlobalModal();
+
+      await userEvent.click(await screen.findByText('Search'));
+      await userEvent.keyboard('Django');
+      await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+      await userEvent.click(await screen.findByRole('checkbox', {name: /Tracing/}));
+
+      await userEvent.click(screen.getByText('Django'));
+      await userEvent.keyboard('Python');
+      await userEvent.click(await screen.findByRole('option', {name: 'Python'}));
+      await userEvent.click(await screen.findByRole('radio', {name: 'Django'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Configure SDK'}));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(screen.getByRole('checkbox', {name: /Tracing/})).not.toBeChecked();
+    });
+
+    it('goes back to the default when the platform changes', async () => {
+      render(<ScmCreateProject />, {organization: tracingOrganization});
+
+      await userEvent.click(await screen.findByText('Search'));
+      await userEvent.keyboard('Django');
+      await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+      await userEvent.click(await screen.findByRole('checkbox', {name: /Tracing/}));
+      expect(screen.getByRole('checkbox', {name: /Tracing/})).not.toBeChecked();
+
+      await userEvent.click(screen.getByText('Django'));
+      await userEvent.keyboard('React');
+      await userEvent.click(await screen.findByRole('option', {name: 'React'}));
+
+      expect(await screen.findByRole('checkbox', {name: /Tracing/})).toBeChecked();
+    });
+
+    it('keeps tracing off after the user turns it off', async () => {
+      const {project} = mockProjectCreation('python-django', 'python-django');
+      const {router} = render(<ScmCreateProject />, {organization: tracingOrganization});
+
+      await userEvent.click(await screen.findByText('Search'));
+      await userEvent.keyboard('Django');
+      await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+
+      const tracing = await screen.findByRole('checkbox', {name: /Tracing/});
+      await userEvent.click(tracing);
+      expect(tracing).not.toBeChecked();
+      await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
+
+      await waitFor(() => {
+        expect(router.location.pathname).toContain(`/${project.slug}/getting-started/`);
+      });
+      expect(router.location.query.product).toBe(ProductSolution.ERROR_MONITORING);
+    });
   });
 
   it('creates a project with the default high-priority alert workflow', async () => {
