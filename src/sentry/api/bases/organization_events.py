@@ -213,6 +213,10 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
             and not features.has("organizations:classifiers-ui", organization, actor=request.user)
         ):
             raise ParseError(detail=f"dataset must be one of: {', '.join(PUBLIC_DATASET_LABELS)}")
+        elif dataset_label == SupportedTraceItemType.SESSIONS.value and not features.has(
+            "organizations:sessions-v2", organization, actor=request.user
+        ):
+            raise ParseError(detail=f"dataset must be one of: {', '.join(PUBLIC_DATASET_LABELS)}")
         elif dataset_label == SupportedTraceItemType.REPLAYS.value:
             raise ParseError(detail=f"dataset must be one of: {', '.join(PUBLIC_DATASET_LABELS)}")
         result = get_dataset(dataset_label)

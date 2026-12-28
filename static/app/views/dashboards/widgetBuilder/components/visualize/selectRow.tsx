@@ -249,7 +249,8 @@ export function SelectRow({
       field.kind !== FieldValueKind.FUNCTION &&
       (state.dataset === WidgetType.SPANS ||
         state.dataset === WidgetType.LOGS ||
-        state.dataset === WidgetType.TRACEMETRICS)
+        state.dataset === WidgetType.TRACEMETRICS ||
+        state.dataset === WidgetType.SESSIONS)
     ) {
       return [false, traceItemColumnOptions];
     }

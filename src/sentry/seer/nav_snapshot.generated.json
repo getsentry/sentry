@@ -55,6 +55,27 @@
       }
     },
     {
+      "crumbs": "Explore → Sessions",
+      "path": "/explore/sessions/",
+      "when": {
+        "flag": "sessions-v2"
+      }
+    },
+    {
+      "crumbs": "Explore → Users",
+      "path": "/explore/users/",
+      "when": {
+        "flag": "sessions-v2"
+      }
+    },
+    {
+      "crumbs": "Explore → Accounts",
+      "path": "/explore/accounts/",
+      "when": {
+        "flag": "sessions-v2"
+      }
+    },
+    {
       "crumbs": "Explore → Releases",
       "path": "/explore/releases/"
     },
@@ -156,6 +177,20 @@
       "path": "/monitors/mobile-builds/",
       "when": {
         "flag": "preprod-size-monitors-frontend"
+      }
+    },
+    {
+      "crumbs": "Monitors → By Monitor Type → Session Health",
+      "path": "/monitors/session-health/",
+      "when": {
+        "flag": "sessions-v2"
+      }
+    },
+    {
+      "crumbs": "Monitors → By Monitor Type → Session SLOs",
+      "path": "/monitors/session-slos/",
+      "when": {
+        "flag": "sessions-v2"
       }
     },
     {
@@ -677,6 +712,14 @@
       "sub_page": true
     },
     {
+      "crumbs": "Explore → Sessions → Usage",
+      "path": "/explore/sessions/usage/",
+      "when": {
+        "flag": "sessions-v2"
+      },
+      "sub_page": true
+    },
+    {
       "crumbs": "Explore → Saved Formulas → Create New",
       "path": "/explore/saved-formulas/new/",
       "when": {
@@ -797,6 +840,9 @@
         "Errors",
         "Profiles",
         "Replays",
+        "Sessions",
+        "Users",
+        "Accounts",
         "Releases",
         "Agents",
         "Automations",
@@ -836,6 +882,8 @@
         "Cron",
         "Uptime",
         "Mobile Build",
+        "Session Health",
+        "Session SLOs",
         "Alerts"
       ],
       "projects": [
@@ -899,6 +947,7 @@
       "profiling",
       "seer-primary-nav",
       "session-replay-ui",
+      "sessions-v2",
       "tracemetrics-enabled",
       "universal-inbox",
       "uptime",

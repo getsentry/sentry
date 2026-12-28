@@ -39,6 +39,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {ReleaseContext} from 'sentry/views/explore/releases/detail';
+import {useHasSessionsV2} from 'sentry/views/explore/releases/sessionsV2/api';
+import {ReleaseSessionsHealth} from 'sentry/views/explore/releases/sessionsV2/releaseSessionsHealth';
 import {
   getReleaseParams,
   isReleaseArchived,
@@ -91,6 +93,7 @@ export default function ReleaseOverview() {
   const location = useLocation();
   const navigate = useNavigate();
   const api = useApi();
+  const hasSessionsV2 = useHasSessionsV2();
 
   const {commitCount, version} = release;
   const sessionsRequestProps = {
@@ -385,6 +388,16 @@ export default function ReleaseOverview() {
               </div>
             )}
           </DemoTourElement>
+          {hasSessionsV2 && (
+            <ReleaseSessionsHealth
+              version={version}
+              projectId={project.id}
+              params={{
+                ...getReleaseParams({location, releaseBounds}),
+                environment: environments,
+              }}
+            />
+          )}
           <ReleaseIssues
             version={version}
             releaseBounds={releaseBounds}

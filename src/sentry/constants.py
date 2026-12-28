@@ -762,6 +762,9 @@ ALERTS_MEMBER_WRITE_DEFAULT = True
 # Defined at https://github.com/getsentry/relay/blob/master/py/sentry_relay/consts.py
 DataCategory = sentry_relay.consts.DataCategory
 
+# `None` until the installed sentry-relay has the category.
+SESSION_ITEM_DATA_CATEGORY: DataCategory | None = getattr(DataCategory, "SESSION_ITEM", None)
+
 CRASH_RATE_ALERT_SESSION_COUNT_ALIAS = "_total_count"
 CRASH_RATE_ALERT_AGGREGATE_ALIAS = "_crash_rate_alert_aggregate"
 

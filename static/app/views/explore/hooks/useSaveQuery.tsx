@@ -38,7 +38,8 @@ type ExploreSavedQueryRequest = {
     | 'segment_spans'
     | 'metrics'
     | 'replays'
-    | 'ai_conversations';
+    | 'ai_conversations'
+    | 'users';
   name: string;
   projects: number[];
   changedReason?: ExploreQueryChangedReason;

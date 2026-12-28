@@ -14,7 +14,15 @@ import {EditExistingMetricDetectorForm, NewMetricDetectorForm} from './metric/me
 import {useDetectorFormContext} from './context';
 import {EditExistingCronDetectorForm, NewCronDetectorForm} from './cron';
 import {EditExistingErrorDetectorForm, NewErrorDetectorForm} from './error';
+import {
+  EditExistingFlagGuardrailDetectorForm,
+  NewFlagGuardrailDetectorForm,
+} from './flagGuardrail';
 import {EditExistingPreprodDetectorForm, NewPreprodDetectorForm} from './mobileBuild';
+import {
+  EditExistingSessionHealthDetectorForm,
+  NewSessionHealthDetectorForm,
+} from './sessionHealth';
 import {EditExistingUptimeDetectorForm, NewUptimeDetectorForm} from './uptime';
 
 function PlaceholderForm() {
@@ -77,6 +85,28 @@ export function NewDetectorForm({detectorType}: {detectorType: DetectorType}) {
           }
         />
       );
+    case 'session_health':
+      if (!detectorTypeIsAvailableForCreation(detectorType, organization)) {
+        return <PlaceholderForm />;
+      }
+      return (
+        <NewSessionHealthDetectorForm
+          duplicateDetector={
+            detectorCopy?.type === 'session_health' ? detectorCopy : undefined
+          }
+        />
+      );
+    case 'flag_rollout_guardrail':
+      if (!detectorTypeIsAvailableForCreation(detectorType, organization)) {
+        return <PlaceholderForm />;
+      }
+      return (
+        <NewFlagGuardrailDetectorForm
+          duplicateDetector={
+            detectorCopy?.type === 'flag_rollout_guardrail' ? detectorCopy : undefined
+          }
+        />
+      );
     default:
       unreachable(detectorType);
       return <PlaceholderForm />;
@@ -108,6 +138,10 @@ export function EditExistingDetectorForm({
       );
     case 'preprod_size_analysis':
       return <EditExistingPreprodDetectorForm detector={detector} />;
+    case 'session_health':
+      return <EditExistingSessionHealthDetectorForm detector={detector} />;
+    case 'flag_rollout_guardrail':
+      return <EditExistingFlagGuardrailDetectorForm detector={detector} />;
     default:
       unreachable(detectorType);
       return <PlaceholderForm />;

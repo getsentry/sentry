@@ -61,6 +61,11 @@ from sentry.search.eap.profile_functions.attributes import (
 )
 from sentry.search.eap.profile_functions.definitions import PROFILE_FUNCTIONS_DEFINITIONS
 from sentry.search.eap.resolver import SearchResolver
+from sentry.search.eap.sessions.attributes import (
+    SESSIONS_ATTRIBUTE_DEFINITIONS,
+    SESSIONS_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS,
+)
+from sentry.search.eap.sessions.definitions import SESSIONS_DEFINITIONS
 from sentry.search.eap.spans.attributes import (
     SPAN_ATTRIBUTE_DEFINITIONS,
     SPAN_INTERNAL_TO_SECONDARY_ALIASES_MAPPING,
@@ -113,6 +118,7 @@ INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS: dict[
     SupportedTraceItemType.PROFILE_FUNCTIONS: PROFILE_FUNCTIONS_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS,
     SupportedTraceItemType.PREPROD: PREPROD_SIZE_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS,
     SupportedTraceItemType.OCCURRENCES: OCCURRENCE_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS,
+    SupportedTraceItemType.SESSIONS: SESSIONS_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS,
 }
 
 PUBLIC_ALIAS_TO_INTERNAL_MAPPING: dict[SupportedTraceItemType, dict[str, ResolvedAttribute]] = {
@@ -121,6 +127,7 @@ PUBLIC_ALIAS_TO_INTERNAL_MAPPING: dict[SupportedTraceItemType, dict[str, Resolve
     SupportedTraceItemType.TRACEMETRICS: TRACE_METRICS_ATTRIBUTE_DEFINITIONS,
     SupportedTraceItemType.PROFILE_FUNCTIONS: PROFILE_FUNCTIONS_ATTRIBUTE_DEFINITIONS,
     SupportedTraceItemType.OCCURRENCES: OCCURRENCE_ATTRIBUTE_DEFINITIONS,
+    SupportedTraceItemType.SESSIONS: SESSIONS_ATTRIBUTE_DEFINITIONS,
 }
 
 
@@ -192,6 +199,7 @@ TRACE_ITEM_TYPE_DEFINITIONS: dict[SupportedTraceItemType, ColumnDefinitions] = {
     SupportedTraceItemType.TRACEMETRICS: TRACE_METRICS_DEFINITIONS,
     SupportedTraceItemType.PROFILE_FUNCTIONS: PROFILE_FUNCTIONS_DEFINITIONS,
     SupportedTraceItemType.OCCURRENCES: OCCURRENCE_DEFINITIONS,
+    SupportedTraceItemType.SESSIONS: SESSIONS_DEFINITIONS,
 }
 
 

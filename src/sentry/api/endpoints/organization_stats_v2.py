@@ -32,6 +32,7 @@ from sentry.snuba.outcomes import (
     massage_outcomes_result,
     run_outcomes_query_timeseries,
     run_outcomes_query_totals,
+    validate_categories_for_organization,
 )
 from sentry.snuba.sessions_v2 import InvalidField
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
@@ -208,6 +209,7 @@ class OrganizationStatsEndpointV2(OrganizationEndpoint):
         if project_ids:
             params["project_id"] = project_ids
 
+        validate_categories_for_organization(request.GET.getlist("category"), organization)
         return QueryDefinition.from_query_dict(request.GET, params)
 
     def _get_projects_for_orgstats_query(

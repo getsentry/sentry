@@ -12,8 +12,10 @@ import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLM
 import {CronDetectorDetails} from './cron';
 import {ErrorDetectorDetails} from './error';
 import {FallbackDetectorDetails} from './fallback';
+import {FlagGuardrailDetectorDetails} from './flagGuardrail';
 import {MetricDetectorDetails} from './metric';
 import {MobileBuildDetectorDetails} from './mobileBuild';
+import {SessionHealthDetectorDetails} from './sessionHealth';
 import {UptimeDetectorDetails} from './uptime';
 
 type DetectorDetailsContentProps = {detector: Detector; project: Project};
@@ -68,6 +70,18 @@ function DetectorDetailsContentInner({detector, project}: DetectorDetailsContent
       return (
         <PageFiltersContainer>
           <MobileBuildDetectorDetails detector={detector} />
+        </PageFiltersContainer>
+      );
+    case 'session_health':
+      return (
+        <PageFiltersContainer>
+          <SessionHealthDetectorDetails detector={detector} />
+        </PageFiltersContainer>
+      );
+    case 'flag_rollout_guardrail':
+      return (
+        <PageFiltersContainer>
+          <FlagGuardrailDetectorDetails detector={detector} />
         </PageFiltersContainer>
       );
     default:

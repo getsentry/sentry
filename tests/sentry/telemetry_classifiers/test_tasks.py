@@ -1,5 +1,6 @@
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import MagicMock, call, patch
 
 import pytest
@@ -303,3 +304,69 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
             classify_entity(classifier_id=classifier.id, entity_id="conversation")
 
         self.write_result.assert_not_called()
+
+
+@cell_silo_test
+class ClassifyEntityWithFakeInferenceTest(ClassifierTaskTestCase):
+    """The rule-based fake runs where Seer would, and results keep the session id."""
+
+    def classify_conversation(self, events: list[dict[str, Any]], key: str) -> MagicMock:
+        session_id = "6361289d-8b9b-49eb-ad8e-3dd10d34df7f"
+        self.dataset.load.return_value = TelemetryInput(
+            events=events,
+            truncated=False,
+            trace_id="a" * 32,
+            timestamp=datetime(2020, 1, 1, 12, 0, tzinfo=UTC),
+            client_sample_rate=1.0,
+            conversation_id="conversation",
+            copied_attributes={},
+            session_id=session_id,
+        )
+        classifier = self.create_prebuilt_classifier()
+        classifier.update(prebuilt_classifier_key=key, result_attribute=key)
+        with (
+            override_options(
+                {
+                    "telemetry-classifiers.fake-inference.enabled": True,
+                    "telemetry-classifiers.eap-write.enabled": True,
+                }
+            ),
+            patch("sentry.telemetry_classifiers.inference.run_oneshot") as run_oneshot,
+            patch("sentry.telemetry_classifiers.tasks.write_result") as write_result,
+            patch("sentry.telemetry_classifiers.tasks.write_session_verdict") as verdict,
+        ):
+            classify_entity(classifier_id=classifier.id, entity_id="conversation")
+        run_oneshot.assert_not_called()
+        write_result.assert_called_once()
+        assert write_result.call_args[0][2].session_id == session_id
+        # The verdict is also a row of the session, with the rule's evidence.
+        verdict.assert_called_once()
+        assert verdict.call_args[0][3].session_id == session_id
+        assert verdict.call_args[0][4] == 0.95
+        assert verdict.call_args[0][5]["kind"] in ("message", "tool_calls")
+        return write_result
+
+    def test_frustrated_user(self) -> None:
+        events = [
+            {
+                "gen_ai.input.messages": json.dumps(
+                    [{"role": "user", "content": "This bot is useless"}]
+                ),
+            }
+        ]
+        write_result = self.classify_conversation(events, "conversation_frustrated_user")
+
+        assert write_result.call_args[0][3] == {
+            "sentry.enrichment.conversation_frustrated_user": 0.95
+        }
+
+    def test_repeated_tool_failures(self) -> None:
+        events = [
+            {"span_id": str(i), "gen_ai.operation.type": "tool", "span.status": "internal_error"}
+            for i in range(2)
+        ]
+        write_result = self.classify_conversation(events, "conversation_tool_failures")
+
+        assert write_result.call_args[0][3] == {
+            "sentry.enrichment.conversation_tool_failures": 0.95
+        }

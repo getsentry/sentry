@@ -30,6 +30,7 @@ from sentry.telemetry_classifiers.inference import (
 from sentry.telemetry_classifiers.inputs import fit_events
 from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.telemetry_classifiers.results import write_result
+from sentry.telemetry_classifiers.sessions import write_session_verdict
 from sentry.telemetry_classifiers.types import (
     TelemetryClassifierOutputType,
     TelemetryClassifierStatus,
@@ -189,6 +190,18 @@ def classify_entity(classifier_id: int, entity_id: str) -> None:
         {f"{RESULT_ATTRIBUTE_PREFIX}{classifier.result_attribute}": probability},
         dataset.data_category,
     )
+    if options.get("telemetry-classifiers.eap-write.enabled"):
+        # The verdict is also a row of the session it is about, so sessions can be searched,
+        # grouped and rated by it. A failure here leaves the result written.
+        try:
+            write_session_verdict(
+                classifier, definition, entity_id, source, probability, result.get("evidence")
+            )
+        except Exception:
+            logger.exception(
+                "telemetry_classifiers.session_verdict.failed",
+                extra={"classifier_id": classifier.id, "entity_id": entity_id},
+            )
     _count_classification("success", classifier.dataset)
     logger.info(
         "telemetry_classifiers.classify.succeeded",

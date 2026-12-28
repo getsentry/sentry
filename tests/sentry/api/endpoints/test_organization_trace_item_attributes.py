@@ -1,8 +1,17 @@
+from django.test import RequestFactory
+from rest_framework.request import Request
+
 from sentry.api.endpoints.organization_trace_item_attributes import (
+    SUPPORTED_DATASETS,
+    OrganizationTraceItemAttributesEndpoint,
     build_sentry_attribute_context,
     build_sentry_convention_context,
+    get_column_definitions,
 )
+from sentry.search.eap.sessions.definitions import SESSIONS_DEFINITIONS
 from sentry.search.eap.types import SupportedTraceItemType
+from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.features import with_feature
 
 
 def test_build_sentry_attribute_context_brief() -> None:
@@ -67,3 +76,32 @@ def test_build_sentry_convention_context_keeps_deprecation_when_deprecated_name_
     assert context is not None
     assert context["isDeprecated"] is True
     assert context["replacementAttribute"] == "sentry.release"
+
+
+class SessionsDatasetGateTest(APITestCase):
+    """The sessions dataset of the attributes endpoints needs organizations:sessions-v2."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.login_as(user=self.user)
+        self.request_factory = RequestFactory()
+
+    def has_feature(self, query: str) -> bool:
+        request = self.request_factory.get(f"/?{query}")
+        request.user = self.user
+        return OrganizationTraceItemAttributesEndpoint().has_feature(
+            self.organization, Request(request)
+        )
+
+    @with_feature("organizations:visibility-explore-view")
+    def test_sessions_needs_sessions_v2(self) -> None:
+        assert self.has_feature("dataset=spans")
+        assert not self.has_feature("dataset=sessions")
+        assert not self.has_feature("itemType=sessions")
+        with self.feature("organizations:sessions-v2"):
+            assert self.has_feature("dataset=sessions")
+            assert self.has_feature("itemType=sessions")
+
+    def test_sessions_has_definitions(self) -> None:
+        assert get_column_definitions(SupportedTraceItemType.SESSIONS) is SESSIONS_DEFINITIONS
+        assert SupportedTraceItemType.SESSIONS.value in SUPPORTED_DATASETS

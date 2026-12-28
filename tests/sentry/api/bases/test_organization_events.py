@@ -1,6 +1,8 @@
 from typing import Any
 
+import pytest
 from django.test import RequestFactory
+from rest_framework.exceptions import ParseError
 
 from sentry.api.bases.organization_events import (
     OrganizationEventsEndpointBase,
@@ -10,6 +12,7 @@ from sentry.api.bases.organization_events import (
 from sentry.auth import access
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.snuba import discover, transactions
+from sentry.snuba.sessions_rpc import Sessions
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import TestCase
 from sentry.testutils.requests import drf_request_from_request
@@ -97,6 +100,12 @@ class OrganizationEventsEndpointBaseGetDatasetTest(TestCase):
 
     def test_transactions_is_unchanged(self) -> None:
         assert self.resolve("transactions") is transactions
+
+    def test_sessions_needs_sessions_v2(self) -> None:
+        with pytest.raises(ParseError):
+            self.resolve("sessions")
+        with self.feature("organizations:sessions-v2"):
+            assert self.resolve("sessions") is Sessions
 
 
 class OrganizationEventsEndpointBaseCaseInsensitiveTest(TestCase):

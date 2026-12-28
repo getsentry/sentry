@@ -27,6 +27,8 @@ WIDGET_TYPE_BLOCKLIST: set[str] = {
     "metrics",
     "transaction-like",
     "preprod-app-size",
+    # Behind organizations:sessions-v2, and the generator has no guidance for its functions.
+    "sessions",
 }
 
 _ALLOWED_DISPLAY_TYPES = tuple(

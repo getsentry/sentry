@@ -61,6 +61,7 @@ describe('getGroupStatItems', () => {
       search: '?project=1',
     },
     userCount: 4321,
+    userCountEnabled: true,
     userCountPeriod: '(30d)',
   };
 

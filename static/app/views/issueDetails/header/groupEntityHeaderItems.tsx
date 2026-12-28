@@ -72,6 +72,7 @@ export function getGroupStatItems({
   eventCount,
   location,
   userCount,
+  userCountEnabled,
   userCountPeriod,
 }: {
   baseUrl: string;
@@ -79,6 +80,7 @@ export function getGroupStatItems({
   eventCount: number | string;
   location: Pick<Location, 'pathname' | 'query' | 'search'>;
   userCount: number;
+  userCountEnabled: boolean;
   userCountPeriod: string;
 }): Array<EntityHeaderStatProps | null> {
   if (!eventAndUserCountsEnabled) {
@@ -96,17 +98,19 @@ export function getGroupStatItems({
       },
       value: countValue(eventCount),
     },
-    {
-      label:
-        userCount === 0
-          ? usersLabel
-          : {
-              type: 'link',
-              content: usersLabel,
-              to: makeDistributionsDrawerLocation({location, tagKey: 'user'}),
-            },
-      value: countValue(userCount),
-    },
+    userCountEnabled
+      ? {
+          label:
+            userCount === 0
+              ? usersLabel
+              : {
+                  type: 'link',
+                  content: usersLabel,
+                  to: makeDistributionsDrawerLocation({location, tagKey: 'user'}),
+                },
+          value: countValue(userCount),
+        }
+      : null,
   ];
 }
 

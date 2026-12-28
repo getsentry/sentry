@@ -1,8 +1,10 @@
 import type {
   CronDetector,
   Detector,
+  FlagGuardrailDetector,
   MetricDetector,
   PreprodDetector,
+  SessionHealthDetector,
   SnubaQuery,
   UptimeDetector,
 } from 'sentry/types/workflowEngine/detectors';
@@ -28,13 +30,22 @@ type ErrorDetectorAnalytics = {
   detector_type: Extract<Detector['type'], 'error' | 'issue_stream'>;
 };
 
-type PreprodDetectorAnalytics = {detector_type: PreprodDetector['type']};
+type PreprodDetectorAnalytics = {
+  detector_type: PreprodDetector['type'] | FlagGuardrailDetector['type'];
+};
+
+type SessionHealthDetectorAnalytics = {
+  detector_type: SessionHealthDetector['type'];
+  session_health_kind: SessionHealthDetector['config']['kind'];
+  session_health_metric: SessionHealthDetector['config']['metric'];
+};
 
 type DetectorAnalyticsPayload =
   | MetricDetectorAnalytics
   | UptimeDetectorAnalytics
   | MonitorDetectorAnalytics
   | PreprodDetectorAnalytics
+  | SessionHealthDetectorAnalytics
   | ErrorDetectorAnalytics;
 
 export function getDetectorAnalyticsPayload(
@@ -58,9 +69,16 @@ export function getDetectorAnalyticsPayload(
         detector_type: detector.type,
       };
     }
-    case 'preprod_size_analysis': {
+    case 'preprod_size_analysis':
+    case 'flag_rollout_guardrail': {
       return {detector_type: detector.type};
     }
+    case 'session_health':
+      return {
+        detector_type: detector.type,
+        session_health_kind: detector.config.kind,
+        session_health_metric: detector.config.metric,
+      };
     default:
       return {detector_type: detector.type};
   }

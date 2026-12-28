@@ -54,6 +54,12 @@ export function useDatasetSearchBarData(): {
     pageFilters: selection,
   });
 
+  // oxlint-disable-next-line react/hooks -- Each call names a literal WidgetType, so the dataset config and its hook are fixed.
+  const sessionsData = getDatasetConfig(WidgetType.SESSIONS).useSearchBarDataProvider!({
+    filterKeySearch: getFilterKeySearch(WidgetType.SESSIONS),
+    pageFilters: selection,
+  });
+
   const traceMetricsData = useGlobalFilterTraceMetricsSearchBarDataProvider({
     filterKeySearch: getFilterKeySearch(WidgetType.TRACEMETRICS),
     pageFilters: selection,
@@ -73,6 +79,8 @@ export function useDatasetSearchBarData(): {
         return releasesData;
       case WidgetType.TRACEMETRICS:
         return traceMetricsData;
+      case WidgetType.SESSIONS:
+        return sessionsData;
       default:
         return {
           getFilterKeySections: () => [],

@@ -258,6 +258,32 @@ describe('buildRoutes()', () => {
     });
   });
 
+  describe('sessions and users routes', () => {
+    it.each([
+      ['/organizations/test-org/explore/sessions/', 'sessions/'],
+      ['/organizations/test-org/explore/users/', 'users/'],
+      ['/organizations/test-org/explore/users/cust-4217/', ':userId/'],
+      [
+        '/organizations/test-org/explore/users/sessions/6361289d-8b9b-49eb-ad8e-3dd10d34df7f/',
+        'sessions/:sessionId/',
+      ],
+    ])('matches %s', (url, routePath) => {
+      jest.spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get').mockReturnValue(false);
+
+      const matchedPaths = getMatchedPaths(buildRoutes(), url);
+      expect(matchedPaths).toContain(routePath);
+      expect(matchedPaths).not.toContain(':catchAll/');
+    });
+
+    it('reads a user named "sessions" as the telemetry view only with an id after it', () => {
+      jest.spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get').mockReturnValue(false);
+
+      expect(
+        getMatchedPaths(buildRoutes(), '/organizations/test-org/explore/users/sessions/')
+      ).toContain(':userId/');
+    });
+  });
+
   describe('seer routes', () => {
     it.each([
       ['/seer/automations/', 'automations/', true],

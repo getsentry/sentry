@@ -41,5 +41,6 @@ def write_result(
         retention_days=retention_days or _DEFAULT_RETENTION_DAYS,
         attributes={**source.copied_attributes, **attributes},
         conversation_id=source.conversation_id,
+        session_id=source.session_id,
         client_sample_rate=source.client_sample_rate,
     )

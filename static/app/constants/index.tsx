@@ -697,6 +697,19 @@ export const DATA_CATEGORY_INFO = {
     statsInfo: {...DEFAULT_STATS_INFO, showExternalStats: true},
     formatting: DEFAULT_COUNT_FORMATTING,
   },
+  [DataCategoryExact.SESSION_ITEM]: {
+    name: DataCategoryExact.SESSION_ITEM,
+    plural: DataCategory.SESSION_ITEM,
+    singular: 'sessionItem',
+    displayName: 'session item',
+    titleName: t('Session Items'),
+    productName: t('Sessions'),
+    uid: 39,
+    // Billed by getsentry once it has a plan item for the category; until then usage only.
+    isBilledCategory: false,
+    statsInfo: {...DEFAULT_STATS_INFO, showExternalStats: true},
+    formatting: DEFAULT_COUNT_FORMATTING,
+  },
 } as const satisfies Record<DataCategoryExact, DataCategoryInfo>;
 
 // SmartSearchBar settings

@@ -137,6 +137,7 @@ class SiloRouter:
         "sentry_savedsearch": SiloMode.CELL,
         "sentry_teamreplica": SiloMode.CONTROL,
         "sentry_organizationmember_teamsreplica": SiloMode.CONTROL,
+        "sessions_v2_sessiondigest": SiloMode.CELL,
         "uptime_projectuptimesubscription": SiloMode.CELL,
         "workflow_engine_actiongroupstatus": SiloMode.CELL,
         "workflow_engine_workflowaction": SiloMode.CELL,

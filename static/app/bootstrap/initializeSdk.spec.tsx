@@ -3,11 +3,14 @@ import * as Sentry from '@sentry/react';
 import {ERROR_MAP as origErrorMap} from 'sentry/utils/requestError/requestError';
 
 import {
+  addAccountTag,
   addEndpointTagToRequestError,
+  getSessionAttributesFromTags,
   initializeSdk,
   isEventWithFileUrl,
   isFilteredRequestErrorEvent,
   isWalletProviderError,
+  SESSIONS_V2_BROWSER_SESSION_OPTIONS,
 } from './initializeSdk';
 
 const ERROR_MAP: Record<number, string | undefined> = {
@@ -90,6 +93,157 @@ describe('initializeSdk', () => {
         },
       })
     ).toBeNull();
+  });
+
+  describe('sessions v2', () => {
+    const sentryConfig = {
+      allowUrls: [],
+      dsn: '',
+      release: '',
+      tracePropagationTargets: [],
+    };
+    const integrationNames = () => {
+      const integrations = jest.mocked(Sentry.init).mock.lastCall?.[0]?.integrations;
+      return (Array.isArray(integrations) ? integrations : [])
+        .filter(Boolean)
+        .map(integration => integration.name);
+    };
+
+    it('is off by default', () => {
+      initializeSdk({...window.__initialData, sentryConfig});
+
+      const options = jest.mocked(Sentry.init).mock.lastCall?.[0];
+      expect(options).not.toHaveProperty('_experiments');
+      expect(options).not.toHaveProperty('sessionsV2');
+      expect(integrationNames()).not.toContain('BrowserSession');
+      expect(integrationNames()).not.toContain('SentrySessionAccount');
+    });
+
+    it('is off when the option is off', () => {
+      initializeSdk({
+        ...window.__initialData,
+        sentryConfig: {...sentryConfig, sessionsV2: false},
+      });
+
+      const options = jest.mocked(Sentry.init).mock.lastCall?.[0];
+      expect(options).not.toHaveProperty('_experiments');
+      expect(options).not.toHaveProperty('sessionsV2');
+      expect(integrationNames()).not.toContain('BrowserSession');
+    });
+
+    it('opts in with one session per visit when the option is on', () => {
+      initializeSdk({
+        ...window.__initialData,
+        sentryConfig: {...sentryConfig, sessionsV2: true},
+      });
+
+      const options = jest.mocked(Sentry.init).mock.lastCall?.[0];
+      expect(options?._experiments).toEqual({sessionsV2: true});
+      // Not an SDK option: only the frontend reads it.
+      expect(options).not.toHaveProperty('sessionsV2');
+      expect(SESSIONS_V2_BROWSER_SESSION_OPTIONS).toEqual({lifecycle: 'session'});
+      expect(integrationNames()).toEqual(
+        expect.arrayContaining(['BrowserSession', 'SentrySessionAccount'])
+      );
+    });
+
+    it('tags errors with the account only when the option is on', () => {
+      const event = () => ({type: undefined, tags: {'organization.slug': 'org-slug'}});
+
+      initializeSdk({...window.__initialData, sentryConfig});
+      let beforeSend = jest.mocked(Sentry.init).mock.lastCall?.[0]?.beforeSend;
+      expect(beforeSend?.(event(), {})).toEqual(event());
+
+      initializeSdk({
+        ...window.__initialData,
+        sentryConfig: {...sentryConfig, sessionsV2: true},
+      });
+      beforeSend = jest.mocked(Sentry.init).mock.lastCall?.[0]?.beforeSend;
+      expect(beforeSend?.(event(), {})).toEqual({
+        type: undefined,
+        tags: {'organization.slug': 'org-slug', 'account.id': 'org-slug'},
+      });
+    });
+  });
+});
+
+describe('getSessionAttributesFromTags', () => {
+  it('names the account by the organization slug, with its plan', () => {
+    expect(
+      getSessionAttributesFromTags({
+        organization: '1',
+        'organization.slug': 'org-slug',
+        plan: 'am3_team',
+        'plan.name': 'Team',
+        'plan.max_members': '10',
+        sentry_version: '26.1.0',
+        'customerDomain.subdomain': 'org-slug',
+        endpoint: 'GET /dogs/',
+      })
+    ).toEqual({
+      organization: '1',
+      'organization.slug': 'org-slug',
+      plan: 'am3_team',
+      'plan.name': 'Team',
+      sentry_version: '26.1.0',
+      'customerDomain.subdomain': 'org-slug',
+      'account.id': 'org-slug',
+      'account.name': 'org-slug',
+      'account.plan': 'am3_team',
+    });
+  });
+
+  it('names the account by the customer domain until the organization loads', () => {
+    expect(
+      getSessionAttributesFromTags({'customerDomain.subdomain': 'org-slug'})
+    ).toEqual({
+      'customerDomain.subdomain': 'org-slug',
+      'account.id': 'org-slug',
+      'account.name': 'org-slug',
+    });
+  });
+
+  it('has no account before an organization loads', () => {
+    expect(getSessionAttributesFromTags({sentry_version: '26.1.0'})).toEqual({
+      sentry_version: '26.1.0',
+    });
+  });
+
+  it('leaves out cleared and missing plans', () => {
+    expect(
+      getSessionAttributesFromTags({
+        'organization.slug': 'org-slug',
+        plan: undefined,
+        'plan.max_members': 'undefined',
+      })
+    ).toEqual({
+      'organization.slug': 'org-slug',
+      'account.id': 'org-slug',
+      'account.name': 'org-slug',
+    });
+  });
+});
+
+describe('addAccountTag', () => {
+  it('tags the account with the organization slug', () => {
+    const event = {tags: {'organization.slug': 'org-slug'}};
+    addAccountTag(event);
+    expect(event.tags).toEqual({
+      'organization.slug': 'org-slug',
+      'account.id': 'org-slug',
+    });
+  });
+
+  it('leaves events without an organization alone', () => {
+    const event = {tags: {}};
+    addAccountTag(event);
+    expect(event.tags).toEqual({});
+  });
+
+  it('keeps an account tag that is already there', () => {
+    const event = {tags: {'organization.slug': 'org-slug', 'account.id': 'other'}};
+    addAccountTag(event);
+    expect(event.tags['account.id']).toBe('other');
   });
 });
 

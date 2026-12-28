@@ -212,6 +212,38 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
         )
         assert response.status_code == 200, response.data
 
+    def _sessions_widget(self, display_type: str = "line") -> dict[str, object]:
+        return {
+            "title": "Healthy sessions",
+            "displayType": display_type,
+            "widgetType": "sessions",
+            "queries": [
+                {
+                    "name": "",
+                    "conditions": "",
+                    "fields": ["healthy_rate()"],
+                    "columns": [],
+                    "aggregates": ["healthy_rate()"],
+                }
+            ],
+        }
+
+    def test_sessions_widget(self) -> None:
+        with self.feature("organizations:sessions-v2"):
+            response = self.do_request("post", self.url(), data=self._sessions_widget())
+        assert response.status_code == 200, response.data
+
+    def test_sessions_widget_needs_sessions_v2(self) -> None:
+        response = self.do_request("post", self.url(), data=self._sessions_widget())
+        assert response.status_code == 400, response.data
+        assert "widgetType" in response.data, response.data
+
+    def test_sessions_widget_rejects_unsupported_display_type(self) -> None:
+        with self.feature("organizations:sessions-v2"):
+            response = self.do_request("post", self.url(), data=self._sessions_widget("details"))
+        assert response.status_code == 400, response.data
+        assert "sessions" in str(response.data["displayType"])
+
     def test_invalid_equation(self) -> None:
         data = {
             "title": "Invalid query",

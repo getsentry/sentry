@@ -19,6 +19,8 @@ from sentry.eventstream.item_helpers import (
     _extract_tags_and_contexts,
     _extract_time_data,
     _flatten_attrs,
+    extract_session_id,
+    serialize_event_data_as_item,
 )
 from sentry.issues.issue_occurrence import IssueOccurrence
 from sentry.monitors.grouptype import MonitorIncidentType
@@ -331,3 +333,72 @@ class ItemHelpersTest(TestCase):
             "frame_linenos": [0, 1, 2, 3],
             "frame_stack_levels": [0, 0, 1, 1],
         }
+
+
+class ExtractSessionIdTest(TestCase):
+    session_id = "8333339f-5675-4f89-a9a0-1c935255ab58"
+
+    def test_from_session_context(self) -> None:
+        assert extract_session_id({"contexts": {"session": {"id": self.session_id}}}) == (
+            self.session_id
+        )
+
+    def test_from_tag_pairs(self) -> None:
+        tags = [["level", "error"], ["session.id", self.session_id.replace("-", "")]]
+        assert extract_session_id({"tags": tags}) == self.session_id
+
+    def test_from_tag_mapping(self) -> None:
+        assert extract_session_id({"tags": {"session.id": self.session_id}}) == self.session_id
+
+    def test_context_wins_over_tag(self) -> None:
+        other = str(uuid.uuid4())
+        data = {
+            "contexts": {"session": {"id": self.session_id}},
+            "tags": [["session.id", other]],
+        }
+        assert extract_session_id(data) == self.session_id
+
+    def test_not_a_uuid(self) -> None:
+        assert extract_session_id({"contexts": {"session": {"id": "abc"}}}) == ""
+        assert extract_session_id({"tags": [["session.id", 5]]}) == ""
+        assert extract_session_id({}) == ""
+
+    def test_falls_back_to_tag_when_context_is_invalid(self) -> None:
+        data = {
+            "contexts": {"session": {"id": "abc"}},
+            "tags": [["session.id", self.session_id]],
+        }
+        assert extract_session_id(data) == self.session_id
+
+    def test_serialized_item_carries_session_id(self) -> None:
+        event_data = {
+            "event_id": "a" * 32,
+            "timestamp": datetime.now(timezone.utc).timestamp(),
+            "contexts": {
+                "trace": {"trace_id": uuid.uuid4().hex},
+                "session": {"id": self.session_id},
+            },
+        }
+        node_id = Event.generate_node_id(self.project.id, "a" * 32)
+        event = Event(
+            project_id=self.project.id,
+            event_id="a" * 32,
+            data=NodeData(node_id, data=event_data),
+        )
+        item = serialize_event_data_as_item(event, event_data, self.project)
+        assert item.session_id == self.session_id
+
+    def test_serialized_item_without_session(self) -> None:
+        event_data = {
+            "event_id": "a" * 32,
+            "timestamp": datetime.now(timezone.utc).timestamp(),
+            "contexts": {"trace": {"trace_id": uuid.uuid4().hex}},
+        }
+        node_id = Event.generate_node_id(self.project.id, "a" * 32)
+        event = Event(
+            project_id=self.project.id,
+            event_id="a" * 32,
+            data=NodeData(node_id, data=event_data),
+        )
+        item = serialize_event_data_as_item(event, event_data, self.project)
+        assert item.session_id == ""

@@ -89,6 +89,7 @@ from sentry.snuba.preprod_size import PreprodSize
 from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer, resolve_client_referrer
 from sentry.snuba.rpc_dataset_common import RPCBase
+from sentry.snuba.sessions_rpc import Sessions
 from sentry.snuba.spans_rpc import Spans
 from sentry.snuba.trace_metrics import TraceMetrics
 from sentry.snuba.uptime_results import UptimeResults
@@ -107,6 +108,8 @@ TOP_EVENTS_DATASETS = {
     Spans,
     OurLogs,
     PreprodSize,
+    # Read from the sessions' last state: each session once, under its last value.
+    Sessions,
     TraceMetrics,
     errors,
     transactions,

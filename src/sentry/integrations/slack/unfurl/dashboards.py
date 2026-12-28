@@ -81,6 +81,9 @@ _WIDGET_TYPE_TO_CONFIG: dict[int, _WidgetUnfurlConfig] = {
     DashboardWidgetTypes.TRACEMETRICS: _WidgetUnfurlConfig(
         dataset=SupportedTraceItemType.TRACEMETRICS.value,
     ),
+    DashboardWidgetTypes.SESSIONS: _WidgetUnfurlConfig(
+        dataset=SupportedTraceItemType.SESSIONS.value,
+    ),
     DashboardWidgetTypes.ERROR_EVENTS: _WidgetUnfurlConfig(dataset="errors"),
     DashboardWidgetTypes.PREPROD_APP_SIZE: _WidgetUnfurlConfig(dataset="preprodSize"),
     DashboardWidgetTypes.ISSUE: _WidgetUnfurlConfig(

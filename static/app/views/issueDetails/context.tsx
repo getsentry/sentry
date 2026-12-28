@@ -36,6 +36,7 @@ export const enum SectionKey {
   THREADS = 'threads',
   SPANS = 'spans',
   EVIDENCE = 'evidence',
+  SESSION_HEALTH_SESSIONS = 'session-health-sessions',
   MESSAGE = 'message',
 
   SUSPECT_ROOT_CAUSE = 'suspect-root-cause',

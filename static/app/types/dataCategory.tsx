@@ -31,6 +31,7 @@ export enum DataCategory {
   TRACE_METRIC_BYTE = 'traceMetricBytes',
   SIZE_ANALYSIS = 'sizeAnalyses',
   INSTALLABLE_BUILD = 'installableBuilds',
+  SESSION_ITEM = 'sessionItems',
 }
 
 /**
@@ -66,6 +67,7 @@ export enum DataCategoryExact {
   TRACE_METRIC_BYTE = 'trace_metric_byte',
   SIZE_ANALYSIS = 'size_analysis',
   INSTALLABLE_BUILD = 'installable_build',
+  SESSION_ITEM = 'session_item',
 }
 
 /**

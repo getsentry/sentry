@@ -83,6 +83,7 @@ class SupportedTraceItemType(str, Enum):
     OCCURRENCES = "occurrences"
     REPLAYS = "replays"
     ENRICHMENT_ATTRIBUTES = "enrichment_attributes"
+    SESSIONS = "sessions"
 
 
 class AttributeSourceType(str, Enum):

@@ -207,6 +207,37 @@ describe('GroupHeader', () => {
       ).not.toBeInTheDocument();
     });
 
+    it.each([IssueType.SESSION_HEALTH_REGRESSION, IssueType.SESSION_HEALTH])(
+      'hides the unavailable user count for %s issues',
+      async issueType => {
+        const sessionHealthGroup = GroupFixture({
+          ...group,
+          issueCategory: IssueCategory.METRIC,
+          issueType,
+          userCount: 0,
+        });
+        render(
+          <GroupDataContextProvider
+            group={sessionHealthGroup}
+            project={sessionHealthGroup.project}
+          >
+            <GroupHeader
+              {...defaultProps}
+              group={sessionHealthGroup}
+              project={project}
+              event={null}
+            />
+          </GroupDataContextProvider>,
+          {organization}
+        );
+
+        expect(
+          await screen.findByRole('link', {name: 'Events (total)'})
+        ).toBeInTheDocument();
+        expect(screen.queryByText('Users (90d)')).not.toBeInTheDocument();
+      }
+    );
+
     it('shows the upsampling tag only for projects that upsample errors', async () => {
       const upsampledProject = ProjectFixture({
         ...project,

@@ -9,6 +9,7 @@ import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {isSessionsWidgetEnabled} from 'sentry/views/dashboards/datasetConfig/sessions';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
 import {useCacheBuilderState} from 'sentry/views/dashboards/widgetBuilder/hooks/useCacheBuilderState';
@@ -53,6 +54,13 @@ export function WidgetBuilderDatasetSelector() {
       value: WidgetType.TRACEMETRICS,
       label: t('Application Metrics'),
       details: t('Counters, gauges, and distributions'),
+    });
+  }
+  if (isSessionsWidgetEnabled(organization)) {
+    datasetOptions.push({
+      value: WidgetType.SESSIONS,
+      label: t('Sessions'),
+      details: t('Healthy, crash-free and classifier rates of sessions'),
     });
   }
   datasetOptions.push({

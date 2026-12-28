@@ -44,6 +44,8 @@ type SelectableDetectorType = Extract<
   | 'monitor_check_in_failure'
   | 'uptime_domain_failure'
   | 'preprod_size_analysis'
+  | 'session_health'
+  | 'flag_rollout_guardrail'
 >;
 
 const ALLOWED_DETECTOR_TYPES = [
@@ -51,6 +53,8 @@ const ALLOWED_DETECTOR_TYPES = [
   'monitor_check_in_failure',
   'uptime_domain_failure',
   'preprod_size_analysis',
+  'session_health',
+  'flag_rollout_guardrail',
 ] as const satisfies SelectableDetectorType[];
 
 const detectorTypeParser = parseAsStringEnum(ALLOWED_DETECTOR_TYPES)
@@ -103,6 +107,24 @@ function MonitorTypeField() {
       description: t('Monitor mobile app build sizes and detect regressions.'),
       visualization: <MobileBuildVisualization />,
       show: !!organization?.features?.includes('preprod-size-monitors-frontend'),
+    },
+    {
+      id: 'session_health',
+      name: getDetectorTypeLabel('session_health'),
+      description: t(
+        'Alert on a health marker or healthy sessions per cohort, or set a session-based SLO with error-budget alerts.'
+      ),
+      visualization: <MetricVisualization />,
+      show: !!organization?.features?.includes('sessions-v2'),
+    },
+    {
+      id: 'flag_rollout_guardrail',
+      name: getDetectorTypeLabel('flag_rollout_guardrail'),
+      description: t(
+        'Compare sessions with a feature flag on against sessions with it off while it rolls out, and roll it back when they are worse.'
+      ),
+      visualization: <MetricVisualization />,
+      show: !!organization?.features?.includes('sessions-v2'),
     },
     {
       id: 'monitor_check_in_failure',

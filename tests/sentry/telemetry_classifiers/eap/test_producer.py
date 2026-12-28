@@ -31,6 +31,7 @@ class ProduceEnrichmentAttributesTest(TestCase):
         retention_days: int = 45,
         client_sample_rate: float = 1.0,
         server_sample_rate: float = 1.0,
+        billed_category: int | None = None,
     ) -> tuple[TraceItem, KafkaPayload]:
         storage = MemoryMessageStorage[KafkaPayload]()
         broker = LocalBroker(storage)
@@ -65,6 +66,7 @@ class ProduceEnrichmentAttributesTest(TestCase):
                 conversation_id="conversation-id",
                 client_sample_rate=client_sample_rate,
                 server_sample_rate=server_sample_rate,
+                billed_category=billed_category,
             )
 
         message = broker.consume(Partition(topic, 0), 0)
@@ -95,6 +97,20 @@ class ProduceEnrichmentAttributesTest(TestCase):
         assert payload.headers == [
             ("item_type", str(TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES).encode("ascii")),
             ("project_id", str(self.project.id).encode("ascii")),
+        ]
+
+    def test_not_billed_by_default(self) -> None:
+        trace_item, _ = self._produce()
+
+        assert not trace_item.HasField("outcomes")
+
+    def test_billed_category_is_one_accepted_item(self) -> None:
+        # Snuba emits the accepted outcome from these, as for the items Relay writes.
+        trace_item, _ = self._produce(billed_category=39)
+
+        assert trace_item.outcomes.key_id == 0
+        assert [(c.data_category, c.quantity) for c in trace_item.outcomes.category_count] == [
+            (39, 1)
         ]
 
     def test_uses_configured_sample_rates(self) -> None:
@@ -132,3 +148,38 @@ class ProduceEnrichmentAttributesTest(TestCase):
         )
 
         producer.produce.assert_not_called()
+
+
+class ProduceEnrichmentSessionIdTest(TestCase):
+    def _session_id(self, session_id: str | None) -> str:
+        with (
+            override_options({WRITE_ENABLED_OPTION: True}),
+            mock.patch(
+                "sentry.telemetry_classifiers.eap.producer._snuba_items_producer"
+            ) as producer,
+        ):
+            produce_enrichment_attributes(
+                self.project,
+                idempotency_key="key",
+                trace_id="1" * 32,
+                timestamp=datetime(2020, 1, 1, tzinfo=UTC),
+                retention_days=30,
+                attributes={"sentry.enrichment.test": True},
+                session_id=session_id,
+            )
+        payload = producer.produce.call_args[0][1]
+        trace_item = get_topic_codec(Topic.SNUBA_ITEMS).decode(payload.value)
+        return trace_item.session_id
+
+    def test_writes_session_id(self) -> None:
+        session_id = "6361289d-8b9b-49eb-ad8e-3dd10d34df7f"
+        assert self._session_id(session_id) == session_id
+
+    def test_normalizes_session_id_to_dashed_form(self) -> None:
+        assert self._session_id("6361289d8b9b49ebad8e3dd10d34df7f") == (
+            "6361289d-8b9b-49eb-ad8e-3dd10d34df7f"
+        )
+
+    def test_drops_session_ids_that_are_not_uuids(self) -> None:
+        assert self._session_id("not-a-uuid") == ""
+        assert self._session_id(None) == ""

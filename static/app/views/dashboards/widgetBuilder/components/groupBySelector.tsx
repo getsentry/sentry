@@ -110,6 +110,7 @@ const GroupByFields = memo(function GroupByFields({
       dataset === WidgetType.SPANS ||
       dataset === WidgetType.LOGS ||
       dataset === WidgetType.TRACEMETRICS ||
+      dataset === WidgetType.SESSIONS ||
       dataset === WidgetType.PREPROD_APP_SIZE
     ) {
       return datasetConfig.getGroupByFieldOptions(organization, {

@@ -79,6 +79,10 @@ class DashboardWidgetTypes(TypesClass):
     Mobile app size metrics from preprod item type on the EAP dataset.
     """
     PREPROD_APP_SIZE = 105
+    """
+    Sessions v2 on the EAP dataset. Behind organizations:sessions-v2.
+    """
+    SESSIONS = 106
 
     TYPES = [
         (DISCOVER, "discover"),
@@ -93,6 +97,7 @@ class DashboardWidgetTypes(TypesClass):
         (LOGS, "logs"),
         (TRACEMETRICS, "tracemetrics"),
         (PREPROD_APP_SIZE, "preprod-app-size"),
+        (SESSIONS, "sessions"),
     ]
     TYPE_NAMES = [t[1] for t in TYPES]
 

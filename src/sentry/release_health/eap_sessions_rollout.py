@@ -1,7 +1,16 @@
-"""Double-read rollout for session health data from EAP.
+"""Session health data from EAP.
 
-Queries EAP in addition to existing metrics and compares results.
-Always returns the control (metrics) data. User-facing behavior never changes.
+Without `organizations:sessions-v2` this is a double-read: it queries EAP besides metrics,
+compares the results and always returns metrics. With `organizations:sessions-v2`, the
+release health endpoint returns what `get_series_eap` reads.
+
+Two kinds of rows share the user session item type:
+- Relay's release health buckets (`session_count`, `user_id_hash`, `status` tags), one per
+  metric bucket. They count every session, aggregates included, but carry only project,
+  release and environment.
+- Sessions v2 rows, one per update of one session, with `session.status`, `user.id` and every
+  session attribute. Grouping by anything else (`os.name`, `browser.name`, `flags.<key>`,
+  `user.geo.country_code`, ...) reads these, counting distinct session and user ids.
 """
 
 from __future__ import annotations
@@ -32,6 +41,9 @@ from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import (
     AndFilter,
     ComparisonFilter,
+    ExistsFilter,
+    NotFilter,
+    OrFilter,
     TraceItemFilter,
 )
 
@@ -64,9 +76,17 @@ class _FieldSpec:
 _MRI_TO_FIELD: dict[str, _FieldSpec] = {
     "e:sessions/all@none": _FieldSpec("session_count"),
     "e:sessions/crash_free_rate@ratio": _FieldSpec("session_rate", "crashed", True),
+    "e:sessions/crash_rate@ratio": _FieldSpec("session_rate", "crashed"),
+    # `errored` holds every unhealthy session: errored, unhandled, crashed and abnormal.
+    "e:sessions/unhealthy_rate@ratio": _FieldSpec("session_rate", "errored"),
+    "e:sessions/abnormal_rate@ratio": _FieldSpec("session_rate", "abnormal"),
+    "e:sessions/unhandled_rate@ratio": _FieldSpec("session_rate", "unhandled"),
     "s:sessions/user@none": _FieldSpec("user_count"),
     "e:sessions/user.all@none": _FieldSpec("user_count"),
     "e:sessions/user.crash_free_rate@ratio": _FieldSpec("user_rate", "crashed", True),
+    "e:sessions/user.crash_rate@ratio": _FieldSpec("user_rate", "crashed"),
+    "e:sessions/user.abnormal_rate@ratio": _FieldSpec("user_rate", "abnormal"),
+    "e:sessions/user.unhandled_rate@ratio": _FieldSpec("user_rate", "unhandled"),
 }
 
 _GROUPBY_TO_EAP: dict[str, tuple[str, AttributeKey.Type.ValueType]] = {
@@ -81,6 +101,72 @@ _EAP_ATTR_TO_OUTPUT_KEY: dict[str, str] = {
     "release": "release",
     "environment": "environment",
 }
+
+# Group-bys that only sessions v2 rows carry; grouping by one reads those rows.
+_SESSION_ROW_GROUPBYS: frozenset[str] = frozenset(
+    {
+        "os.name",
+        "os.version",
+        "browser.name",
+        "device.family",
+        "device.model",
+        "user.geo.country_code",
+        "session.lifecycle",
+        "mcp.client.name",
+        "mcp.client.version",
+        "sdk",
+        "sdk.name",
+        "user.id",
+        # Accounts: the customer or tenant a session belongs to, as SDKs set it.
+        "plan",
+        "account",
+    }
+)
+_SESSION_ROW_GROUPBY_TO_ATTRIBUTE: dict[str, str] = {
+    "sdk": "sentry.sdk.name",
+    "sdk.name": "sentry.sdk.name",
+}
+_FLAG_GROUPBY_PREFIX = "flags."
+# Any attribute under these is a session attribute, e.g. `account.id`, `organization.slug`,
+# `user.geo.region`, `browser.version`.
+_SESSION_ROW_GROUPBY_PREFIXES = (
+    _FLAG_GROUPBY_PREFIX,
+    "account.",
+    "organization.",
+    "user.",
+    "os.",
+    "browser.",
+    "device.",
+    "mcp.",
+    "app.",
+)
+
+_SESSION_ID_KEY = ("sentry.session_id", AttributeKey.Type.TYPE_STRING)
+_USER_ID_KEY = ("user.id", AttributeKey.Type.TYPE_STRING)
+_UNHEALTHY_STATUSES = ["errored", "crashed", "abnormal", "unhandled"]
+
+
+def _is_session_row_groupby(name: str) -> bool:
+    return name in _SESSION_ROW_GROUPBYS or name.startswith(_SESSION_ROW_GROUPBY_PREFIXES)
+
+
+def _groupby_attribute(name: str) -> tuple[str, AttributeKey.Type.ValueType] | None:
+    if name in _GROUPBY_TO_EAP:
+        return _GROUPBY_TO_EAP[name]
+    if _is_session_row_groupby(name):
+        return (_SESSION_ROW_GROUPBY_TO_ATTRIBUTE.get(name, name), AttributeKey.Type.TYPE_STRING)
+    return None
+
+
+def _output_key(attr_name: str, raw_groupby: Sequence[str]) -> str | None:
+    if attr_name in _EAP_ATTR_TO_OUTPUT_KEY:
+        return _EAP_ATTR_TO_OUTPUT_KEY[attr_name]
+    for name in raw_groupby:
+        attribute = _groupby_attribute(name)
+        if attribute is not None and attribute[0] == attr_name:
+            return name
+    return None
+
 
 _FILTER_COLUMNS: dict[str, AttributeKey.Type.ValueType] = {
     "release": AttributeKey.Type.TYPE_STRING,
@@ -160,6 +246,170 @@ def _translate_where(where: Sequence[object]) -> list[TraceItemFilter]:
     return filters
 
 
+def _condition_attribute(lhs: object) -> tuple[str, AttributeKey.Type.ValueType] | None:
+    """The session row attribute a condition's left side reads: a filter column, or a tag
+    (`ifNull(tags[os.name], '')`), which on session rows is an attribute of the same name."""
+    from snuba_sdk import Column, Function
+
+    if isinstance(lhs, Column):
+        if lhs.name in _FILTER_COLUMNS:
+            return lhs.name, _FILTER_COLUMNS[lhs.name]
+        if lhs.subscriptable == "tags" and lhs.key:
+            return _groupby_attribute(lhs.key) or (lhs.key, AttributeKey.Type.TYPE_STRING)
+        return None
+    if isinstance(lhs, Function) and lhs.function == "ifNull" and lhs.parameters:
+        return _condition_attribute(lhs.parameters[0])
+    return None
+
+
+def _session_row_condition(cond: object) -> TraceItemFilter | None:
+    """A snuba_sdk condition as a filter on session rows, or None when it can't be."""
+    from snuba_sdk import And, Condition, Op, Or
+
+    if isinstance(cond, (And, Or)):
+        children = [_session_row_condition(child) for child in cond.conditions]
+        if any(child is None for child in children):
+            return None
+        filters = [child for child in children if child is not None]
+        if isinstance(cond, And):
+            return TraceItemFilter(and_filter=AndFilter(filters=filters))
+        return TraceItemFilter(or_filter=OrFilter(filters=filters))
+    if not isinstance(cond, Condition):
+        return None
+    attribute = _condition_attribute(cond.lhs)
+    if attribute is None:
+        return None
+    name, attr_type = attribute
+    key = AttributeKey(name=name, type=attr_type)
+    if cond.op in (Op.IN, Op.NOT_IN) and isinstance(cond.rhs, (list, tuple)):
+        values = [str(value) for value in cond.rhs]
+        return TraceItemFilter(
+            comparison_filter=ComparisonFilter(
+                key=key,
+                op=ComparisonFilter.OP_IN if cond.op == Op.IN else ComparisonFilter.OP_NOT_IN,
+                value=AttributeValue(val_str_array=StrArray(values=values)),
+            )
+        )
+    if cond.op in (Op.EQ, Op.NEQ):
+        value = str(cond.rhs)
+        if value == "":
+            # `has:x` and `!has:x` arrive as comparisons with an empty string.
+            exists = TraceItemFilter(exists_filter=ExistsFilter(key=key))
+            if cond.op == Op.NEQ:
+                return exists
+            return TraceItemFilter(not_filter=NotFilter(filters=[exists]))
+        return TraceItemFilter(
+            comparison_filter=ComparisonFilter(
+                key=key,
+                op=ComparisonFilter.OP_EQUALS
+                if cond.op == Op.EQ
+                else ComparisonFilter.OP_NOT_EQUALS,
+                value=AttributeValue(val_str=value),
+            )
+        )
+    return None
+
+
+def _translate_session_row_where(where: Sequence[object]) -> list[TraceItemFilter] | None:
+    """Every condition as a filter on session rows, or None when one can't be translated: a
+    filter left out would count sessions it should not."""
+    filters = []
+    for cond in where:
+        translated = _session_row_condition(cond)
+        if translated is None:
+            return None
+        filters.append(translated)
+    return filters
+
+
+def _filters_session_attributes(where: Sequence[object]) -> bool:
+    """Whether a condition reads a tag, which only session rows carry."""
+    from snuba_sdk import And, Condition, Or
+
+    for cond in where:
+        if isinstance(cond, (And, Or)):
+            if _filters_session_attributes(cond.conditions):
+                return True
+        elif isinstance(cond, Condition):
+            attribute = _condition_attribute(cond.lhs)
+            if attribute is not None and attribute[0] not in _FILTER_COLUMNS:
+                return True
+    return False
+
+
+def _session_rows_filter() -> TraceItemFilter:
+    return TraceItemFilter(
+        exists_filter=ExistsFilter(
+            key=AttributeKey(name="session.status", type=AttributeKey.Type.TYPE_STRING)
+        )
+    )
+
+
+def _unhealthy_filter() -> TraceItemFilter:
+    return TraceItemFilter(
+        or_filter=OrFilter(
+            filters=[
+                _in_filter("session.status", AttributeKey.Type.TYPE_STRING, _UNHEALTHY_STATUSES),
+                TraceItemFilter(
+                    comparison_filter=ComparisonFilter(
+                        key=AttributeKey(name="session.errors", type=AttributeKey.Type.TYPE_DOUBLE),
+                        op=ComparisonFilter.OP_GREATER_THAN,
+                        value=AttributeValue(val_double=0),
+                    )
+                ),
+            ]
+        )
+    )
+
+
+def _session_row_expressions(fields: list[_FieldSpec], raw_groupby: list[str]) -> list[Expression]:
+    """The bucket path's labels, counted as distinct session and user ids of v2 rows.
+
+    `sum_session_errored_preaggr` holds every unhealthy session (errored, unhandled, crashed
+    and abnormal, or any with errors), which is what the bucket path's
+    `errored_preaggr + errored_set_count` adds up to, so the extraction code is shared.
+    """
+    kinds = {f.kind for f in fields}
+    has_status_groupby = "session.status" in raw_groupby
+    expressions: list[Expression] = []
+    if has_status_groupby or kinds & {"session_count", "session_rate"}:
+        expressions.append(_agg_expr(Function.FUNCTION_UNIQ, *_SESSION_ID_KEY, "sum_session_init"))
+        expressions.append(
+            _agg_expr(
+                Function.FUNCTION_UNIQ,
+                *_SESSION_ID_KEY,
+                "sum_session_errored_preaggr",
+                _unhealthy_filter(),
+            )
+        )
+        for status in ("crashed", "abnormal", "unhandled"):
+            expressions.append(
+                _agg_expr(
+                    Function.FUNCTION_UNIQ,
+                    *_SESSION_ID_KEY,
+                    f"sum_session_{status}",
+                    _eq_filter("session.status", AttributeKey.Type.TYPE_STRING, status),
+                )
+            )
+    if has_status_groupby or kinds & {"user_count", "user_rate"}:
+        expressions.append(_agg_expr(Function.FUNCTION_UNIQ, *_USER_ID_KEY, "uniq_user_all"))
+        expressions.append(
+            _agg_expr(
+                Function.FUNCTION_UNIQ, *_USER_ID_KEY, "uniq_user_errored", _unhealthy_filter()
+            )
+        )
+        for status in ("crashed", "abnormal", "unhandled"):
+            expressions.append(
+                _agg_expr(
+                    Function.FUNCTION_UNIQ,
+                    *_USER_ID_KEY,
+                    f"uniq_user_{status}",
+                    _eq_filter("session.status", AttributeKey.Type.TYPE_STRING, status),
+                )
+            )
+    return expressions
+
+
 def _build_eap_timeseries_request(
     org_id: int,
     project_ids: Sequence[int],
@@ -169,8 +419,11 @@ def _build_eap_timeseries_request(
     end: datetime,
     rollup: int,
     where: Sequence[object],
+    session_rows: bool = False,
 ) -> TimeSeriesRequest:
-    """Build a TimeSeriesRequest protobuf from explicit parameters."""
+    """Build a TimeSeriesRequest protobuf from explicit parameters.
+
+    With `session_rows`, it reads sessions v2 rows instead of release health buckets."""
     start_timestamp = Timestamp()
     start_timestamp.FromDatetime(start)
     end_timestamp = Timestamp()
@@ -178,10 +431,16 @@ def _build_eap_timeseries_request(
 
     kinds = {f.kind for f in fields}
     has_status_groupby = "session.status" in raw_groupby
-    need_session_counts = has_status_groupby or kinds & {"session_count", "session_rate"}
-    need_user_counts = has_status_groupby or kinds & {"user_count", "user_rate"}
+    need_session_counts = not session_rows and bool(
+        has_status_groupby or kinds & {"session_count", "session_rate"}
+    )
+    need_user_counts = not session_rows and bool(
+        has_status_groupby or kinds & {"user_count", "user_rate"}
+    )
 
-    expressions: list[Expression] = []
+    expressions: list[Expression] = (
+        _session_row_expressions(fields, raw_groupby) if session_rows else []
+    )
 
     if need_session_counts:
         for status in _SESSION_COUNT_STATUSES:
@@ -228,12 +487,16 @@ def _build_eap_timeseries_request(
     # Group-by translation
     group_by: list[AttributeKey] = []
     for gb in raw_groupby:
-        eap = _GROUPBY_TO_EAP.get(gb)
+        eap = _groupby_attribute(gb)
         if eap:
             group_by.append(AttributeKey(name=eap[0], type=eap[1]))
 
     # Filter translation
-    filters = _translate_where(where)
+    if session_rows:
+        filters = _translate_session_row_where(where) or []
+        filters.append(_session_rows_filter())
+    else:
+        filters = _translate_where(where)
     query_filter = None
     if filters:
         query_filter = (
@@ -437,7 +700,7 @@ def _transform_eap_response(
     for group_key, label_data in grouped.items():
         by: dict[str, str | int] = {}
         for attr_name, attr_value in group_key:
-            out_key = _EAP_ATTR_TO_OUTPUT_KEY.get(attr_name)
+            out_key = _output_key(attr_name, raw_groupby)
             if out_key:
                 by[out_key] = int(attr_value) if out_key == "project_id" else attr_value
 
@@ -507,13 +770,18 @@ def get_series_eap(
             gb_name = gb.name if hasattr(gb, "name") else str(gb.field)
             if gb_name == "session.status":
                 raw_groupby.append("session.status")
-            elif gb_name in _GROUPBY_TO_EAP:
+            elif gb_name in _GROUPBY_TO_EAP or _is_session_row_groupby(gb_name):
                 raw_groupby.append(gb_name)
             else:
                 return None
-
     project_ids = list(metrics_query.project_ids)
     where = list(metrics_query.where) if metrics_query.where else []
+    # Grouping or filtering by a session attribute reads sessions v2 rows.
+    session_rows = any(_is_session_row_groupby(gb) for gb in raw_groupby) or (
+        _filters_session_attributes(where)
+    )
+    if session_rows and _translate_session_row_where(where) is None:
+        return None
     rollup = metrics_query.granularity.granularity
 
     if metrics_query.start is None or metrics_query.end is None:
@@ -531,6 +799,7 @@ def get_series_eap(
         end=end,
         rollup=rollup,
         where=where,
+        session_rows=session_rows,
     )
     responses = timeseries_rpc([request])
     assert len(responses) == 1

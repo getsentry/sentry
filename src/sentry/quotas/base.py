@@ -4,12 +4,12 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum, unique
 from functools import total_ordering
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 
 from django.core.cache import cache
 
 from sentry import features, options
-from sentry.constants import DataCategory
+from sentry.constants import SESSION_ITEM_DATA_CATEGORY, DataCategory
 from sentry.sentry_metrics.use_case_id_registry import CARDINALITY_LIMIT_USE_CASES
 from sentry.utils.json import prune_empty_keys
 from sentry.utils.services import Service
@@ -55,6 +55,8 @@ class AbuseQuota:
     # Old Sentry option name still used for compatibility reasons,
     # takes precedence over `option`.
     compat_option_sentry: str | None = None
+    # An organization feature the quota is gated behind. Without it, the quota is not emitted.
+    feature: str | None = None
 
 
 @dataclass
@@ -80,16 +82,40 @@ RETENTIONS_CONFIG_MAPPING = {
     DataCategory.TRACE_METRIC: "traceMetric",
     DataCategory.TRACE_METRIC_BYTE: "traceMetric",
 }
+if SESSION_ITEM_DATA_CATEGORY is not None:
+    RETENTIONS_CONFIG_MAPPING[SESSION_ITEM_DATA_CATEGORY] = "session"
+
+# The retention and trimming keys only sent to Relay with `organizations:sessions-v2-ingest`.
+SESSIONS_V2_INGEST_FEATURE = "organizations:sessions-v2-ingest"
+SESSIONS_V2_CONFIG_KEYS = frozenset({"session"})
 
 
 class TrimmingConfig(TypedDict):
     maxSize: int
+    # Only used for session items. Without it, Relay applies its own default.
+    maxAttributes: NotRequired[int]
 
 
 # This mirrors the TrimmingConfigs struct in Relay
 # https://github.com/getsentry/relay/blob/73e5f9816b10c518b4451d46ebffa709f9f7e897/relay-dynamic-config/src/project.rs#L297-L301
 class TrimmingConfigs(TypedDict, total=False):
     span: TrimmingConfig
+    session: TrimmingConfig
+
+
+def get_session_trimming_config(organization: Organization) -> TrimmingConfig:
+    """
+    The per-organization limits on the attributes of a session item: `maxSize` caps the
+    attribute bytes and `maxAttributes` the attribute count. An organization option of the
+    same name overrides the global option.
+    """
+    max_size = organization.get_option("sessions-v2.trimming.max-size") or options.get(
+        "sessions-v2.trimming.max-size"
+    )
+    max_attributes = organization.get_option("sessions-v2.trimming.max-attributes") or options.get(
+        "sessions-v2.trimming.max-attributes"
+    )
+    return {"maxSize": int(max_size), "maxAttributes": int(max_attributes)}
 
 
 def build_metric_abuse_quotas() -> list[AbuseQuota]:
@@ -122,6 +148,27 @@ def build_metric_abuse_quotas() -> list[AbuseQuota]:
             )
 
     return quotas
+
+
+def build_session_item_abuse_quotas() -> list[AbuseQuota]:
+    if SESSION_ITEM_DATA_CATEGORY is None:
+        return []
+    return [
+        AbuseQuota(
+            id="pasi",
+            option="project-abuse-quota.session-item-limit",
+            categories=[SESSION_ITEM_DATA_CATEGORY],
+            scope=QuotaScope.PROJECT,
+            feature=SESSIONS_V2_INGEST_FEATURE,
+        ),
+        AbuseQuota(
+            id="oasi",
+            option="organization-abuse-quota.session-item-limit",
+            categories=[SESSION_ITEM_DATA_CATEGORY],
+            scope=QuotaScope.ORGANIZATION,
+            feature=SESSIONS_V2_INGEST_FEATURE,
+        ),
+    ]
 
 
 class QuotaDimension(StrEnum):
@@ -441,6 +488,32 @@ class Quota(Service):
                           attachment in bytes.
         """
 
+    def consume(
+        self,
+        project: Project,
+        category: DataCategory,
+        quantity: int = 1,
+        timestamp: float | None = None,
+    ) -> str | None:
+        """
+        Counts ``quantity`` items of ``category`` that Sentry writes itself, rather than Relay,
+        against the project's quotas, and returns the reason code of the quota that rejects
+        them, or ``None`` when they are accepted.
+
+        The items are counted against the same counters Relay enforces the quotas with, so
+        Relay's items and Sentry's share one quota. Rejected items are not counted. The
+        caller emits their ``RATE_LIMITED`` outcome; accepted items get their ``ACCEPTED``
+        outcome from where they are stored, as Relay's do.
+
+        The base implementation tracks nothing and accepts everything.
+
+        :param project:   The project the items belong to.
+        :param category:  The data category of the items.
+        :param quantity:  How many items.
+        :param timestamp: When the items were ingested; now when omitted.
+        """
+        return None
+
     def get_event_retention(
         self,
         organization: Organization | None,
@@ -540,6 +613,7 @@ class Quota(Service):
         ]
 
         abuse_quotas.extend(build_metric_abuse_quotas())
+        abuse_quotas.extend(build_session_item_abuse_quotas())
 
         # XXX: These reason codes are hardcoded in getsentry:
         #      as `RateLimitReasonLabel.PROJECT_ABUSE_LIMIT` and `RateLimitReasonLabel.ORG_ABUSE_LIMIT`.
@@ -571,6 +645,9 @@ class Quota(Service):
             limit = _limit_from_settings(limit)
             if limit is None:
                 # Unlimited.
+                continue
+
+            if quota.feature is not None and not features.has(quota.feature, org):
                 continue
 
             # Negative limits in config mean a reject-all quota.

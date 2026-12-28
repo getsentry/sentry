@@ -231,6 +231,9 @@ function CategoryPageControl({
     if (opt.value === DataCategory.INSTALLABLE_BUILD) {
       return organization.features.includes('expose-category-installable-build');
     }
+    if (opt.value === DataCategory.SESSION_ITEM) {
+      return organization.features.includes('sessions-v2-ingest');
+    }
     return true;
   }).map(opt => {
     if ((hasProfiling || hasProfilingStats) && opt.value === DataCategory.PROFILES) {

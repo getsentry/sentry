@@ -1,10 +1,15 @@
 from datetime import datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from django.utils import timezone
 
-from sentry.telemetry_classifiers.datasets.conversations import EVENT_COLUMNS, ConversationDataset
+from sentry.telemetry_classifiers.datasets.conversations import (
+    EVENT_COLUMNS,
+    SESSION_ID,
+    ConversationDataset,
+)
 from sentry.telemetry_classifiers.types import TelemetryInput
+from sentry.testutils.cases import TestCase
 from sentry.utils import json
 from tests.sentry.api.endpoints.test_organization_ai_conversations_base import (
     BaseAIConversationsTestCase,
@@ -121,6 +126,7 @@ class LoadConversationTest(BaseAIConversationsTestCase):
                     **dict.fromkeys(EVENT_COLUMNS),
                     "span_id": first["span_id"],
                     "parent_span": first["parent_span_id"],
+                    "timestamp": ANY,
                     "gen_ai.operation.type": "ai_client",
                     "span.status": "ok",
                     "gen_ai.input.messages": json.dumps(first_input),
@@ -130,6 +136,7 @@ class LoadConversationTest(BaseAIConversationsTestCase):
                     **dict.fromkeys(EVENT_COLUMNS),
                     "span_id": second["span_id"],
                     "parent_span": second["parent_span_id"],
+                    "timestamp": ANY,
                     "gen_ai.operation.type": "ai_client",
                     "span.status": "ok",
                     "gen_ai.input.messages": json.dumps(second_input),
@@ -138,6 +145,7 @@ class LoadConversationTest(BaseAIConversationsTestCase):
                     **dict.fromkeys(EVENT_COLUMNS),
                     "span_id": tool["span_id"],
                     "parent_span": tool["parent_span_id"],
+                    "timestamp": ANY,
                     "gen_ai.operation.type": "tool",
                     "span.status": "internal_error",
                     "gen_ai.tool.name": "run_query",
@@ -212,3 +220,36 @@ class LoadConversationTest(BaseAIConversationsTestCase):
         self.store_ai_span("conversation", self.start, operation_type="ai_client")
 
         assert DATASET.load(self.project, "conversation") is None
+
+
+class LoadConversationSessionIdTest(TestCase):
+    """The span query is mocked, so these don't need Snuba."""
+
+    def _load(self, newest: dict[str, object]) -> TelemetryInput | None:
+        row = {
+            "timestamp": "2026-12-21T12:00:00+00:00",
+            "trace": "1" * 32,
+            "client_sample_rate": 1.0,
+            **newest,
+        }
+        with patch(
+            "sentry.telemetry_classifiers.datasets.conversations.Spans.run_table_query",
+            return_value={"data": [row]},
+        ) as run_table_query:
+            loaded = DATASET.load(self.project, "conversation")
+        kwargs = run_table_query.call_args.kwargs
+        assert SESSION_ID in kwargs["selected_columns"]
+        assert SESSION_ID in kwargs["config"].fields_acl.attributes
+        return loaded
+
+    def test_takes_session_id_from_newest_span(self) -> None:
+        loaded = self._load({SESSION_ID: "6361289d-8b9b-49eb-ad8e-3dd10d34df7f"})
+
+        assert loaded is not None
+        assert loaded.session_id == "6361289d-8b9b-49eb-ad8e-3dd10d34df7f"
+
+    def test_session_id_is_none_without_one(self) -> None:
+        loaded = self._load({SESSION_ID: ""})
+
+        assert loaded is not None
+        assert loaded.session_id is None

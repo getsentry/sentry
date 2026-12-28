@@ -5,6 +5,7 @@ from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -17,6 +18,7 @@ from sentry.ratelimits.config import RateLimitConfig
 from sentry.sentry_metrics.use_case_utils import get_use_case_id
 from sentry.snuba.metrics import DerivedMetricException, QueryDefinition, get_series
 from sentry.snuba.metrics.naming_layer import SessionMetricKey
+from sentry.snuba.metrics.query import DeprecatingMetricsQuery
 from sentry.snuba.metrics.query_builder import parse_field
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
@@ -84,6 +86,23 @@ class OrganizationReleaseHealthDataEndpoint(OrganizationEndpoint):
                     detail="You can not use generic metric public field without operation"
                 )
 
+    def _get_series_from_eap(
+        self, organization: Organization, metrics_query: DeprecatingMetricsQuery
+    ) -> dict[str, Any] | None:
+        """With `organizations:sessions-v2`, session metrics come from EAP. None when the
+        feature is off or EAP cannot answer the query, so metrics answer it."""
+        from sentry.release_health.eap_sessions_rollout import (
+            get_series_eap,
+            is_session_metrics_query,
+        )
+
+        if not features.has("organizations:sessions-v2", organization):
+            return None
+        if not is_session_metrics_query(metrics_query):
+            return None
+        result = get_series_eap(metrics_query, organization.id)
+        return dict(result) if result is not None else None
+
     def get(self, request: Request, organization: Organization) -> Response:
         projects = self.get_projects(request, organization)
         self._validate_fields(request)
@@ -97,6 +116,10 @@ class OrganizationReleaseHealthDataEndpoint(OrganizationEndpoint):
                     paginator_kwargs={"limit": limit, "offset": offset},
                 )
                 metrics_query = query.to_metrics_query()
+                if (eap_data := self._get_series_from_eap(organization, metrics_query)) is not None:
+                    eap_data["groups"] = list(eap_data["groups"])[offset : offset + limit]
+                    eap_data["query"] = query.query
+                    return eap_data
                 data = get_series(
                     projects,
                     metrics_query=metrics_query,
@@ -116,7 +139,6 @@ class OrganizationReleaseHealthDataEndpoint(OrganizationEndpoint):
 
                 # EAP shadow read for session metrics
                 try:
-                    from sentry import features
                     from sentry.release_health.eap_sessions_rollout import (
                         compare_get_series_results,
                         get_series_eap,

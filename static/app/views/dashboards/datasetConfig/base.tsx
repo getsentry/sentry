@@ -34,6 +34,7 @@ import {IssuesConfig} from './issues';
 import {LogsConfig} from './logs';
 import {MobileAppSizeConfig} from './mobileAppSize';
 import {ReleasesConfig} from './releases';
+import {SessionsConfig} from './sessions';
 import {SpansConfig} from './spans';
 import {TraceMetricsConfig} from './traceMetrics';
 import {TransactionsConfig} from './transactions';
@@ -346,7 +347,9 @@ export function getDatasetConfig<T extends WidgetType | undefined>(
               ? typeof TraceMetricsConfig
               : T extends WidgetType.PREPROD_APP_SIZE
                 ? typeof MobileAppSizeConfig
-                : typeof ErrorsConfig;
+                : T extends WidgetType.SESSIONS
+                  ? typeof SessionsConfig
+                  : typeof ErrorsConfig;
 
 export function getDatasetConfig(widgetType?: WidgetType):
   | typeof IssuesConfig
@@ -374,6 +377,8 @@ export function getDatasetConfig(widgetType?: WidgetType):
       return TraceMetricsConfig;
     case WidgetType.PREPROD_APP_SIZE:
       return MobileAppSizeConfig;
+    case WidgetType.SESSIONS:
+      return SessionsConfig;
     case WidgetType.ERRORS:
     case undefined:
       return ErrorsConfig;

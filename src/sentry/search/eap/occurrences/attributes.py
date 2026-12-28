@@ -37,6 +37,12 @@ OCCURRENCE_ATTRIBUTE_DEFINITIONS = {
                 internal_name="attr[trace.span_id]",
                 search_type="string",
             ),
+            # The session the event happened in, from EAP's session_id column.
+            ResolvedAttribute(
+                public_alias="session.id",
+                internal_name="sentry.session_id",
+                search_type="string",
+            ),
             # Event fields
             ResolvedAttribute(
                 public_alias="group_id",

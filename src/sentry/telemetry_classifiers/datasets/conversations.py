@@ -11,7 +11,7 @@ from sentry.ai_monitoring.conversation_query import (
 from sentry.constants import DataCategory
 from sentry.models.project import Project
 from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
-from sentry.search.eap.types import SearchResolverConfig
+from sentry.search.eap.types import FieldsACL, SearchResolverConfig
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
@@ -28,9 +28,21 @@ EVENT_COLUMNS = (
     "span_id",
     "parent_span",
     "gen_ai.operation.type",
+    "gen_ai.request.model",
     *MESSAGE_ATTRIBUTES,
     *TOOL_CALL_FIELDS,
 )
+
+# The session a span happened in. EAP stores it in the item's session_id column.
+SESSION_ID = "sentry.session_id"
+
+# EAP returns the nil UUID for spans that carry no session.
+_NO_SESSION = {"", "0" * 32, "00000000-0000-0000-0000-000000000000"}
+
+
+def _session_id(value: str | None) -> str | None:
+    return None if value is None or value in _NO_SESSION else value
+
 
 # Span columns copied from the newest span onto results, by public alias and EAP attribute name.
 _COPIED_ATTRIBUTES = {
@@ -117,6 +129,7 @@ class ConversationDataset:
                 "timestamp",
                 "trace",
                 "client_sample_rate",
+                SESSION_ID,
                 *_COPIED_ATTRIBUTES,
                 *EVENT_COLUMNS,
             ],
@@ -124,7 +137,9 @@ class ConversationDataset:
             offset=0,
             limit=MAX_SPANS + 1,
             referrer=Referrer.TELEMETRY_CLASSIFIERS_CONVERSATIONS_LOAD.value,
-            config=SearchResolverConfig(auto_fields=False),
+            config=SearchResolverConfig(
+                auto_fields=False, fields_acl=FieldsACL(attributes={SESSION_ID})
+            ),
             sampling_mode="HIGHEST_ACCURACY",
         )
         rows = result["data"]
@@ -139,7 +154,12 @@ class ConversationDataset:
         newest = rows[0]
         return TelemetryInput(
             events=[
-                {column: span.get(column) for column in EVENT_COLUMNS}
+                {
+                    **{column: span.get(column) for column in EVENT_COLUMNS},
+                    # Not shown to the model (processors pick their fields); anchors a verdict
+                    # to the span it is about. See sessions.py.
+                    "timestamp": span.get("timestamp"),
+                }
                 for span in reversed(rows[:MAX_SPANS])
             ],
             truncated=truncated,
@@ -147,6 +167,7 @@ class ConversationDataset:
             timestamp=datetime.fromisoformat(newest["timestamp"]),
             client_sample_rate=newest.get("client_sample_rate") or 1.0,
             conversation_id=entity_id,
+            session_id=_session_id(newest.get(SESSION_ID)),
             copied_attributes={
                 name: value
                 for column, name in _COPIED_ATTRIBUTES.items()

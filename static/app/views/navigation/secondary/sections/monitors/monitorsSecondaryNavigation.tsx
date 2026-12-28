@@ -108,6 +108,24 @@ function MonitorsSecondaryNavigationImpl() {
                   </SecondaryNavigation.Link>
                 </SecondaryNavigation.ListItem>
               </Feature>
+              <Feature features={['sessions-v2']}>
+                <SecondaryNavigation.ListItem>
+                  <SecondaryNavigation.Link
+                    to={`${baseUrl}/session-health/`}
+                    analyticsItemName="monitors_session_health"
+                  >
+                    {t('Session Health')}
+                  </SecondaryNavigation.Link>
+                </SecondaryNavigation.ListItem>
+                <SecondaryNavigation.ListItem>
+                  <SecondaryNavigation.Link
+                    to={`${baseUrl}/session-slos/`}
+                    analyticsItemName="monitors_session_slos"
+                  >
+                    {t('Session SLOs')}
+                  </SecondaryNavigation.Link>
+                </SecondaryNavigation.ListItem>
+              </Feature>
             </SecondaryNavigation.List>
           </SecondaryNavigation.Section>
         </Fragment>

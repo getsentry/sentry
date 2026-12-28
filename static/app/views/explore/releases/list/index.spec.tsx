@@ -581,6 +581,75 @@ describe('ReleasesList', () => {
     expect(screen.queryByText(/hidden projects/)).not.toBeInTheDocument();
   });
 
+  it('shows the Sessions v2 rates and their change from the previous release with sessions-v2', async () => {
+    const sessionsV2Organization = OrganizationFixture({features: ['sessions-v2']});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [
+        {
+          ...ReleaseFixture({version: '2.0.0'}),
+          projects: [{id: 1, name: 'Test', slug: 'test', newGroups: 0}],
+        },
+      ],
+    });
+    const healthV2 = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sessions-v2/releases/`,
+      body: [
+        {
+          release: '2.0.0',
+          projectId: 1,
+          sessions: 100,
+          users: 40,
+          healthyRate: 0.8,
+          crashFreeRate: 0.99,
+          healthyUserRate: 0.75,
+          crashFreeUserRate: 0.98,
+          markers: [{id: '1', name: 'Checkout failed', kind: 'session', rate: 0.08}],
+          classifiers: [],
+          previous: {
+            release: '1.9.0',
+            projectId: 1,
+            sessions: 300,
+            users: 90,
+            healthyRate: 0.97,
+            crashFreeRate: 0.995,
+            healthyUserRate: 0.95,
+            crashFreeUserRate: 0.99,
+            markers: [{id: '1', name: 'Checkout failed', kind: 'session', rate: 0.01}],
+            classifiers: [],
+          },
+        },
+      ],
+    });
+    PageFiltersStore.updateProjects([-1], null);
+    render(<ReleasesList />, {organization: sessionsV2Organization});
+
+    const healthy = await screen.findByTestId('healthy-rate-v2');
+    expect(within(healthy).getByText('80%')).toBeInTheDocument();
+    expect(within(healthy).getByText('−17.0 pts')).toBeInTheDocument();
+    const markers = screen.getByTestId('markers-v2');
+    expect(within(markers).getByText('Checkout failed')).toBeInTheDocument();
+    expect(within(markers).getByText('+7.0 pts')).toBeInTheDocument();
+    expect(screen.getByText('Healthy Sessions')).toBeInTheDocument();
+    expect(healthV2).toHaveBeenCalledWith(
+      `/organizations/${organization.slug}/sessions-v2/releases/`,
+      expect.objectContaining({query: expect.objectContaining({release: ['2.0.0']})})
+    );
+  });
+
+  it('does not ask for Sessions v2 rates without sessions-v2', async () => {
+    const healthV2 = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sessions-v2/releases/`,
+      body: [],
+    });
+    PageFiltersStore.updateProjects([-1], null);
+    render(<ReleasesList />, {organization});
+
+    await screen.findAllByTestId('release-panel');
+    expect(screen.queryByText('Healthy Sessions')).not.toBeInTheDocument();
+    expect(healthV2).not.toHaveBeenCalled();
+  });
+
   it('shows health rows past the first five projects when expanded', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/releases/`,

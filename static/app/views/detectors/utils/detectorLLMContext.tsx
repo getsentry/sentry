@@ -117,6 +117,29 @@ function getDetectorConfig(detector: Detector): Record<string, unknown> {
         query: detector.config.query ?? null,
         thresholds: summarizeConditions(detector.conditionGroup),
       };
+    case 'session_health':
+      return {
+        kind: detector.config.kind,
+        metric: detector.config.metric,
+        markerId: detector.config.markerId ?? null,
+        classifier: detector.config.classifier ?? null,
+        query: detector.config.query ?? null,
+        groupBy: detector.config.groupBy ?? null,
+        objective: detector.config.objective ?? null,
+        thresholds: summarizeConditions(detector.conditionGroup),
+      };
+    case 'flag_rollout_guardrail':
+      return {
+        flag: detector.config.flag,
+        treatment: detector.config.treatment ?? 'true',
+        control: detector.config.control ?? 'false',
+        metric: detector.config.metric,
+        markerId: detector.config.markerId ?? null,
+        cohorts: detector.config.cohorts ?? null,
+        query: detector.config.query ?? null,
+        minZ: detector.config.minZ ?? null,
+        thresholds: summarizeConditions(detector.conditionGroup),
+      };
     case 'error':
     case 'issue_stream':
       // No type-specific configuration. Identity fields still apply.

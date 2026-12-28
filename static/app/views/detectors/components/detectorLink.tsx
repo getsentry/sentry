@@ -38,6 +38,9 @@ import {getMetricDetectorSuffix} from 'sentry/views/detectors/utils/metricDetect
 import {percentThresholdAbsoluteToDelta} from 'sentry/views/detectors/utils/percentThreshold';
 import {scheduleAsText} from 'sentry/views/insights/crons/utils/scheduleAsText';
 
+import {describeFlagGuardrailDetector} from './forms/flagGuardrail/flagGuardrailFormData';
+import {describeSessionHealthDetector} from './forms/sessionHealth/sessionHealthFormData';
+
 type DetectorLinkProps = {detector: Detector; className?: string; openInNewTab?: boolean};
 
 function formatConditionType(condition: MetricCondition) {
@@ -236,6 +239,10 @@ function Details({detector}: {detector: Detector}) {
       return <CronDetectorDetails detector={detector} />;
     case 'preprod_size_analysis':
       return <PreprodDetectorDetails detector={detector} />;
+    case 'session_health':
+      return <DetailItem>{describeSessionHealthDetector(detector)}</DetailItem>;
+    case 'flag_rollout_guardrail':
+      return <DetailItem>{describeFlagGuardrailDetector(detector)}</DetailItem>;
     case 'error':
     case 'issue_stream':
       return null;

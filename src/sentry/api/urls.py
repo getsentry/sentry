@@ -735,6 +735,46 @@ from sentry.service_accounts.endpoints.organization_service_accounts import (
     OrganizationServiceAccountDetailsEndpoint,
     OrganizationServiceAccountIndexEndpoint,
 )
+from sentry.sessions_v2.endpoints.organization_accounts import (
+    OrganizationSessionAccountDetailsEndpoint,
+    OrganizationSessionAccountsEndpoint,
+    OrganizationSessionAccountsStatsEndpoint,
+)
+from sentry.sessions_v2.endpoints.organization_agent_health import (
+    OrganizationAgentHealthPackEndpoint,
+)
+from sentry.sessions_v2.endpoints.organization_flag_guardrails import (
+    OrganizationFlagGuardrailRollbackEndpoint,
+    OrganizationFlagGuardrailsEndpoint,
+)
+from sentry.sessions_v2.endpoints.organization_health_markers import (
+    OrganizationHealthMarkerDetailsEndpoint,
+    OrganizationHealthMarkersEndpoint,
+)
+from sentry.sessions_v2.endpoints.organization_release_health import (
+    OrganizationReleaseAdoptionV2Endpoint,
+    OrganizationReleaseHealthV2Endpoint,
+)
+from sentry.sessions_v2.endpoints.organization_session_regressions import (
+    OrganizationSessionRegressionsEndpoint,
+)
+from sentry.sessions_v2.endpoints.organization_session_slos import (
+    OrganizationSessionSlosEndpoint,
+)
+from sentry.sessions_v2.endpoints.organization_sessions import (
+    OrganizationLiveSessionsEndpoint,
+    OrganizationSessionsV2Endpoint,
+    OrganizationSessionTelemetryEndpoint,
+    OrganizationUserSessionsEndpoint,
+)
+from sentry.sessions_v2.endpoints.organization_usage import OrganizationSessionUsageEndpoint
+from sentry.sessions_v2.endpoints.organization_users import (
+    OrganizationSessionUserClassifiersEndpoint,
+    OrganizationSessionUserDetailsEndpoint,
+    OrganizationSessionUsersEndpoint,
+    OrganizationSessionUsersStatsEndpoint,
+    OrganizationSessionUserTimelineEndpoint,
+)
 from sentry.telemetry_classifiers.endpoints.organization_prebuilt_telemetry_classifiers import (
     OrganizationPrebuiltTelemetryClassifiersEndpoint,
 )
@@ -1905,6 +1945,111 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-ai-conversations",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/$",
+        OrganizationSessionsV2Endpoint.as_view(),
+        name="sentry-api-0-organization-sessions-v2",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/users/$",
+        OrganizationSessionUsersEndpoint.as_view(),
+        name="sentry-api-0-organization-session-users",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/users-stats/$",
+        OrganizationSessionUsersStatsEndpoint.as_view(),
+        name="sentry-api-0-organization-session-users-stats",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/usage/$",
+        OrganizationSessionUsageEndpoint.as_view(),
+        name="sentry-api-0-organization-session-usage",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/accounts/$",
+        OrganizationSessionAccountsEndpoint.as_view(),
+        name="sentry-api-0-organization-session-accounts",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/accounts-stats/$",
+        OrganizationSessionAccountsStatsEndpoint.as_view(),
+        name="sentry-api-0-organization-session-accounts-stats",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/accounts/(?P<account>[^/]+)/$",
+        OrganizationSessionAccountDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-session-account-details",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/agent-health/$",
+        OrganizationAgentHealthPackEndpoint.as_view(),
+        name="sentry-api-0-organization-agent-health-pack",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/users/(?P<user_id>[^/]+)/$",
+        OrganizationSessionUserDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-session-user-details",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/users/(?P<user_id>[^/]+)/timeline/$",
+        OrganizationSessionUserTimelineEndpoint.as_view(),
+        name="sentry-api-0-organization-session-user-timeline",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/users/(?P<user_id>[^/]+)/classifiers/$",
+        OrganizationSessionUserClassifiersEndpoint.as_view(),
+        name="sentry-api-0-organization-session-user-classifiers",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/regressions/$",
+        OrganizationSessionRegressionsEndpoint.as_view(),
+        name="sentry-api-0-organization-session-regressions",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/live/$",
+        OrganizationLiveSessionsEndpoint.as_view(),
+        name="sentry-api-0-organization-live-sessions",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/releases/$",
+        OrganizationReleaseHealthV2Endpoint.as_view(),
+        name="sentry-api-0-organization-sessions-v2-release-health",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/releases/adoption/$",
+        OrganizationReleaseAdoptionV2Endpoint.as_view(),
+        name="sentry-api-0-organization-sessions-v2-release-adoption",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/health-markers/$",
+        OrganizationHealthMarkersEndpoint.as_view(),
+        name="sentry-api-0-organization-health-markers",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/health-markers/(?P<marker_id>[^/]+)/$",
+        OrganizationHealthMarkerDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-health-marker-details",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/slos/$",
+        OrganizationSessionSlosEndpoint.as_view(),
+        name="sentry-api-0-organization-session-slos",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/flag-guardrails/$",
+        OrganizationFlagGuardrailsEndpoint.as_view(),
+        name="sentry-api-0-organization-flag-guardrails",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/flag-guardrails/(?P<detector_id>\d+)/rollback/$",
+        OrganizationFlagGuardrailRollbackEndpoint.as_view(),
+        name="sentry-api-0-organization-flag-guardrail-rollback",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sessions-v2/(?P<session_id>[^/]+)/telemetry/$",
+        OrganizationSessionTelemetryEndpoint.as_view(),
+        name="sentry-api-0-organization-session-telemetry",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/agents/conversations/$",
         OrganizationAIConversationsEndpoint.as_view(),
         name="sentry-api-0-organization-agent-conversations",
@@ -2448,6 +2593,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/users/$",
         OrganizationUsersEndpoint.as_view(),
         name="sentry-api-0-organization-users",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/users/(?P<user_id>[^/]+)/sessions/$",
+        OrganizationUserSessionsEndpoint.as_view(),
+        name="sentry-api-0-organization-user-sessions",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/users/(?P<user_id>[^/]+)/$",

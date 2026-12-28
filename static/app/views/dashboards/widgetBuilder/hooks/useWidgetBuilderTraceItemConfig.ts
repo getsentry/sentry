@@ -1,6 +1,7 @@
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {isSessionsWidgetEnabled} from 'sentry/views/dashboards/datasetConfig/sessions';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
 import {
@@ -43,6 +44,13 @@ export function useWidgetBuilderTraceItemConfig(): TraceItemAttributeConfig {
       traceItemType: TraceItemDataset.TRACEMETRICS,
       enabled: traceMetrics.length > 0 && defined(traceMetrics?.[0]?.name),
       query: hasMultipleMetrics ? undefined : traceMetricFilter,
+    };
+  }
+
+  if (state.dataset === WidgetType.SESSIONS) {
+    return {
+      traceItemType: TraceItemDataset.SESSIONS,
+      enabled: isSessionsWidgetEnabled(organization),
     };
   }
 

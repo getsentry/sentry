@@ -1,4 +1,7 @@
 import {Fragment} from 'react';
+import {IconBuilding} from '@sentry/icons/building';
+import {IconGroup} from '@sentry/icons/group';
+import {IconTimer} from '@sentry/icons/timer';
 
 import {Feature} from 'sentry/components/acl/feature';
 import {t} from 'sentry/locale';
@@ -66,6 +69,11 @@ function ExploreSecondaryNavigationImpl() {
   }
   if (organization.features.includes('session-replay-ui')) {
     navItems.push({label: 'Replays', to: `${baseUrl}/replays/`});
+  }
+  if (organization.features.includes('sessions-v2')) {
+    navItems.push({label: 'Sessions', badge: 'alpha', to: `${baseUrl}/sessions/`});
+    navItems.push({label: 'Users', badge: 'alpha', to: `${baseUrl}/users/`});
+    navItems.push({label: 'Accounts', badge: 'alpha', to: `${baseUrl}/accounts/`});
   }
   navItems.push({label: 'Releases', to: `${baseUrl}/releases/`});
   navItems.push({
@@ -196,6 +204,40 @@ function ExploreSecondaryNavigationImpl() {
                   {t('Replays')}
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
+            </Feature>
+            <Feature features="organizations:sessions-v2">
+              <Fragment>
+                <SecondaryNavigation.ListItem>
+                  <SecondaryNavigation.Link
+                    to={`${baseUrl}/sessions/`}
+                    analyticsItemName="explore_sessions"
+                    leadingItems={<IconTimer />}
+                    trailingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
+                  >
+                    {t('Sessions')}
+                  </SecondaryNavigation.Link>
+                </SecondaryNavigation.ListItem>
+                <SecondaryNavigation.ListItem>
+                  <SecondaryNavigation.Link
+                    to={`${baseUrl}/users/`}
+                    analyticsItemName="explore_users"
+                    leadingItems={<IconGroup />}
+                    trailingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
+                  >
+                    {t('Users')}
+                  </SecondaryNavigation.Link>
+                </SecondaryNavigation.ListItem>
+                <SecondaryNavigation.ListItem>
+                  <SecondaryNavigation.Link
+                    to={`${baseUrl}/accounts/`}
+                    analyticsItemName="explore_accounts"
+                    leadingItems={<IconBuilding />}
+                    trailingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
+                  >
+                    {t('Accounts')}
+                  </SecondaryNavigation.Link>
+                </SecondaryNavigation.ListItem>
+              </Fragment>
             </Feature>
             <SecondaryNavigation.ListItem>
               <SecondaryNavigation.Link

@@ -29,6 +29,7 @@ class ExploreSavedQueryDataset(TypesClass):
     METRICS = 2
     REPLAYS = 3
     AI_CONVERSATIONS = 4
+    USERS = 5
     # This is a temporary dataset to be used for the discover -> explore migration.
     # It will track which queries are generated from discover queries.
     SEGMENT_SPANS = 101
@@ -40,6 +41,7 @@ class ExploreSavedQueryDataset(TypesClass):
         (METRICS, "metrics"),
         (REPLAYS, "replays"),
         (AI_CONVERSATIONS, "ai_conversations"),
+        (USERS, "users"),
     ]
     TYPE_NAMES = [t[1] for t in TYPES]
 
@@ -335,6 +337,7 @@ class TraceItemTypes(TypesClass):
     OCCURRENCES = 8
     REPLAYS = 9
     ENRICHMENT_ATTRIBUTES = 10
+    SESSIONS = 11
 
     TYPES = [
         (SPANS, SupportedTraceItemType.SPANS.value),
@@ -348,6 +351,7 @@ class TraceItemTypes(TypesClass):
         (OCCURRENCES, SupportedTraceItemType.OCCURRENCES.value),
         (REPLAYS, SupportedTraceItemType.REPLAYS.value),
         (ENRICHMENT_ATTRIBUTES, SupportedTraceItemType.ENRICHMENT_ATTRIBUTES.value),
+        (SESSIONS, SupportedTraceItemType.SESSIONS.value),
     ]
     TYPE_NAMES = [t[1] for t in TYPES]
 

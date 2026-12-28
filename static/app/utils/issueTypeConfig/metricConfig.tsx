@@ -82,6 +82,39 @@ export const metricConfig: IssueCategoryConfigMapping = {
     stats: {enabled: false},
     tags: {enabled: false},
   },
+  [IssueType.SESSION_HEALTH_REGRESSION]: {
+    evidence: {title: t('Regression')},
+    pages: {
+      landingPage: Tab.DETAILS,
+      events: {enabled: true},
+      openPeriods: {enabled: false},
+      checkIns: {enabled: false},
+      uptimeChecks: {enabled: false},
+      attachments: {enabled: false},
+      userFeedback: {enabled: false},
+      replays: {enabled: false},
+      tagsTab: {enabled: true},
+    },
+    featureFlags: {enabled: true},
+    // Its events carry the cohort's tags only: the project's highlights would all read --.
+    highlights: {enabled: false},
+  },
+  [IssueType.SESSION_HEALTH]: {
+    evidence: {title: t('Session health')},
+    pages: {
+      landingPage: Tab.DETAILS,
+      events: {enabled: true},
+      openPeriods: {enabled: false},
+      checkIns: {enabled: false},
+      uptimeChecks: {enabled: false},
+      attachments: {enabled: false},
+      userFeedback: {enabled: false},
+      replays: {enabled: false},
+      tagsTab: {enabled: true},
+    },
+    featureFlags: {enabled: true},
+    highlights: {enabled: false},
+  },
   [IssueType.METRIC_ISSUE]: {
     actions: {
       archiveUntilOccurrence: {enabled: false},

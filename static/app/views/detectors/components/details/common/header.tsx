@@ -64,7 +64,9 @@ function DetectorDetailsDefaultActions({
     detector.type === 'monitor_check_in_failure' ||
     detector.type === 'metric_issue' ||
     detector.type === 'uptime_domain_failure' ||
-    detector.type === 'preprod_size_analysis';
+    detector.type === 'preprod_size_analysis' ||
+    detector.type === 'session_health' ||
+    detector.type === 'flag_rollout_guardrail';
 
   return (
     <Fragment>

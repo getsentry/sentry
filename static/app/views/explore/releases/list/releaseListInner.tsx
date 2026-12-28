@@ -7,6 +7,7 @@ import {Pagination} from '@sentry/scraps/pagination';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Panel} from 'sentry/components/panels/panel';
 import {getRelativeSummary} from 'sentry/components/timeRangeSelector/utils';
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
@@ -18,6 +19,7 @@ import type {Project} from 'sentry/types/project';
 import {HealthStatsPeriodOption, type Release} from 'sentry/types/release';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useLocation} from 'sentry/utils/useLocation';
+import {useReleasesHealthV2} from 'sentry/views/explore/releases/sessionsV2/api';
 import {isMobileRelease} from 'sentry/views/explore/releases/utils';
 
 import {ReleaseCard} from './releaseCard';
@@ -70,6 +72,17 @@ export function ReleaseListInner({
     organization,
     releases,
     selection,
+  });
+  // With sessions v2, each release's rates from the session rows and the release
+  // before it; nothing is asked without the feature.
+  const healthV2 = useReleasesHealthV2({
+    releases: releases?.map(({version}) => version) ?? [],
+    params: {
+      project: selection.projects,
+      environment: selection.environments,
+      ...normalizeDateTimeParams(selection.datetime),
+    },
+    enabled: !shouldShowLoadingIndicator && !shouldShowQuickstart,
   });
 
   if (shouldShowLoadingIndicator) {
@@ -137,6 +150,8 @@ export function ReleaseListInner({
                 isTopRelease={index === 0}
                 getHealthData={getHealthData}
                 showReleaseAdoptionStages={showReleaseAdoptionStages}
+                healthV2={healthV2.data}
+                isHealthV2Pending={healthV2.isFetching && !healthV2.data}
               />
             ))}
             <Pagination

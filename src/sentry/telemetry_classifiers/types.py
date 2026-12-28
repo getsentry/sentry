@@ -85,3 +85,6 @@ class TelemetryInput:
     # Attributes of the newest span copied onto the result, by EAP attribute name, so results can be
     # filtered and grouped like the telemetry they were classified from.
     copied_attributes: Mapping[str, str]
+    # The session the newest span happened in (a UUID), so results join sessions on EAP's
+    # session_id column.
+    session_id: str | None = None

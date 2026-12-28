@@ -39,6 +39,12 @@ const DETECTOR_TYPE_CONFIG: Record<DetectorType, DetectorTypeConfig> = {
     path: 'mobile-builds',
     userCreateable: true,
   },
+  session_health: {
+    label: t('Session Health'),
+    path: 'session-health',
+    userCreateable: true,
+  },
+  flag_rollout_guardrail: {label: t('Flag Rollout Guardrail'), userCreateable: true},
 };
 
 export function isValidDetectorType(detectorType: DetectorType) {
@@ -57,6 +63,9 @@ export function detectorTypeIsAvailableForCreation(
     return false;
   }
 
+  if (detectorType === 'session_health' || detectorType === 'flag_rollout_guardrail') {
+    return organization.features.includes('sessions-v2');
+  }
   return (
     detectorType !== 'preprod_size_analysis' ||
     organization.features.includes('preprod-size-monitors-frontend')

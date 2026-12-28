@@ -627,6 +627,9 @@ export function getSavedQueryTraceItemUrl({
   if (savedQuery.dataset === 'ai_conversations') {
     return getConversationsUrlFromSavedQueryUrl({savedQuery, organization});
   }
+  if (savedQuery.dataset === 'users') {
+    return getUsersUrlFromSavedQueryUrl({savedQuery, organization});
+  }
   const traceItemDataset = getSavedQueryTraceItemDataset(savedQuery.dataset);
   const urlFunction = TRACE_ITEM_TO_URL_FUNCTION[traceItemDataset];
   if (urlFunction) {
@@ -667,6 +670,29 @@ function getConversationsUrlFromSavedQueryUrl({
     `/organizations/${organization.slug}/explore/${EXPLORE_AGENTS_SUB_PATH}/`
   );
   return `${basePath}?${queryString}`;
+}
+
+function getUsersUrlFromSavedQueryUrl({
+  savedQuery,
+  organization,
+}: {
+  organization: Organization;
+  savedQuery: SavedQuery;
+}) {
+  const firstQuery = savedQuery.query[0];
+  const queryParams = {
+    query: firstQuery?.query,
+    sort: firstQuery?.orderby || undefined,
+    project: savedQuery.projects,
+    environment: savedQuery.environment,
+    start: normalizeDateTimeString(savedQuery.start),
+    end: normalizeDateTimeString(savedQuery.end),
+    statsPeriod: savedQuery.statsPeriod,
+    id: savedQuery.id,
+    title: savedQuery.name,
+  };
+  const basePath = normalizeUrl(`/organizations/${organization.slug}/explore/users/`);
+  return `${basePath}?${qs.stringify(queryParams, {skipNull: true})}`;
 }
 
 function getReplayUrlFromSavedQueryUrl({
@@ -711,6 +737,7 @@ const TRACE_ITEM_TO_URL_FUNCTION: Record<
   [TraceItemDataset.REPLAYS]: getReplayUrlFromSavedQueryUrl,
   [TraceItemDataset.PROCESSING_ERRORS]: undefined,
   [TraceItemDataset.ERRORS]: undefined,
+  [TraceItemDataset.SESSIONS]: undefined,
 };
 
 /**

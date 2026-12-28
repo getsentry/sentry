@@ -37,7 +37,13 @@ from sentry.interfaces.security import DEFAULT_DISALLOWED_SOURCES
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.projectkey import ProjectKey
-from sentry.quotas.base import RETENTIONS_CONFIG_MAPPING
+from sentry.quotas.base import (
+    RETENTIONS_CONFIG_MAPPING,
+    SESSIONS_V2_CONFIG_KEYS,
+    SESSIONS_V2_INGEST_FEATURE,
+    TrimmingConfigs,
+    get_session_trimming_config,
+)
 from sentry.relay.config.experimental import TimeChecker, add_experimental_config
 from sentry.relay.datascrubbing import get_datascrubbing_settings, get_pii_config
 from sentry.relay.utils import to_camel_case_name
@@ -66,6 +72,7 @@ EXPOSABLE_FEATURES = [
     "organizations:relay-playstation-ingestion",
     "organizations:gpu-crash-symbolication",
     "organizations:browser-report-ingestion",
+    "organizations:sessions-v2-ingest",
     "projects:span-v2-attachment-processing",
     "projects:trace-attachment-processing",
     "projects:relay-client-asn-lookup",
@@ -867,6 +874,7 @@ def _get_project_config(
             exposed_features.append("projects:relay-automatic-json-expansion")
         if exposed_features:
             config["features"] = exposed_features
+    has_sessions_v2_ingest = SESSIONS_V2_INGEST_FEATURE in exposed_features
 
     # NOTE: Omitting dynamicSampling because of a failure increases the number
     # of events forwarded by Relay, because dynamic sampling will stop filtering
@@ -934,7 +942,7 @@ def _get_project_config(
         retentions_config = {
             name: retentions[c].to_object()
             for c, name in RETENTIONS_CONFIG_MAPPING.items()
-            if c in retentions
+            if c in retentions and (has_sessions_v2_ingest or name not in SESSIONS_V2_CONFIG_KEYS)
         }
         if retentions_config:
             config["retentions"] = retentions_config
@@ -942,7 +950,15 @@ def _get_project_config(
     with traces.start_span(
         name="get_trimming_configs", attributes={"sentry.op": "get_trimming_configs"}
     ):
-        trimming_configs = quotas.backend.get_trimming_configs(project.organization)
+        trimming_configs: TrimmingConfigs = {
+            **quotas.backend.get_trimming_configs(project.organization)
+        }
+        if has_sessions_v2_ingest:
+            trimming_configs.setdefault(
+                "session", get_session_trimming_config(project.organization)
+            )
+        else:
+            trimming_configs.pop("session", None)
         if trimming_configs:
             config["trimming"] = trimming_configs
 

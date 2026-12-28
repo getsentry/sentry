@@ -6,6 +6,7 @@ export const DATASET_CHOICES = new Map<WidgetType, string>([
   [WidgetType.SPANS, t('Spans')],
   [WidgetType.LOGS, t('Logs')],
   [WidgetType.TRACEMETRICS, t('Application Metrics')],
+  [WidgetType.SESSIONS, t('Sessions')],
   [WidgetType.RELEASE, t('Releases')],
   [WidgetType.ISSUE, t('Issues')],
 ]);

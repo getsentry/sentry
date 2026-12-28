@@ -8,6 +8,7 @@ import moment from 'moment-timezone';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
+import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Table, COL_WIDTH_MINIMUM, type TableColumnConfig} from '@sentry/scraps/table';
@@ -28,6 +29,7 @@ import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {useFinalizeRelease} from 'sentry/views/explore/releases/components/useFinalizeRelease';
 import type {ReleasesDisplayOption} from 'sentry/views/explore/releases/list/releasesDisplayOptions';
 import type {ReleasesRequestRenderProps} from 'sentry/views/explore/releases/list/releasesRequest';
+import type {ReleaseHealthRow} from 'sentry/views/explore/releases/sessionsV2/api';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 import type {ReleaseSdkVersion} from 'sentry/views/explore/releases/utils/releaseSdkVersionsApiOptions';
 
@@ -66,6 +68,12 @@ type Props = {
   selection: PageFilters;
   showHealthPlaceholders: boolean;
   showReleaseAdoptionStages: boolean;
+  /**
+   * Sessions v2's rates for the page's releases. Undefined without the feature,
+   * and then the card shows today's columns only.
+   */
+  healthV2?: ReleaseHealthRow[];
+  isHealthV2Pending?: boolean;
 };
 
 export function ReleaseCard({
@@ -80,8 +88,11 @@ export function ReleaseCard({
   isTopRelease,
   getHealthData,
   showReleaseAdoptionStages,
+  healthV2,
+  isHealthV2Pending = false,
 }: Props) {
   const user = useUser();
+  const showHealthV2 = healthV2 !== undefined || isHealthV2Pending;
   const options = user ? user.options : null;
 
   const finalizeRelease = useFinalizeRelease();
@@ -235,7 +246,7 @@ export function ReleaseCard({
       <Container borderTopColor={{zero: 'primary', '3xl': 'none'}} flexGrow={1}>
         <ProjectsTable
           aria-label={t('Projects in release %s', formatVersion(version))}
-          columns={getProjectColumns(showReleaseAdoptionStages)}
+          columns={getProjectColumns(showReleaseAdoptionStages, showHealthV2)}
           header={
             <Table.HeaderRow>
               <Table.HeaderCell>{t('Project Slug')}</Table.HeaderCell>
@@ -247,6 +258,28 @@ export function ReleaseCard({
                 <ReleaseCardStatsPeriod location={location} />
               </AdoptionHeaderCell>
               <Table.HeaderCell align="right">{t('Crash Free Rate')}</Table.HeaderCell>
+              {showHealthV2 && (
+                <Table.HeaderCell align="right">
+                  <InfoText
+                    title={t(
+                      'Sessions that neither crashed nor errored, from the per-session rows, compared with the previous release.'
+                    )}
+                  >
+                    {t('Healthy Sessions')}
+                  </InfoText>
+                </Table.HeaderCell>
+              )}
+              {showHealthV2 && (
+                <Table.HeaderCell>
+                  <InfoText
+                    title={t(
+                      'Health markers and classifiers: the share of sessions each flagged (for classifiers, of the sessions they looked at), and its change from the previous release.'
+                    )}
+                  >
+                    {t('Markers')}
+                  </InfoText>
+                </Table.HeaderCell>
+              )}
               <Table.HeaderCell align="right">{t('Crashes')}</Table.HeaderCell>
               <Table.HeaderCell align="right">{t('New Issues')}</Table.HeaderCell>
               <Table.HeaderCell aria-label={t('View release')} />
@@ -289,6 +322,9 @@ export function ReleaseCard({
                   releaseVersion={version}
                   showPlaceholders={showHealthPlaceholders}
                   showReleaseAdoptionStages={showReleaseAdoptionStages}
+                  showHealthV2={showHealthV2}
+                  healthV2={healthV2}
+                  isHealthV2Pending={isHealthV2Pending}
                 />
               );
             })}
@@ -402,7 +438,16 @@ function getSidecardWidthBound(
   return `clamp(${baseline}px, 100% - ${reservedTableWidth}px, 30%)`;
 }
 
-function getProjectColumns(showReleaseAdoptionStages: boolean): TableColumnConfig[] {
+function getProjectColumns(
+  showReleaseAdoptionStages: boolean,
+  showHealthV2: boolean
+): TableColumnConfig[] {
+  const healthV2Columns: TableColumnConfig[] = showHealthV2
+    ? [
+        {key: 'healthyRate', width: {zero: atLeastContent('1fr')}},
+        {key: 'markers', visible: {xl: true}, width: 'minmax(180px, 1.6fr)'},
+      ]
+    : [];
   return [
     {key: 'project', width: `minmax(${COL_WIDTH_MINIMUM}px, 1.2fr)`},
     ...(showReleaseAdoptionStages
@@ -413,6 +458,7 @@ function getProjectColumns(showReleaseAdoptionStages: boolean): TableColumnConfi
       key: 'crashFreeRate',
       width: {zero: atLeastContent('1.4fr'), xl: atLeastContent('1fr')},
     },
+    ...healthV2Columns,
     {
       key: 'crashes',
       visible: {xl: true},

@@ -41,8 +41,25 @@ type LogsTableResponse = TableData | EventsTableData;
 
 const EMPTY_ARRAY: any[] = [];
 
-export function useLogsSeriesQuery(
-  params: WidgetQueryParams & {skipDashboardFilterParens?: boolean}
+type TraceItemWidgetQueryParams = WidgetQueryParams & {
+  skipDashboardFilterParens?: boolean;
+};
+
+export function useLogsSeriesQuery(params: TraceItemWidgetQueryParams) {
+  return useTraceItemSeriesQuery(params, DiscoverDatasets.OURLOGS);
+}
+
+export function useLogsTableQuery(params: TraceItemWidgetQueryParams) {
+  return useTraceItemTableQuery(params, DiscoverDatasets.OURLOGS);
+}
+
+/**
+ * A series widget on an EAP dataset the events-timeseries endpoint reads as it is:
+ * logs, and sessions (see useSessionsWidgetQuery).
+ */
+export function useTraceItemSeriesQuery(
+  params: TraceItemWidgetQueryParams,
+  dataset: DiscoverDatasets
 ): HookWidgetQueryResult {
   const {
     widget,
@@ -56,7 +73,7 @@ export function useLogsSeriesQuery(
   } = params;
 
   const {queue} = useWidgetQueryQueue();
-  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.OURLOGS);
+  const skipCache = useShouldSkipTimeseriesCache(dataset);
 
   const filteredWidget = useMemo(
     () =>
@@ -75,7 +92,7 @@ export function useLogsSeriesQuery(
           filteredWidget,
           queryIndex,
           pageFilters,
-          DiscoverDatasets.OURLOGS,
+          dataset,
           {
             referrer: getReferrer(filteredWidget.displayType),
             widgetInterval,
@@ -136,8 +153,9 @@ export function useLogsSeriesQuery(
   return {...transformedData, ...confidenceInformation};
 }
 
-export function useLogsTableQuery(
-  params: WidgetQueryParams & {skipDashboardFilterParens?: boolean}
+export function useTraceItemTableQuery(
+  params: TraceItemWidgetQueryParams,
+  dataset: DiscoverDatasets
 ): HookWidgetQueryResult {
   const {
     widget,
@@ -168,7 +186,7 @@ export function useLogsTableQuery(
         per_page: limit,
         cursor,
         referrer: getReferrer(filteredWidget.displayType),
-        dataset: DiscoverDatasets.OURLOGS,
+        dataset,
       };
 
       if (query.orderby) {

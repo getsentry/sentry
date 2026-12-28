@@ -38,6 +38,7 @@ export const errorConfig: IssueCategoryConfigMapping = {
     similarIssues: {enabled: true},
     usesIssuePlatform: false,
     issueSummary: {enabled: true},
+    featureFlags: {enabled: true},
   },
 };
 

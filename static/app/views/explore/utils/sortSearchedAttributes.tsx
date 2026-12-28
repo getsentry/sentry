@@ -79,6 +79,7 @@ function getFieldDefinitionType(
       return 'preprod';
     case TraceItemDataset.REPLAYS:
       return 'replay';
+    case TraceItemDataset.SESSIONS:
     case TraceItemDataset.SPANS:
       return 'span';
     case TraceItemDataset.TRACEMETRICS:

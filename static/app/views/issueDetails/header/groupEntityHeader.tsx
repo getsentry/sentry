@@ -6,8 +6,7 @@ import {EventMessage} from 'sentry/components/events/eventMessage';
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
-import type {Group} from 'sentry/types/group';
-import {AI_DETECTED_ISSUE_TYPES} from 'sentry/types/group';
+import {AI_DETECTED_ISSUE_TYPES, IssueType, type Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {getMessage, getTitle} from 'sentry/utils/events';
@@ -40,6 +39,10 @@ export function GroupEntityHeader({
   const userCountPeriod = maxRetentionDays ? `(${maxRetentionDays}d)` : '(30d)';
   const {title: primaryTitle = ''} = getTitle(group);
   const issueTypeConfig = getConfigForIssueType(group, project);
+  // Session health occurrences describe cohorts and carry no user identity.
+  const userCountEnabled =
+    group.issueType !== IssueType.SESSION_HEALTH_REGRESSION &&
+    group.issueType !== IssueType.SESSION_HEALTH;
 
   const metadataItems = useGroupMetadataItems({
     group,
@@ -69,6 +72,7 @@ export function GroupEntityHeader({
           eventCount: group.count,
           location: issueLocation ?? {pathname: baseUrl, query: {}, search: ''},
           userCount: group.userCount,
+          userCountEnabled,
           userCountPeriod,
         }),
       }}

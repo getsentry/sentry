@@ -269,6 +269,7 @@ TRACE_ITEM_TYPE_READ_SCOPES: dict[SupportedTraceItemType, str] = {
     SupportedTraceItemType.ENRICHMENT_ATTRIBUTES: "telemetry:read",
     SupportedTraceItemType.ATTACHMENTS: "attachment:read",
     SupportedTraceItemType.REPLAYS: "replay:read",
+    SupportedTraceItemType.SESSIONS: "telemetry:read",
 }
 
 

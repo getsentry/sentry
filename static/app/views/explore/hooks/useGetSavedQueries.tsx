@@ -123,7 +123,8 @@ export type ReadableSavedQuery = {
     | 'segment_spans'
     | 'metrics'
     | 'replays'
-    | 'ai_conversations';
+    | 'ai_conversations'
+    | 'users';
   dateAdded: string;
   dateUpdated: string;
   id: number;
@@ -392,6 +393,7 @@ const DATASET_LABEL_MAP: Record<ReadableSavedQuery['dataset'], string> = {
   metrics: 'Application Metrics',
   replays: 'Replays',
   ai_conversations: 'Conversations',
+  users: 'Users',
 };
 
 const DATASET_TO_TRACE_ITEM_DATASET_MAP: Record<
@@ -404,6 +406,7 @@ const DATASET_TO_TRACE_ITEM_DATASET_MAP: Record<
   metrics: TraceItemDataset.TRACEMETRICS,
   replays: TraceItemDataset.REPLAYS,
   ai_conversations: TraceItemDataset.SPANS,
+  users: TraceItemDataset.SESSIONS,
 };
 
 export function getSavedQueryDatasetLabel(

@@ -21,6 +21,7 @@ from sentry.snuba.preprod_size import PreprodSize
 from sentry.snuba.processing_errors_rpc import ProcessingErrors
 from sentry.snuba.profile_functions import ProfileFunctions
 from sentry.snuba.replays import Replays
+from sentry.snuba.sessions_rpc import Sessions
 from sentry.snuba.spans_rpc import Spans
 from sentry.snuba.trace_metrics import TraceMetrics
 from sentry.snuba.uptime_results import UptimeResults
@@ -48,6 +49,7 @@ DATASET_OPTIONS = {
     "profileFunctions": functions,
     SupportedTraceItemType.PROFILE_FUNCTIONS.value: ProfileFunctions,
     SupportedTraceItemType.REPLAYS.value: Replays,
+    SupportedTraceItemType.SESSIONS.value: Sessions,
     # Keep the legacy label for clients that still request span metrics.
     "spansMetrics": Spans,
     SupportedTraceItemType.SPANS.value: Spans,
@@ -60,6 +62,7 @@ FEATURE_FLAGGED_DATASETS = {
     SupportedTraceItemType.ENRICHMENT_ATTRIBUTES.value,
     SupportedTraceItemType.OCCURRENCES.value,
     SupportedTraceItemType.REPLAYS.value,
+    SupportedTraceItemType.SESSIONS.value,
 }
 # Labels that we're okay showing to users; not behind a feature flag and not deprecated
 PUBLIC_DATASET_LABELS = sorted(
@@ -75,6 +78,7 @@ RPC_DATASETS = {
     ProcessingErrors,
     ProfileFunctions,
     Replays,
+    Sessions,
     Spans,
     TraceMetrics,
     UptimeResults,

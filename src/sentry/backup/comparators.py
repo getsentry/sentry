@@ -995,6 +995,9 @@ def get_default_comparators() -> dict[str, list[JSONScrubbingComparator]]:
             "telemetry_classifiers.telemetryclassifier": [
                 DateUpdatedComparator("date_updated", "date_added"),
             ],
+            "sessions_v2.healthmarker": [
+                DateUpdatedComparator("date_updated", "date_added"),
+            ],
             "timeseries_annotations.timeseriesannotation": [
                 DateUpdatedComparator("date_updated", "date_added"),
             ],

@@ -153,6 +153,7 @@ export interface Config {
     tracePropagationTargets: string[];
     environment?: string;
     profileSessionSampleRate?: number;
+    sessionsV2?: boolean;
   };
   // sentryMode intends to supersede isSelfHosted,
   // so we can differentiate between "SELF_HOSTED", "SINGLE_TENANT", and "SAAS".

@@ -17,7 +17,8 @@ from snuba_sdk.function import Function
 from snuba_sdk.query import Query
 
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.constants import DataCategory
+from sentry.constants import SESSION_ITEM_DATA_CATEGORY, DataCategory
+from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.release_health.base import AllowedResolution
 from sentry.search.utils import InvalidQuery
@@ -156,6 +157,27 @@ class CategoryDimension(Dimension[DataCategory]):
                 else DataCategory(row["category"])
             )
             row["category"] = category.api_name()
+
+
+# Categories that can only be queried by organizations with a feature.
+CATEGORY_FEATURES: dict[DataCategory, str] = {}
+if SESSION_ITEM_DATA_CATEGORY is not None:
+    CATEGORY_FEATURES[SESSION_ITEM_DATA_CATEGORY] = "organizations:sessions-v2-ingest"
+
+
+def validate_categories_for_organization(
+    categories: Sequence[str], organization: Organization
+) -> None:
+    """
+    Raises ``InvalidField`` for a category filter the organization lacks the feature for.
+    """
+    from sentry import features
+
+    for category in categories:
+        parsed = DataCategory.parse(category)
+        feature = CATEGORY_FEATURES.get(parsed) if parsed is not None else None
+        if feature is not None and not features.has(feature, organization):
+            raise InvalidField(f'Invalid category: "{category}"')
 
 
 class OutcomeDimension(Dimension[Outcome]):

@@ -62,6 +62,7 @@ import {EventTagsDataSection} from './eventTagsDataSection';
 import {Message} from './message';
 import {EventPackageData} from './packageData';
 import {Request} from './request';
+import {SessionHealthSessions} from './sessionHealthSessions';
 import {Template} from './template';
 
 // Only rendered for specific issue types or event data
@@ -159,7 +160,7 @@ export function EventDetailsContent({
       <ErrorBoundary mini>
         <HighlightsIconSummary event={event} group={group} />
       </ErrorBoundary>
-      {issueTypeConfig.tags.enabled && (
+      {issueTypeConfig.tags.enabled && issueTypeConfig.highlights.enabled && (
         <HighlightsDataSection event={event} project={project} />
       )}
       {isMobilePlatform(project.platform) && (
@@ -190,6 +191,7 @@ export function EventDetailsContent({
         </FoldSection>
       )}
       <EventEvidence event={event} group={group} project={project} />
+      <SessionHealthSessions event={event} group={group} project={project} />
       {group.issueType === IssueType.UPTIME_DOMAIN_FAILURE && (
         <LazyLoad
           LazyComponent={LazyUptimeAssertionsSection}

@@ -10,6 +10,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
+import {FlagGuardrailBadge} from 'sentry/components/featureFlags/flagGuardrails';
 import {organizationFlagLogOptions} from 'sentry/components/featureFlags/hooks/useOrganizationFlagLog';
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {useLegacyEventSuspectFlags} from 'sentry/components/issues/suspect/useLegacyEventSuspectFlags';
@@ -19,10 +20,11 @@ import {
 } from 'sentry/components/tables/keyValueTable';
 import {t, tn} from 'sentry/locale';
 import type {Event, FeatureFlag} from 'sentry/types/event';
-import {IssueCategory, type Group} from 'sentry/types/group';
+import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {splitIntoColumns} from 'sentry/utils/array/splitIntoColumns';
+import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
@@ -134,6 +136,7 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
                   {t('Suspect')}
                 </Text>
               )}
+              <FlagGuardrailBadge flag={f.flag} />
             </Flex>
           ),
           actionButton: (
@@ -190,7 +193,7 @@ function BaseEventFeatureFlagList({event, group, project}: EventFeatureFlagSecti
     }
   }, [hasFlags, hydratedFlags.length, organization, project.slug]);
 
-  if (group.issueCategory !== IssueCategory.ERROR) {
+  if (!getConfigForIssueType(group, project).featureFlags.enabled) {
     return null;
   }
 

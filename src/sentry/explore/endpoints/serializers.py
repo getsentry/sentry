@@ -59,7 +59,9 @@ class QueryData(QueryDataOptional):
 class ExploreSavedQueryInput(TypedDict):
     name: str
     projects: list[int] | set[int]
-    dataset: Literal["spans", "logs", "segment_spans", "metrics", "replays", "ai_conversations"]
+    dataset: Literal[
+        "spans", "logs", "segment_spans", "metrics", "replays", "ai_conversations", "users"
+    ]
     query: list[QueryData]
     start: NotRequired[datetime | None]
     end: NotRequired[datetime | None]
@@ -268,7 +270,7 @@ class ExploreSavedQuerySerializer(serializers.Serializer[object, ExploreSavedQue
     dataset = serializers.ChoiceField(
         choices=ExploreSavedQueryDataset.as_text_choices(),
         default=ExploreSavedQueryDataset.get_type_name(ExploreSavedQueryDataset.SPANS),
-        help_text="The dataset you would like to query. Supported values: `spans`, `logs`, `metrics`, `replays`, `ai_conversations`.",
+        help_text="The dataset you would like to query. Supported values: `spans`, `logs`, `metrics`, `replays`, `ai_conversations`, `users`.",
     )
     start = serializers.DateTimeField(
         required=False,

@@ -625,3 +625,158 @@ class TestCompareGetSeriesResults(TestCase):
             tags={"match": "True", "is_null_result": "False"},
             sample_rate=1.0,
         )
+
+
+class TestSessionRowGroupBy(TestCase):
+    """Grouping by an attribute only sessions v2 rows carry reads those rows."""
+
+    def test_request_reads_session_rows(self) -> None:
+        request = _build_eap_timeseries_request(
+            **_default_request_kwargs(
+                fields=[_SESSION_COUNT, _CRASH_FREE_SESSION, _USER_COUNT],
+                raw_groupby=["os.name", "flags.new_checkout"],
+                session_rows=True,
+            )
+        )
+        assert [key.name for key in request.group_by] == ["os.name", "flags.new_checkout"]
+        labels = {expression.label for expression in request.expressions}
+        assert {"sum_session_init", "sum_session_crashed", "uniq_user_all"} <= labels
+        # Bucket attributes are never read from session rows.
+        for expression in request.expressions:
+            aggregation = (
+                expression.conditional_aggregation
+                if expression.HasField("conditional_aggregation")
+                else expression.aggregation
+            )
+            assert aggregation.aggregate == Function.FUNCTION_UNIQ
+            assert aggregation.key.name in ("sentry.session_id", "user.id")
+        assert request.filter.exists_filter.key.name == "session.status"
+
+    def test_request_without_session_rows_reads_buckets(self) -> None:
+        request = _build_eap_timeseries_request(**_default_request_kwargs())
+        assert request.expressions[0].conditional_aggregation.key.name == "session_count"
+        assert not request.HasField("filter")
+
+    @patch("sentry.release_health.eap_sessions_rollout.timeseries_rpc")
+    def test_get_series_groups_by_flag(self, mock_rpc: MagicMock) -> None:
+        query = _make_metrics_query(
+            [(None, "e:sessions/all@none"), (None, "e:sessions/crash_free_rate@ratio")],
+            groupby=["flags.new_checkout"],
+        )
+        query.select[0].alias = "session.all"
+        query.select[1].alias = "session.crash_free_rate"
+        group = {"flags.new_checkout": "true"}
+        mock_rpc.return_value = [
+            TimeSeriesResponse(
+                result_timeseries=[
+                    _make_timeseries("sum_session_init", [4.0], group_by=group),
+                    _make_timeseries("sum_session_crashed", [1.0], group_by=group),
+                ]
+            )
+        ]
+
+        result = _series_result(query)
+
+        request = mock_rpc.call_args[0][0][0]
+        assert request.filter.exists_filter.key.name == "session.status"
+        assert result["groups"] == [
+            {
+                "by": {"flags.new_checkout": "true"},
+                "series": {"session.all": [4.0], "session.crash_free_rate": [0.75]},
+                "totals": {"session.all": 4.0, "session.crash_free_rate": 0.75},
+            }
+        ]
+
+    def test_unknown_groupby_still_unsupported(self) -> None:
+        query = _make_metrics_query([(None, "e:sessions/all@none")], groupby=["transaction"])
+        assert get_series_eap(query, org_id=1) is None
+
+
+class TestSessionRowRatesAndFilters(TestCase):
+    """The rates the Releases pages ask for, and filters by session attributes."""
+
+    @patch("sentry.release_health.eap_sessions_rollout.timeseries_rpc")
+    def test_unhealthy_and_abnormal_rates_from_session_rows(self, mock_rpc: MagicMock) -> None:
+        query = _make_metrics_query(
+            [
+                (None, "e:sessions/all@none"),
+                (None, "e:sessions/unhealthy_rate@ratio"),
+                (None, "e:sessions/abnormal_rate@ratio"),
+            ],
+            groupby=["os.name"],
+        )
+        query.select[0].alias = "session.all"
+        query.select[1].alias = "session.unhealthy_rate"
+        query.select[2].alias = "session.abnormal_rate"
+        group = {"os.name": "Linux"}
+        mock_rpc.return_value = [
+            TimeSeriesResponse(
+                result_timeseries=[
+                    _make_timeseries("sum_session_init", [10.0], group_by=group),
+                    _make_timeseries("sum_session_errored_preaggr", [3.0], group_by=group),
+                    _make_timeseries("sum_session_abnormal", [1.0], group_by=group),
+                ]
+            )
+        ]
+
+        result = _series_result(query)
+
+        assert result["groups"][0]["totals"] == {
+            "session.all": 10.0,
+            "session.unhealthy_rate": 0.3,
+            "session.abnormal_rate": 0.1,
+        }
+
+    def test_filter_by_tag_reads_session_rows(self) -> None:
+        from snuba_sdk import Column, Condition, Function, Op
+
+        query = _make_metrics_query([(None, "e:sessions/all@none")], groupby=["release"])
+        query.where = [
+            Condition(
+                Function("ifNull", [Column("tags[plan]"), ""]),
+                Op.EQ,
+                "pro",
+            ),
+            Condition(Column("release"), Op.IN, ["app@2.0"]),
+        ]
+        with patch("sentry.release_health.eap_sessions_rollout.timeseries_rpc") as mock_rpc:
+            mock_rpc.return_value = [TimeSeriesResponse()]
+            get_series_eap(query, org_id=1)
+
+        request = mock_rpc.call_args[0][0][0]
+        filters = request.filter.and_filter.filters
+        assert filters[0].comparison_filter.key.name == "plan"
+        assert filters[0].comparison_filter.value.val_str == "pro"
+        assert list(filters[1].comparison_filter.value.val_str_array.values) == ["app@2.0"]
+        assert filters[2].exists_filter.key.name == "session.status"
+        # Counted as distinct sessions, never summed bucket counts.
+        assert request.expressions[0].aggregation.key.name == "sentry.session_id"
+
+    def test_has_filter(self) -> None:
+        from snuba_sdk import Column, Condition, Function, Op
+
+        query = _make_metrics_query([(None, "e:sessions/all@none")], groupby=["account.id"])
+        query.where = [
+            Condition(
+                Function(
+                    "ifNull",
+                    [Column("tags[account.id]"), ""],
+                ),
+                Op.NEQ,
+                "",
+            )
+        ]
+        with patch("sentry.release_health.eap_sessions_rollout.timeseries_rpc") as mock_rpc:
+            mock_rpc.return_value = [TimeSeriesResponse()]
+            get_series_eap(query, org_id=1)
+
+        request = mock_rpc.call_args[0][0][0]
+        assert [key.name for key in request.group_by] == ["account.id"]
+        assert request.filter.and_filter.filters[0].exists_filter.key.name == "account.id"
+
+    def test_untranslatable_filter_is_not_answered(self) -> None:
+        from snuba_sdk import Column, Condition, Function, Op
+
+        query = _make_metrics_query([(None, "e:sessions/all@none")], groupby=["os.name"])
+        query.where = [Condition(Function("like", [Column("release"), "1.%"]), Op.EQ, 1)]
+        assert get_series_eap(query, org_id=1) is None

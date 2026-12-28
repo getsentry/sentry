@@ -9,6 +9,7 @@ import {CUSTOMER_DOMAIN, USING_CUSTOMER_DOMAIN} from 'sentry/constants';
  * Prevents misspelling of param keys
  */
 type ParamKeys =
+  | 'account'
   | 'alertId'
   | 'alertType'
   | 'apiKey'

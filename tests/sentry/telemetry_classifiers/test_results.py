@@ -52,6 +52,7 @@ class WriteResultTest(TestCase):
                 "sentry.user.id": "user-123",
             },
             conversation_id="conversation",
+            session_id=None,
             client_sample_rate=0.5,
         )
 
@@ -74,3 +75,16 @@ class WriteResultTest(TestCase):
         )
 
         assert produce.call_args.kwargs["attributes"] == {"sentry.enrichment.frustration": 0.9}
+
+    def test_writes_session_id(self, produce: MagicMock) -> None:
+        session_id = "6361289d-8b9b-49eb-ad8e-3dd10d34df7f"
+
+        write_result(
+            self.classifier,
+            "conversation",
+            replace(SOURCE, session_id=session_id),
+            {"sentry.enrichment.frustration": 0.9},
+            DataCategory.SPAN,
+        )
+
+        assert produce.call_args.kwargs["session_id"] == session_id

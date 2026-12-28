@@ -126,6 +126,7 @@ from sentry.sentry_apps.logic import SentryAppUpdater
 from sentry.sentry_apps.models.sentry_app import SentryApp
 from sentry.service_accounts.models import ServiceAccount
 from sentry.services.nodestore.django.models import Node
+from sentry.sessions_v2.models import HealthMarker
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
 from sentry.snuba.models import QuerySubscriptionDataSourceHandler
@@ -538,6 +539,13 @@ class ExhaustiveFixtures(Fixtures):
                 },
             },
             output_type=TelemetryClassifierOutputType.BINARY,
+            created_by_id=owner_id,
+        )
+        HealthMarker.objects.create(
+            organization=org,
+            project=project,
+            name=f"health-marker-{slug}",
+            query="session.status:crashed",
             created_by_id=owner_id,
         )
         TimeseriesAnnotation.objects.create(

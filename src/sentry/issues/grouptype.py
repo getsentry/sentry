@@ -140,11 +140,12 @@ class GroupTypeRegistry:
             attributes={"sentry.op": "GroupTypeRegistry.get_visible"},
         ) as span:
             released = [gt for gt in self.all() if gt.released]
-            feature_to_grouptype: dict[str, type[GroupType]] = {}
+            # Several group types may be made visible by the same feature.
+            feature_to_grouptype: dict[str, list[type[GroupType]]] = defaultdict(list)
             for gt in self.all():
                 if not gt.released:
                     for fname in gt.build_visible_feature_name():
-                        feature_to_grouptype[fname] = gt
+                        feature_to_grouptype[fname].append(gt)
             batch_features = features.batch_has(
                 list(feature_to_grouptype.keys()), actor=actor, organization=organization
             )
@@ -154,10 +155,10 @@ class GroupTypeRegistry:
                 seen: set[int] = set()
                 for feature, active in feature_results.items():
                     if active:
-                        gt = feature_to_grouptype[feature]
-                        if gt.type_id not in seen:
-                            seen.add(gt.type_id)
-                            enabled.append(gt)
+                        for gt in feature_to_grouptype[feature]:
+                            if gt.type_id not in seen:
+                                seen.add(gt.type_id)
+                                enabled.append(gt)
             span.set_attribute("organization_id", organization.id)
             span.set_attribute("has_batch_features", batch_features is not None)
             span.set_attribute("released", repr(released))

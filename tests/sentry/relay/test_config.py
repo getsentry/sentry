@@ -1721,3 +1721,15 @@ def test_project_config_reads_a_legacy_list_at_v2_from_its_row(
     generic_ids = [f["id"] for f in filter_settings["generic"]["filters"]]
     assert "log-message" not in generic_ids
     assert "trace-metric-name" not in generic_ids
+
+
+@django_db_all
+@cell_silo_test
+def test_project_config_exposes_sessions_v2_ingest(default_project: Project) -> None:
+    cfg = get_project_config(default_project).to_dict()
+    assert "organizations:sessions-v2-ingest" not in (get_path(cfg, "config", "features") or [])
+
+    with Feature({"organizations:sessions-v2-ingest": True}):
+        cfg = get_project_config(default_project).to_dict()
+    # Not validated against Relay's schema: released Relay does not know the feature yet.
+    assert "organizations:sessions-v2-ingest" in get_path(cfg, "config", "features")

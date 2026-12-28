@@ -1906,6 +1906,14 @@ export function buildRoutes(): RouteObject[] {
         path: 'mobile-builds/',
         component: make(() => import('sentry/views/detectors/list/mobileBuild')),
       },
+      {
+        path: 'session-health/',
+        component: make(() => import('sentry/views/detectors/list/sessionHealth')),
+      },
+      {
+        path: 'session-slos/',
+        component: make(() => import('sentry/views/detectors/list/sessionSlos')),
+      },
     ],
   };
 
@@ -2531,6 +2539,44 @@ export function buildRoutes(): RouteObject[] {
       path: 'releases/',
       component: make(() => import('sentry/views/explore/releases/index')),
       children: releaseChildren,
+    },
+    {
+      path: 'sessions/',
+      component: make(() => import('sentry/views/explore/sessions')),
+      children: [
+        {
+          index: true,
+          component: make(() => import('sentry/views/explore/sessions/content')),
+        },
+        {
+          // How much the projects are used: active users, retention, features.
+          path: 'usage/',
+          component: make(() => import('sentry/views/explore/sessions/usage')),
+        },
+      ],
+    },
+    {
+      // One page that switches on `useParams()` {userId?, sessionId?}.
+      path: 'users/',
+      children: [
+        {index: true, component: make(() => import('sentry/views/explore/users'))},
+        {
+          path: 'sessions/:sessionId/',
+          component: make(() => import('sentry/views/explore/users')),
+        },
+        {path: ':userId/', component: make(() => import('sentry/views/explore/users'))},
+      ],
+    },
+    {
+      // Account and tenant health: the accounts sessions belong to, and one account.
+      path: 'accounts/',
+      children: [
+        {index: true, component: make(() => import('sentry/views/explore/accounts'))},
+        {
+          path: ':account/',
+          component: make(() => import('sentry/views/explore/accounts')),
+        },
+      ],
     },
     {
       path: 'logs/',

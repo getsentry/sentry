@@ -5,6 +5,7 @@ import styled from '@emotion/styled';
 import {ATTRIBUTE_SEARCH_METADATA} from '@sentry/conventions/attributes/search';
 import {IconCalendar} from '@sentry/icons/calendar';
 import {IconFix} from '@sentry/icons/fix';
+import {IconStack} from '@sentry/icons/stack';
 import {IconTag} from '@sentry/icons/tag';
 import {IconUser} from '@sentry/icons/user';
 
@@ -47,6 +48,14 @@ import type {
   ConversationUserField,
   ConversationUserIdentity,
 } from 'sentry/views/explore/conversations/utils/conversationUser';
+import {
+  getSessionTelemetryPathname,
+  getUserPathname,
+} from 'sentry/views/explore/sessions/urls';
+import {
+  useConversationSessions,
+  type ConversationSessionLink,
+} from 'sentry/views/explore/users/api';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {
   LLMCosts,
@@ -167,6 +176,14 @@ export function ConversationSummary({
       trackAnalytics('conversations.detail.click-trace-link', {organization}),
   });
 
+  const sessionLinks = useConversationSessions(conversationId);
+  const sessionItems = getSessionItems({
+    hasSessions: organization.features.includes('sessions-v2'),
+    organizationSlug: organization.slug,
+    sessionLinks,
+    user,
+  });
+
   const matchedClassifiers = getMatchedClassifiers(classifiers);
   // An empty array, because the header shows a loading placeholder for a null item.
   const classifierItems: EntityHeaderMetadataItemProps[] =
@@ -208,15 +225,7 @@ export function ConversationSummary({
                 date: new Date(startTimestamp),
                 leadingGraphic: <IconCalendar size="md" variant="muted" />,
               },
-          user
-            ? {
-                type: 'text',
-                label: getUserFieldLabel(user.field),
-                value: user.value,
-                tooltip: getUserTooltip(user),
-                leadingGraphic: <IconUser size="md" variant="muted" />,
-              }
-            : null,
+          ...sessionItems,
           ...classifierItems,
           toolNames.length > 0
             ? {
@@ -284,6 +293,83 @@ export function ConversationSummary({
       }}
     />
   );
+}
+
+/**
+ * The Session and User chips. With sessions v2, the conversation's spans carry
+ * the session they happened in, so the chips link to that session's telemetry
+ * and to the user's sessions. A conversation that continued in a later
+ * session lists every session it touched. Without sessions v2 the user is
+ * plain text, as before.
+ */
+function getSessionItems({
+  hasSessions,
+  organizationSlug,
+  sessionLinks,
+  user,
+}: {
+  hasSessions: boolean;
+  organizationSlug: string;
+  sessionLinks: ConversationSessionLink[];
+  user?: ConversationUserIdentity | null;
+}): EntityHeaderMetadataItemProps[] {
+  const items: EntityHeaderMetadataItemProps[] = [];
+  const [firstSession] = sessionLinks;
+
+  if (sessionLinks.length === 1 && firstSession) {
+    items.push({
+      type: 'link',
+      label: t('Session'),
+      value: firstSession.sessionId.slice(0, 8),
+      tooltip: firstSession.sessionId,
+      to: getSessionTelemetryPathname(organizationSlug, firstSession.sessionId),
+      leadingGraphic: <IconStack size="md" variant="muted" />,
+    });
+  } else if (sessionLinks.length > 1) {
+    items.push({
+      type: 'list',
+      label: t('Sessions'),
+      mode: 'full',
+      leadingGraphic: <IconStack size="md" variant="muted" />,
+      maxVisible: 2,
+      items: sessionLinks.map(link => ({
+        type: 'link',
+        key: link.sessionId,
+        label: t('Session'),
+        value: link.sessionId.slice(0, 8),
+        tooltip: link.sessionId,
+        to: getSessionTelemetryPathname(organizationSlug, link.sessionId),
+      })),
+    });
+  }
+
+  // The real user.id the sessions carry, else the one the spans carry.
+  const sessionUserId = sessionLinks.find(link => link.userId)?.userId ?? null;
+  const userId =
+    sessionUserId ??
+    (hasSessions && user && !user.isScrubbed && user.field === 'user.id'
+      ? user.value
+      : null);
+  if (userId) {
+    items.push({
+      type: 'link',
+      label: t('User'),
+      value: user && !user.isScrubbed ? user.value : userId,
+      tooltip: user ? getUserTooltip(user) : t('User ID'),
+      to: getUserPathname(organizationSlug, userId),
+      leadingGraphic: <IconUser size="md" variant="muted" />,
+    });
+  } else if (user) {
+    items.push({
+      type: 'text',
+      label: getUserFieldLabel(user.field),
+      value: user.value,
+      tooltip: getUserTooltip(user),
+      leadingGraphic: <IconUser size="md" variant="muted" />,
+    });
+  }
+
+  return items;
 }
 
 function getUserFieldLabel(field: ConversationUserField): string {

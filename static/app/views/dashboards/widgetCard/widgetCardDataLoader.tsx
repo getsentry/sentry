@@ -15,6 +15,7 @@ import {IssueWidgetQueries} from './issueWidgetQueries';
 import {LogsWidgetQueries} from './logsWidgetQueries';
 import {MobileAppSizeWidgetQueries} from './mobileAppSizeWidgetQueries';
 import {ReleaseWidgetQueries} from './releaseWidgetQueries';
+import {SessionsWidgetQueries} from './sessionsWidgetQueries';
 import {SpansWidgetQueries} from './spansWidgetQueries';
 import {TraceMetricsWidgetQueries} from './traceMetricsWidgetQueries';
 import {WidgetQueries} from './widgetQueries';
@@ -175,6 +176,22 @@ export function WidgetCardDataLoader({
       >
         {props => <Fragment>{children({...props})}</Fragment>}
       </LogsWidgetQueries>
+    );
+  }
+
+  if (widget.widgetType === WidgetType.SESSIONS) {
+    return (
+      <SessionsWidgetQueries
+        widget={widget}
+        selection={selection}
+        limit={tableItemLimit}
+        onDataFetchStart={onDataFetchStart}
+        onDataFetched={onDataFetched}
+        dashboardFilters={dashboardFilters}
+        widgetInterval={widgetInterval}
+      >
+        {props => <Fragment>{children({...props})}</Fragment>}
+      </SessionsWidgetQueries>
     );
   }
 

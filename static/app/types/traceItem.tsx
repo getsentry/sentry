@@ -9,6 +9,7 @@ export enum TraceItemDataset {
   REPLAYS = 'replays',
   PROCESSING_ERRORS = 'processing_errors',
   ERRORS = 'errors',
+  SESSIONS = 'sessions',
 }
 
 export interface UseTraceItemAttributeBaseProps {

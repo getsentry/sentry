@@ -88,6 +88,7 @@ from sentry.search.eap.ourlogs.definitions import OURLOG_DEFINITIONS
 from sentry.search.eap.preprod_size.definitions import PREPROD_SIZE_DEFINITIONS
 from sentry.search.eap.processing_errors.definitions import PROCESSING_ERROR_DEFINITIONS
 from sentry.search.eap.resolver import SearchResolver
+from sentry.search.eap.sessions.definitions import SESSIONS_DEFINITIONS
 from sentry.search.eap.spans.definitions import SPAN_DEFINITIONS
 from sentry.search.eap.trace_metrics.definitions import TRACE_METRICS_DEFINITIONS
 from sentry.search.eap.types import (
@@ -134,6 +135,7 @@ SUPPORTED_DATASETS = [
     SupportedTraceItemType.TRACEMETRICS.value,
     SupportedTraceItemType.PREPROD.value,
     SupportedTraceItemType.PROCESSING_ERRORS.value,
+    SupportedTraceItemType.SESSIONS.value,
 ]
 
 
@@ -259,6 +261,12 @@ class OrganizationTraceItemAttributesEndpointBase(OrganizationEventsEndpointBase
     ]
 
     def has_feature(self, organization: Organization, request: Request) -> bool:
+        dataset = request.GET.get("dataset") or request.GET.get("itemType")
+        if dataset == SupportedTraceItemType.SESSIONS.value and not features.has(
+            "organizations:sessions-v2", organization, actor=acting_user(request.user)
+        ):
+            return False
+
         batch_features = features.batch_has(
             self.feature_flags, organization=organization, actor=acting_user(request.user)
         )
@@ -305,6 +313,8 @@ def get_column_definitions(item_type: SupportedTraceItemType) -> ColumnDefinitio
         return PREPROD_SIZE_DEFINITIONS
     elif item_type == SupportedTraceItemType.PROCESSING_ERRORS:
         return PROCESSING_ERROR_DEFINITIONS
+    elif item_type == SupportedTraceItemType.SESSIONS:
+        return SESSIONS_DEFINITIONS
 
     raise ValueError(f"Invalid item type: {item_type}")
 
@@ -320,6 +330,8 @@ def resolve_attribute_referrer(item_type: str) -> Referrer:
         return Referrer.API_PREPROD_TAG_KEYS_RPC
     elif item_type == SupportedTraceItemType.PROCESSING_ERRORS.value:
         return Referrer.API_PROCESSING_ERRORS_TAG_KEYS_RPC
+    elif item_type == SupportedTraceItemType.SESSIONS.value:
+        return Referrer.API_SESSIONS_TAG_KEYS_RPC
     else:
         raise ValueError(f"Invalid item type: {item_type}")
 
@@ -335,6 +347,8 @@ def resolve_attribute_values_referrer(item_type: str) -> Referrer:
         return Referrer.API_PREPROD_TAG_VALUES_RPC
     elif item_type == SupportedTraceItemType.PROCESSING_ERRORS.value:
         return Referrer.API_PROCESSING_ERRORS_TAG_VALUES_RPC
+    elif item_type == SupportedTraceItemType.SESSIONS.value:
+        return Referrer.API_SESSIONS_TAG_VALUES_RPC
     else:
         raise ValueError(f"Invalid item type: {item_type}")
 

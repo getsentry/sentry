@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconFire} from '@sentry/icons/fire';
 import {IconWarning} from '@sentry/icons/warning';
@@ -5,7 +6,7 @@ import type {Location} from 'history';
 
 import {Tag} from '@sentry/scraps/badge';
 import {LinkButton} from '@sentry/scraps/button';
-import {Container, Flex, Grid} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
@@ -26,6 +27,16 @@ import type {Release, ReleaseProject} from 'sentry/types/release';
 import {defined} from 'sentry/utils/defined';
 import {ReleasesDisplayOption} from 'sentry/views/explore/releases/list/releasesDisplayOptions';
 import type {ReleasesRequestRenderProps} from 'sentry/views/explore/releases/list/releasesRequest';
+import {
+  findReleaseHealth,
+  type ReleaseHealthRow,
+} from 'sentry/views/explore/releases/sessionsV2/api';
+import {
+  formatRate,
+  getReleaseSessionsTarget,
+  RateDelta,
+  RateWithDelta,
+} from 'sentry/views/explore/releases/sessionsV2/common';
 import {
   ADOPTION_STAGE_LABELS,
   displayCrashFreePercent,
@@ -64,7 +75,119 @@ type Props = {
   showPlaceholders: boolean;
   showReleaseAdoptionStages: boolean;
   adoptionStages?: Release['adoptionStages'];
+  healthV2?: ReleaseHealthRow[];
+  isHealthV2Pending?: boolean;
+  showHealthV2?: boolean;
 };
+
+/**
+ * The markers and classifiers shown in a row: those whose rate moved most from
+ * the previous release, or the highest rates without one.
+ */
+const MAX_ROW_MARKERS = 3;
+
+function topMarkers(row: ReleaseHealthRow) {
+  const previousRates = new Map<string, number | null>([
+    ...(row.previous?.markers.map(m => [`m:${m.id}`, m.rate] as const) ?? []),
+    ...(row.previous?.classifiers.map(c => [`c:${c.attribute}`, c.rate] as const) ?? []),
+  ]);
+  const rates = [
+    ...row.markers.map(m => ({key: `m:${m.id}`, name: m.name, rate: m.rate})),
+    ...row.classifiers.map(c => ({key: `c:${c.attribute}`, name: c.name, rate: c.rate})),
+  ].filter(item => (item.rate ?? 0) > 0 || (previousRates.get(item.key) ?? 0) > 0);
+  const score = (item: {key: string; rate: number | null}) => {
+    const previous = previousRates.get(item.key);
+    return previous === undefined || previous === null
+      ? (item.rate ?? 0)
+      : (item.rate ?? 0) - previous;
+  };
+  return rates
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, MAX_ROW_MARKERS)
+    .map(item => ({...item, previous: previousRates.get(item.key)}));
+}
+
+function HealthV2Cells({
+  row,
+  isPending,
+  organization,
+  projectId,
+  releaseVersion,
+}: {
+  isPending: boolean;
+  organization: Organization;
+  projectId: number;
+  releaseVersion: string;
+  row: ReleaseHealthRow | undefined;
+}) {
+  if (isPending) {
+    return (
+      <Fragment>
+        <Table.RowCell justify="end">
+          <Placeholder width="60px" height="15px" />
+        </Table.RowCell>
+        <Table.RowCell>
+          <Placeholder width="120px" height="15px" />
+        </Table.RowCell>
+      </Fragment>
+    );
+  }
+  if (!row) {
+    return (
+      <Fragment>
+        <Table.RowCell justify="end">
+          <NotAvailable />
+        </Table.RowCell>
+        <Table.RowCell>
+          <NotAvailable />
+        </Table.RowCell>
+      </Fragment>
+    );
+  }
+  const markers = topMarkers(row);
+  return (
+    <Fragment>
+      <Table.RowCell justify="end" data-test-id="healthy-rate-v2">
+        <Stack align="end" gap="2xs">
+          <Link
+            to={getReleaseSessionsTarget(organization.slug, releaseVersion, {projectId})}
+          >
+            <Text tabular>{formatRate(row.healthyRate)}</Text>
+          </Link>
+          <RateDelta
+            current={row.healthyRate}
+            previous={row.previous?.healthyRate}
+            previousRelease={row.previous?.release}
+            higherIsBetter
+          />
+        </Stack>
+      </Table.RowCell>
+      <Table.RowCell data-test-id="markers-v2">
+        {markers.length === 0 ? (
+          <Text size="sm" variant="muted">
+            {t('None flagged')}
+          </Text>
+        ) : (
+          <Stack gap="2xs" minWidth="0">
+            {markers.map(marker => (
+              <Flex key={marker.key} gap="sm" align="baseline" minWidth="0">
+                <Text size="sm" ellipsis>
+                  {marker.name}
+                </Text>
+                <RateWithDelta
+                  current={marker.rate}
+                  previous={marker.previous}
+                  previousRelease={row.previous?.release}
+                  higherIsBetter={false}
+                />
+              </Flex>
+            ))}
+          </Stack>
+        )}
+      </Table.RowCell>
+    </Fragment>
+  );
+}
 
 export function ReleaseCardProjectRow({
   activeDisplay,
@@ -78,6 +201,9 @@ export function ReleaseCardProjectRow({
   releaseVersion,
   showPlaceholders,
   showReleaseAdoptionStages,
+  healthV2,
+  isHealthV2Pending = false,
+  showHealthV2 = false,
 }: Props) {
   const theme = useResolvedTheme();
   const {id, newGroups} = project;
@@ -185,6 +311,16 @@ export function ReleaseCardProjectRow({
           <NotAvailable />
         )}
       </Table.RowCell>
+
+      {showHealthV2 && (
+        <HealthV2Cells
+          row={findReleaseHealth(healthV2, releaseVersion, Number(id))}
+          isPending={isHealthV2Pending}
+          organization={organization}
+          projectId={Number(id)}
+          releaseVersion={releaseVersion}
+        />
+      )}
 
       <Table.RowCell justify="end">
         {showPlaceholders ? (

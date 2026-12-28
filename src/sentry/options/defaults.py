@@ -1646,6 +1646,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Local development only: rule-based fakes answer instead of Seer's models.
+register(
+    "telemetry-classifiers.fake-inference.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_NOSTORE,
+)
+
 # Organizations whose telemetry classifiers aren't processed.
 register(
     "telemetry-classifiers.killswitch-organization-ids",
@@ -2235,6 +2243,55 @@ register(
     "project-abuse-quota.span-limit",
     type=Int,
     default=0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Session items per second, with `organizations:sessions-v2-ingest`.
+register(
+    "project-abuse-quota.session-item-limit",
+    type=Int,
+    default=0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "organization-abuse-quota.session-item-limit",
+    type=Int,
+    default=0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Relay's `trimming.session`; an organization option of the same name overrides them.
+register(
+    "sessions-v2.trimming.max-size",
+    type=Int,
+    default=8 * 1024,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "sessions-v2.trimming.max-attributes",
+    type=Int,
+    default=64,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# True reads each session's last state by grouping the raw updates (capped at 100,000 sessions)
+# instead of from Snuba's last-state item type.
+register(
+    "sessions-v2.query.two-step-fallback",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# The Usage view reads Snuba's `eap_session_user_days` aggregate when it filters only on release
+# and environment.
+register(
+    "sessions-v2.usage.user-days-aggregate",
+    type=Bool,
+    default=True,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Sentry's own frontend sends Sessions v2. An option: the SDK starts before the organization loads.
+register(
+    "sessions-v2.sentry-frontend.enabled",
+    type=Bool,
+    default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 

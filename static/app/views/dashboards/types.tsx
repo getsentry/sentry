@@ -70,6 +70,7 @@ export enum WidgetType {
   LOGS = 'logs',
   TRACEMETRICS = 'tracemetrics',
   PREPROD_APP_SIZE = 'preprod-app-size',
+  SESSIONS = 'sessions',
 }
 
 export const WIDGET_TYPE_TO_SAVED_QUERY_DATASET: Partial<

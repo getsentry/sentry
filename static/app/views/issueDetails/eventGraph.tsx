@@ -22,7 +22,7 @@ import type {
   ReactEchartsRef,
 } from 'sentry/types/echarts';
 import type {Event} from 'sentry/types/event';
-import type {Group} from 'sentry/types/group';
+import {IssueType, type Group} from 'sentry/types/group';
 import type {EventsStats} from 'sentry/types/organization';
 import type {ReleaseMetaBasic} from 'sentry/types/release';
 import type {EventView} from 'sentry/utils/discover/eventView';
@@ -454,6 +454,10 @@ export function EventGraph({
   }
 
   const isLoading = isLoadingStats || isPendingUniqueUsersCount;
+  // Session health occurrences describe cohorts and carry no user identity.
+  const userCountEnabled =
+    group.issueType !== IssueType.SESSION_HEALTH_REGRESSION &&
+    group.issueType !== IssueType.SESSION_HEALTH;
 
   return (
     <Grid columns="auto 1fr" {...styleProps}>
@@ -462,7 +466,7 @@ export function EventGraph({
           {isLoading ? (
             <Fragment>
               <GraphButton disabled label={t('Events')} />
-              <GraphButton disabled label={t('Users')} />
+              {userCountEnabled && <GraphButton disabled label={t('Users')} />}
             </Fragment>
           ) : (
             <Fragment>
@@ -472,12 +476,14 @@ export function EventGraph({
                 label={tn('Event', 'Events', eventCount)}
                 count={String(eventCount)}
               />
-              <GraphButton
-                onClick={() => setVisibleSeries(EventGraphSeries.USER)}
-                disabled={visibleSeries === EventGraphSeries.USER}
-                label={tn('User', 'Users', userCount)}
-                count={String(userCount)}
-              />
+              {userCountEnabled && (
+                <GraphButton
+                  onClick={() => setVisibleSeries(EventGraphSeries.USER)}
+                  disabled={visibleSeries === EventGraphSeries.USER}
+                  label={tn('User', 'Users', userCount)}
+                  count={String(userCount)}
+                />
+              )}
             </Fragment>
           )}
         </SummaryContainer>

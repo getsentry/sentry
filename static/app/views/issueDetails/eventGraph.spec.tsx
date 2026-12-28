@@ -9,6 +9,7 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {IssueCategory, IssueType} from 'sentry/types/group';
 
 import {EventDetailsHeader} from './eventDetailsHeader';
 import {EventGraph} from './eventGraph';
@@ -110,6 +111,46 @@ describe('EventGraph', () => {
     expect(eventsToggle).toBeDisabled();
     expect(usersToggle).toBeEnabled();
   });
+
+  it.each([IssueType.SESSION_HEALTH_REGRESSION, IssueType.SESSION_HEALTH])(
+    'hides the unavailable users summary for %s issues',
+    async issueType => {
+      const sessionHealthGroup = GroupFixture({
+        issueCategory: IssueCategory.METRIC,
+        issueType,
+        userCount: 0,
+      });
+      render(
+        <GroupDataContextProvider
+          group={sessionHealthGroup}
+          project={sessionHealthGroup.project}
+        >
+          <EventGraph {...defaultProps} group={sessionHealthGroup} />
+        </GroupDataContextProvider>,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {
+              pathname: '/organizations/org-slug/issues/group-id/',
+              query: {statsPeriod: '14d'},
+            },
+          },
+        }
+      );
+
+      expect(
+        screen.queryByRole('button', {name: 'Toggle graph series - Users'})
+      ).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', {name: 'Toggle graph series - Events'})
+        ).toHaveTextContent('444')
+      );
+      expect(
+        screen.queryByRole('button', {name: 'Toggle graph series - Users'})
+      ).not.toBeInTheDocument();
+    }
+  );
 
   it('renders the graph using a discover event stats query', async () => {
     render(

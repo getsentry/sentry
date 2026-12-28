@@ -87,7 +87,9 @@ export type DetectorType =
   | 'monitor_check_in_failure'
   | 'uptime_domain_failure'
   | 'issue_stream'
-  | 'preprod_size_analysis';
+  | 'preprod_size_analysis'
+  | 'session_health'
+  | 'flag_rollout_guardrail';
 
 /**
  * Configuration for static/threshold-based detection
@@ -196,6 +198,81 @@ export interface PreprodDetector extends BaseDetector {
   readonly type: 'preprod_size_analysis';
 }
 
+export type SessionHealthMetric =
+  | 'marker_rate'
+  | 'healthy_rate'
+  | 'crash_free_rate'
+  | 'classifier_rate';
+
+/**
+ * A session health monitor: an alert on a health marker's rate (or the healthy,
+ * crash-free or classifier rate), or a session-based SLO. See
+ * `src/sentry/sessions_v2/monitors.py`.
+ */
+export interface SessionHealthDetectorConfig {
+  kind: 'alert' | 'slo';
+  metric: SessionHealthMetric;
+  alertOn?: 'burn_rate' | 'budget_consumed';
+  classifier?: string;
+  detection?: 'static' | 'anomaly';
+  environment?: string | null;
+  groupBy?: string | null;
+  markerId?: string;
+  minSessions?: number;
+  objective?: number;
+  query?: string;
+  sloWindowDays?: number;
+  timeWindow?: number;
+}
+
+export interface SessionHealthDetector extends BaseDetector {
+  readonly conditionGroup: MetricConditionGroup | null;
+  readonly config: SessionHealthDetectorConfig;
+  readonly type: 'session_health';
+}
+
+export interface SessionHealthDetectorUpdatePayload extends BaseDetectorUpdatePayload {
+  conditionGroup: {
+    conditions: Array<Omit<MetricCondition, 'id'>>;
+    logicType: DataConditionGroupLogicType;
+  };
+  config: SessionHealthDetectorConfig;
+  type: 'session_health';
+}
+
+/**
+ * A flag rollout guardrail: flag-on against flag-off sessions in the same
+ * release and cohort. See `src/sentry/sessions_v2/flag_guardrail.py`.
+ */
+export interface FlagGuardrailDetectorConfig {
+  flag: string;
+  metric: Exclude<SessionHealthMetric, 'classifier_rate'>;
+  cohorts?: string[];
+  control?: string;
+  environment?: string | null;
+  markerId?: string;
+  minSessions?: number;
+  minZ?: number;
+  query?: string;
+  timeWindow?: number;
+  treatment?: string;
+}
+
+export interface FlagGuardrailDetector extends BaseDetector {
+  readonly conditionGroup: MetricConditionGroup | null;
+  readonly config: FlagGuardrailDetectorConfig;
+  readonly type: 'flag_rollout_guardrail';
+}
+
+export interface FlagGuardrailDetectorUpdatePayload extends BaseDetectorUpdatePayload {
+  conditionGroup: {
+    conditions: Array<Omit<MetricCondition, 'id'>>;
+    logicType: DataConditionGroupLogicType;
+  };
+  config: FlagGuardrailDetectorConfig;
+  type: 'flag_rollout_guardrail';
+}
+
 export type Detector =
   | MetricDetector
   | UptimeDetector
@@ -203,7 +280,9 @@ export type Detector =
   | ErrorDetector
   | IssueStreamDetector
   | AllProjectsDetector
-  | PreprodDetector;
+  | PreprodDetector
+  | SessionHealthDetector
+  | FlagGuardrailDetector;
 
 interface UpdateConditionGroupPayload {
   conditions: Array<Omit<MetricCondition, 'id'>>;

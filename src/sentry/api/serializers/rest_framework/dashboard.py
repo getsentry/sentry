@@ -174,6 +174,7 @@ DATASET_CONFIG: dict[int, DatasetConfig] = {
     },
     DashboardWidgetTypes.METRICS: {"supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES},
     DashboardWidgetTypes.LOGS: {"supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES},
+    DashboardWidgetTypes.SESSIONS: {"supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES},
     DashboardWidgetTypes.ISSUE: {
         "supported_display_types": frozenset(
             {
@@ -630,7 +631,8 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         allow_null=True,
         help_text=(
             "Dataset the widget queries: `spans` for most widgets, `error-events` for errors, "
-            "`logs`, `tracemetrics` for application metrics, or `issue` for issues. `discover` "
+            "`logs`, `tracemetrics` for application metrics, `sessions` for session rates such "
+            "as `healthy_rate()`, or `issue` for issues. `discover` "
             "and `transaction-like` are deprecated. Text widgets have none."
         ),
     )
@@ -864,6 +866,15 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # missing for partial updates (use existing) or default in create_widget.
         if "widget_type" in data:
             data["widget_type"] = self._validate_widget_type(data)
+
+        if data.get("widget_type") == DashboardWidgetTypes.SESSIONS and not features.has(
+            "organizations:sessions-v2",
+            self.context["organization"],
+            actor=self.context["request"].user,
+        ):
+            raise serializers.ValidationError(
+                {"widget_type": "The sessions dataset isn't available for this organization."}
+            )
 
         if not data.get("id") and data.get("widget_type") == DashboardWidgetTypes.TRANSACTION_LIKE:
             raise serializers.ValidationError(

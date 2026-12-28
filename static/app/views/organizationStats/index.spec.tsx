@@ -415,6 +415,39 @@ describe('OrganizationStats', () => {
     expect(screen.getByRole('option', {name: 'Profiles (legacy)'})).toBeInTheDocument();
   });
 
+  it('shows session items as their own category only with sessions-v2-ingest', async () => {
+    render(<OrganizationStats />, {
+      organization: OrganizationFixture({features: ['team-insights']}),
+    });
+    await userEvent.click(await screen.findByText('Category'));
+    expect(screen.queryByRole('option', {name: 'Session Items'})).not.toBeInTheDocument();
+  });
+
+  it('queries the session_item category with sessions-v2-ingest', async () => {
+    const newOrg = OrganizationFixture({
+      features: ['team-insights', 'sessions-v2-ingest'],
+    });
+    render(<OrganizationStats />, {
+      organization: newOrg,
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/stats/',
+          query: {dataCategory: DATA_CATEGORY_INFO.session_item.plural},
+        },
+      },
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Category Session Items'})
+    ).toBeInTheDocument();
+    expect(mockRequest).toHaveBeenCalledWith(
+      endpoint,
+      expect.objectContaining({
+        query: expect.objectContaining({category: ['session_item']}),
+      })
+    );
+  });
+
   it('shows both profile hours without continuous-profiling feature', async () => {
     const newOrg = OrganizationFixture({features: ['team-insights']});
 

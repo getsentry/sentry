@@ -25,6 +25,7 @@ import {getPaginationProps} from 'sentry/utils/pagination';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {FlagGuardrailsPanel} from 'sentry/views/explore/sessions/flagGuardrails';
 import {
   makeDistributionsDrawerLocation,
   useDistributionsDrawerTagKey,
@@ -82,6 +83,11 @@ export function FlagDetailsDrawerContent({group}: Props) {
 
   return (
     <Fragment>
+      {tagKey ? (
+        <Container flexShrink={0} marginBottom="2xl">
+          <FlagGuardrailsPanel flag={tagKey} />
+        </Container>
+      ) : null}
       <Container flexShrink={0} minWidth="min-content">
         <Table
           aria-label={t('Feature flag audit logs')}

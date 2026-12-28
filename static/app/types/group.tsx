@@ -233,6 +233,10 @@ export enum IssueType {
   // Metric Issues
   METRIC_ISSUE = 'metric_issue',
 
+  // Sessions
+  SESSION_HEALTH_REGRESSION = 'session_health_regression',
+  SESSION_HEALTH = 'session_health',
+
   // Detectors
   QUERY_INJECTION_VULNERABILITY = 'query_injection_vulnerability',
 
@@ -315,6 +319,10 @@ export enum IssueTitle {
   // Metric Issues
   METRIC_ISSUE = 'Issue Detected by Metric Monitor',
 
+  // Sessions
+  SESSION_HEALTH_REGRESSION = 'Session Health Regression',
+  SESSION_HEALTH = 'Session Health',
+
   // Monitors
   MONITOR_CHECK_IN_FAILURE = 'Missed or Failed Cron Check-In',
 
@@ -374,6 +382,8 @@ const ISSUE_TYPE_TO_ISSUE_TITLE: Partial<Record<string, IssueTitle>> = {
   replay_hydration_error: IssueTitle.REPLAY_HYDRATION_ERROR,
 
   metric_issue: IssueTitle.METRIC_ISSUE,
+  session_health_regression: IssueTitle.SESSION_HEALTH_REGRESSION,
+  session_health: IssueTitle.SESSION_HEALTH,
 
   monitor_check_in_failure: IssueTitle.MONITOR_CHECK_IN_FAILURE,
   uptime_domain_failure: IssueTitle.UPTIME_DOMAIN_FAILURE,
@@ -437,6 +447,8 @@ const OCCURRENCE_TYPE_TO_ISSUE_TYPE: Record<number, IssueType> = {
   11001: IssueType.PREPROD_STATIC,
   11002: IssueType.PREPROD_DELTA,
   11003: IssueType.PREPROD_SIZE_ANALYSIS,
+  12001: IssueType.SESSION_HEALTH_REGRESSION,
+  12002: IssueType.SESSION_HEALTH,
 };
 
 /**

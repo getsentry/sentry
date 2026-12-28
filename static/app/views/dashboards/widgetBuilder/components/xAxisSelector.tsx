@@ -80,7 +80,8 @@ export function WidgetBuilderXAxisSelector() {
   const isEAPDataset =
     state.dataset === WidgetType.SPANS ||
     state.dataset === WidgetType.LOGS ||
-    state.dataset === WidgetType.TRACEMETRICS;
+    state.dataset === WidgetType.TRACEMETRICS ||
+    state.dataset === WidgetType.SESSIONS;
 
   const isLoading = isEAPDataset && (isLoadingStringTags || isLoadingNumericTags);
 

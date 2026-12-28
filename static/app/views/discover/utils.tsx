@@ -68,7 +68,8 @@ function widgetTypeUsesDisplayTypeDirectly(widgetType: WidgetType | undefined) {
   return (
     widgetType === WidgetType.SPANS ||
     widgetType === WidgetType.LOGS ||
-    widgetType === WidgetType.TRACEMETRICS
+    widgetType === WidgetType.TRACEMETRICS ||
+    widgetType === WidgetType.SESSIONS
   );
 }
 

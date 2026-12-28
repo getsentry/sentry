@@ -83,6 +83,9 @@ class DetectorType(StrEnum):
     PERFORMANCE_LARGE_HTTP_PAYLOAD = "performance_large_http_payload"
     QUERY_INJECTION_VULNERABILITY = "query_injection_vulnerability"
     ANOMALY_DETECTION = "anomaly_detection"
+    SESSION_HEALTH_REGRESSION = "session_health_regression"
+    SESSION_HEALTH = "session_health"
+    FLAG_ROLLOUT_GUARDRAIL = "flag_rollout_guardrail"
 
 
 class WorkflowType(StrEnum):

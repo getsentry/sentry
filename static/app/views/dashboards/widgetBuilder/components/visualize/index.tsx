@@ -196,7 +196,8 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
     if (
       state.dataset !== WidgetType.SPANS &&
       state.dataset !== WidgetType.LOGS &&
-      state.dataset !== WidgetType.TRACEMETRICS
+      state.dataset !== WidgetType.TRACEMETRICS &&
+      state.dataset !== WidgetType.SESSIONS
     ) {
       return [];
     }
@@ -297,7 +298,8 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
     if (
       state.dataset === WidgetType.SPANS ||
       state.dataset === WidgetType.LOGS ||
-      state.dataset === WidgetType.TRACEMETRICS
+      state.dataset === WidgetType.TRACEMETRICS ||
+      state.dataset === WidgetType.SESSIONS
     ) {
       return datasetConfig.getTableFieldOptions(
         organization,
@@ -395,6 +397,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
       state.dataset === WidgetType.SPANS ||
       state.dataset === WidgetType.LOGS ||
       state.dataset === WidgetType.TRACEMETRICS ||
+      state.dataset === WidgetType.SESSIONS ||
       state.dataset === WidgetType.RELEASE
     ) {
       return [];
@@ -439,7 +442,8 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
     if (
       state.dataset === WidgetType.SPANS ||
       state.dataset === WidgetType.LOGS ||
-      state.dataset === WidgetType.TRACEMETRICS
+      state.dataset === WidgetType.TRACEMETRICS ||
+      state.dataset === WidgetType.SESSIONS
     ) {
       return {
         type: 'trace' as const,

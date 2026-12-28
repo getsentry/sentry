@@ -14,6 +14,9 @@ export function getDetectorEnvironment(detector: Detector): string | null {
     case 'monitor_check_in_failure':
       // Crons can have multiple environments
       return null;
+    case 'session_health':
+    case 'flag_rollout_guardrail':
+      return detector.config.environment ?? null;
     case 'error':
     case 'issue_stream':
     case 'preprod_size_analysis':

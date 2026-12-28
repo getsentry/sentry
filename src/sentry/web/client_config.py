@@ -520,6 +520,7 @@ class _ClientConfig:
                 "whitelistUrls": self.allow_list,
                 "allowUrls": self.allow_list,
                 "tracePropagationTargets": settings.SENTRY_FRONTEND_TRACE_PROPAGATION_TARGETS or [],
+                "sessionsV2": options.get("sessions-v2.sentry-frontend.enabled"),
             },
             "demoMode": is_demo_mode_enabled() and is_demo_user(self.user),
             "enableAnalytics": settings.ENABLE_ANALYTICS,

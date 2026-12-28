@@ -877,6 +877,22 @@ describe('groupEventDetails', () => {
     expect(screen.getByText("There's nothing here...")).toBeInTheDocument();
   });
 
+  it('renders tags but no highlights for session health issues', async () => {
+    const props = makeDefaultMockData();
+    const group = GroupFixture({
+      issueCategory: IssueCategory.METRIC,
+      issueType: IssueType.SESSION_HEALTH,
+    });
+    mockGroupApis(props.organization, props.project, group, props.event);
+    render(<GroupEventDetailsWithProvider groupId={group.id} />, {
+      organization: props.organization,
+      initialRouterConfig: props.initialRouterConfig,
+    });
+
+    expect(await screen.findByRole('region', {name: 'Tags'})).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'Highlights'})).not.toBeInTheDocument();
+  });
+
   describe('ANR Root Cause', () => {
     beforeEach(() => {
       MockApiClient.clearMockResponses();

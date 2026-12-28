@@ -105,6 +105,19 @@ def test_client_config_default() -> None:
 
 @no_silo_test
 @django_db_all
+def test_sentry_frontend_sessions_v2_off_by_default() -> None:
+    assert get_client_config()["sentryConfig"]["sessionsV2"] is False
+
+
+@no_silo_test
+@django_db_all
+def test_sentry_frontend_sessions_v2_follows_option() -> None:
+    with override_options({"sessions-v2.sentry-frontend.enabled": True}):
+        assert get_client_config()["sentryConfig"]["sessionsV2"] is True
+
+
+@no_silo_test
+@django_db_all
 @override_settings(SENTRY_SELF_HOSTED=True)
 def test_self_hosted_version_reads_beacon_result() -> None:
     options.set("sentry:latest_version", "999.0.0")

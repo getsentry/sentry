@@ -238,6 +238,32 @@ class GroupRegistryTest(BaseGroupTypeTest):
                 ErrorGroupType,
             }
 
+    def test_get_visible_types_sharing_a_feature(self) -> None:
+        class FirstGroupType(GroupType):
+            type_id = 9998
+            slug = "first_shared_feature_group_type"
+            description = "Mock unreleased issue group"
+            released = False
+            category = GroupCategory.METRIC.value
+
+            @classmethod
+            def build_visible_feature_name(cls) -> list[str]:
+                return ["organizations:shared-visible-feature"]
+
+        class SecondGroupType(FirstGroupType):
+            type_id = 9999
+            slug = "second_shared_feature_group_type"
+
+        registry = GroupTypeRegistry()
+        registry.add(FirstGroupType)
+        registry.add(SecondGroupType)
+        assert registry.get_visible(self.organization) == []
+        with self.feature("organizations:shared-visible-feature"):
+            assert set(registry.get_visible(self.organization)) == {
+                FirstGroupType,
+                SecondGroupType,
+            }
+
     def test_get_by_category(self) -> None:
         registry = GroupTypeRegistry()
         registry.add(ErrorGroupType)

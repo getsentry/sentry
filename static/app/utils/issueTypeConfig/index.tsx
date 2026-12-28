@@ -67,6 +67,8 @@ const BASE_CONFIG: IssueTypeConfig = {
   configurationTroubleshooting: {enabled: false},
   contexts: {enabled: true},
   eventAndUserCounts: {enabled: true},
+  featureFlags: {enabled: false},
+  highlights: {enabled: true},
   detector: {enabled: false},
   logLevel: {enabled: false},
   mergedIssues: {enabled: false},

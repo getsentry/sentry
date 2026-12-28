@@ -51,7 +51,10 @@ describe('ExploreSecondaryNavigation', () => {
     expect(screen.queryByText('Investigations')).not.toBeInTheDocument();
   });
 
-  function renderExploreNavigation(features: string[]) {
+  function renderExploreNavigation(
+    features: string[],
+    pathname = '/organizations/org-slug/explore/traces/'
+  ) {
     const {organization: seerOrganization} = initializeOrg({
       organization: {
         features: ['visibility-explore-view', ...features],
@@ -66,14 +69,54 @@ describe('ExploreSecondaryNavigation', () => {
           <div id="main" />
         </SecondaryNavigationContextProvider>
       </PrimaryNavigationContextProvider>,
-      {
-        organization: seerOrganization,
-        initialRouterConfig: {
-          location: {pathname: '/organizations/org-slug/explore/traces/'},
-        },
-      }
+      {organization: seerOrganization, initialRouterConfig: {location: {pathname}}}
     );
   }
+
+  it('hides Sessions and Users without sessions-v2', () => {
+    renderExploreNavigation([]);
+
+    expect(screen.queryByRole('link', {name: /Sessions/})).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: /Users/})).not.toBeInTheDocument();
+  });
+
+  it('shows Sessions and Users after Replays with sessions-v2', () => {
+    renderExploreNavigation(['session-replay-ui', 'sessions-v2']);
+
+    const replays = screen.getByRole('link', {name: 'Replays'});
+    const sessions = screen.getByRole('link', {name: /Sessions/});
+    const users = screen.getByRole('link', {name: /Users/});
+    expect(sessions).toHaveAttribute('href', '/organizations/org-slug/explore/sessions/');
+    expect(users).toHaveAttribute('href', '/organizations/org-slug/explore/users/');
+    expect(
+      replays.compareDocumentPosition(sessions) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      sessions.compareDocumentPosition(users) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it.each([
+    {pathname: '/organizations/org-slug/explore/sessions/', label: 'Sessions'},
+    {pathname: '/organizations/org-slug/explore/users/', label: 'Users'},
+    {pathname: '/organizations/org-slug/explore/users/cust-4217/', label: 'Users'},
+    {
+      pathname:
+        '/organizations/org-slug/explore/users/sessions/6361289d-8b9b-49eb-ad8e-3dd10d34df7f/',
+      label: 'Users',
+    },
+  ])('marks $label as active on $pathname', ({pathname, label}) => {
+    renderExploreNavigation(['sessions-v2'], pathname);
+
+    expect(screen.getByRole('link', {name: new RegExp(label)})).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    const otherLabel = label === 'Sessions' ? 'Users' : 'Sessions';
+    expect(screen.getByRole('link', {name: new RegExp(otherLabel)})).not.toHaveAttribute(
+      'aria-current'
+    );
+  });
 
   it('shows Automations above Investigations without seer-primary-nav', () => {
     renderExploreNavigation(['investigations', 'seer-automations']);

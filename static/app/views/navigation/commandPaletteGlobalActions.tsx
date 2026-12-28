@@ -19,6 +19,7 @@ import {IconSearch} from '@sentry/icons/search';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
 import {IconStar} from '@sentry/icons/star';
+import {IconTimer} from '@sentry/icons/timer';
 import {IconUser} from '@sentry/icons/user';
 import {skipToken, useMutation, useQuery} from '@tanstack/react-query';
 import DOMPurify from 'dompurify';
@@ -398,6 +399,20 @@ export function GlobalCommandPaletteActions() {
               display={{label: t('Replays')}}
               keywords={[t('rum'), t('session replay')]}
               to={`${prefix}/explore/replays/`}
+            />
+          )}
+          {organization.features.includes('sessions-v2') && (
+            <CMDKAction
+              display={{label: t('Sessions'), icon: <IconTimer />}}
+              keywords={[t('session health')]}
+              to={`${prefix}/explore/sessions/`}
+            />
+          )}
+          {organization.features.includes('sessions-v2') && (
+            <CMDKAction
+              display={{label: t('Users'), icon: <IconGroup />}}
+              keywords={[t('user sessions')]}
+              to={`${prefix}/explore/users/`}
             />
           )}
           <CMDKAction

@@ -18,6 +18,7 @@ import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {describeFlagGuardrailDetector} from 'sentry/views/detectors/components/forms/flagGuardrail/flagGuardrailFormData';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {EnabledStatusIndicator} from 'sentry/views/seer/markdown/embeds/components/enabledStatusIndicator';
 import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
@@ -28,6 +29,7 @@ import {CronMonitor} from './monitorTypes/cron';
 import {ErrorMonitor} from './monitorTypes/error';
 import {MetricMonitor} from './monitorTypes/metric';
 import {MobileBuildMonitor} from './monitorTypes/mobileBuild';
+import {SessionHealthMonitor} from './monitorTypes/sessionHealth';
 import {UptimeMonitor} from './monitorTypes/uptime';
 
 const MONITOR_TYPE_ICONS: Record<Detector['type'], ComponentType<SVGIconProps>> = {
@@ -36,6 +38,8 @@ const MONITOR_TYPE_ICONS: Record<Detector['type'], ComponentType<SVGIconProps>> 
   monitor_check_in_failure: IconClock,
   uptime_domain_failure: IconGlobe,
   preprod_size_analysis: IconMobile,
+  session_health: IconGraph,
+  flag_rollout_guardrail: IconGraph,
   issue_stream: IconTimer,
 };
 
@@ -96,6 +100,10 @@ function MonitorBlockContent({
       return <UptimeMonitor detector={detector} />;
     case 'preprod_size_analysis':
       return <MobileBuildMonitor detector={detector} />;
+    case 'session_health':
+      return <SessionHealthMonitor detector={detector} />;
+    case 'flag_rollout_guardrail':
+      return <Text>{describeFlagGuardrailDetector(detector)}</Text>;
     case 'issue_stream':
       // Project monitors have no per-detector config to preview.
       return null;

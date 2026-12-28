@@ -5,7 +5,7 @@ import {
   useLocation,
   useNavigationType,
 } from 'react-router';
-import {isPlainObject, type Event} from '@sentry/core';
+import {defineIntegration, isPlainObject, type Client, type Event} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 
 import {NODE_ENV} from 'sentry/constants';
@@ -57,7 +57,95 @@ function isConsoleBannerMessage(message: string | undefined): boolean {
 // for Sentry employees. This is to prevent a Violation error being visible in
 // the browser console for our users.
 const shouldOverrideBrowserProfiling = window?.__initialData?.user?.isSuperuser;
-function getSentryIntegrations() {
+
+/**
+ * Scope tags that carry over to a Sessions v2 session as attributes, under the
+ * same names: the organization (`bootstrapRequests.tsx`), its plan (getsentry's
+ * `registerSubscriptionScopeTags.tsx`) and the Sentry version.
+ */
+const SESSION_ATTRIBUTE_TAGS = [
+  'organization',
+  'organization.slug',
+  'plan',
+  'plan.name',
+  'sentry_version',
+  'customerDomain.subdomain',
+] as const;
+
+type ScopeTags = Record<string, unknown>;
+
+/**
+ * The attributes a Sessions v2 session of Sentry's own frontend carries, from
+ * the scope tags errors are tagged with. The organization is the session's
+ * account (`account.id`, read by the Accounts page), named by its slug (the
+ * customer domain's subdomain until the organization loads), with its plan.
+ */
+export function getSessionAttributesFromTags(tags: ScopeTags): Record<string, string> {
+  const attributes: Record<string, string> = {};
+  for (const key of SESSION_ATTRIBUTE_TAGS) {
+    const value = tags[key];
+    if (typeof value === 'string' && value !== '' && value !== 'undefined') {
+      attributes[key] = value;
+    }
+  }
+  // On a customer domain the subdomain is the organization's slug, known from
+  // the start rather than once the organization loads.
+  const slug = attributes['organization.slug'] ?? attributes['customerDomain.subdomain'];
+  if (slug) {
+    attributes['account.id'] = slug;
+    attributes['account.name'] = slug;
+    if (attributes.plan) {
+      attributes['account.plan'] = attributes.plan;
+    }
+  }
+  return attributes;
+}
+
+function getScopeTags(): ScopeTags {
+  return {
+    ...Sentry.getGlobalScope().getScopeData().tags,
+    ...Sentry.getIsolationScope().getScopeData().tags,
+    ...Sentry.getCurrentScope().getScopeData().tags,
+  };
+}
+
+/**
+ * Copies the organization and plan tags onto each Sessions v2 session update as
+ * it is sent. The organization loads after `Sentry.init`, so the first update
+ * may have none; later updates carry it.
+ */
+const sessionAccountIntegration = defineIntegration(() => ({
+  name: 'SentrySessionAccount',
+  setup(client: Client) {
+    client.on('beforeSendSession', session => {
+      // Only Sessions v2 sessions have `attributes`.
+      const target = session as {attributes?: Record<string, unknown>};
+      if ('aggregates' in session || !target.attributes) {
+        return;
+      }
+      Object.assign(target.attributes, getSessionAttributesFromTags(getScopeTags()));
+    });
+  },
+}));
+
+/**
+ * One session per visit, kept across reloads until 30 minutes idle. The
+ * `session` lifecycle is in the Sessions v2 SDK and not yet in its types.
+ */
+export const SESSIONS_V2_BROWSER_SESSION_OPTIONS = {lifecycle: 'session'} as const;
+
+function getSessionsV2Integrations() {
+  return [
+    Sentry.browserSessionIntegration(
+      SESSIONS_V2_BROWSER_SESSION_OPTIONS as unknown as Parameters<
+        typeof Sentry.browserSessionIntegration
+      >[0]
+    ),
+    sessionAccountIntegration(),
+  ];
+}
+
+function getSentryIntegrations({sessionsV2}: {sessionsV2: boolean}) {
   const integrations = [
     Sentry.spanStreamingIntegration(),
     Sentry.extraErrorDataIntegration({
@@ -80,6 +168,7 @@ function getSentryIntegrations() {
     Sentry.featureFlagsIntegration(),
     Sentry.userTimingIntegration(),
     Sentry.experimentalReportSdkConfigIntegration(),
+    ...(sessionsV2 ? getSessionsV2Integrations() : []),
   ];
 
   return integrations;
@@ -95,12 +184,15 @@ export function initializeSdk(config: Config) {
   // NOTE: This config is mutated by `commonInitialization`
   const {apmSampling, customerDomain, sentryConfig, userIdentity} = config;
   const tracesSampleRate = apmSampling ?? 0;
+  const {sessionsV2: sessionsV2Option, ...sdkConfig} = sentryConfig;
+  const sessionsV2 = sessionsV2Option === true;
   const extraTracePropagationTargets = SPA_DSN
     ? SPA_MODE_TRACE_PROPAGATION_TARGETS
     : [...sentryConfig.tracePropagationTargets];
 
   const sentryClient = Sentry.init({
-    ...sentryConfig,
+    ...sdkConfig,
+    ...(sessionsV2 && {_experiments: {sessionsV2: true}}),
     /**
      * For SPA mode, we need a way to overwrite the default DSN from backend
      * as well as `allowUrls`
@@ -113,7 +205,7 @@ export function initializeSdk(config: Config) {
      */
     release: SENTRY_RELEASE_VERSION ?? sentryConfig?.release,
     allowUrls: SPA_DSN ? SPA_MODE_ALLOW_URLS : sentryConfig?.allowUrls,
-    integrations: getSentryIntegrations(),
+    integrations: getSentryIntegrations({sessionsV2}),
     tracesSampleRate,
     profileSessionSampleRate: shouldOverrideBrowserProfiling ? 1 : 0.1,
     profileLifecycle: 'trace',
@@ -194,6 +286,9 @@ export function initializeSdk(config: Config) {
 
       handlePossibleUndefinedResponseBodyErrors(event);
       addEndpointTagToRequestError(event);
+      if (sessionsV2) {
+        addAccountTag(event);
+      }
       lastEventId = event.event_id || hint.event_id;
 
       return event;
@@ -308,6 +403,17 @@ function handlePossibleUndefinedResponseBodyErrors(event: Event): void {
     event.fingerprint = mainErrorIsURBE
       ? ['UndefinedResponseBodyError as main error']
       : ['UndefinedResponseBodyError as cause error'];
+  }
+}
+
+/**
+ * Tags an error with the session's account (`account.id`, the organization
+ * slug), so the Accounts page counts each organization's errors and issues.
+ */
+export function addAccountTag(event: Event): void {
+  const slug = event.tags?.['organization.slug'];
+  if (typeof slug === 'string' && slug && event.tags?.['account.id'] === undefined) {
+    event.tags = {...event.tags, 'account.id': slug};
   }
 }
 

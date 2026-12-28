@@ -16,7 +16,14 @@ from sentry.quotas.base import (
     QuotaGroupBy,
     QuotaScope,
 )
-from sentry.utils.redis import get_dynamic_cluster_from_options, validate_dynamic_cluster
+from sentry.utils.redis import (
+    get_dynamic_cluster_from_options,
+    load_redis_script,
+    validate_dynamic_cluster,
+)
+
+# Relay's `is_rate_limited.lua` for the quotas Sentry counts itself, see `RedisQuota.consume`.
+is_rate_limited = load_redis_script("quotas/is_rate_limited.lua")
 
 
 class RedisQuota(Quota):
@@ -130,6 +137,63 @@ class RedisQuota(Quota):
                     )
 
         return results
+
+    @traces.trace
+    def consume(
+        self,
+        project: Project,
+        category: DataCategory,
+        quantity: int = 1,
+        timestamp: float | None = None,
+    ) -> str | None:
+        if timestamp is None:
+            timestamp = time()
+
+        keys: list[str] = []
+        args: list[int] = []
+        tracked: list[QuotaConfig] = []
+        for quota in self.get_quotas(project):
+            if quota.categories and category not in quota.categories:
+                continue
+            # Relay counts these per key or per dimension, or in a metric namespace. Sentry's
+            # own items have none of them.
+            if quota.scope == QuotaScope.KEY or quota.namespace or quota.group_by:
+                continue
+            if quota.scope_id is not None and quota.scope_id != str(
+                project.organization_id if quota.scope == QuotaScope.ORGANIZATION else project.id
+            ):
+                continue
+            if quota.limit == 0:
+                # A reject-all quota is never counted, as in Relay.
+                return quota.reason_code
+            if not quota.should_track or quota.window is None:
+                continue
+
+            shift = project.organization_id % quota.window
+            key = self._relay_counter_key(quota, project, timestamp, shift)
+            expiry = self.get_next_period_start(quota.window, shift, timestamp) + self.grace
+            keys += [key, self.get_refunded_quota_key(key)]
+            args += [-1 if quota.limit is None else quota.limit, int(expiry), quantity]
+            tracked.append(quota)
+
+        if not tracked:
+            return None
+
+        rejected = is_rate_limited(keys, args, client=self.cluster)
+        for quota, is_rejected in zip(tracked, rejected):
+            if int(is_rejected):
+                return quota.reason_code
+        return None
+
+    def _relay_counter_key(
+        self, quota: QuotaConfig, project: Project, timestamp: float, shift: int
+    ) -> str:
+        """The key Relay counts ``quota`` in for ``project``, as `relay-quotas` builds it: the
+        project id follows the organization's for every scope but the organization's."""
+        assert quota.window is not None
+        subscope = "" if quota.scope == QuotaScope.ORGANIZATION else str(project.id)
+        slot = int((timestamp - shift) // quota.window)
+        return f"{self.namespace}:{quota.id}{{{project.organization_id}}}{subscope}:{slot}"
 
     def get_refunded_quota_key(self, key: str) -> str:
         return f"r:{key}"

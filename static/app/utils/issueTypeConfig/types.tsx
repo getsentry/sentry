@@ -62,6 +62,10 @@ export type IssueTypeConfig = {
    */
   evidence: {title: string; helpText?: string} | null;
   /**
+   * Is the event's Feature Flags section, with its suspect flags, shown for this issue
+   */
+  featureFlags: DisabledWithReasonConfig;
+  /**
    * Should the grouping information section be shown within the event details?
    * Some issue types are grouped by some user defined object like a metric or uptime detector,
    * so in those cases it doesn't make sense to show this.
@@ -87,6 +91,11 @@ export type IssueTypeConfig = {
     occurrenceSummary: DisabledWithReasonConfig & {downtime?: boolean};
     tagDistribution: DisabledWithReasonConfig;
   };
+  /**
+   * Is the event's Highlights section shown for this issue. Off where the issue's events carry
+   * none of the project's highlighted tags and contexts, which would all read --
+   */
+  highlights: DisabledWithReasonConfig;
   /**
    * Is the Issue Summary available for this issue
    */

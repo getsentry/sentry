@@ -478,6 +478,7 @@ INSTALLED_APPS: tuple[str, ...] = (
     "sentry.sentry_metrics",
     "sentry.sentry_metrics.indexer.postgres.apps.Config",
     "sentry.telemetry_classifiers",
+    "sentry.sessions_v2",
     "sentry.snuba",
     "social_auth",
     "sudo",
@@ -1076,6 +1077,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.seer.autofix_issue_data",
     "sentry.tasks.seer.backfill_supergroups_lightweight",
     "sentry.telemetry_classifiers.tasks",
+    "sentry.sessions_v2.tasks",
     # Used for tests
     "sentry.taskworker.tasks.examples",
 )
@@ -1247,6 +1249,22 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "dynamic-sampling-cache-dynamic-sampling-feature-flags": {
         "task": "telemetry-experience:sentry.dynamic_sampling.per_org.cache_dynamic_sampling_feature_flags",
         "schedule": crontab("0", "*", "*", "*", "*"),
+    },
+    "sessions-v2-session-regression-detectors": {
+        "task": "releasehealth:sentry.sessions_v2.tasks.schedule_session_regression_detectors",
+        "schedule": crontab("0", "3", "*", "*", "*"),
+    },
+    "sessions-v2-session-health-monitors": {
+        "task": "releasehealth:sentry.sessions_v2.tasks.schedule_session_health_monitors",
+        "schedule": timedelta(minutes=5),
+    },
+    "sessions-v2-agent-session-summaries": {
+        "task": "releasehealth:sentry.sessions_v2.tasks.schedule_agent_session_summaries",
+        "schedule": timedelta(minutes=5),
+    },
+    "sessions-v2-flag-rollout-guardrails": {
+        "task": "releasehealth:sentry.sessions_v2.tasks.schedule_flag_guardrails",
+        "schedule": timedelta(minutes=5),
     },
     "telemetry-classifiers-schedule": {
         "task": "telemetry.classifiers:sentry.telemetry_classifiers.tasks.schedule_classifiers",

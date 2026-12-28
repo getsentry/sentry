@@ -1,4 +1,5 @@
 import ipaddress
+import uuid
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -43,11 +44,36 @@ def serialize_event_data_as_item(
             Timestamp(seconds=int(event_data["received"])) if "received" in event_data else None
         ),
         retention_days=event_data.get("retention_days", 90),
+        session_id=extract_session_id(event_data),
         attributes=_encode_attributes(
             event,
             event_data,
         ),
     )
+
+
+def extract_session_id(event_data: Mapping[str, Any]) -> str:
+    """The session the event happened in, from `contexts.session.id` or else the `session.id`
+    tag, so errors join sessions on EAP's `session_id` column. The column is a UUID, so any
+    other value is dropped and the event gets no session."""
+    candidates = [get_path(event_data, "contexts", "session", "id")]
+    tags = event_data.get("tags")
+    if isinstance(tags, Mapping):
+        candidates.append(tags.get("session.id"))
+    elif isinstance(tags, (list, tuple)):
+        candidates.extend(
+            tag[1]
+            for tag in tags
+            if isinstance(tag, (list, tuple)) and len(tag) == 2 and tag[0] == "session.id"
+        )
+    for candidate in candidates:
+        if not isinstance(candidate, str):
+            continue
+        try:
+            return str(uuid.UUID(candidate))
+        except ValueError:
+            continue
+    return ""
 
 
 def _encode_attributes(

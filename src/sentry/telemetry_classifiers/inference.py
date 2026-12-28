@@ -6,10 +6,12 @@ from typing import Any
 
 from urllib3.exceptions import HTTPError
 
+from sentry import options
 from sentry.models.organization import Organization
 from sentry.seer.models.seer_api_models import SeerApiError
 from sentry.seer.oneshot import run_oneshot
 from sentry.telemetry_classifiers.constants import SEER_TIMEOUT_SECONDS
+from sentry.telemetry_classifiers.fake_inference import classify_fake
 from sentry.telemetry_classifiers.types import Event, ResolvedDefinition
 from sentry.utils import metrics
 
@@ -33,6 +35,8 @@ def classify(
     The result's shape depends on the definition's output type; read it with the matching parser,
     such as parse_binary_result. Raises ClassifierExecutionError.
     """
+    if options.get("telemetry-classifiers.fake-inference.enabled"):
+        return classify_fake(definition, events)
     try:
         with metrics.timer(
             "telemetry_classifiers.inference.duration", tags={"model": definition.key}
