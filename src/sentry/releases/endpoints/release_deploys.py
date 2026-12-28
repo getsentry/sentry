@@ -26,6 +26,7 @@ from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.deploy import DeploySerializer as DeployModelSerializer
 from sentry.api.serializers.models.deploy import DeploySerializerResponse
+from sentry.api.serializers.rest_framework.project import ProjectField
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, ReleaseParams
 from sentry.apidocs.response_types import ValidationErrorResponse
@@ -56,6 +57,49 @@ class DeployResponseSerializer(serializers.Serializer):
     url = serializers.URLField(
         allow_null=True, help_text="The optional URL that points to the deploy"
     )
+
+
+# TODO: remove once getsentry passes a DeployInput to create_deploy
+class DeploySerializer(serializers.Serializer):
+    name = serializers.CharField(
+        max_length=64,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        help_text="The optional name of the deploy",
+    )
+    environment = serializers.CharField(
+        max_length=64, help_text="The environment you're deploying to"
+    )
+    url = serializers.URLField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        help_text="The optional URL that points to the deploy",
+    )
+    dateStarted = serializers.DateTimeField(
+        required=False,
+        allow_null=True,
+        help_text="An optional date that indicates when the deploy started",
+    )
+    dateFinished = serializers.DateTimeField(
+        required=False,
+        allow_null=True,
+        help_text="An optional date that indicates when the deploy ended. If not provided, the current time is used.",
+    )
+    projects = serializers.ListField(
+        child=ProjectField(
+            scope=("project:read", "project:releases", "release:write"), id_allowed=True
+        ),
+        required=False,
+        allow_empty=False,
+        help_text="The optional list of project slugs to create a deploy within. If not provided, deploys are created for all of the release's projects.",
+    )
+
+    def validate_environment(self, value: str) -> str:
+        if not Environment.is_valid_name(value):
+            raise serializers.ValidationError("Invalid value for environment")
+        return value
 
 
 @extend_schema_serializer(component_name="Deploy")
@@ -113,10 +157,20 @@ def parse_deploy_input(data: object) -> DeployInput:
 def create_deploy(
     organization: Organization,
     release: Release,
-    payload: DeployInput,
+    payload: DeployInput | DeploySerializer,
     projects: list[Project] | None = None,
     user_agent: str | None = None,
 ) -> Deploy:
+    if isinstance(payload, DeploySerializer):
+        result = payload.validated_data
+        projects = result.get("projects")
+        payload = DeployInput(
+            environment=result["environment"],
+            name=result.get("name"),
+            url=result.get("url"),
+            date_started=result.get("dateStarted"),
+            date_finished=result.get("dateFinished"),
+        )
     release_projects = list(release.projects.all())
     if projects is None:
         projects = release_projects

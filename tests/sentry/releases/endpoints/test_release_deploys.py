@@ -4,11 +4,13 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from sentry.auth.access import SystemAccess
 from sentry.models.apitoken import ApiToken
 from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
 from sentry.models.release import Release
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
+from sentry.releases.endpoints.release_deploys import DeploySerializer, create_deploy
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode
@@ -655,3 +657,30 @@ class ReleaseDeploysCreateTest(APITestCase):
         )
 
         assert response.status_code == 201, response.content
+
+    def test_create_deploy_accepts_serializer(self) -> None:
+        release = Release.objects.create(organization_id=self.org.id, version="1", total_deploys=0)
+        release.add_project(self.project)
+        other_project = self.create_project(organization=self.org)
+        release.add_project(other_project)
+        serializer = DeploySerializer(
+            data={
+                "environment": "production",
+                "url": "https://www.example.com",
+                "dateFinished": "2026-01-02T03:04:05+00:00",
+                "projects": [self.project.id],
+            },
+            context={"organization": self.org, "access": SystemAccess()},
+        )
+        assert serializer.is_valid(), serializer.errors
+
+        deploy = create_deploy(self.org, release, serializer, user_agent="test-agent")
+
+        assert deploy.url == "https://www.example.com"
+        assert deploy.date_finished == datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.UTC)
+        assert deploy.user_agent == "test-agent"
+        assert list(
+            ReleaseProjectEnvironment.objects.filter(release=release).values_list(
+                "project_id", flat=True
+            )
+        ) == [self.project.id]

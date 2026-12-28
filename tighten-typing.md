@@ -103,6 +103,8 @@ The public schema build requires a description on every body parameter. `DeployI
 
 The `@sentry/api` client exports a type for each schema component. Struct inputs keep their DRF component names through `@extend_schema_serializer(component_name=...)`, and nested Structs are now separate components, not inlined, so no export is removed. The source drafts #135483, #135484, and #135490 do not have these fixes.
 
+getsentry's Vercel deploy webhook (getsentry#24212) calls `create_deploy` with a `DeploySerializer`, so both stay supported until getsentry passes a `DeployInput`. #135484 removes `DeploySerializer` and would break getsentry without this.
+
 ## Charter
 
 1. **Types state what runtime does.** An annotation is correct when every value the code can produce or accept at runtime fits it. A green mypy run reached through escape hatches is not success. Tighten contracts; never loosen one to make a patch fit.
