@@ -312,7 +312,7 @@ describe('ProjectSeer', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'Disconnect Repository'}));
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Confirm'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Disconnect'}));
 
     // Wait for the repo to disappear
     await waitFor(() => {
