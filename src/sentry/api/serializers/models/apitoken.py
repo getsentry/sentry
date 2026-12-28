@@ -77,8 +77,9 @@ class ApiTokenSerializer(Serializer[ApiTokenSerializerResponse]):
             "state": cast(str | None, attrs.get("state")),
             "tokenLastCharacters": obj.token_last_characters,
         }
+        if obj.application_id is None:
+            data["organizationIds"] = cast(list[str] | None, attrs["organization_ids"])
         if not attrs["application"]:
-            data["organizationIds"] = cast(list[str] | None, attrs.get("organization_ids"))
             include_token = kwargs.get("include_token", True)
             if include_token:
                 data["token"] = obj.plaintext_token
