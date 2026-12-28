@@ -311,9 +311,10 @@ export function formatExtractedValue(value: unknown): string {
 }
 
 export function formatExtractedValues(value: unknown): string {
-  return Array.isArray(value)
-    ? value.map(formatExtractedValue).join(', ')
-    : formatExtractedValue(value);
+  if (!Array.isArray(value)) {
+    return formatExtractedValue(value);
+  }
+  return value.length > 0 ? value.map(formatExtractedValue).join(', ') : t('None');
 }
 
 /**

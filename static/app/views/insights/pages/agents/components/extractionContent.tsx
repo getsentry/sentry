@@ -22,6 +22,7 @@ import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/trace
 
 import {
   ConfidenceBadge,
+  ExtractedList,
   ExtractedValue,
   RawValue,
   TruncatedTag,
@@ -190,6 +191,7 @@ function ResultCard({
             {validField.instructions}
           </Text>
         ) : null}
+        {answer?.kind === 'answer' ? <ExtractedList value={answer.value} /> : null}
         <SourceWording answer={answer} />
         {field?.kind === 'invalid' ? <RawValue value={field.value} /> : null}
         {answer?.kind === 'invalid' ? <RawValue value={answer.value} /> : null}

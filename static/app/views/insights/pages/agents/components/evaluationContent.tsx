@@ -28,6 +28,7 @@ import {
 } from 'sentry/views/insights/pages/agents/utils/evaluation';
 import {
   formatExtractedValue,
+  formatExtractedValues,
   hasValue,
 } from 'sentry/views/insights/pages/agents/utils/extraction';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
@@ -322,11 +323,8 @@ function AnswerSummary({
     case 'choice':
       return <AnswerHeadline label={answer.choice} />;
     case 'multi_choice':
-      return <AnswerHeadline label={getAnswerLabel(answer) ?? ''} />;
+      return answer.choices.length === 0 ? <AnswerHeadline label={t('None')} /> : null;
     case 'extract':
-      if (Array.isArray(answer.value)) {
-        return answer.value.length > 0 ? null : <AnswerHeadline label={t('None')} />;
-      }
       return (
         <ExtractedValue value={answer.value} nullProbability={answer.nullProbability} />
       );
@@ -366,8 +364,8 @@ function NotInSource({nullProbability}: {nullProbability: number | undefined}) {
 }
 
 /**
- * An extracted value, with list items as tags that wrap within the value's side
- * of the card.
+ * A single extracted value. List items are left to `ExtractedList`, which has
+ * room for them below.
  */
 export function ExtractedValue({
   value,
@@ -379,16 +377,25 @@ export function ExtractedValue({
   if (!hasValue({value})) {
     return <NotInSource nullProbability={nullProbability} />;
   }
-  if (Array.isArray(value)) {
-    return (
-      <Flex wrap="wrap" justify="end" gap="xs" minWidth="0">
-        {value.map((item, index) => (
-          <TruncatedTag key={index}>{formatExtractedValue(item)}</TruncatedTag>
-        ))}
-      </Flex>
-    );
+  if (Array.isArray(value) && value.length > 0) {
+    return null;
   }
-  return <AnswerHeadline label={formatExtractedValue(value)} />;
+  return <AnswerHeadline label={formatExtractedValues(value)} />;
+}
+
+export function ExtractedList({value}: {value: unknown}) {
+  if (!Array.isArray(value) || value.length === 0) {
+    return null;
+  }
+  return (
+    <Flex wrap="wrap" gap="xs">
+      {value.map((item, index) => (
+        <TruncatedTag key={index} variant="info">
+          {formatExtractedValue(item)}
+        </TruncatedTag>
+      ))}
+    </Flex>
+  );
 }
 
 function AnswerHeadline({label, detail}: {label: string; detail?: string}) {
@@ -538,28 +545,27 @@ function AnswerOptions({
     );
   }
 
-  if (answer?.kind === 'extract' && Array.isArray(answer.value)) {
-    return (
-      <Flex wrap="wrap" gap="xs">
-        {answer.value.map((item, index) => (
-          <TruncatedTag key={index} variant="info">
-            {formatExtractedValue(item)}
-          </TruncatedTag>
-        ))}
-      </Flex>
-    );
+  if (answer?.kind === 'extract') {
+    return <ExtractedList value={answer.value} />;
   }
 
   if (answer?.kind === 'box') {
     return <Text size="sm">{getAnswerLabel(answer)}</Text>;
   }
 
-  return (
-    <OptionTags
-      options={options}
-      selected={answer?.kind === 'multi_choice' ? answer.choices : undefined}
-    />
-  );
+  if (answer?.kind === 'multi_choice') {
+    const unlisted = answer.choices.filter(
+      choice => !options.some(({value}) => value === choice)
+    );
+    return (
+      <OptionTags
+        options={[...options, ...unlisted.map(value => ({value, label: value}))]}
+        selected={answer.choices}
+      />
+    );
+  }
+
+  return <OptionTags options={options} />;
 }
 
 function formatScoreValue(value: string, name: string | undefined): string {

@@ -322,9 +322,26 @@ describe('EvaluationResults', () => {
       />
     );
 
-    expect(screen.getByText('billing, bug')).toBeInTheDocument();
+    expect(screen.getByText('billing')).toBeInTheDocument();
+    expect(screen.getByText('bug')).toBeInTheDocument();
     expect(screen.getByText('praise')).toBeInTheDocument();
+    expect(screen.queryByText('billing, bug')).not.toBeInTheDocument();
     expect(screen.getByText('70%')).toBeInTheDocument();
+  });
+
+  it('shows selected choices without a question, and when none apply', () => {
+    render(
+      <EvaluationResults
+        answers={[
+          {kind: 'multi_choice', key: 'topics', choices: ['billing', 'bug']},
+          {kind: 'multi_choice', key: 'risks', choices: []},
+        ]}
+      />
+    );
+
+    expect(screen.getByText('billing')).toBeInTheDocument();
+    expect(screen.getByText('bug')).toBeInTheDocument();
+    expect(screen.getByText('None')).toBeInTheDocument();
   });
 
   it('shows extracted values and those that were not found', () => {
