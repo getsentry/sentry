@@ -10,7 +10,10 @@ from sentry.testutils.silo import cell_silo_test
 @cell_silo_test
 class OrganizationPrebuiltTelemetryClassifiersTest(APITestCase):
     endpoint = "sentry-api-0-organization-prebuilt-telemetry-classifiers"
-    features = {"organizations:classifiers-ui": True}
+    features = {
+        "organizations:classifiers-ui": True,
+        "organizations:classifier-conversation-padded-replies-visible": True,
+    }
 
     def setUp(self) -> None:
         super().setUp()
@@ -57,6 +60,7 @@ class OrganizationPrebuiltTelemetryClassifiersTest(APITestCase):
             "conversation_user_praise",
             "conversation_frustrated_user",
             "conversation_tool_failures",
+            "conversation_padded_replies",
         ]
         assert trace_spans.data == []
 

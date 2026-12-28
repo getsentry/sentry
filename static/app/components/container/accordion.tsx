@@ -3,6 +3,7 @@ import {IconChevron} from '@sentry/icons/chevron';
 import type {SVGIconDirection} from '@sentry/icons/svgIcon';
 
 import {Button} from '@sentry/scraps/button';
+import {Grid} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 
@@ -49,9 +50,13 @@ export function Accordion({
                 variant="transparent"
                 onClick={() => setExpandedIndex(isExpanded ? -1 : index)}
               />
-              <LineItemWrapper onClick={() => setExpandedIndex(isExpanded ? -1 : index)}>
+              <Grid
+                columns="1fr max-content"
+                flex="1"
+                onClick={() => setExpandedIndex(isExpanded ? -1 : index)}
+              >
                 {item.header}
-              </LineItemWrapper>
+              </Grid>
             </AccordionHeader>
             <AccordionContent>{isExpanded && item.content}</AccordionContent>
           </AccordionItem>
@@ -86,10 +91,4 @@ const AccordionContent = styled('ul')`
   list-style-type: none;
   margin: -${p => p.theme.space.md} 0 0 0;
   padding: 0;
-`;
-
-const LineItemWrapper = styled('div')`
-  display: grid;
-  grid-template-columns: 1fr max-content;
-  flex: 1;
 `;

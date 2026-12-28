@@ -207,7 +207,8 @@ const MinimalistSidebar = styled('div')`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 ${p => p.theme.space.xl};
+  padding-left: max(${p => p.theme.space.xl}, var(--safe-area-left, 0px));
+  padding-right: max(${p => p.theme.space.xl}, var(--safe-area-right, 0px));
 `;
 
 const DisabledMemberButtonBar = styled((props: GridProps) => (

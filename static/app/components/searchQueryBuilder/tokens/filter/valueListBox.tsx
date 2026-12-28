@@ -4,7 +4,7 @@ import styled from '@emotion/styled';
 
 import {ListBox} from '@sentry/scraps/compactSelect';
 import type {SelectOptionOrSectionWithKey} from '@sentry/scraps/compactSelect';
-import {Container} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Overlay} from '@sentry/scraps/overlay';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -203,9 +203,9 @@ export function ValueListBox<T extends SelectOptionOrSectionWithKey<string>>({
     <StyledPositionWrapper {...overlayProps} visible={isOpen}>
       <SectionedOverlay ref={popoverRef}>
         {isLoading && hiddenOptions.size >= totalOptions ? (
-          <LoadingWrapper>
+          <Flex align="center" justify="center" height="140px" width="200px">
             <LoadingIndicator size={24} />
-          </LoadingWrapper>
+          </Flex>
         ) : (
           <Fragment>
             <StyledListBox
@@ -221,9 +221,9 @@ export function ValueListBox<T extends SelectOptionOrSectionWithKey<string>>({
               style={{maxWidth: overlayProps.style!.maxWidth}}
             />
             {isLoading && anyItemsShowing ? (
-              <LoadingWrapper height="32px" width="100%">
+              <Flex align="center" justify="center" height="32px" width="100%">
                 <LoadingIndicator size={24} />
-              </LoadingWrapper>
+              </Flex>
             ) : null}
             <Footer
               isMultiSelect={isMultiSelect}
@@ -272,12 +272,4 @@ const FooterContainer = styled('div')`
   display: flex;
   flex-direction: column;
   gap: ${p => p.theme.space.xs};
-`;
-
-const LoadingWrapper = styled('div')<{height?: string; width?: string}>`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: ${p => p.height ?? '140px'};
-  width: ${p => p.width ?? '200px'};
 `;

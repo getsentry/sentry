@@ -16,7 +16,7 @@ export function CheckoutSuccessLayout({
   return (
     <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background={background}>
       {header}
-      <Flex height="100%" align="center" justify="center">
+      <Flex height="100%" align="center" justify="center" edgeGutter="0">
         {children}
       </Flex>
     </Grid>
@@ -31,6 +31,7 @@ export function CheckoutSuccessHeader() {
       justify="center"
       background="primary"
       borderBottomColor="primary"
+      edgeGutter="0"
     >
       <Flex width="100%" justify="start" padding="2xl" maxWidth="1440px">
         <LogoSentry />
