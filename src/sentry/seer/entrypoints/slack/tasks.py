@@ -39,7 +39,10 @@ from sentry.seer.entrypoints.slack.entrypoint import (
     EntrypointSetupError,
     SlackAgentEntrypoint,
 )
-from sentry.seer.entrypoints.slack.investigation import build_investigation_thread_context
+from sentry.seer.entrypoints.slack.investigation import (
+    build_investigation_thread_context,
+    record_investigation_reaction,
+)
 from sentry.seer.entrypoints.slack.mention import (
     SlackMessageLink,
     build_linked_messages_context,
@@ -579,6 +582,14 @@ def process_reaction_for_slack(
             integration_id=integration_id, channel_id=channel_id, message_ts=message_ts
         )
         if not cached:
+            if record_investigation_reaction(
+                organization_id=organization.id,
+                integration_id=integration_id,
+                channel_id=channel_id,
+                message_ts=message_ts,
+                feedback_type=feedback_type,
+            ):
+                return
             lifecycle.record_halt(halt_reason=ProcessReactionHaltReason.THREAD_NOT_FOUND)
             return
         thread_ts = cached["thread_ts"]

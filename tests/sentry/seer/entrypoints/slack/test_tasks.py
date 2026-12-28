@@ -14,6 +14,7 @@ from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_se
 )
 
 from sentry.integrations.messaging.metrics import SeerSlackHaltReason
+from sentry.integrations.types import EventLifecycleOutcome
 from sentry.notifications.platform.templates.seer import (
     AGENT_DAILY_LIMIT_MESSAGE,
     AGENT_OUT_OF_CREDITS_MESSAGE,
@@ -1180,6 +1181,33 @@ class ProcessReactionForSlackTest(TestCase):
 
         assert_not_analytics_event(mock_record, SlackSeerAgentFeedback)
         assert_halt_metric(mock_lifecycle_record, ProcessReactionHaltReason.THREAD_NOT_FOUND)
+
+    @patch("sentry.seer.entrypoints.slack.tasks.record_investigation_reaction", return_value=True)
+    @patch("sentry.seer.entrypoints.slack.tasks.SlackSeerAgentMessageCache.get", return_value=None)
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    @patch("sentry.analytics.record")
+    def test_reaction_on_investigation_alert_is_recorded_for_its_run(
+        self,
+        mock_record: MagicMock,
+        mock_lifecycle_record: MagicMock,
+        mock_cache_get: MagicMock,
+        mock_record_investigation_reaction: MagicMock,
+    ) -> None:
+        with self.feature(_SEER_SLACK_FEATURES):
+            process_reaction_for_slack(**{**self.defaults, "reaction": "-1"})
+
+        mock_record_investigation_reaction.assert_called_once_with(
+            organization_id=self.organization.id,
+            integration_id=self.integration.id,
+            channel_id=REACTION_TASK_KWARGS["channel_id"],
+            message_ts=REACTION_TASK_KWARGS["message_ts"],
+            feedback_type="negative",
+        )
+        assert_not_analytics_event(mock_record, SlackSeerAgentFeedback)
+        assert not any(
+            call.args and call.args[0] == EventLifecycleOutcome.HALTED
+            for call in mock_lifecycle_record.call_args_list
+        )
 
     @patch(
         "sentry.seer.entrypoints.slack.tasks.SlackSeerAgentMessageCache.get",
