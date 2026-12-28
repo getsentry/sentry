@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 audit_logger = logging.getLogger("sentry.audit.api")
 api_access_logger = logging.getLogger("sentry.access.api")
 
-from sentry import analytics, tsdb
+from sentry import analytics, options, tsdb
 from sentry.analytics.events.release_set_commits import ReleaseSetCommitsLocalEvent
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -63,6 +63,7 @@ from sentry.utils.cursors import Cursor, CursorResult
 from sentry.utils.dates import to_datetime
 from sentry.utils.http import (
     absolute_uri,
+    is_credentialed_origin,
     is_using_customer_domain,
     is_valid_origin,
     origin_from_request,
@@ -234,16 +235,31 @@ def apply_cors_headers(
     else:
         response["Access-Control-Allow-Origin"] = origin
 
-    # If the requesting origin is a subdomain of
-    # the application's base-hostname we should allow cookies
-    # to be sent.
+    # TODO: Remove legacy_allowed and api.cors.enforce-credentialed-origins once
+    # the logs show enforcement is safe, leaving only is_credentialed_origin.
     basehost = settings.SENTRY_BASE_HOSTNAME
-    if basehost and origin:
-        if "," not in origin and (
+    legacy_allowed = bool(
+        basehost
+        and origin
+        and "," not in origin
+        and (
             origin.endswith(("://" + basehost, "." + basehost))
             or origin in settings.ALLOWED_CREDENTIAL_ORIGINS
-        ):
-            response["Access-Control-Allow-Credentials"] = "true"
+        )
+    )
+    allowed = is_credentialed_origin(origin)
+    if legacy_allowed and not allowed:
+        enforce = options.get("api.cors.enforce-credentialed-origins")
+        logger.info(
+            "api.cors.credentials_denied",
+            extra={"origin": origin, "path": request.path, "enforced": enforce},
+        )
+        metrics.incr("api.cors.credentials_denied", tags={"enforced": enforce})
+        if not enforce:
+            allowed = True
+
+    if allowed:
+        response["Access-Control-Allow-Credentials"] = "true"
 
     return response
 

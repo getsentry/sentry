@@ -123,6 +123,9 @@ CURATED = CuratedList(
         "expo-push": ["exp.host"],
         # Developer services
         "github": ["api.github.com"],
+        # Web, git over HTTPS, OAuth and raw content fail apart from the API. A host matches its
+        # longest listed domain, so `api.github.com` stays `github`.
+        "github-web": ["github.com", "githubusercontent.com"],
         "cloudflare": ["api.cloudflare.com"],
         "cloudflare-r2": ["r2.cloudflarestorage.com"],
         "algolia": ["algolia.net"],

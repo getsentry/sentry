@@ -180,6 +180,7 @@ export function ReleaseCard({
             <FinalizeWrapper>
               {release.dateReleased ? (
                 <Tooltip
+                  aria-label={t('Release date')}
                   title={tct('This release was finalized on [date]. [docs:Read More].', {
                     date: moment(release.dateReleased).format(
                       options?.clock24Hours
@@ -195,6 +196,7 @@ export function ReleaseCard({
                 </Tooltip>
               ) : (
                 <Tooltip
+                  aria-label={t('Release date')}
                   title={tct(
                     'Set release date to [date].[br]Finalizing a release means that we populate a second timestamp on the release record, which is prioritized over [code:date_created] when sorting releases. [docs:Read more].',
                     {

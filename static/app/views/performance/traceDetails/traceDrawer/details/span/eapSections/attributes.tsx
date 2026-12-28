@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import type {Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {Location, LocationDescriptorObject} from 'history';
@@ -25,10 +26,10 @@ import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {looksLikeAJSONArray} from 'sentry/utils/string/looksLikeAJSONArray';
 import {looksLikeAJSONObject} from 'sentry/utils/string/looksLikeAJSONObject';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {AssertionFailureTree} from 'sentry/views/detectors/components/uptime/assertions/assertionFailure/assertionFailureTree';
 import type {AttributesFieldRendererProps} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import {AttributesTree} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
+import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {SpanFields} from 'sentry/views/insights/types';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
@@ -197,6 +198,14 @@ export function AttributesContent({
           referrer: 'performance.trace_view.details',
         },
       };
+      return <StyledLink to={target}>{props.item.value}</StyledLink>;
+    },
+    [SpanFields.GEN_AI_CONVERSATION_ID]: (props: CustomRenderersProps) => {
+      const target = getConversationDetailUrl(organization.slug, {
+        conversationId: String(props.item.value),
+        spanId: node.value.event_id,
+        referrer: 'trace-view',
+      });
       return <StyledLink to={target}>{props.item.value}</StyledLink>;
     },
     [SpanFields.GEN_AI_COST_INPUT_TOKENS]: (props: CustomRenderersProps) => {

@@ -422,9 +422,9 @@ class ClassDetector:
         all_active = window.active_orgs(settings)
         active = window.active_orgs(settings, excluded)
         failing = window.failing_orgs(settings, excluded)
-        # Chronic orgs still count toward min_active_orgs.
-        usual_active = max(baseline.recent_active_orgs or 0, all_active)
-        score = score_window(failing, active, baseline.failing_share, usual_active, settings)
+        score = score_window(
+            failing, active, baseline.failing_share, baseline.recent_active_orgs, settings
+        )
         checks = run_checks(
             self.client_class.window_checks,
             window,

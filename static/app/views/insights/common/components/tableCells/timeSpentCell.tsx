@@ -2,7 +2,7 @@ import {getDuration} from '@sentry/scraps/duration';
 import {InfoText} from '@sentry/scraps/info';
 import {ExternalLink} from '@sentry/scraps/link';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {NumberContainer} from 'sentry/utils/discover/styles';
 import {formatSpanOperation} from 'sentry/utils/formatters';
@@ -21,7 +21,9 @@ export function TimeSpentCell({percentage, total, op}: Props) {
 
   return (
     <NumberContainer>
-      <InfoText title={tooltip}>{defined(total) ? formattedTotal : '--'}</InfoText>
+      <InfoText aria-label={t('Time spent')} title={tooltip}>
+        {defined(total) ? formattedTotal : '--'}
+      </InfoText>
     </NumberContainer>
   );
 }

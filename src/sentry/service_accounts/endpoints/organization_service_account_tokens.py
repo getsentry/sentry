@@ -43,6 +43,8 @@ from sentry.hybridcloud.models.outbox import (
     OutboxFlushError,
     outbox_context,
 )
+from sentry.models.apidevicecode import ApiDeviceCode
+from sentry.models.apigrant import ApiGrant
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.organizations.services.organization import (
     RpcOrganization,
@@ -58,6 +60,7 @@ from sentry.service_accounts.endpoints.organization_service_accounts import (
 )
 from sentry.service_accounts.models import MAX_NAME_LENGTH, ServiceAccount, ServiceAccountToken
 from sentry.service_accounts.tokens import generate_token, stored_token_fields
+from sentry.silo.safety import unguarded_write
 from sentry.types.cell import get_locality_name_for_cell
 from sentry.utils.security.orgauthtoken_token import SystemUrlPrefixMissingException
 
@@ -78,6 +81,12 @@ TOKEN_ID = OpenApiParameter(
 )
 
 
+class ServiceAccountTokenApplicationResponse(TypedDict):
+    id: str
+    clientId: str
+    name: str
+
+
 class ServiceAccountTokenResponse(TypedDict):
     id: str
     name: str
@@ -86,6 +95,8 @@ class ServiceAccountTokenResponse(TypedDict):
     dateCreated: datetime
     dateLastUsed: datetime | None
     dateExpires: datetime | None
+    # The OAuth application the token was issued to. Null for a token created here.
+    application: ServiceAccountTokenApplicationResponse | None
     # Only in the response to the request that creates the token.
     token: NotRequired[str]
 
@@ -108,6 +119,15 @@ class ServiceAccountTokenSerializer(Serializer[ServiceAccountTokenResponse]):
             "dateCreated": obj.date_added,
             "dateLastUsed": obj.date_last_used,
             "dateExpires": obj.date_expires,
+            "application": (
+                {
+                    "id": str(obj.application.id),
+                    "clientId": obj.application.client_id,
+                    "name": obj.application.name,
+                }
+                if obj.application is not None
+                else None
+            ),
         }
 
 
@@ -188,14 +208,17 @@ class OrganizationServiceAccountTokenIndexEndpoint(ServiceAccountTokenEndpointBa
         organization: RpcOrganization,
         service_account: ServiceAccount,
     ) -> Response:
-        """Return the account's active tokens, newest first, without their values."""
+        """
+        Return the account's active tokens, newest first, without their values. That
+        includes tokens issued to OAuth applications, which have `application` set.
+        """
         return self.paginate(
             request=request,
             queryset=ServiceAccountToken.objects.filter(
                 service_account=service_account,
                 organization_id=organization.id,
                 date_deactivated__isnull=True,
-            ),
+            ).select_related("application"),
             order_by="-id",
             paginator_cls=OffsetPaginator,
             on_results=lambda results: serialize(
@@ -326,7 +349,11 @@ class OrganizationServiceAccountTokenDetailsEndpoint(ServiceAccountTokenEndpoint
         service_account: ServiceAccount,
         token_id: str,
     ) -> Response:
-        """Revoke a token. It stops working once the revocation reaches the org's cell."""
+        """
+        Revoke a token. It stops working once the revocation reaches the org's cell. For a
+        token issued to an OAuth application, this also drops the application's approvals for
+        the account that weren't exchanged yet, so they can't issue a new token.
+        """
         # Set only once the save succeeds, so a flush failure is told apart from a failed save.
         revoked: ServiceAccountToken | None = None
         try:
@@ -342,6 +369,16 @@ class OrganizationServiceAccountTokenDetailsEndpoint(ServiceAccountTokenEndpoint
                     raise ResourceDoesNotExist
                 token.date_deactivated = timezone.now()
                 token.save()
+                if token.application_id is not None:
+                    with unguarded_write(using=router.db_for_write(ApiGrant)):
+                        ApiGrant.objects.filter(
+                            service_account_id=service_account.id,
+                            application_id=token.application_id,
+                        ).delete()
+                    ApiDeviceCode.objects.filter(
+                        service_account_id=service_account.id,
+                        application_id=token.application_id,
+                    ).delete()
                 revoked = token
         except (OutboxDatabaseError, OutboxFlushError):
             if revoked is None:

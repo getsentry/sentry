@@ -8,6 +8,7 @@ import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck'
 import type {EventType} from 'getsentry/components/addEventsCTA';
 import type {SeerOutOfCreditsEscalation} from 'getsentry/components/ai/seerOutOfCreditsNotice';
 import type {AddOnCategory, CheckoutType, Subscription} from 'getsentry/types';
+import type {SetupTaskKey} from 'getsentry/views/amCheckout/postPaymentSetup/setupTasks';
 
 type HasSub = {subscription: Subscription};
 type QuotaAlert = {event_types: string; is_warning: boolean; source?: string} & HasSub;
@@ -47,7 +48,7 @@ export type ProductUnavailableUpsellAlert = {
   has_session_replay: boolean;
 };
 
-type GetsentryEventParameters = {
+export type GetsentryEventParameters = {
   'add_event_cta.clicked_cta': AddEventCTA;
   'am_checkout.viewed': HasSub;
   'billing_details.updated_cc': BillingInfoUpdateEvent;
@@ -90,6 +91,16 @@ type GetsentryEventParameters = {
     >;
   } & Partial<Record<DataCategory | `previous_${DataCategory}`, number | undefined>> &
     Checkout;
+  'checkout_success.viewed': {
+    is_eligible: boolean;
+    is_immediate_charge: boolean;
+    previous_plan: string;
+    arm?: string;
+    can_install_integrations?: boolean;
+    can_invite?: boolean;
+    plan?: string;
+    total_members?: number | null;
+  };
   'data_consent_modal.learn_more': Record<PropertyKey, unknown>;
   'data_consent_priority.viewed': Record<PropertyKey, unknown>;
   'data_consent_settings.updated': {setting: string; value: FieldValue};
@@ -123,6 +134,8 @@ type GetsentryEventParameters = {
     referrer: string;
     traceItemDataset: string;
   };
+  'post_payment_setup.learn_more_clicked': {task: SetupTaskKey};
+  'post_payment_setup.viewed': {total_members: number | null};
   'power_icon.clicked': {source?: string} & HasSub;
   'product_trial.clicked_snooze': QuotaAlert;
   'product_unavailable_upsell_alert.viewed': ProductUnavailableUpsellAlert;
@@ -193,6 +206,9 @@ const GETSENTRY_EVENT_MAP: Record<GetsentryEventKey, string> = {
   'checkout.data_sliders_viewed': 'Checkout: Data Slider Viewed',
   'checkout.exit': 'Checkout: Back to Subscription Overview',
   'checkout.upgrade': 'Application: Upgrade',
+  'checkout_success.viewed': 'Checkout Success: Viewed',
+  'post_payment_setup.learn_more_clicked': 'Post Payment Setup: Learn More Clicked',
+  'post_payment_setup.viewed': 'Post Payment Setup: Viewed',
   'checkout.updated_cc': 'Checkout: Updated CC',
   'checkout.updated_billing_details': 'Checkout: Updated billing details',
   'checkout.transactions_upgrade': 'Application: Transactions Upgrade',

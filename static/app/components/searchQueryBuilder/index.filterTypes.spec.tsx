@@ -63,7 +63,7 @@ describe('SearchQueryBuilder', () => {
             'The properties of an issue (i.e. Resolved, unresolved)'
           )
         ).toBeInTheDocument();
-        expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+        expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
       });
 
       it('can modify the value by clicking into it', async () => {
@@ -135,7 +135,7 @@ describe('SearchQueryBuilder', () => {
         expect(
           await screen.findByText('Determines if a tag or field exists in an event')
         ).toBeInTheDocument();
-        expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+        expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
       });
 
       it('display has and does not have as options', async () => {

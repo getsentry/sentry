@@ -62,7 +62,7 @@ def test_move_to_symbolicate_event(
 
 @django_db_all
 @pytest.mark.parametrize("load_shed", (False, True))
-def test_symbolication_passes_unprocessed_event_inline(
+def test_symbolication_passes_unprocessed_event(
     default_project: Project,
     mock_process_event: MagicMock,
     mock_symbolication_function: MagicMock,

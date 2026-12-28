@@ -1,6 +1,8 @@
 import {useStackedLayout} from '@sentry/scraps/form';
 import {InfoTip} from '@sentry/scraps/info';
 
+import {t} from 'sentry/locale';
+
 import {ControlState} from './controlState';
 import {ControlWrapper} from './controlWrapper';
 import {FieldDescription} from './fieldDescription';
@@ -95,7 +97,12 @@ export function FieldGroup({
             </span>
             {help && showHelpInTooltip && (
               <FieldQuestion>
-                <InfoTip position="top" size="sm" title={help} />
+                <InfoTip
+                  position="top"
+                  size="sm"
+                  aria-label={t('Field description')}
+                  title={help}
+                />
               </FieldQuestion>
             )}
           </FieldLabel>

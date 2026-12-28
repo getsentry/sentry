@@ -210,6 +210,15 @@ register(
     default=False,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_REQUIRED,
 )
+# Share of accounts asked for an emailed code when they sign in with a password in a
+# browser that is not yet verified for them, including browsers they used before the
+# rollout. Set it to 0 to turn the check off, for example while email is down.
+register(
+    "auth.sign-in-verification.rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE | FLAG_MODIFIABLE_RATE,
+)
 register(
     "auth.email-verification-at-signup.rollout-rate",
     type=Float,
@@ -295,8 +304,25 @@ register(
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Personal tokens that can be created from one IP address per UTC day. 0 turns the limit off.
+register(
+    "api.rate-limit.personal-token-create",
+    type=Int,
+    default=20,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 register(
     "api.permission-scope-audit.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# When disabled, any subdomain of SENTRY_BASE_HOSTNAME still gets credentialed
+# CORS and origins outside is_credentialed_origin are only logged.
+register(
+    "api.cors.enforce-credentialed-origins",
     type=Bool,
     default=False,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
@@ -541,6 +567,17 @@ register(
     default=100 * 1024 * 1024,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Maximum number of bytes a stored recording segment may decompress to when read with
+# `organizations:replay-bounded-segment-reads`. Segments over the limit are served as empty. Kept
+# separate from the ingest limit, which only covers rrweb: video segments are stored packed
+# with their video, which Relay bounds at about 15 MiB per recording message. It also keeps
+# lowering the ingest limit from hiding stored replays.
+register(
+    "replay.reader.max-segment-decompressed-size",
+    type=NonNegativeInt,
+    default=128 * 1024 * 1024,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Enable new database query caching.
 register(
     "replay.consumer.enable_new_query_caching_system",
@@ -760,6 +797,16 @@ register(
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Repo webhooks the hourly backfill may create in each cell, across all workspaces. 0 turns it
+# off. Bitbucket allows 1,000 webhook requests an hour, and repo syncs and users adding repos
+# share them.
+register(
+    "bitbucket.webhook-backfill.hourly-limit",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Slack Integration
@@ -1416,13 +1463,6 @@ register(
 # killswitch, which is checked before calling Seer when potentially creating a  new group as part of
 # ingestion.
 register(
-    "seer.post-process-issue-summary-killswitch.enabled",
-    default=False,
-    type=Bool,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
     "seer.similarity-killswitch.enabled",
     default=False,
     type=Bool,
@@ -1996,21 +2036,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "store.enable-inline-payloads",
-    type=Float,
-    default=1.0,
-    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Suppresses working-cache keys only for events entering in the inline cohort.
-# Keyless events remain inline after rollout changes; keyed events keep writing.
-# Unprocessed backups are also passed inline instead of being written to Redis.
-register(
-    "store.disable-processing-store",
-    type=Bool,
-    default=True,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "post_process.get-autoassign-owners",
     type=Sequence,
     default=[],
@@ -2519,6 +2544,15 @@ register(
     "performance.issues.query_injection.problem-creation",
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Fingerprint N+1 DB and Slow DB Query issues on Relay's span group instead of Sentry's span hash.
+# Switching regroups existing issues of those types once.
+register(
+    "performance.issues.db.fingerprint-use-span-group",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # System-wide options for default performance detection settings for any org opted into the performance-issues-ingest feature. Meant for rollout.
@@ -3113,22 +3147,12 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "backpressure.high_watermarks.processing-store",
-    default=0.8,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "backpressure.high_watermarks.processing-locks",
     default=0.8,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
     "backpressure.high_watermarks.post-process-locks",
-    default=0.8,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "backpressure.high_watermarks.processing-store-transactions",
     default=0.8,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
@@ -3896,6 +3920,13 @@ register(
     default=1.0,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Fraction of calls to unlisted domains we sample for the domain ranking.
+register(
+    "outage_detector.domain_ranking.sample_rate",
+    type=Float,
+    default=0.01,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.
 register(
     "outage_detector.window_seconds",
@@ -4394,6 +4425,24 @@ register(
     "secret-scanning.public.requests-per-minute",
     type=Int,
     default=60,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Hands the tokens GitHub's secret scanning reports to the shared revocation
+# pipeline.
+register(
+    "secret-scanning.github.pipeline-enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, GitHub findings are recorded but no token is revoked, and the
+# endpoint keeps emailing the owners itself. Once off, the pipeline revokes and
+# notifies instead, including for findings recorded during the dry run.
+register(
+    "secret-scanning.github.dry-run",
+    type=Bool,
+    default=True,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

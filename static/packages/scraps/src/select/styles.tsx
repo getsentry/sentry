@@ -155,16 +155,6 @@ export function getSelectStyles(
       },
     },
     chipRemoveIcon: {width: 8, height: 8},
-    menu: {
-      background: theme.tokens.background.primary,
-      borderRadius: theme.radius.md,
-      border: `1px solid ${border}`,
-      minWidth: '100%',
-      width: 'max-content',
-      maxHeight: 'inherit',
-      display: 'flex',
-      flexDirection: 'column',
-    },
     menuList: {listStyle: 'none', margin: 0, padding: '4px 0', overflowY: 'auto'},
     heading: {
       fontWeight: 600,
@@ -179,4 +169,19 @@ export function getSelectStyles(
       textAlign: 'center',
     },
   } satisfies Record<string, CSSObject>;
+}
+
+export type SelectStyles = ReturnType<typeof getSelectStyles>;
+
+export function getSelectMenuStyle(theme: Theme): CSSObject {
+  return {
+    background: theme.tokens.background.primary,
+    borderRadius: theme.radius.md,
+    border: `1px solid ${theme.tokens.border.primary}`,
+    minWidth: '100%',
+    width: 'max-content',
+    maxHeight: 'inherit',
+    display: 'flex',
+    flexDirection: 'column',
+  };
 }

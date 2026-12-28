@@ -3,6 +3,7 @@ import {useQueryState} from 'nuqs';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import type {Meta} from 'sentry/types/group';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
@@ -41,7 +42,7 @@ export function FilteredAnnotatedTextValue({value, meta}: Props) {
   }, [meta.rem, organization, projectDetails]);
 
   return (
-    <Tooltip title={tooltipText}>
+    <Tooltip aria-label={t('Data scrubbing')} title={tooltipText}>
       <ValueElement value={value} meta={meta} />
     </Tooltip>
   );

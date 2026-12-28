@@ -91,6 +91,10 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         if repo.config.get("webhook_id"):
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
+        if installation.is_forge:
+            # Forge delivers pushes through the app's trigger, and its token can't
+            # manage webhooks.
+            return
         secret = installation.model.metadata.get("webhook_secret", "")
         url = absolute_uri(f"/extensions/bitbucket/organizations/{organization.id}/webhook/")
         webhook_id = self._create_webhook(repo, installation, url, secret)
@@ -152,6 +156,8 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         if not webhook_id:
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
+        if installation.is_forge:
+            return
         try:
             self._delete_webhook(repo, installation.model.id, webhook_id)
         except ApiError as exc:
@@ -213,17 +219,22 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
 
 
 def bitbucket_scm(
-    repo: Repository | RpcRepository, integration_id: int, referrer: Referrer
+    repo: Repository | RpcRepository,
+    integration_id: int,
+    referrer: Referrer,
+    name: str | None = None,
 ) -> SourceCodeManager:
     """Return an scm client for a repository through the given integration, without reading its row.
 
     scm refuses a row that isn't active, and migrate_repo runs in control, where rows can't be read.
+    `name` is the `workspace/repo` to address the repository by, if not its stored name. Either
+    part can be a braced UUID.
     """
     repository: ScmRepository = {
         "id": repo.id,
         "organization_id": repo.organization_id,
         "integration_id": integration_id,
-        "name": repo.config["name"],
+        "name": name or repo.config["name"],
         "external_id": repo.external_id,
         "is_active": True,
         "provider_name": "bitbucket",

@@ -1,8 +1,10 @@
 import {Fragment} from 'react';
+import moment from 'moment-timezone';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
+import {EmptyState} from '@sentry/scraps/emptyState';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -16,7 +18,6 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter';
 import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/environmentPageFilter';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
-import {Placeholder} from 'sentry/components/placeholder';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tn} from 'sentry/locale';
@@ -25,10 +26,11 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
+import {ConversationsTable} from 'sentry/views/explore/conversations/components/conversationsTable';
+import {useConversations} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {TableUrlParams} from 'sentry/views/insights/pages/agents/utils/urlParams';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
-import {ClassifiedConversationsTable} from './components/classifiedConversationsTable';
 import {ClassifierFilters} from './components/classifierFilters';
 import {ClassifierInstancesChart} from './components/classifierInstancesChart';
 import {ClassifierMonitors} from './components/classifierMonitors';
@@ -37,12 +39,17 @@ import {
   ClassifierDisabledAlert,
   ClassifierStatusToggle,
 } from './components/classifierStatus';
+import {ConversationSearch} from './components/conversationSearch';
 import {DeleteClassifierButton} from './components/deleteClassifierButton';
 import {ResultAttributeName} from './components/resultAttributeName';
 import {useCanEditClassifier} from './hooks/useCanEditClassifier';
 import {useClassifier, useUpdateClassifier} from './hooks/useClassifier';
-import {usePrebuiltClassifiers} from './hooks/usePrebuiltClassifiers';
+import {useClassifierListStats} from './hooks/useClassifierListStats';
+import {useClassifierOutput} from './hooks/useClassifierOutput';
+import {useClassifierPageFilters} from './hooks/useClassifierPageFilters';
+import {MATCHES} from './output/binary';
 import {
+  ALL_RESULTS,
   CLASSIFIER_DETAIL_DEFAULT_SELECTION,
   CLASSIFIER_MAX_PICKABLE_DAYS,
 } from './constants';
@@ -53,7 +60,11 @@ import {
   getClassifierFilterParts,
   getDatasetLabel,
   getOutputTypeLabel,
+  getResultAttributeKey,
 } from './utils';
+
+// Longer than the results' staleTime, so they are refetched once the wait is over.
+const POLL_INTERVAL_MS = 90_000;
 
 const RESET_PARAMS_ON_CHANGE = [TableUrlParams.CURSOR];
 
@@ -65,17 +76,11 @@ function OverflowValue({value}: {value: string}) {
   );
 }
 
-function ClassifierDetails({
-  classifier,
-  typeLabel,
-  description,
-}: {
-  classifier: TelemetryClassifier;
-  description: string | undefined;
-  typeLabel: string;
-}) {
+function ClassifierDetails({classifier}: {classifier: TelemetryClassifier}) {
   const project = useProjectFromId({project_id: classifier.projectId});
   const {environments, agents} = getClassifierFilterParts(classifier.filterQuery);
+  const description =
+    classifier.prebuiltClassifierDescription ?? classifier.naturalLanguagePrompt;
 
   return (
     <Stack as="section" gap="md">
@@ -96,7 +101,7 @@ function ClassifierDetails({
       <DescriptionList striped columns="min-content auto">
         <DescriptionList.Term>{t('Type')}</DescriptionList.Term>
         <DescriptionList.Details>
-          <OverflowValue value={typeLabel} />
+          <OverflowValue value={classifier.prebuiltClassifierName ?? t('Custom')} />
         </DescriptionList.Details>
         <DescriptionList.Term>{t('Dataset')}</DescriptionList.Term>
         <DescriptionList.Details>
@@ -167,48 +172,25 @@ function ClassifierDetails({
   );
 }
 
-function ClassifierSidebarSkeleton() {
-  return (
-    <Stack gap="md">
-      <Placeholder width="80px" height="20px" />
-      <Stack gap="sm">
-        {Array.from({length: 8}, (_, index) => (
-          <Placeholder key={index} height="20px" />
-        ))}
-      </Stack>
-    </Stack>
-  );
-}
-
-function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
-  const prebuiltKey = classifier.prebuiltClassifierKey;
-  const {data: prebuiltClassifiers, isPending} = usePrebuiltClassifiers(
-    classifier.dataset,
-    {enabled: prebuiltKey !== null}
-  );
-  const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey);
-  const description =
-    prebuilt?.description?.trim() || classifier.naturalLanguagePrompt?.trim();
-
-  if (prebuiltKey !== null && isPending) {
-    return <ClassifierSidebarSkeleton />;
-  }
-
-  return (
-    <Stack gap="2xl">
-      <ClassifierMonitors classifier={classifier} />
-      <ClassifierDetails
-        classifier={classifier}
-        typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
-        description={description}
-      />
-      <ClassifierFilters classifier={classifier} />
-    </Stack>
-  );
-}
-
 function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}) {
   const showEnvironmentFilter = !filterQueryHasEnvironment(classifier.filterQuery);
+  const selection = useClassifierPageFilters(classifier);
+  const {filter} = useClassifierOutput(classifier);
+  const resultKey = getResultAttributeKey(classifier.resultAttribute);
+  // The stats cover the last 24 hours, which is all of a new classifier's results.
+  const isNew = moment().diff(classifier.dateAdded, 'hours') < 24;
+  const getStats = useClassifierListStats(isNew ? [classifier] : [], POLL_INTERVAL_MS);
+  const isWaiting =
+    classifier.status === 'enabled' && getStats(classifier).data?.classified === 0;
+  const conversations = useConversations({
+    enabled: !isWaiting,
+    baseQuery:
+      filter === ALL_RESULTS
+        ? `(${resultKey}:true OR ${resultKey}:false)`
+        : `${resultKey}:${filter === MATCHES}`,
+    pageFilters: {...selection, projects: [Number(classifier.projectId)]},
+    perPage: 20,
+  });
 
   return (
     <Layout.Body gap="2xl">
@@ -233,17 +215,37 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
             </Flex>
           </Flex>
           <ClassifierDisabledAlert classifier={classifier} />
-          <ClassifierInstancesChart classifier={classifier} />
-          <Stack gap="md">
-            <Heading as="h3" size="md">
-              {t('Classification results')}
-            </Heading>
-            <ClassifiedConversationsTable classifier={classifier} />
-          </Stack>
+          {isWaiting ? (
+            <EmptyState
+              padding="3xl"
+              title={t('Waiting for the first results')}
+              description={t(
+                'Conversations are classified after 20 minutes without activity. Past conversations are not classified.'
+              )}
+            />
+          ) : (
+            <Fragment>
+              <ClassifierInstancesChart classifier={classifier} />
+              <Stack gap="md">
+                <Heading as="h3" size="md">
+                  {t('Classification results')}
+                </Heading>
+                <ConversationSearch />
+                <ConversationsTable
+                  conversations={conversations}
+                  columns={['conversation', 'age']}
+                />
+              </Stack>
+            </Fragment>
+          )}
         </Stack>
       </Layout.Main>
       <Layout.Side>
-        <ClassifierSidebar classifier={classifier} />
+        <Stack gap="2xl">
+          <ClassifierMonitors classifier={classifier} />
+          <ClassifierDetails classifier={classifier} />
+          <ClassifierFilters classifier={classifier} />
+        </Stack>
       </Layout.Side>
     </Layout.Body>
   );

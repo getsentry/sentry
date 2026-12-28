@@ -1331,11 +1331,10 @@ def test_run_detector_reads_exclude_chronic_orgs(
 
 
 def test_chronic_orgs_count_toward_min_active_orgs(client: Client) -> None:
-    # Usually 20 active orgs, at a 1% failing share.
-    for active, failing in ((20_000, 200), (20, 0), (20, 0)):
-        records = [WindowRecord("stripe", active, failing, usable=True)]
+    # Usually 40 active orgs, but only 28 without the chronic ones, at a 1% failing share.
+    for active, failing in ((20_000, 200), (28, 0), (28, 0)):
+        records = [WindowRecord("stripe", active, failing, usable=True, all_active=40)]
         record_windows(client, WINDOW, "backend", W0 - 25 * 3600, records, SETTINGS)
-    # 40 active orgs, but only 28 without the chronic ones.
     write_window(client, "stripe", W0, healthy=30, failing=10)
     make_chronic(client, "stripe", range(1, 13))
     start_at(client, W0)

@@ -86,6 +86,34 @@ describe('parseEvaluationInput', () => {
     ]);
   });
 
+  it('parses choice options without descriptions', () => {
+    const raw = JSON.stringify([
+      {
+        type: 'evaluation',
+        state: 'I want my money back.',
+        questions: {
+          queue: {
+            type: 'choice',
+            instructions: 'Which team should handle this ticket?',
+            // A `null` description means the option needs no description and
+            // is interpreted by its name alone.
+            criteria: {billing: null, tech: 'Bugs and outages'},
+          },
+        },
+      },
+    ]);
+
+    expect(parseEvaluationInput(raw)?.questions).toEqual([
+      {
+        key: 'queue',
+        kind: 'question',
+        type: 'choice',
+        instructions: 'Which team should handle this ticket?',
+        criteria: {billing: null, tech: 'Bugs and outages'},
+      },
+    ]);
+  });
+
   it('parses score level descriptions', () => {
     const raw = JSON.stringify([
       {
@@ -150,9 +178,63 @@ describe('parseEvaluationInput', () => {
     });
   });
 
-  it('returns null without an evaluated text', () => {
-    const raw = JSON.stringify([{questions: {}}]);
-    expect(parseEvaluationInput(raw)).toBeNull();
+  it.each([
+    {name: 'missing', request: {}},
+    {name: 'null', request: {state: null}},
+  ])('parses the questions when the state is $name', ({request}) => {
+    const raw = JSON.stringify([{...request, questions: {isSpam: {type: 'noul'}}}]);
+
+    expect(parseEvaluationInput(raw)).toEqual({
+      state: undefined,
+      questions: [{key: 'isSpam', kind: 'question', type: 'noul'}],
+    });
+  });
+
+  it.each([
+    {name: 'a chat message', item: {role: 'user', content: 'Hello'}},
+    {name: 'an empty item', item: {}},
+    {name: 'only null fields', item: {state: null, questions: null}},
+  ])('returns null for $name', ({item}) => {
+    expect(parseEvaluationInput(JSON.stringify([item]))).toBeNull();
+  });
+
+  it.each(['noul', 'choice', 'score'])(
+    'accepts every instructions shape on %s questions',
+    type => {
+      const questions = {
+        text: {type, instructions: 'Is it urgent?'},
+        object: {type, instructions: {ask: 'Is it urgent?'}},
+        array: {type, instructions: ['Is it urgent?', 'Is it new?']},
+        unset: {type, instructions: null},
+      };
+      const raw = JSON.stringify([{state: 'text', questions}]);
+
+      expect(parseEvaluationInput(raw)?.questions).toEqual(
+        Object.entries(questions).map(([key, question]) => ({
+          key,
+          kind: 'question',
+          ...question,
+        }))
+      );
+    }
+  );
+
+  it('accepts structured and null criteria', () => {
+    const questions = {
+      isSpam: {type: 'noul', criteria: {true: {signs: ['links']}, false: ['personal']}},
+      isAd: {type: 'noul', criteria: null},
+      queue: {type: 'choice', criteria: {billing: {covers: 'refunds'}, tech: ['bugs']}},
+      urgency: {type: 'score', criteria: ['low', {name: 'medium'}, ['high', 'critical']]},
+    };
+    const raw = JSON.stringify([{state: 'text', questions}]);
+
+    expect(parseEvaluationInput(raw)?.questions).toEqual(
+      Object.entries(questions).map(([key, question]) => ({
+        key,
+        kind: 'question',
+        ...question,
+      }))
+    );
   });
 
   it('returns null for invalid JSON', () => {
@@ -235,6 +317,15 @@ describe('parseEvaluationOutput', () => {
         confidence: 0.91,
       },
       {kind: 'choice', key: 'isAd', choice: 'false'},
+    ]);
+  });
+
+  it('accepts structured legend values', () => {
+    const legend = {0: 'low', 1: {name: 'medium'}, 2: ['high', 'critical']};
+    const raw = JSON.stringify([{answers: {urgency: {type: 'score', score: 1, legend}}}]);
+
+    expect(parseEvaluationOutput(raw)).toEqual([
+      {kind: 'score', key: 'urgency', score: 1, legend},
     ]);
   });
 
@@ -409,6 +500,20 @@ describe('getAnswerLabel', () => {
         criteria: ['low', 'medium', 'critical'],
       })
     ).toBe('critical (1.6)');
+  });
+
+  it('shows only the score when the level is structured', () => {
+    const score: ScoreAnswer = {kind: 'score', key: 'a', score: 1};
+
+    expect(getAnswerLabel({...score, legend: {1: {definition: 'Urgent'}}})).toBe('1');
+    expect(
+      getAnswerLabel(score, {
+        key: 'a',
+        kind: 'question',
+        type: 'score',
+        criteria: ['low', ['high', 'critical']],
+      })
+    ).toBe('1');
   });
 
   it('labels a refusal', () => {

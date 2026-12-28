@@ -192,9 +192,9 @@ describe('AuthRegister', () => {
 
     const password = await screen.findByLabelText('Password');
     const ring = () => screen.getByRole('progressbar', {name: 'Password strength'});
-    expect(ring()).toHaveValue(0);
-    expect(ring()).toHaveAttribute('aria-valuetext', 'No password entered');
-    expect(ring()).toHaveTextContent('');
+    expect(
+      screen.queryByRole('progressbar', {name: 'Password strength'})
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Show password'})).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Show password'}));
@@ -204,7 +204,6 @@ describe('AuthRegister', () => {
 
     await userEvent.type(password, '!');
 
-    expect(ring()).toHaveValue(0);
     await waitFor(() => expect(ring()).toHaveValue(1));
     expect(ring()).toHaveAttribute('aria-valuetext', 'Very Weak');
     expect(ring()).toHaveTextContent('F');

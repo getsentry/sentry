@@ -32,6 +32,7 @@ import type {
 import type {AvatarProject, Project} from 'sentry/types/project';
 import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {organizationConfigIntegrationsQueryOptions} from 'sentry/utils/integrations/organizationConfigIntegrationsQueryOptions';
 import {isScmProvider} from 'sentry/utils/integrationUtil';
 import {organizationRepositoriesInfiniteOptions} from 'sentry/utils/repositories/repoQueryOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -45,7 +46,6 @@ import {
   type InstallationWrapperProps,
   ScmRepositoryTable,
 } from './components/scmRepositoryTable';
-import {organizationConfigIntegrationsQueryOptions} from './hooks/organizationConfigIntegrationsQueryOptions';
 import {organizationIntegrationsQueryOptions} from './hooks/organizationIntegrationsQueryOptions';
 import {useDeleteIntegration} from './hooks/useDeleteIntegration';
 import {useInstallationSettings} from './hooks/useInstallationSettings';

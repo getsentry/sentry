@@ -42,7 +42,7 @@ describe('Bars', () => {
 
     expect(data.map(datum => datum.itemStyle?.decal)).toEqual([
       undefined,
-      expect.objectContaining({color: '#310086', dashArrayY: [1, 5]}),
+      expect.objectContaining({color: '#140042', dashArrayY: [1, 5]}),
       undefined,
     ]);
   });

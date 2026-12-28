@@ -302,6 +302,7 @@ function Actions({automation, size}: {automation: Automation; size?: 'sm'}) {
     disabledReason,
     isPending: isPermissionPending,
   } = useAutomationEditPermission(automation.id);
+  const permissionTooltip = {'aria-label': t('Alert permissions'), title: disabledReason};
 
   const toggleDisabled = () => {
     const newEnabled = !automation.enabled;
@@ -323,14 +324,14 @@ function Actions({automation, size}: {automation: Automation; size?: 'sm'}) {
         onClick={toggleDisabled}
         busy={isUpdating || isPermissionPending}
         disabled={!canEdit}
-        tooltipProps={{title: disabledReason}}
+        tooltipProps={permissionTooltip}
       >
         {automation.enabled ? t('Disable') : t('Enable')}
       </Button>
       <LinkButton
         to={makeAutomationEditPathname(organization.slug, automation.id)}
         disabled={!canEdit}
-        tooltipProps={{title: disabledReason}}
+        tooltipProps={permissionTooltip}
         variant="primary"
         icon={<IconEdit />}
         size={size}

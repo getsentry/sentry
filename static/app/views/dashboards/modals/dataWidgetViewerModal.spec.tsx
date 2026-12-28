@@ -435,7 +435,7 @@ describe('Modals -> DataWidgetViewerModal', () => {
 
       it('applies the dashboard filters to the widget query when provided', async () => {
         const eventsMock = mockEvents();
-        await renderModal({
+        const {router} = await renderModal({
           initialData,
           widget: mockWidget,
           dashboardFilters: {release: ['project-release@1.2.0']},
@@ -454,6 +454,24 @@ describe('Modals -> DataWidgetViewerModal', () => {
             }),
           })
         );
+        const explore = await screen.findByRole<HTMLAnchorElement>('button', {
+          name: 'Open in Explore',
+        });
+        const query = () => new URL(explore.href).searchParams.get('query');
+        router.navigate('?release=unsaved');
+        expect(query()).toContain('release:"unsaved"');
+        await waitFor(() =>
+          expect(eventsMock).toHaveBeenCalledWith(
+            '/organizations/org-slug/events/',
+            expect.objectContaining({
+              query: expect.objectContaining({
+                query: expect.stringContaining('release:"unsaved"'),
+              }),
+            })
+          )
+        );
+        router.navigate(-1);
+        expect(query()).toContain('release:"project-release@1.2.0"');
       });
 
       it('renders area chart', async () => {
@@ -512,7 +530,14 @@ describe('Modals -> DataWidgetViewerModal', () => {
       });
 
       it.each([
-        {action: 'push', range: {statsPeriod: '7d'}},
+        {
+          action: 'push',
+          nextQuery: {
+            viewerStart: '2022-03-01T02:00:00',
+            viewerEnd: '2022-03-01T07:33:20',
+          },
+          range: {statsPeriod: '7d'},
+        },
         {
           action: 'replace',
           query: {viewerStart: '2022-03-01T02:00:00', viewerEnd: '2022-03-01T07:33:20'},
@@ -523,7 +548,7 @@ describe('Modals -> DataWidgetViewerModal', () => {
         },
       ])(
         'uses current page filters after a $action while preserving any zoom',
-        async ({action, query, range}) => {
+        async ({action, query, nextQuery, range}) => {
           mockEvents();
           const {organization} = initialData;
           const {router} = render(
@@ -542,7 +567,7 @@ describe('Modals -> DataWidgetViewerModal', () => {
           });
 
           const search = new URLSearchParams({
-            ...query,
+            ...nextQuery,
             project: '3',
             environment: 'staging',
             statsPeriod: '7d',
@@ -613,13 +638,23 @@ describe('Modals -> DataWidgetViewerModal', () => {
         expect(screen.getByText('Query Name')).toBeInTheDocument();
       });
 
-      it('updates selected query when selected in the query dropdown', async () => {
+      it('clears pagination and keeps repeated filters when changing the query', async () => {
         mockEvents();
+        initialData.initialRouterConfig.location.query = {
+          page: '2',
+          cursor: '0:20:0',
+          project: ['1', '2'],
+          width: ['125', '150'],
+        };
         const {router} = await renderModal({initialData, widget: mockWidget});
         await userEvent.click(await screen.findByText('Query Name'));
         await userEvent.click(screen.getByText('Another Query Name'));
         await waitFor(() =>
-          expect(router.location.query).toEqual(expect.objectContaining({query: '1'}))
+          expect(router.location.query).toEqual({
+            query: '1',
+            project: ['1', '2'],
+            width: ['125', '150'],
+          })
         );
         expect(await screen.findByText('Another Query Name')).toBeInTheDocument();
       });

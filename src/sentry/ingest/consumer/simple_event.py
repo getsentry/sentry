@@ -64,7 +64,6 @@ def process_simple_event_message(
             return
 
         return process_event(
-            consumer_type,
             message,
             project,
             reprocess_only_events_not_in_nodestore,
@@ -119,7 +118,6 @@ def process_event_from_kafka(message_bytes: bytes) -> None:
         return
 
     return process_event(
-        ConsumerType.Events,
         message,
         project,
         inline_save_event=options.get(INLINE_SAVE_EVENT_OPTION),

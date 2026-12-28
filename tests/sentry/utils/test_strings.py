@@ -78,6 +78,10 @@ def test_is_valid_dot_atom() -> None:
     assert not is_valid_dot_atom(".foo.bar")
     assert not is_valid_dot_atom("foo.bar.")
     assert not is_valid_dot_atom("foo.\x00")
+    assert not is_valid_dot_atom("")
+    assert not is_valid_dot_atom("foo..bar")
+    assert not is_valid_dot_atom("foo...bar")
+    assert not is_valid_dot_atom("..")
 
 
 def test_truncatechars() -> None:

@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {parseAsString, useQueryStates} from 'nuqs';
+import {useLocation, useNavigate, useParams} from 'react-router';
+import {useQueryStates} from 'nuqs';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 
@@ -24,14 +25,12 @@ import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
 import {useDashboardQueryPriority} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import {
   isWidgetViewerPath,
-  WidgetViewerQueryField,
+  serializeWidgetViewer,
+  widgetViewerParsers,
 } from 'sentry/views/dashboards/modals/widgetViewerModal/utils';
 import type {DashboardFilters, Widget as TWidget} from 'sentry/views/dashboards/types';
 import {
@@ -121,10 +120,6 @@ type Props = {
   windowWidth?: number;
 };
 
-const widgetViewerParsers = Object.fromEntries(
-  Object.values(WidgetViewerQueryField).map(field => [field, parseAsString])
-);
-
 type Data = {
   breakdownTotal?: number | null;
   confidence?: Confidence;
@@ -145,7 +140,7 @@ function WidgetCard(props: Props) {
   const [, setWidgetViewerParams] = useQueryStates(widgetViewerParsers, {
     history: 'replace',
   });
-  const {dashboardId: currentDashboardId} = useParams<{dashboardId: string}>();
+  const {dashboardId: currentDashboardId} = useParams<'dashboardId'>();
   const {priority: dashboardQueryPriority} = useDashboardQueryPriority();
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -282,20 +277,19 @@ function WidgetCard(props: Props) {
     };
   }, [timeoutRef]);
 
+  const widgetPathname =
+    currentDashboardId &&
+    normalizeUrl(
+      `/organizations/${organization.slug}/dashboard/${currentDashboardId}/widget/${props.index}/`
+    );
   const onCopyUrlClick =
-    currentDashboardId && props.index !== undefined
+    widgetPathname && props.index !== undefined
       ? () => {
-          const pathname = normalizeUrl(
-            `/organizations/${organization.slug}/dashboard/${currentDashboardId}/widget/${props.index}/`
-          );
           const params = qs.parse(location.search);
           if (!params.interval && widgetInterval) {
             params.interval = widgetInterval;
           }
-          const query = qs.stringify(params);
-          const widgetUrl = `${window.location.origin}${pathname}${
-            query ? `?${query}` : ''
-          }`;
+          const widgetUrl = `${window.location.origin}${widgetPathname}${qs.stringifySearch(params)}`;
           copyToClipboard(widgetUrl, {
             successMessage: t('Widget URL copied to clipboard'),
           });
@@ -306,23 +300,17 @@ function WidgetCard(props: Props) {
     if (isWidgetViewerPath(location.pathname)) {
       return;
     }
-    if (currentDashboardId) {
+    if (widgetPathname) {
       if (CAN_MARK) {
         performance.mark('dashboard.widget.fullScreenViewClick');
       }
-      navigate(
-        normalizeUrl({
-          pathname: `/organizations/${organization.slug}/dashboard/${currentDashboardId}/widget/${props.index}/`,
-          query: {
-            ...location.query,
-            sort:
-              widget.displayType === DisplayType.TABLE
-                ? widget.queries[0]?.orderby
-                : location.query.sort,
-          },
-        }),
-        {preventScrollReset: true}
-      );
+      const search =
+        widget.displayType === DisplayType.TABLE
+          ? serializeWidgetViewer(location.search, {
+              sort: widget.queries[0]?.orderby ?? null,
+            })
+          : location.search;
+      navigate({pathname: widgetPathname, search}, {preventScrollReset: true});
     } else {
       openWidgetViewerModal({
         organization,
@@ -459,10 +447,7 @@ function WidgetCard(props: Props) {
               showConfidence={chartLayers.showConfidence}
               droppedData={chartLayers.droppedData.band}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
-              annotationCounts={chartLayers.annotationCounts}
-              pinnedAnnotations={chartLayers.pinnedAnnotations}
-              isAnnotationsLoading={chartLayers.isAnnotationsLoading}
-              onAnnotationClick={chartLayers.onAnnotationClick}
+              annotations={chartLayers.annotations}
             />
           </WidgetFrame>
         </VisuallyCompleteWithData>
@@ -518,7 +503,7 @@ function WidgetCard(props: Props) {
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default registerLLMContext('widget', WidgetCard);
 
-function useTimeRangeWarning({widget}: {widget: TWidget}) {
+export function useTimeRangeWarning({widget}: {widget: TWidget}) {
   const {
     selection: {datetime},
   } = usePageFilters();

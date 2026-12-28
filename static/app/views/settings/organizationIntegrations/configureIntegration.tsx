@@ -40,7 +40,7 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
-import {canManageIntegrations} from 'sentry/utils/integrationUtil';
+import {canManageIntegrations, getReconnectLabel} from 'sentry/utils/integrationUtil';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -125,20 +125,6 @@ function withJiraStatusMappingRemovals(
   );
 
   return {...data, sync_status_forward: {...submittedMappings, ...removedMappings}};
-}
-
-/** Providers whose shared OAuth grant is refreshed by authorizing again. */
-function getReconnectLabel(providerKey: string): string | null {
-  switch (providerKey) {
-    case 'linear':
-      return t('Reconnect Linear');
-    case 'supabase':
-      return t('Reconnect Supabase');
-    case 'planetscale':
-      return t('Reconnect PlanetScale');
-    default:
-      return null;
-  }
 }
 
 function IntegrationAction({
@@ -232,6 +218,7 @@ function IntegrationMainTab({
     provider.key === 'vercel' &&
     integration.configOrganization?.some(field => field.name === 'project_mappings');
   const usesExplicitMappingRemovals = provider.key === 'jira';
+  const canEditSettings = canManageIntegrations(organization);
   const hasSettings =
     !hasVercelProjectMappings &&
     (externalUrl || (integration.configOrganization?.length ?? 0) > 0);
@@ -370,7 +357,17 @@ function IntegrationMainTab({
             integration.configOrganization?.map(fieldConfig => (
               <BackendJsonAutoSaveForm
                 key={fieldConfig.name}
-                field={fieldConfig}
+                field={
+                  canEditSettings
+                    ? fieldConfig
+                    : {
+                        ...fieldConfig,
+                        disabled: true,
+                        disabledReason: t(
+                          'You must be an organization owner, manager or admin to change these settings.'
+                        ),
+                      }
+                }
                 initialValue={
                   integration.configData?.[fieldConfig.name] as FieldValue<
                     typeof fieldConfig

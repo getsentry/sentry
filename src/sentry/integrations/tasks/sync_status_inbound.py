@@ -56,9 +56,7 @@ class MissingProviderContext(ValueError):
 
 def _is_final_attempt() -> bool:
     current = current_task()
-    if current is None:
-        return True
-    return current.attempt >= SYNC_STATUS_INBOUND_RETRY_TIMES - 1
+    return current is None or not current.retries_remaining
 
 
 def get_resolutions_and_activity_data_for_groups(

@@ -251,7 +251,6 @@ def reprocess_event(project_id: int, event_id: str, start_time: float) -> None:
 
     preprocess_event_from_reprocessing(
         start_time=start_time,
-        event_id=event_id,
         data=data,
     )
 

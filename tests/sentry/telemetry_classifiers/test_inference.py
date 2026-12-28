@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from dataclasses import replace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -15,6 +16,8 @@ from sentry.telemetry_classifiers.inference import (
 )
 
 DEFINITION = resolve_prebuilt_definition("conversation_user_frustration", "conversation")
+QUESTION = {"type": "predicate", "instructions": "Is the user frustrated?"}
+CUSTOM_DEFINITION = replace(DEFINITION, key="telemetry_classifier_custom", question=QUESTION)
 ORGANIZATION = Organization(id=1, slug="org-slug")
 EVENTS = [{"content": "This is broken"}, {"content": "Again"}]
 
@@ -39,6 +42,33 @@ def test_sends_events_and_returns_result(run_oneshot: MagicMock) -> None:
         ORGANIZATION,
         timeout=20,
     )
+
+
+def test_sends_question_of_custom_classifiers(run_oneshot: MagicMock) -> None:
+    run_oneshot.return_value = predicate(0.91)
+
+    assert classify(CUSTOM_DEFINITION, EVENTS, ORGANIZATION) == predicate(0.91)
+    run_oneshot.assert_called_once_with(
+        "telemetry_classifier_custom",
+        {"events": EVENTS, "question": QUESTION},
+        ORGANIZATION,
+        timeout=20,
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "reason", "retryable"),
+    [(400, "question_rejected", False), (429, "seer_error", True), (500, "seer_error", True)],
+)
+def test_reports_rejected_questions(
+    run_oneshot: MagicMock, status: int, reason: str, retryable: bool
+) -> None:
+    run_oneshot.side_effect = SeerApiError("failed", status)
+
+    with pytest.raises(ClassifierExecutionError) as error:
+        classify(CUSTOM_DEFINITION, EVENTS, ORGANIZATION)
+
+    assert (error.value.reason, error.value.retryable) == (reason, retryable)
 
 
 def test_rejects_non_object_results(run_oneshot: MagicMock) -> None:

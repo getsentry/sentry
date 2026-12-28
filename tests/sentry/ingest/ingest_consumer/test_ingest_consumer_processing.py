@@ -37,7 +37,6 @@ from sentry.ingest.consumer.simple_event import (
     INLINE_SAVE_EVENT_TRANSACTION_OPTION,
     process_event_from_kafka,
 )
-from sentry.ingest.types import ConsumerType
 from sentry.lang.native.utils import STORE_CRASH_REPORTS_ALL
 from sentry.models.debugfile import create_files_from_dif_zip
 from sentry.models.eventattachment import V2_PREFIX, EventAttachment, PendingEventAttachment
@@ -98,14 +97,13 @@ def preprocess_event() -> Generator[list[dict[str, object]]]:
 
 
 @django_db_all
-def test_ingest_inline_only_event_saves_without_working_payload(
+def test_ingest_event_saves_payload(
     default_project: Project, task_runner: Callable[[], ContextManager[None]]
 ) -> None:
     payload = get_normalized_event({"message": "inline event"}, default_project)
     event_id = payload["event_id"]
     with task_runner():
         process_event(
-            ConsumerType.Events,
             {
                 "payload": orjson.dumps(payload),
                 "start_time": time.time(),
@@ -133,7 +131,6 @@ def test_deduplication_works(
 
     for _ in range(2):
         process_event(
-            ConsumerType.Events,
             {
                 "payload": orjson.dumps(payload).decode(),
                 "start_time": start_time,
@@ -147,7 +144,6 @@ def test_deduplication_works(
     (kwargs,) = preprocess_event
     assert kwargs == {
         "data": payload,
-        "event_id": event_id,
         "project": default_project,
         "start_time": start_time,
         "has_attachments": False,
@@ -179,7 +175,6 @@ def test_process_event_from_kafka(
     (kwargs,) = preprocess_event
     assert kwargs == {
         "data": payload,
-        "event_id": event_id,
         "project": default_project,
         "start_time": start_time,
         "has_attachments": False,
@@ -212,7 +207,6 @@ def test_process_event_from_kafka_inlines_preprocess_save_event_with_option(
     (kwargs,) = preprocess_event
     assert kwargs == {
         "data": payload,
-        "event_id": event_id,
         "project": default_project,
         "start_time": start_time,
         "has_attachments": False,
@@ -341,7 +335,6 @@ def test_inline_transaction(
         default_project,
     )
     process_event(
-        ConsumerType.Transactions,
         {
             "payload": orjson.dumps(data),
             "start_time": time.time(),
@@ -387,7 +380,6 @@ def test_transactions_spawn_save_event_transaction(
     event_id = payload["event_id"]
     start_time = time.time() - 3600
     process_event(
-        ConsumerType.Events,
         {
             "payload": orjson.dumps(payload).decode(),
             "start_time": start_time,
@@ -437,7 +429,6 @@ def test_feedbacks_spawn_save_event_feedback(
         event_id = payload["event_id"]
         start_time = time.time() - 3600
         process_event(
-            ConsumerType.Events,
             {
                 "payload": orjson.dumps(payload).decode(),
                 "start_time": start_time,
@@ -454,8 +445,6 @@ def test_feedbacks_spawn_save_event_feedback(
         == event["contexts"]["feedback"]
     )
     assert save_event_feedback.delay.call_args[1]["data"]["type"] == "feedback"
-
-    # The feedback payload must not be left orphaned in the processing store.
 
 
 @django_db_all
@@ -498,7 +487,6 @@ def test_with_attachments(
         now = datetime.datetime.now(datetime.timezone.utc)
         with task_runner():
             process_event(
-                ConsumerType.Events,
                 {
                     "payload": orjson.dumps(payload).decode(),
                     "start_time": start_time,
@@ -710,7 +698,6 @@ def do_process_flamegraph(
         task_runner(),
     ):
         process_event(
-            ConsumerType.Events,
             {
                 "payload": orjson.dumps(event).decode(),
                 "start_time": time.time(),
@@ -804,7 +791,6 @@ def do_process_view_hierarchy(
 
     with task_runner():
         process_event(
-            ConsumerType.Events,
             {
                 "payload": orjson.dumps(payload).decode(),
                 "start_time": start_time,
@@ -870,7 +856,6 @@ def test_process_stored_attachment(
 
         with task_runner():
             process_event(
-                ConsumerType.Events,
                 {
                     "payload": orjson.dumps(payload).decode(),
                     "start_time": start_time,

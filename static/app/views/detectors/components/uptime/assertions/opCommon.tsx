@@ -85,7 +85,9 @@ export function OpContainer({
               {...listeners}
               {...attributes}
             />
-            {tooltip && <InfoTip size="xs" title={tooltip} />}
+            {tooltip && (
+              <InfoTip size="xs" aria-label={t('Assertion details')} title={tooltip} />
+            )}
           </Flex>
           <Grid columns="1fr max-content" align="center" gap="sm">
             {children}

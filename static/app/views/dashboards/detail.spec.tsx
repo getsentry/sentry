@@ -203,10 +203,6 @@ describe('Dashboards > Detail', () => {
       });
     });
 
-    afterEach(() => {
-      MockApiClient.clearMockResponses();
-    });
-
     // TODO(nar): Flaky test
     // eslint-disable-next-line jest/no-disabled-tests
     it.skip('assigns unique IDs to all widgets so grid keys are unique', async () => {
@@ -446,11 +442,6 @@ describe('Dashboards > Detail', () => {
 
       mockScrollIntoView = jest.fn();
       window.HTMLElement.prototype.scrollIntoView = mockScrollIntoView;
-    });
-
-    afterEach(() => {
-      MockApiClient.clearMockResponses();
-      jest.clearAllMocks();
     });
 
     const previousDashboard = '/organizations/org-slug/dashboard/2/';
@@ -1215,6 +1206,30 @@ describe('Dashboards > Detail', () => {
       });
     });
 
+    it('keeps the same viewer open across search updates and opens a different widget', async () => {
+      const openViewer = jest.spyOn(modals, 'openWidgetViewerModal').mockClear();
+      const {router} = render(<ViewEditDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboard/1/widget/0/',
+          route: DASHBOARD_WIDGET_ROUTE,
+        }),
+        organization: initialData.organization,
+      });
+
+      await waitFor(() => expect(openViewer).toHaveBeenCalledTimes(1));
+      router.navigate('?viewerStart=2022-03-01T02:00:00&viewerEnd=2022-03-01T07:33:20');
+      router.navigate('?sort=-count()&page=2&cursor=next', {replace: true});
+      router.navigate(-1);
+      router.navigate(1);
+      expect(openViewer).toHaveBeenCalledTimes(1);
+
+      router.navigate('/organizations/org-slug/dashboard/1/widget/1/');
+      await waitFor(() => expect(openViewer).toHaveBeenCalledTimes(2));
+      expect(openViewer).toHaveBeenLastCalledWith(
+        expect.objectContaining({widget: widgets[1]})
+      );
+    });
+
     it.each([
       {action: 'Escape', close: () => userEvent.keyboard('{Escape}')},
       {
@@ -1243,15 +1258,17 @@ describe('Dashboards > Detail', () => {
 
         expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
         expect(router.location.query).toEqual({statsPeriod: '7d'});
+        expect(router.historyAction).toBe('PUSH');
       }
     );
 
-    it('redirects user to dashboard url if widget is not found', async () => {
+    it('redirects a missing widget to its dashboard with a single error', async () => {
+      const error = jest.spyOn(toast, 'error').mockClear();
       const {router} = render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
           pathname: '/organizations/org-slug/dashboard/1/widget/123/',
           routes: [DASHBOARD_WIDGET_ROUTE, DASHBOARD_ROUTE],
-          query: {},
+          query: {statsPeriod: '7d'},
         }),
         organization: initialData.organization,
       });
@@ -1271,6 +1288,9 @@ describe('Dashboards > Detail', () => {
       await waitFor(() => {
         expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
       });
+      expect(router.location.query.statsPeriod).toBe('7d');
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledWith('Widget not found');
     });
 
     it('clears the dashboard from history state after showing it', async () => {
@@ -1515,34 +1535,10 @@ describe('Dashboards > Detail', () => {
       });
     });
 
-    it('opens the widget viewer with unsaved dashboard filters', async () => {
-      const openWidgetViewerModal = jest.spyOn(modals, 'openWidgetViewerModal');
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/dashboards/1/',
-        body: DashboardFixture(widgets, {
-          id: '1',
-          filters: {release: ['sentry-android-shop@1.2.0']},
-        }),
-      });
-      render(<ViewEditDashboard />, {
-        ...makeDashboardRouterConfig({
-          pathname: '/organizations/org-slug/dashboard/1/widget/1/',
-          route: DASHBOARD_WIDGET_ROUTE,
-          query: {release: ['unsaved-release-filter@1.2.0']},
-        }),
-        organization: initialData.organization,
-      });
-
-      await waitFor(() => {
-        expect(openWidgetViewerModal).toHaveBeenCalledWith(
-          expect.objectContaining({
-            dashboardFilters: {release: ['unsaved-release-filter@1.2.0']},
-          })
-        );
-      });
-    });
-
-    it('closes full screen modal when releases drawer is opened from that view', async () => {
+    it.each<{drawer: string; query: Record<string, string>}>([
+      {drawer: 'releases', query: {rd: 'show', rdRelease: '1.0.0'}},
+      {drawer: 'dropped data', query: {droppedData: 'spans'}},
+    ])('redirects the widget route when the $drawer drawer is open', async ({query}) => {
       const openWidgetViewerModal = jest.spyOn(modals, 'openWidgetViewerModal');
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/1/',
@@ -1551,22 +1547,27 @@ describe('Dashboards > Detail', () => {
 
       const {router} = render(<ViewEditDashboard />, {
         ...makeDashboardRouterConfig({
-          pathname: '/organizations/org-slug/dashboard/1/widget/0/',
-          route: DASHBOARD_WIDGET_ROUTE,
-          query: {rd: 'show', rdRelease: '1.0.0'},
+          pathname: '/organizations/org-slug/dashboard/1/',
+          routes: [DASHBOARD_ROUTE, DASHBOARD_WIDGET_ROUTE],
+          query: {statsPeriod: '7d'},
         }),
         organization: initialData.organization,
       });
+
+      await screen.findByRole('button', {name: 'Edit'});
+      const search = new URLSearchParams({...query, statsPeriod: '7d', page: '2'});
+      router.navigate(`/organizations/org-slug/dashboard/1/widget/0/?${search}`);
 
       await waitFor(() => {
         expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
       });
 
-      // The releases drawer query param is preserved; widget viewer query fields are stripped
-      expect(router.location.query).toEqual(
-        expect.objectContaining({rd: 'show', rdRelease: '1.0.0'})
-      );
+      expect(router.location.query).toEqual({statsPeriod: '7d', ...query});
+      expect(router.historyAction).toBe('REPLACE');
       expect(openWidgetViewerModal).not.toHaveBeenCalled();
+      router.navigate(-1);
+      expect(router.location.pathname).toBe('/organizations/org-slug/dashboard/1/');
+      expect(router.location.query).toEqual({statsPeriod: '7d'});
     });
 
     it('can save dashboard filters in existing dashboard', async () => {
@@ -1772,7 +1773,8 @@ describe('Dashboards > Detail', () => {
 
       await userEvent.click(screen.getByTestId('filter-bar-cancel'));
 
-      screen.getByText('All Releases');
+      await waitFor(() => expect(router.location.query.release).toBeUndefined());
+      expect(await screen.findByText('All Releases')).toBeInTheDocument();
     });
 
     it('disables the edit-dashboard button when there are unsaved filters', async () => {
@@ -1915,38 +1917,94 @@ describe('Dashboards > Detail', () => {
       expect(screen.queryByText('not-selected-1')).not.toBeInTheDocument();
     });
 
-    it('reflects selections in the release filter in the query params', async () => {
+    it.each(['initial load', 'external push'])(
+      'normalizes partial filter links on %s without leaving an incomplete entry',
+      async action => {
+        const savedFilter: types.GlobalFilter = {
+          dataset: types.WidgetType.SPANS,
+          tag: {key: 'os.name', name: 'OS Name'},
+          value: 'os.name:[Windows]',
+        };
+        const linkedFilter: types.GlobalFilter = {
+          dataset: types.WidgetType.SPANS,
+          tag: {key: 'browser.name', name: 'Browser Name'},
+          value: 'browser.name:[Chrome]',
+        };
+        for (const key of ['os.name', 'browser.name']) {
+          MockApiClient.addMockResponse({
+            url: `/organizations/org-slug/trace-items/attributes/${key}/values/`,
+            body: [],
+          });
+        }
+        const dashboard = DashboardFixture([], {
+          id: '1',
+          filters: {globalFilter: [savedFilter]},
+        });
+        const partial = {globalFilter: JSON.stringify(linkedFilter), statsPeriod: '7d'};
+        const {router} = render(
+          <DashboardDetail initialState={DashboardState.VIEW} dashboard={dashboard} />,
+          {
+            ...makeDashboardRouterConfig({
+              pathname: '/organizations/org-slug/dashboard/1/',
+              route: DASHBOARD_ROUTE,
+              query: action === 'initial load' ? partial : {statsPeriod: '7d'},
+            }),
+            organization: initialData.organization,
+          }
+        );
+        if (action === 'external push') {
+          router.navigate({search: new URLSearchParams(partial).toString()});
+        }
+        const merged = [JSON.stringify(savedFilter), JSON.stringify(linkedFilter)];
+        await waitFor(() => expect(router.location.query.globalFilter).toEqual(merged));
+        expect(router.historyAction).toBe('REPLACE');
+        router.navigate(-1);
+        if (action === 'external push') {
+          expect(router.location.query.globalFilter).toBeUndefined();
+          router.navigate(1);
+        }
+        expect(router.location.query.globalFilter).toEqual(merged);
+        expect(router.location.query.statsPeriod).toBe('7d');
+        expect(
+          screen.getByRole('button', {name: /os\.name.*Windows/i})
+        ).toBeInTheDocument();
+        expect(
+          screen.getByRole('button', {name: /browser\.name.*Chrome/i})
+        ).toBeInTheDocument();
+      }
+    );
+
+    it('pushes release changes without copying the optimistic dashboard', async () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/releases/',
-        body: [
-          ReleaseFixture({
-            shortVersion: 'sentry-android-shop@1.2.0',
-            version: 'sentry-android-shop@1.2.0',
+        body: [ReleaseFixture({version: '1.2.0', shortVersion: '1.2.0'})],
+      });
+      const dashboard = DashboardFixture(widgets, {id: '1'});
+      const {router} = render(
+        <DashboardDetail initialState={DashboardState.VIEW} dashboard={dashboard} />,
+        {
+          ...makeDashboardRouterConfig({
+            pathname: '/organizations/org-slug/dashboard/1/',
+            route: DASHBOARD_ROUTE,
+            query: {environment: ['alpha', 'beta']},
+            state: {dashboard},
           }),
-        ],
-      });
-      const testData = initializeOrg({
-        organization: OrganizationFixture({features: ['discover-query']}),
-        router: {location: LocationFixture()},
-      });
-      const {router} = render(<ViewEditDashboard />, {
-        ...makeDashboardRouterConfig({
-          pathname: '/organizations/org-slug/dashboard/1/',
-          route: DASHBOARD_ROUTE,
-          query: {},
-        }),
-        organization: testData.organization,
-      });
+          organization: initialData.organization,
+        }
+      );
 
       await userEvent.click(await screen.findByText('All Releases'));
-      await userEvent.click(screen.getByText('sentry-android-shop@1.2.0'));
+      await userEvent.click(screen.getByText('1.2.0'));
       await userEvent.click(document.body);
 
-      await waitFor(() => {
-        expect(router.location.query).toEqual(
-          expect.objectContaining({release: 'sentry-android-shop@1.2.0'})
-        );
-      });
+      await waitFor(() => expect(router.location.query.release).toBe('1.2.0'));
+      expect(router.location.query.environment).toEqual(['alpha', 'beta']);
+      expect(router.location.state).toBeNull();
+
+      router.navigate(-1);
+      expect(await screen.findByText('All Releases')).toBeInTheDocument();
+      expect(router.location.query.release).toBeUndefined();
+      expect(router.location.state).toEqual({dashboard});
     });
 
     it('persists release selections made during search requests that do not appear in default query', async () => {

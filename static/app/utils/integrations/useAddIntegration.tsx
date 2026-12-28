@@ -2,7 +2,6 @@ import {useCallback, useState} from 'react';
 
 import {toast} from '@sentry/scraps/toast';
 
-import type {MessagingIntegrationAnalyticsView} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
 import {
   openPipelineModal,
   type OpenPipelineModalOptions,
@@ -12,28 +11,17 @@ import {t} from 'sentry/locale';
 import type {IntegrationProvider, IntegrationWithConfig} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {IntegrationView} from 'sentry/utils/analytics/integrations';
 import {isScmProvider} from 'sentry/utils/integrationUtil';
 
 export interface AddIntegrationParams {
   onInstall: (data: IntegrationWithConfig) => void;
   organization: Organization;
   provider: IntegrationProvider;
-  analyticsParams?: {
+  analyticsParams?: Pick<IntegrationView, 'variant'> & {
     already_installed: boolean;
-    view:
-      | MessagingIntegrationAnalyticsView
-      | 'integrations_directory_integration_detail'
-      | 'integrations_directory'
-      | 'onboarding'
-      | 'project_creation'
-      | 'seer_explorer_connect_scm'
-      | 'seer_explorer_connect_scm_link'
-      | 'seer_onboarding_github'
-      | 'test_analytics_onboarding'
-      | 'test_analytics_org_selector';
+    view: NonNullable<IntegrationView['view']>;
     referrer?: string;
-    // Keep the experience variant separate from the flow-specific view value.
-    variant?: 'scm' | 'legacy';
   };
   /**
    * Overrides for the install modal: its copy, which is passed straight through,

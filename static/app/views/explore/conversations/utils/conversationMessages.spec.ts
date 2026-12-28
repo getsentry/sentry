@@ -784,7 +784,7 @@ describe('conversationMessages utilities', () => {
         nodeId: 'extract-1',
         duration: 500,
       });
-      expect(message?.extraction?.input?.source).toBe('Invoice INV-2291');
+      expect(message?.extraction?.source).toBe('Invoice INV-2291');
       expect(message?.extraction?.answers?.map(answer => answer.key)).toEqual([
         'invoice_number',
         'po_number',
@@ -1590,7 +1590,7 @@ describe('conversationMessages utilities', () => {
         ],
         users: 2,
       },
-    ])('user-message dedup end to end: $name', ({input2, users}) => {
+    ])('message dedup end to end: $name', ({input2, users}) => {
       const node1 = createMockNode({
         id: 'span-1',
         startTimestamp: 1000,
@@ -1606,13 +1606,45 @@ describe('conversationMessages utilities', () => {
         startTimestamp: 2000,
         attributes: {
           [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify(input2),
-          [SpanFields.GEN_AI_RESPONSE_TEXT]: 'R2',
+          [SpanFields.GEN_AI_RESPONSE_TEXT]: 'R1',
         },
       });
 
       const messages = extractMessagesFromNodes([node1, node2] as any);
 
       expect(messages.filter(m => m.role === 'user')).toHaveLength(users);
+      expect(messages.filter(m => m.role === 'assistant')).toHaveLength(users);
+    });
+
+    it('keeps an assistant reply that repeats an earlier reply after another turn', () => {
+      const history = [
+        {role: 'user', content: 'Please send a reminder.'},
+        {role: 'assistant', content: 'I will send it.'},
+        {role: 'user', content: 'Has it been sent?'},
+        {role: 'assistant', content: 'Not yet.'},
+        {role: 'user', content: 'Please send it now.'},
+        {role: 'assistant', content: 'I will send it.'},
+      ];
+      const nodes = [0, 2, 4].map((index, turn) =>
+        createMockNode({
+          id: `span-${turn}`,
+          startTimestamp: (turn + 1) * 1000,
+          attributes: {
+            [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify(
+              history.slice(0, index + 1)
+            ),
+            [SpanFields.GEN_AI_RESPONSE_TEXT]: history[index + 1]!.content,
+          },
+        })
+      );
+
+      const messages = extractMessagesFromNodes(nodes as any);
+
+      expect(messages.filter(m => m.role === 'assistant').map(m => m.content)).toEqual([
+        'I will send it.',
+        'Not yet.',
+        'I will send it.',
+      ]);
     });
 
     it('keeps repeated user messages from non-cumulative inputs with a system prompt', () => {
@@ -1805,6 +1837,21 @@ describe('conversationMessages utilities', () => {
 
       expect(messagesToMarkdown(messages)).toBe(
         '### Extraction\n\n> Invoice INV-2291\n\n- invoice_number: INV-2291'
+      );
+    });
+
+    it('formats extractions from files with the file count', () => {
+      const node = createMockExtractionNode({id: 'extract-1'});
+      node.attributes[SpanFields.GEN_AI_INPUT_MESSAGES] = JSON.stringify([
+        {
+          documents: ['[Blob substitute]'],
+          images: ['[Blob substitute]', '[Blob substitute]'],
+          fields: {invoice_number: {type: 'text'}},
+        },
+      ]);
+
+      expect(messagesToMarkdown(extractionSpansToMessages([node as any]))).toBe(
+        '### Extraction\n\nAttached files: 1 document, 2 images\n\n- invoice_number: INV-2291'
       );
     });
 

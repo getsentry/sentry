@@ -28,6 +28,38 @@ describe('Button', () => {
     render(<Button variant="primary">Button</Button>, {wrapper: ThemeWrapper});
   });
 
+  it('keeps the button and its JSX tooltip separately named', async () => {
+    render(
+      <Button
+        aria-label="Save changes"
+        tooltipProps={{
+          title: <a href="/access/">Request access</a>,
+          'aria-label': 'Permissions',
+        }}
+      >
+        Save
+      </Button>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Save changes'})).toHaveFocus();
+    expect(screen.getByRole('dialog', {name: 'Permissions'})).toBeInTheDocument();
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Request access'})).toHaveFocus();
+  });
+
+  it('keeps a disabled button focusable for a zero tooltip', async () => {
+    render(
+      <Button disabled tooltipProps={{title: 0}}>
+        Count
+      </Button>,
+      {wrapper: ThemeWrapper}
+    );
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Count', description: '0'})).toHaveFocus();
+  });
+
   it('uses aria-disabled instead of disabled when a tooltip is present', async () => {
     const onClick = jest.fn();
     render(
@@ -105,6 +137,17 @@ describe('Button', () => {
 
     const button = screen.getByRole('button', {name: 'Save'});
     expect(button).toBeDisabled();
+  });
+
+  it('keeps a disabled button natively disabled for a NaN title', () => {
+    render(
+      <Button disabled tooltipProps={{title: NaN}}>
+        Count
+      </Button>,
+      {wrapper: ThemeWrapper}
+    );
+
+    expect(screen.getByRole('button', {name: 'Count'})).toBeDisabled();
   });
 
   it('keeps a disabled button natively disabled when its tooltip is hidden', () => {

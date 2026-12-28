@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, TypedDict
 
+from rest_framework.exceptions import ValidationError
+
 from sentry.incidents.handlers.condition import *  # noqa
 from sentry.incidents.metric_issue_detector import MetricIssueDetectorValidator
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType, ComparisonDeltaChoices
@@ -109,12 +111,17 @@ class MetricIssueDetectorHandler(StatefulDetectorHandler[MetricUpdate, MetricRes
                 f"Failed to find snuba query for detector id {self.detector.id}, cannot create metric issue occurrence"
             )
 
+        assignee = None
         try:
             owner = self.detector.owner.identifier if self.detector.owner else None
             assignee = parse_and_validate_actor(owner, self.detector.linked_project.organization_id)
+        except ValidationError as exc:
+            logger.warning(
+                "Invalid detector owner",
+                extra={"detector_id": self.detector.id, "reason": exc.detail},
+            )
         except Exception:
             logger.exception("Failed to parse assignee for detector id %s", self.detector.id)
-            assignee = None
 
         return (
             DetectorOccurrence(

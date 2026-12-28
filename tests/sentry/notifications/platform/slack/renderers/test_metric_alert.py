@@ -154,7 +154,10 @@ class SlackMetricAlertRendererTest(MetricAlertHandlerBase):
         workflow_link = "https://sentry.io/organizations/example/monitors/alerts/42/"
         result = _render(
             data=self.notification_data.copy(
-                update={"workflow_name": "Page <the> on-call", "workflow_link": workflow_link}
+                update={
+                    "workflow_name": "Errors | <prod> & staging",
+                    "workflow_link": workflow_link,
+                }
             ),
             rendered_template=self.rendered_template,
         )
@@ -164,7 +167,7 @@ class SlackMetricAlertRendererTest(MetricAlertHandlerBase):
         assert footer["type"] == "context"
         footer_text = footer["elements"][0]["text"]
         assert footer_text.startswith(f"Alert: <{workflow_link}")
-        assert footer_text.endswith("|Page &lt;the&gt; on-call>")
+        assert footer_text.endswith("|Errors | &lt;prod&gt; &amp; staging>")
 
     def test_render_workflow_footer_link_is_tracked(self) -> None:
         workflow_link = "http://testserver/organizations/example/monitors/alerts/42/"
@@ -180,19 +183,6 @@ class SlackMetricAlertRendererTest(MetricAlertHandlerBase):
             f"Alert: <{workflow_link}?referrer=metric-alert-slack"
             f"&notification_uuid={self.notification_data.notification_uuid}|Page the on-call>"
         )
-
-    def test_render_workflow_footer_replaces_pipe_in_name(self) -> None:
-        workflow_link = "https://sentry.io/organizations/example/monitors/alerts/42/"
-        result = _render(
-            data=self.notification_data.copy(
-                update={"workflow_name": "Errors | Critical", "workflow_link": workflow_link}
-            ),
-            rendered_template=self.rendered_template,
-        )
-
-        footer_text = result["attachments"][0]["blocks"][-1]["elements"][0]["text"]
-        assert footer_text.endswith("|Errors \u2223 Critical>")
-        assert footer_text.count("|") == 1
 
     def test_render_without_chart_url(self) -> None:
         result = _render(

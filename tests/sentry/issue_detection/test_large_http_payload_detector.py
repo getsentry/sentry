@@ -364,6 +364,65 @@ class LargeHTTPPayloadDetectorTest(TestCase):
         run_detector_on_data(detector, event)
         assert len(detector.stored_problems) == 0
 
+    def test_filtered_path_at_end_of_url_path(self) -> None:
+        self._settings[LargeHTTPPayloadDetector.settings_key]["filtered_paths"] = (
+            "/other, /reports/download"
+        )
+        for description in (
+            "GET https://example.com/api/reports/download",
+            "GET /api/reports/download/",
+            "GET https://example.com/api/reports/download?format=json",
+            "GET https://example.com/api/reports/download#summary",
+            "https://example.com/api/reports/download",
+        ):
+            with self.subTest(description=description):
+                span = create_span(
+                    "http.client",
+                    1000,
+                    description,
+                    "hash1",
+                    data={"http.response.body.size": 50_000_000},
+                )
+                assert self.find_problems(create_event([span])) == []
+
+    def test_filtered_path_uses_span_url_when_available(self) -> None:
+        self._settings[LargeHTTPPayloadDetector.settings_key]["filtered_paths"] = "/reports"
+        span = create_span(
+            "http.client",
+            1000,
+            "GET /api/:resource",
+            "hash1",
+            data={"http.response.body.size": 50_000_000, "url.full": "https://example.com/reports"},
+        )
+        assert self.find_problems(create_event([span])) == []
+
+    def test_filtered_path_ignores_hostname_and_query(self) -> None:
+        self._settings[LargeHTTPPayloadDetector.settings_key]["filtered_paths"] = "/reports"
+        for description in (
+            "GET https://reports/api/search",
+            "GET https://example.com/api/search?next=/reports/download",
+        ):
+            with self.subTest(description=description):
+                span = create_span(
+                    "http.client",
+                    1000,
+                    description,
+                    "hash1",
+                    data={"http.response.body.size": 50_000_000},
+                )
+                assert len(self.find_problems(create_event([span]))) == 1
+
+    def test_filtered_paths_skip_malformed_url(self) -> None:
+        self._settings[LargeHTTPPayloadDetector.settings_key]["filtered_paths"] = "/reports"
+        span = create_span(
+            "http.client",
+            1000,
+            "GET https://[invalid/api/search",
+            "hash1",
+            data={"http.response.body.size": 50_000_000},
+        )
+        assert self.find_problems(create_event([span])) == []
+
     def test_does_not_trigger_detection_for_filtered_paths_without_trailing_slash(self) -> None:
         project = self.create_project()
         ProjectOption.objects.set_value(

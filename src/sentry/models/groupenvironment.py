@@ -39,7 +39,7 @@ class GroupEnvironment(Model):
     __repr__ = sane_repr("group_id", "environment_id")
 
     @classmethod
-    def _get_cache_key(self, group_id: int, environment_id: int) -> str:
+    def get_cache_key(cls, group_id: int, environment_id: int) -> str:
         return f"groupenv:1:{group_id}:{environment_id}"
 
     @classmethod
@@ -50,7 +50,7 @@ class GroupEnvironment(Model):
         defaults: dict[str, Any] | None = None,
         metrics_tags: dict[str, str | int] | None = None,
     ) -> tuple[GroupEnvironment, bool]:
-        cache_key = cls._get_cache_key(group_id, environment_id)
+        cache_key = cls.get_cache_key(group_id, environment_id)
         instance = cache.get(cache_key)
         if instance is None:
             instance, created = cls.objects.get_or_create(
@@ -74,7 +74,7 @@ class GroupEnvironment(Model):
 
 post_delete.connect(
     lambda instance, **kwargs: cache.delete(
-        GroupEnvironment._get_cache_key(instance.group_id, instance.environment_id)
+        GroupEnvironment.get_cache_key(instance.group_id, instance.environment_id)
     ),
     sender=GroupEnvironment,
     weak=False,

@@ -1,11 +1,12 @@
 import dataclasses
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import DEFAULT, MagicMock, call, patch
 
 import pytest
 
 from sentry import features
+from sentry.anomaly_detection import detector as ad_detector
 from sentry.anomaly_detection import schedule
 from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.contracts import (
@@ -19,6 +20,7 @@ from sentry.anomaly_detection.contracts import (
     hour_of,
     utc_minute,
 )
+from sentry.anomaly_detection.detector import MinuteDecisions
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
     Checkpoint,
@@ -43,8 +45,9 @@ from sentry.utils import metrics
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.utils.locking.lock import Lock
 from sentry.workflow_engine.handlers.detector_outcome import SeerInvestigationOutcomeHandler
-from sentry.workflow_engine.models import Detector, DetectorState
+from sentry.workflow_engine.models import DataPacket, Detector, DetectorState
 from sentry.workflow_engine.processors import DetectorEvaluation
+from sentry.workflow_engine.processors.detector import process_detectors
 from sentry.workflow_engine.types import DetectorInvestigation, DetectorPriorityLevel, DetectorType
 from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
 
@@ -234,7 +237,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]) as collect,
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]) as collect_issues,
-            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
+            patch.object(ad_detector, "advance_org", return_value=([], CHECKPOINT)) as advance,
         ):
             assert not schedule._run_organization(self.organization.id, END)
             collect.assert_called_once_with(
@@ -276,7 +279,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
-            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
+            patch.object(ad_detector, "advance_org", return_value=([], CHECKPOINT)) as advance,
         ):
             schedule._run_organization(self.organization.id, END)
 
@@ -307,7 +310,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
-            patch.object(schedule, "advance_org", side_effect=evaluate_under_lease) as advance,
+            patch.object(ad_detector, "advance_org", side_effect=evaluate_under_lease) as advance,
             patch.object(
                 schedule.run_anomaly_detection, "delay", side_effect=enqueue_after_release
             ) as enqueue,
@@ -366,7 +369,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
-            patch.object(schedule, "advance_org", side_effect=RuntimeError("evaluation failed")),
+            patch.object(ad_detector, "advance_org", side_effect=RuntimeError("evaluation failed")),
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
             pytest.raises(RuntimeError, match="evaluation failed"),
         ):
@@ -401,7 +404,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]) as collect,
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
-            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
+            patch.object(ad_detector, "advance_org", return_value=([], CHECKPOINT)) as advance,
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
             patch.object(metrics, "incr") as incr,
         ):
@@ -430,7 +433,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
-            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
+            patch.object(ad_detector, "advance_org", return_value=([], CHECKPOINT)) as advance,
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
             patch.object(metrics, "incr") as incr,
         ):
@@ -452,7 +455,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]) as collect,
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
-            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
+            patch.object(ad_detector, "advance_org", return_value=([], CHECKPOINT)) as advance,
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
             patch.object(metrics, "incr") as incr,
         ):
@@ -474,11 +477,17 @@ class TestAnomalySchedule(TestCase):
 
     def open_anomalies(self, detector: Detector, *decisions: AnomalyDecision) -> None:
         """Open groups in Workflow Engine, as an earlier run would have."""
-        schedule._publish(
-            decisions,
-            {self.project.id: detector},
-            checkpoint_holding(*decisions).open_anomalies(),
-            max(decision.timestamp for decision in decisions),
+        by_group = {decision.group_key: decision for decision in decisions}
+        process_detectors(
+            DataPacket(
+                source_id=str(detector.id),
+                packet=MinuteDecisions(
+                    minute=decisions[0].timestamp,
+                    decisions=by_group,
+                    open_anomalies=frozenset(by_group),
+                ),
+            ),
+            [detector],
         )
 
     @freeze_time(NOW)
@@ -490,7 +499,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
-            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)),
+            patch.object(ad_detector, "advance_org", return_value=([], CHECKPOINT)),
             patch.object(metrics, "incr") as incr,
             outcome() as handle,
         ):
@@ -523,7 +532,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(
-                schedule, "advance_org", return_value=([restated], checkpoint_holding(restated))
+                ad_detector, "advance_org", return_value=([restated], checkpoint_holding(restated))
             ),
             outcome() as handle,
         ):
@@ -549,7 +558,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
-            patch.object(schedule, "advance_org", return_value=([], checkpoint_holding(held))),
+            patch.object(ad_detector, "advance_org", return_value=([], checkpoint_holding(held))),
             outcome() as handle,
         ):
             self.open_anomalies(detector, held, lost)
@@ -623,7 +632,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(
-                schedule, "advance_org", return_value=([decision(self.project.id)], CHECKPOINT)
+                ad_detector, "advance_org", return_value=([decision(self.project.id)], CHECKPOINT)
             ) as advance,
             outcome() as handle,
         ):
@@ -646,6 +655,56 @@ class TestAnomalySchedule(TestCase):
         assert state.next_minute == END
         assert state.checkpoint == BLOB
 
+    @freeze_time(NOW)
+    def test_replay_after_partial_dispatch_across_projects(self) -> None:
+        other = self.create_project()
+        first = self.make_detector(other)
+        second = self.make_detector(self.project)
+        start = START - timedelta(minutes=1)
+        self.save_state(start)
+        previous = self.stored_state()
+        early = anomaly_decision(other.id, start, group_key="early")
+        late = anomaly_decision(self.project.id, START, group_key="late")
+        checkpoint = checkpoint_holding(early, late)
+        checkpoint.state.next_minute = END
+
+        with (
+            self.feature(FEATURES),
+            patch.object(runs, "collect", return_value=[]),
+            patch.object(schedule, "load_shapes", side_effect=covering_shapes),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
+            patch.object(ad_detector, "advance_org", return_value=([late, early], checkpoint)),
+            outcome() as handle,
+        ):
+            # Let the first packet commit its detector state, then fail before the second.
+            with (
+                patch.object(
+                    schedule,
+                    "process_detectors",
+                    wraps=process_detectors,
+                    side_effect=[DEFAULT, RuntimeError("dispatch failed")],
+                ),
+                pytest.raises(RuntimeError, match="dispatch failed"),
+            ):
+                schedule._run_organization(self.organization.id, END)
+
+            assert self.stored_state() == previous
+            [opened] = results(handle)
+            assert isinstance(opened, DetectorInvestigation)
+            assert opened.decision == early
+            handle.reset_mock()
+            assert not schedule._run_organization(self.organization.id, END)
+
+        [retried] = results(handle)
+        assert isinstance(retried, DetectorInvestigation)
+        assert retried.decision == late
+        assert set(
+            DetectorState.objects.filter(
+                detector__in=[first, second], is_triggered=True
+            ).values_list("detector_id", "detector_group_key")
+        ) == {(first.id, "early"), (second.id, "late")}
+        assert self.stored_state().next_minute == END
+
     def test_stale_checkpoint_version_restarts_cold(self) -> None:
         self.make_detector(self.project)
         with patch.object(codec, "CHECKPOINT_VERSION", codec.CHECKPOINT_VERSION - 1):
@@ -656,7 +715,7 @@ class TestAnomalySchedule(TestCase):
             patch.object(runs, "collect", return_value=[]) as collect,
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
-            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
+            patch.object(ad_detector, "advance_org", return_value=([], CHECKPOINT)) as advance,
             patch.object(metrics, "incr") as incr,
         ):
             assert not schedule._run_organization(self.organization.id, END)

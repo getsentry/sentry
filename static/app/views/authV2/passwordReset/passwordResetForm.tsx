@@ -1,16 +1,13 @@
-import {Fragment, useState} from 'react';
+import {useState} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
-import {IconHide} from '@sentry/icons/hide';
-import {IconShow} from '@sentry/icons/show';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Button, LinkButton} from '@sentry/scraps/button';
+import {LinkButton} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 
-import {PasswordStrengthIndicator} from 'sentry/components/passwordStrengthIndicator';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -33,7 +30,6 @@ interface Props {
 }
 
 export function PasswordResetForm({userId, token, onSuccess, onInvalidToken}: Props) {
-  const [isPasswordVisible, setPasswordVisible] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
   const mutation = useMutation({
     mutationFn: (value: z.infer<typeof schema>) =>
@@ -89,31 +85,11 @@ export function PasswordResetForm({userId, token, onSuccess, onInvalidToken}: Pr
           <form.AppField name="password">
             {field => (
               <field.Layout.Stack label={t('New password')} required>
-                <field.Input
-                  type={isPasswordVisible ? 'text' : 'password'}
+                <field.Password
                   value={field.state.value}
                   onChange={field.handleChange}
                   autoComplete="new-password"
-                  trailingItems={
-                    <Fragment>
-                      <PasswordStrengthIndicator value={field.state.value} />
-                      <Button
-                        size="xs"
-                        variant="transparent"
-                        icon={
-                          isPasswordVisible ? (
-                            <IconShow size="xs" />
-                          ) : (
-                            <IconHide size="xs" />
-                          )
-                        }
-                        aria-label={
-                          isPasswordVisible ? t('Hide password') : t('Show password')
-                        }
-                        onClick={() => setPasswordVisible(visible => !visible)}
-                      />
-                    </Fragment>
-                  }
+                  showStrength
                 />
               </field.Layout.Stack>
             )}

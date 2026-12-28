@@ -1,7 +1,7 @@
 import {useEffect} from 'react';
+import {useNavigate} from 'react-router';
 
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
 type Props = {to: string};

@@ -84,7 +84,7 @@ function getAccountNavigationConfiguration(): NavigationSection[] {
         {
           id: 'account_subscriptions',
           path: `${userSettingsPathPrefix}/subscriptions/`,
-          title: t('Subscriptions'),
+          title: t('Marketing Emails'),
           description: t(
             'Change Sentry marketing subscriptions you are subscribed to (GDPR)'
           ),

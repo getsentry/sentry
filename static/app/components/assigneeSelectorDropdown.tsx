@@ -36,6 +36,7 @@ import {useUser} from 'sentry/utils/useUser';
 
 import {TeamBadge} from './idBadge/teamBadge';
 import {UserBadge} from './idBadge/userBadge';
+import {useTrackInviteCtaViewed} from './modals/inviteMembersModal/inviteCtaViewTracker';
 import {
   ASSIGNEE_TOOLTIP_MAX_WIDTH,
   AssigneeTooltip,
@@ -192,6 +193,7 @@ function AssigneeAvatar({
   return (
     <Tooltip
       skipWrapper
+      aria-label={t('Issue assignment')}
       title={
         <Stack gap="xs" align="start">
           <Text as="div" align="left">
@@ -291,6 +293,7 @@ export function AssigneeSelectorDropdown({
 }: AssigneeSelectorDropdownProps) {
   const shouldUseNewUI = useNewIssuePriorityAndAssigneeUI();
   const sessionUser = useUser();
+  const trackInviteCtaViewed = useTrackInviteCtaViewed();
 
   const currentMemberList = memberList ?? [];
 
@@ -574,7 +577,11 @@ export function AssigneeSelectorDropdown({
           tooltipProps={
             showLabel
               ? undefined
-              : {maxWidth: ASSIGNEE_TOOLTIP_MAX_WIDTH, title: tooltipTitle}
+              : {
+                  maxWidth: ASSIGNEE_TOOLTIP_MAX_WIDTH,
+                  'aria-label': t('Issue assignment'),
+                  title: tooltipTitle,
+                }
           }
         />
       );
@@ -584,7 +591,12 @@ export function AssigneeSelectorDropdown({
       }
 
       return (
-        <Tooltip maxWidth={ASSIGNEE_TOOLTIP_MAX_WIDTH} skipWrapper title={tooltipTitle}>
+        <Tooltip
+          maxWidth={ASSIGNEE_TOOLTIP_MAX_WIDTH}
+          skipWrapper
+          aria-label={t('Issue assignment')}
+          title={tooltipTitle}
+        >
           <Flex as="label" align="center" gap="sm" htmlFor={props.id}>
             {avatarButton}
             <AssigneeLabel ellipsis>{triggerLabel}</AssigneeLabel>
@@ -635,6 +647,11 @@ export function AssigneeSelectorDropdown({
             : ''
         }
         menuTitle={t('Assignee')}
+        onOpenChange={isOpen => {
+          if (isOpen) {
+            trackInviteCtaViewed('assignee_selector');
+          }
+        }}
         size="sm"
         onChange={handleSelect}
         options={makeAllOptions()}

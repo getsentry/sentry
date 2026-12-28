@@ -22,6 +22,7 @@ import {capitalize} from 'sentry/utils/string/capitalize';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import type {MessageBubble} from 'sentry/views/explore/conversations/utils/conversationMessages';
 import {useTraceItemDetails} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {getNodeTimeBounds} from 'sentry/views/insights/pages/agents/components/aiSpanList';
 import {AiSpanStatusIcon} from 'sentry/views/insights/pages/agents/components/aiSpanStatusIcon';
@@ -93,6 +94,11 @@ export const CONVERSATION_SPAN_DETAIL_TABS: readonly DetailTab[] = [
   'extraction',
   'attributes',
 ];
+
+export const MESSAGE_DETAIL_TAB: Record<MessageBubble, DetailTab> = {
+  user: 'input',
+  assistant: 'output',
+};
 
 /**
  * Decision and extraction spans show a single tab in place of Input and Output.

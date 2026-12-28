@@ -28,12 +28,15 @@ import {useConversation} from './hooks/useConversation';
 import {
   extractMessagesFromNodes,
   hasCapturedMessageContent,
+  MESSAGE_BUBBLES,
+  type MessageBubble,
 } from './utils/conversationMessages';
 
 function useConversationDetailQueryState() {
   return useQueryStates(
     {
       spanId: parseAsString,
+      message: parseAsStringLiteral(MESSAGE_BUBBLES),
       focusedTool: parseAsString,
       start: parseAsUtcDateTime,
       end: parseAsUtcDateTime,
@@ -110,14 +113,14 @@ export default function ConversationDetailPage() {
   }, [organization, conversationId]);
 
   const handleSelectSpan = useCallback(
-    (spanId: string) => {
-      setQueryState({spanId, focusedTool: null});
+    (spanId: string, message?: MessageBubble) => {
+      setQueryState({spanId, message: message ?? null, focusedTool: null});
     },
     [setQueryState]
   );
 
   const handleDeselectSpan = useCallback(() => {
-    setQueryState({spanId: null, focusedTool: null});
+    setQueryState({spanId: null, message: null, focusedTool: null});
   }, [setQueryState]);
 
   const handleTabChange = useCallback(
@@ -192,6 +195,7 @@ export default function ConversationDetailPage() {
               messages={messages}
               activeTab={activeTab}
               selectedSpanId={queryState.spanId}
+              selectedMessage={queryState.message}
               onSelectSpan={handleSelectSpan}
               onDeselectSpan={handleDeselectSpan}
               onViewTimeline={handleViewTimeline}

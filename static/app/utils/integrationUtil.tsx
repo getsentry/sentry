@@ -275,6 +275,20 @@ export const integrationRequiresUpgrade = (integration: Integration): boolean =>
 export const canManageIntegrations = (organization: Organization): boolean =>
   isActiveSuperuser() || hasEveryAccess(['org:integrations'], {organization});
 
+/** Providers whose shared OAuth grant is refreshed by authorizing again. */
+export function getReconnectLabel(providerKey: string): string | null {
+  switch (providerKey) {
+    case 'linear':
+      return t('Reconnect Linear');
+    case 'supabase':
+      return t('Reconnect Supabase');
+    case 'planetscale':
+      return t('Reconnect PlanetScale');
+    default:
+      return null;
+  }
+}
+
 export function getIntegrationNoun(slug: string): string {
   switch (slug) {
     case 'github':

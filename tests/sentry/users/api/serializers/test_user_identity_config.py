@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest import mock
 
 from sentry.api.serializers import serialize
+from sentry.identity.github.provider import GitHubIdentityProvider
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.testutils.cases import TestCase
@@ -26,7 +27,7 @@ class UserIdentityConfigSerializerTest(TestCase):
         assert result == {
             "category": "social-identity",
             "id": str(identity.id),
-            "provider": {"key": "github", "name": "GitHub"},
+            "provider": {"key": "github", "name": "GitHub", "iconUrl": None},
             "name": "uf4romdj",
             "status": "can_disconnect",
             "isLogin": False,
@@ -47,7 +48,7 @@ class UserIdentityConfigSerializerTest(TestCase):
         assert result == {
             "category": "global-identity",
             "id": str(identity.id),
-            "provider": {"key": "github", "name": "GitHub"},
+            "provider": {"key": "github", "name": "GitHub", "iconUrl": None},
             "name": "bk1zbu82",
             "status": "can_disconnect",
             "isLogin": False,
@@ -71,7 +72,7 @@ class UserIdentityConfigSerializerTest(TestCase):
         assert result == {
             "category": "global-identity",
             "id": str(identity.id),
-            "provider": {"key": "github", "name": "GitHub"},
+            "provider": {"key": "github", "name": "GitHub", "iconUrl": None},
             "name": "m9p8bzua",
             "status": "needed_for_global_auth",
             "isLogin": True,
@@ -102,7 +103,7 @@ class UserIdentityConfigSerializerTest(TestCase):
         assert result == {
             "category": "org-identity",
             "id": str(identity.id),
-            "provider": {"key": "dummy", "name": "Dummy"},
+            "provider": {"key": "dummy", "name": "Dummy", "iconUrl": None},
             "name": "hhyjzna1",
             "status": "needed_for_org_auth",
             "isLogin": True,
@@ -119,4 +120,18 @@ class UserIdentityConfigSerializerTest(TestCase):
         view = UserIdentityConfig.wrap(identity, Status.CAN_DISCONNECT)
         result = serialize(view)
 
-        assert result["provider"] == {"key": "msteams", "name": "Microsoft Teams"}
+        assert result["provider"] == {"key": "msteams", "name": "Microsoft Teams", "iconUrl": None}
+
+    def test_global_identity_with_provider_icon_url(self) -> None:
+        identity = Identity.objects.create(idp=self.idp, user=self.user, external_id="q2x7vd0n")
+        with mock.patch.object(
+            GitHubIdentityProvider, "get_icon_url", return_value="https://example.com/logo.svg"
+        ):
+            view = UserIdentityConfig.wrap(identity, Status.CAN_DISCONNECT)
+        result = serialize(view)
+
+        assert result["provider"] == {
+            "key": "github",
+            "name": "GitHub",
+            "iconUrl": "https://example.com/logo.svg",
+        }

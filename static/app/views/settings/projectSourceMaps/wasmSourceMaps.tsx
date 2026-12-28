@@ -132,6 +132,7 @@ export function WasmSourceMaps({project, sourceMaps}: Props) {
                 aria-label={t('Download Source Map')}
                 tooltipProps={{
                   // LinkButton disables its tooltip only when the title is empty.
+                  'aria-label': t('Source map permissions'),
                   title: hasRole
                     ? undefined
                     : tct(

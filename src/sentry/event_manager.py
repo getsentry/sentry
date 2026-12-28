@@ -444,7 +444,6 @@ class EventManager:
         raw: bool = False,
         assume_normalized: bool = False,
         start_time: float | None = None,
-        cache_key: str | None = None,
         skip_send_first_transaction: bool = False,
         attachments: list[CachedAttachment] | None = None,
         unprocessed: MutableMapping[str, Any] | None = None,
@@ -529,7 +528,6 @@ class EventManager:
                     metric_tags,
                     attachments or [],
                     raw,
-                    cache_key,
                     persist_failure,
                 )
 
@@ -542,7 +540,6 @@ class EventManager:
         metric_tags: MutableTags,
         attachments: list[CachedAttachment],
         raw: bool = False,
-        cache_key: str | None = None,
         persist_failure: PersistFailure | None = None,
     ) -> Event:
         jobs = [job]
@@ -602,7 +599,6 @@ class EventManager:
             attachments=attachments,
             is_reprocessed=is_reprocessed,
             raw=raw,
-            cache_key=cache_key,
             persist_failure=persist_failure,
         )
 
@@ -728,7 +724,6 @@ def _persist_error_event(
     attachments: list[CachedAttachment],
     is_reprocessed: bool,
     raw: bool = False,
-    cache_key: str | None = None,
     persist_failure: PersistFailure | None = None,
 ) -> Event:
     """
@@ -782,7 +777,7 @@ def _persist_error_event(
     # group_id on existing models in post_process_group, which already does
     # this because of indiv. attachments.
     if not is_reprocessed and attachments:
-        save_attachments(cache_key, attachments, job)
+        save_attachments(attachments, job)
 
     # Attachments that were ingested before this event became a pending attachment;
     # now that the event exists, they can be promoted to real attachments.
@@ -2321,7 +2316,6 @@ def filter_attachments_for_group(attachments: list[Attachment], job: Job) -> lis
 
 @traces.trace
 def save_attachment(
-    cache_key: str | None,
     attachment: Attachment,
     project: Project,
     event_id: str,
@@ -2336,8 +2330,6 @@ def save_attachment(
     Emits one outcome, either ACCEPTED on success or INVALID(missing_chunks) if
     retrieving the attachment data fails.
 
-    :param cache_key:  The cache key at which the attachment is stored for
-                       debugging purposes.
     :param attachment: The ``CachedAttachment`` instance to store.
     :param project:    The project model that this attachment belongs to.
     :param event_id:   Identifier of the event that this attachment belongs to.
@@ -2459,14 +2451,12 @@ def save_attachment(
     )
 
 
-def save_attachments(cache_key: str | None, attachments: list[Attachment], job: Job) -> None:
+def save_attachments(attachments: list[Attachment], job: Job) -> None:
     """
     Persists cached event attachments into the file store.
 
     Emits one outcome per attachment, either ACCEPTED on success or
     INVALID(missing_chunks) if retrieving the attachment fails.
-    :param cache_key:  The cache key at which the attachment is stored for
-                       debugging purposes.
     :param attachments: A filtered list of attachments to save.
     :param job:         The job context container.
     """
@@ -2475,7 +2465,6 @@ def save_attachments(cache_key: str | None, attachments: list[Attachment], job: 
 
     for attachment in attachments:
         save_attachment(
-            cache_key,
             attachment,
             event.project,
             event.event_id,

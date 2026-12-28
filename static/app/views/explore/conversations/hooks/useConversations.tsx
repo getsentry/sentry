@@ -4,6 +4,7 @@ import {parseAsStringLiteral, useQueryState} from 'nuqs';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import type {PageFilters} from 'sentry/types/core';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {FieldValueType} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -147,15 +148,29 @@ const CONVERSATION_SORTS = CONVERSATION_SORT_FIELDS.flatMap(field => [
   `-${field}`,
 ]);
 
+interface UseConversationsOptions {
+  /** Always applied, together with the search from the URL. */
+  baseQuery?: string;
+  enabled?: boolean;
+  /** Used instead of the page filters selected in the URL. */
+  pageFilters?: PageFilters;
+  perPage?: number;
+}
+
 export function useConversations({
+  baseQuery = '',
   enabled = true,
+  pageFilters,
   perPage = CONVERSATION_LIST_PER_PAGE,
-}: {enabled?: boolean; perPage?: number} = {}) {
+}: UseConversationsOptions = {}) {
   const organization = useOrganization();
   const {cursor, setCursor, unsetCursor} = useTableCursor();
-  const pageFilters = usePageFilters();
+  const urlPageFilters = usePageFilters();
+  const selection = pageFilters ?? urlPageFilters.selection;
   const {errorsOnlyQuery} = useErrorsOnlyFilter();
-  const combinedQuery = useCombinedQuery(errorsOnlyQuery);
+  const combinedQuery = useCombinedQuery(
+    [baseQuery, errorsOnlyQuery].filter(Boolean).join(' ')
+  );
   const [sort, setSort] = useQueryState(
     'sort',
     parseAsStringLiteral(CONVERSATION_SORTS).withDefault(
@@ -176,11 +191,11 @@ export function useConversations({
         query: {
           cursor,
           query: combinedQuery,
-          project: pageFilters.selection.projects,
-          environment: pageFilters.selection.environments,
+          project: selection.projects,
+          environment: selection.environments,
           per_page: perPage,
           sort: [sort],
-          ...normalizeDateTimeParams(pageFilters.selection.datetime),
+          ...normalizeDateTimeParams(selection.datetime),
         },
         staleTime: 60_000,
       }

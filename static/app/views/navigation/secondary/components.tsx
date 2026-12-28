@@ -396,6 +396,7 @@ type SecondaryNavigationBodyProps =
   | {tabs: ReadonlyArray<SecondaryNavigationTab | false>; children?: never};
 
 function SecondaryNavigationBody(props: SecondaryNavigationBodyProps) {
+  const theme = useTheme();
   const preview = useSecondaryNavigationPreview();
   const tabs = props.tabs?.filter(tab => tab !== false);
 
@@ -412,6 +413,8 @@ function SecondaryNavigationBody(props: SecondaryNavigationBodyProps) {
       overflow="auto"
       overscrollBehavior="contain"
       padding={`md ${PANEL_PADDING_X}`}
+      // Inside the scroller, so the list runs under the iOS home indicator.
+      style={{paddingBottom: `calc(${theme.space.md} + var(--safe-area-bottom, 0px))`}}
     >
       {tabs
         ? tabs.map(({id, content}, index) => (

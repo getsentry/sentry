@@ -60,7 +60,6 @@ from sentry.shared_integrations.exceptions import (
     ApiError,
     ApiHostError,
     ApiInvalidRequestError,
-    ApiRateLimitedError,
     ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
@@ -293,10 +292,7 @@ class JiraIntegration(IssueSyncIntegration):
                     JiraProjectMapping(value=p["id"], label=p["name"])
                     for p in client.get_projects_list()
                 ]
-            if features.has("organizations:jira-lazy-status-sync", self.organization):
-                configuration[0].update(self._get_lazy_status_config())
-            else:
-                self._set_status_choices_in_organization_config(configuration, projects)
+            configuration[0].update(self._get_lazy_status_config())
             configuration[0]["addDropdown"]["items"] = projects
         except ApiError:
             configuration[0]["disabled"] = True
@@ -321,65 +317,6 @@ class JiraIntegration(IssueSyncIntegration):
             ).values_list("external_id", flat=True)
         )
 
-    def _set_status_choices_in_organization_config(
-        self, configuration: list[dict[str, Any]], jira_projects: list[JiraProjectMapping]
-    ) -> list[dict[str, Any]]:
-        """
-        Set the status choices in the provided organization config.
-        This will mutate the provided config object and replace the existing
-        mappedSelectors field with the status choices. We will set the status choices per-project for the organization=
-        """
-        client = self.get_client()
-
-        if len(jira_projects) <= MAX_PER_PROJECT_QUERIES:
-            # If we have less projects than the max query limit, and the feature
-            # flag is enabled for the organization, we can query the statuses
-            # for each project. This ensures we don't display statuses that are
-            # not applicable to each project when it won't result in us hitting
-            # Atlassian rate limits.
-            try:
-                for project in jira_projects:
-                    project_id = project["value"]
-                    project_statuses = client.get_project_statuses(project_id).get("values", [])
-                    statuses = [(c["id"], c["name"]) for c in project_statuses]
-                    configuration[0]["mappedSelectors"][project_id] = {
-                        "on_resolve": {"choices": statuses},
-                        "on_unresolve": {"choices": statuses},
-                    }
-
-                configuration[0]["perItemMapping"] = True
-
-                return configuration
-            except ApiError as e:
-                if isinstance(e, ApiRateLimitedError):
-                    logger.info(
-                        "jira.get-project-statuses.rate-limited",
-                        extra={
-                            "org_id": self.organization_id,
-                            "integration_id": self.model.id,
-                            "project_count": len(jira_projects),
-                        },
-                    )
-                raise
-
-        # Fallback logic to the global statuses per project. This may occur if
-        # there are too many projects we need to fetch.
-        logger.info(
-            "jira.get-project-statuses.fallback",
-            extra={
-                "org_id": self.organization_id,
-                "integration_id": self.model.id,
-                "project_count": len(jira_projects),
-            },
-        )
-        statuses = [(c["id"], c["name"]) for c in client.get_valid_statuses()]
-        configuration[0]["mappedSelectors"] = {
-            "on_resolve": {"choices": statuses},
-            "on_unresolve": {"choices": statuses},
-        }
-
-        return configuration
-
     def _get_lazy_status_config(self) -> dict[str, Any]:
         """
         Pre-load statuses only for already-configured projects.
@@ -389,9 +326,7 @@ class JiraIntegration(IssueSyncIntegration):
         mapped_selectors: dict[str, Any] = {}
         for external_id in self._get_configured_external_ids():
             try:
-                project_statuses = client.get_project_statuses(external_id, paginate=True).get(
-                    "values", []
-                )
+                project_statuses = client.get_project_statuses(external_id).get("values", [])
             except ApiError:
                 continue
             statuses = [(c["id"], c["name"]) for c in project_statuses]

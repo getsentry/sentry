@@ -38,12 +38,15 @@ from sentry.testutils.helpers.options import override_options
 from sentry.utils import redis
 from tests.sentry.spans.test_buffer import DEFAULT_OPTIONS
 
-CONFIG = CollectConfig(window_seconds=30, rollout=1.0, flush_interval_seconds=1.0)
+CONFIG = CollectConfig(
+    window_seconds=30, rollout=1.0, flush_interval_seconds=1.0, domain_sample_rate=0.0
+)
 COLLECT_OPTIONS = {
     "outage_detector.collect": True,
     "outage_detector.collect.rollout": 1.0,
     "outage_detector.collect.flush_interval_seconds": 1.0,
     "outage_detector.window_seconds": 30,
+    "outage_detector.domain_ranking.sample_rate": 0.0,
 }
 END = 1700000000.0
 NOW = END + 1
@@ -99,10 +102,14 @@ def test_collect_config() -> None:
             "outage_detector.collect.rollout": 0.25,
             "outage_detector.window_seconds": 10,
             "outage_detector.collect.flush_interval_seconds": 2.0,
+            "outage_detector.domain_ranking.sample_rate": 0.01,
         }
     ):
         assert collect_config() == CollectConfig(
-            window_seconds=10, rollout=0.25, flush_interval_seconds=2.0
+            window_seconds=10,
+            rollout=0.25,
+            flush_interval_seconds=2.0,
+            domain_sample_rate=0.01,
         )
 
 

@@ -12,6 +12,7 @@ from sentry.anomaly_detection.contracts import (
     EpisodeAction,
     Metric,
     Minute,
+    Promotion,
     SeriesKey,
     Service,
     Signal,
@@ -75,7 +76,9 @@ class _Traces:
         self.footprints = footprints
         self.calls: list[tuple[SeriesKey, Minute]] = []
 
-    def footprint(self, episode: Episode, observation_end: Minute) -> FootprintResult:
+    def footprint(
+        self, episode: Episode, detected_at: Minute, observation_end: Minute
+    ) -> FootprintResult:
         self.calls.append((episode.series_key, observation_end))
         return self.footprints.get(episode.series_key)
 
@@ -232,10 +235,10 @@ def test_routine_downstream_change_supports_source_promoted_on_escalation(
     correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint()}))
     escalated_at = START + 40 * MINUTE
     checkout, orders = _episode(CHECKOUT), _episode(ORDERS, escalated_at)
-    checkout.unusual_since = escalated_at
+    promotions = {checkout.key: Promotion(escalated_at, checkout.open_ratio, escalated_at)}
     first, second = _in_arrival_order(orders, checkout, routine_first=routine_first)
-    correlator.step(escalated_at, [first])
-    actions = correlator.step(escalated_at + MINUTE, [second])
+    correlator.step(escalated_at, [first], promotions)
+    actions = correlator.step(escalated_at + MINUTE, [second], promotions)
 
     assert len(correlator.anomalies) == 1
     assert actions[0].root is orders
@@ -315,9 +318,9 @@ def test_routine_escalation_sets_urgency_when_opening_without_an_anomaly() -> No
     episode = _episode(rate, change_type=ChangeType.SPIKE)
     correlator = Correlator()
     assert not correlator.step(START, [("routine", episode)])
-    episode.unusual_since = START + MINUTE
+    promotion = Promotion(START + MINUTE, episode.open_ratio, START + MINUTE)
 
-    actions = correlator.step(START + MINUTE, [("open", episode)])
+    actions = correlator.step(START + MINUTE, [("open", episode)], {episode.key: promotion})
 
     assert actions[0].kind == "open"
     assert actions[0].anomaly.urgency == Urgency.HIGH
@@ -870,3 +873,18 @@ def test_majority_call_graph_sorts_series_along_the_longest_call_path() -> None:
         _total(3),
         _total(2),
     ]
+
+
+def test_promoting_routine_support_carries_the_promotion_to_its_member() -> None:
+    correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint()}))
+    checkout, orders = _episode(CHECKOUT), _episode(ORDERS)
+    correlator.step(START, [("routine", orders)])
+    correlator.step(START + MINUTE, [("open", checkout)])
+    member = correlator.by_episode[orders.key].members[orders.key]
+    assert (member.routine, member.onset, member.detected_at) == (True, START, START)
+
+    promotion = Promotion(START + 6 * MINUTE, 30.0, START + 5 * MINUTE)
+    correlator.step(START + 6 * MINUTE, [("open", orders)], {orders.key: promotion})
+
+    assert (member.routine, member.ratio, member.escalated) == (False, 30.0, True)
+    assert (member.onset, member.detected_at) == (START + 5 * MINUTE, START + 6 * MINUTE)

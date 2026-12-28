@@ -4,7 +4,7 @@ from rest_framework.views import APIView
 
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
-from sentry.auth.principal import acting_user_id
+from sentry.auth.principal import acting_user_id, is_acting_user
 from sentry.auth.services.access.service import access_service
 from sentry.auth.staff import is_active_staff
 from sentry.models.authidentity import AuthIdentity
@@ -43,8 +43,13 @@ class UserIdentityDetailsEndpoint(UserEndpoint):
 
     def delete(self, request: Request, user: User, identity_id: int) -> Response:
         try:
-            ai = AuthIdentity.objects.get(user=user, id=identity_id)
-            ai.delete()
+            ai = AuthIdentity.objects.select_related("auth_provider").get(user=user, id=identity_id)
         except AuthIdentity.DoesNotExist:
-            pass
+            return Response(status=204)
+
+        # Matches UserIdentityConfigDetailsEndpoint, which account settings uses.
+        if is_acting_user(request.user, user.id) and not ai.auth_provider.flags.allow_unlinked:
+            return Response(status=403)
+
+        ai.delete()
         return Response(status=204)

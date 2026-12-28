@@ -6,6 +6,7 @@ from django.utils.functional import cached_property
 
 from sentry import analytics
 from sentry.analytics.events.sentry_app_token_exchanged import SentryAppTokenExchangedEvent
+from sentry.db.models.utils import fits_ascii_column
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError
 from sentry.locks import locks
 from sentry.models.apiapplication import ApiApplication
@@ -150,6 +151,8 @@ class Refresher:
     @cached_property
     def token(self) -> ApiToken:
         try:
+            if not fits_ascii_column(ApiToken, "refresh_token", self.refresh_token):
+                raise ApiToken.DoesNotExist
             return ApiToken.objects.get(refresh_token=self.refresh_token)
         except ApiToken.DoesNotExist:
             raise SentryAppIntegratorError(
