@@ -214,6 +214,27 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
         )
 
 
+class CompileClassifierResponse(TypedDict):
+    compileId: str
+    outputType: TelemetryClassifierOutputType
+    name: str
+    resultAttribute: str
+
+
+class CompileClassifierRequestSerializer(CamelSnakeSerializer[Any]):
+    project = ProjectField(
+        # Any member who can read the project may create a classifier on it for now.
+        scope="project:read",
+        id_allowed=True,
+        help_text="The ID or slug of the project the classifier will run on.",
+    )
+    dataset = serializers.ChoiceField(choices=[Dataset.CONVERSATION.value])
+    natural_language_prompt = serializers.CharField(
+        max_length=2_000,
+        help_text="Describes what the classifier should match, in the customer's own words.",
+    )
+
+
 class TelemetryClassifierUpdateRequestSerializer(CamelSnakeSerializer[TelemetryClassifier]):
     name = serializers.CharField(max_length=256, required=False)
     status = serializers.ChoiceField(choices=TelemetryClassifierStatus.choices, required=False)
