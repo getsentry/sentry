@@ -1,24 +1,212 @@
-{% extends "sentry/bases/modal.html" %}
-
 {% load i18n %}
-
-{% block title %}{% trans "Page Not Found" %} | {{ block.super }}{% endblock %}
-
-{% block main %}
-  <section class="body">
-    <div class="alert alert-block alert-error">
-      <div style="font-size:24px;margin-bottom:10px">
-        <span class="icon-exclamation" style="font-size:20px;margin-right:10px;"></span>
-        <span>Page Not Found</span>
+{% load sentry_assets %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="none, noarchive" />
+    <title>{% trans "Page Not Found" %} | Sentry</title>
+    <link rel="icon" type="image/png" href="{% absolute_asset_url "sentry" "images/favicon.png" %}" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family:
+          "Rubik",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        color: #181423;
+        min-height: 100vh;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin: auto;
+        gap: 16px;
+        padding: 12px;
+        width: 100%;
+        max-width: 696px;
+      }
+      picture {
+        width: 100%;
+      }
+      .illustration {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin-top: -5%;
+      }
+      .content {
+        max-width: 382px;
+        width: 100%;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+      }
+      .gap-8 {
+        gap: 8px;
+      }
+      .gap-24 {
+        gap: 24px;
+      }
+      .logo {
+        width: 96px;
+        height: 24px;
+      }
+      h1 {
+        font-size: 24px;
+        font-weight: 500;
+        letter-spacing: -0.16px;
+        line-height: 40px;
+      }
+      p {
+        text-wrap: pretty;
+        font-size: 14px;
+        line-height: 1.4;
+        color: #57606b;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 16px;
+      }
+      .button {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 36px;
+        border-radius: 8px;
+        color: #fff;
+        font-size: 0.875rem;
+        font-weight: 500;
+        line-height: 1rem;
+        text-decoration: none;
+        white-space: nowrap;
+        width: fit-content;
+      }
+      .button::before,
+      .button::after {
+        content: "";
+        display: block;
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+      }
+      .button::before {
+        top: 2px;
+        box-shadow: 0 2px 0 #5827d6;
+        background: #5827d6;
+      }
+      .button::after {
+        background: #7553ff;
+        border: 1px solid #5827d6;
+        transform: translateY(-2px);
+        transition: transform 120ms cubic-bezier(0.8, -0.4, 0.5, 1);
+      }
+      .button-secondary {
+        color: #181423;
+      }
+      .button-secondary::before {
+        box-shadow: 0 2px 0 #d5d3dc;
+        background: #d5d3dc;
+      }
+      .button-secondary::after {
+        background: #fff;
+        border-color: #d5d3dc;
+      }
+      .button-inner {
+        position: relative;
+        z-index: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 12px 16px;
+        transform: translateY(-2px);
+        transition: transform 120ms cubic-bezier(0.8, -0.4, 0.5, 1);
+      }
+      .button:hover::after,
+      .button:hover .button-inner {
+        transform: translateY(-3px);
+      }
+      .button:active::after,
+      .button:active .button-inner {
+        transform: translateY(0);
+      }
+      .button:focus-visible {
+        outline: none;
+      }
+      .button:focus-visible::after {
+        border: 1px solid #79628d;
+        box-shadow: 0 0 0 1px #79628d;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <picture>
+        {# Browsers don't pass prefers-reduced-motion into <img> SVGs, so select the still frame here. #}
+        <source
+          media="(prefers-reduced-motion: reduce)"
+          srcset="{% absolute_asset_url "sentry" "images/404.svg" %}#still"
+        />
+        <img
+          class="illustration"
+          src="{% absolute_asset_url "sentry" "images/404.svg" %}"
+          alt=""
+          width="696"
+          height="382"
+        />
+      </picture>
+      <div class="content">
+        <div class="stack">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="currentColor"
+            class="logo"
+            viewBox="0 0 95.92 21.04"
+          >
+            <path
+              d="m59.468 13.52-7.113-9.113h-1.77v12.219h1.794V7.263l7.312 9.363h1.57V4.406h-1.794zm-17.906-2.264h6.37V9.669h-6.376V5.99h7.194V4.404h-9.025v12.218h9.113v-1.586h-7.282zm-7.488-1.552c-2.489-.59-3.17-1.062-3.17-2.197 0-1.025.913-1.715 2.273-1.715 1.134 0 2.25.398 3.405 1.217l.97-1.355c-1.28-.973-2.663-1.428-4.338-1.428-2.438 0-4.139 1.428-4.139 3.478 0 2.196 1.439 2.957 4.077 3.591 2.32.532 3.026 1.032 3.026 2.143s-.96 1.805-2.454 1.805c-1.45 0-2.687-.476-3.997-1.558l-1.085 1.282a7.68 7.68 0 0 0 5.021 1.841c2.637 0 4.339-1.408 4.339-3.586-.003-1.849-1.105-2.838-3.934-3.518zM93.85 4.408l-3.71 5.762-3.677-5.762h-2.147l4.878 7.386v4.835h1.848v-4.891l4.876-7.33zM62.714 6.062h4.034v10.565h1.85V6.062h4.033V4.407h-9.912zm18.47 5.795c1.86-.51 2.877-1.804 2.877-3.65 0-2.345-1.732-3.808-4.52-3.808h-5.455v12.219h1.83v-4.39h3.105l3.124 4.4h2.137l-3.373-4.695zm-5.276-1.193V6.025h3.453c1.802 0 2.837.843 2.837 2.31 0 1.415-1.107 2.329-2.817 2.329zM13.8 1.09a2.21 2.21 0 0 0-3.806 0L6.86 6.478l.8.455a15.3 15.3 0 0 1 5.379 5.187 15.2 15.2 0 0 1 2.267 7.095h-2.2a13 13 0 0 0-1.972-6.01 13.1 13.1 0 0 0-4.583-4.39l-.8-.454L2.834 13.4l.8.456a7.4 7.4 0 0 1 2.417 2.27 7.3 7.3 0 0 1 1.173 3.09H2.198a.37.37 0 0 1-.319-.178.36.36 0 0 1 0-.363l1.4-2.407a5.1 5.1 0 0 0-1.599-.906L.294 17.763a2.17 2.17 0 0 0 .805 2.98c.334.192.713.292 1.1.293h6.913v-.91a9 9 0 0 0-1.003-4.135 9.1 9.1 0 0 0-2.792-3.226l1.1-1.892a11.3 11.3 0 0 1 3.588 4.027c.85 1.61 1.296 3.4 1.297 5.218v.911h5.86v-.91a17 17 0 0 0-2.081-8.125A17.1 17.1 0 0 0 9.354 5.83l2.224-3.829a.36.36 0 0 1 .495-.132q.083.049.133.132l9.697 16.673a.359.359 0 0 1-.32.541h-2.268c.029.608.032 1.216 0 1.822h2.277a2.19 2.19 0 0 0 1.903-1.09 2.17 2.17 0 0 0 0-2.182z"
+            />
+          </svg>
+          <div class="stack gap-24">
+            <h1>{% trans "404 — Page not found." %}</h1>
+            <div class="stack gap-8">
+              <p>{% trans "We looked, and then we gave up." %}</p>
+            </div>
+            <div class="actions">
+              <a class="button" href="{% url 'sentry' %}">
+                <span class="button-inner">{% trans "Return to Sentry" %}</span>
+              </a>
+              <a class="button button-secondary" href="https://sentry.io/support/">
+                <span class="button-inner">{% trans "Contact support" %}</span>
+              </a>
+            </div>
+          </div>
+        </div>
       </div>
-      <p>{% trans "The page you are looking for was not found." %}</p>
-      <p>{% trans "You may wish to try the following:" %}</p>
-      <ul>
-        <li>If you entered the address manually, double check the path. Did you forget a trailing slash?</li>
-        <li>If you followed a link here, try hitting back and reloading the page. It's possible the resource was moved out from under you.</li>
-        <li>If all else fails, <a href="https://github.com/getsentry/sentry/issues/new/choose">contact us</a> with more details.</li>
-      </ul>
-      <p>Not sure what to do? <a href="{% url 'sentry' %}">{% trans "Return to the dashboard" %}</a></p>
-    </div>
-  </section>
-{% endblock %}
+    </main>
+  </body>
+</html>
