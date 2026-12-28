@@ -1,4 +1,5 @@
 import type {Theme} from '@emotion/react';
+import {SEARCH_FAAS__COLDSTART} from '@sentry/conventions/attributes/search';
 
 import {pickBarColor} from 'sentry/components/performance/waterfall/utils';
 import {t} from 'sentry/locale';
@@ -31,6 +32,12 @@ const MOBILE_VITAL_MEASUREMENTS: Record<string, string> = {
   'app.vitals.ttfd.value': 'time_to_full_display',
   'app.vitals.ttid.value': 'time_to_initial_display',
 };
+
+/**
+ * Set by serverless SDKs on the first invocation of a new instance. The typed key makes the
+ * trace endpoint return it as a boolean.
+ */
+export const FAAS_COLDSTART_ATTRIBUTE = `tags[${SEARCH_FAAS__COLDSTART},boolean]`;
 
 export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
   id: string;
@@ -227,6 +234,10 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
       return true;
     }
     return false;
+  }
+
+  get isColdStart(): boolean {
+    return this.value.additional_attributes?.[FAAS_COLDSTART_ATTRIBUTE] === true;
   }
 
   get profilerId(): string | undefined {

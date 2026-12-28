@@ -91,3 +91,12 @@ class ReconnectingMemcache(PyMemcacheCache):
             _close_dropped_connections(state.client)
 
         return state.client
+
+    def delete_confirmed(self, key: str) -> bool:
+        """Return True if Memcached replied DELETED or NOT_FOUND."""
+        key = self.make_and_validate_key(key)
+        # HashClient.delete uses False for both NOT_FOUND and a suppressed or
+        # skipped command. Use None as the error fallback so either server
+        # reply confirms eviction, even when the client defaults to noreply.
+        result = self._cache._run_cmd("delete", key, None, noreply=False)
+        return result is not None

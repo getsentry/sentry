@@ -282,7 +282,12 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
             return self.reply(slack_request, SEER_MODEL_UNAVAILABLE_MESSAGE)
 
         if not args:
-            return self.reply(slack_request, describe_seer_models(organization, identity_user.id))
+            return self.reply(
+                slack_request,
+                describe_seer_models(
+                    organization, identity_user.id, slack_request.is_staging_request()
+                ),
+            )
 
         if len(args) == 1 and args[0] in SEER_MODEL_DEFAULT_ARGS:
             set_last_chat_model_selection(organization.id, identity_user.id, None)
@@ -297,7 +302,10 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
 
         selection = parse_selection(args)
         if selection is None:
-            return self.reply(slack_request, describe_invalid_selection(args))
+            return self.reply(
+                slack_request,
+                describe_invalid_selection(args, slack_request.is_staging_request()),
+            )
         set_last_chat_model_selection(organization.id, identity_user.id, selection)
         return self.reply(
             slack_request,

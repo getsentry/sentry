@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import styled from '@emotion/styled';
 
 import {Flex} from '@sentry/scraps/layout';
@@ -38,19 +39,24 @@ export function GroupEventDetailsLoading() {
   );
 }
 
+function LoadingHeader({children}: {children: ReactNode}) {
+  return (
+    <Flex
+      align="center"
+      justify="between"
+      gap="xl"
+      padding="lg xl"
+      overflow="hidden"
+      borderBottomColor="transparent.neutral.muted"
+    >
+      {children}
+    </Flex>
+  );
+}
+
 const LoadingGroupContent = styled('div')`
   min-height: 90vh;
   border: 1px solid ${p => p.theme.tokens.border.transparent.neutral.muted};
   background: ${p => p.theme.tokens.background.primary};
   border-radius: ${p => p.theme.radius.md};
-`;
-
-const LoadingHeader = styled('div')`
-  padding: ${p => p.theme.space.lg} ${p => p.theme.space.xl};
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: ${p => p.theme.space.xl};
-  border-bottom: 1px solid ${p => p.theme.tokens.border.transparent.neutral.muted};
-  overflow: hidden;
 `;

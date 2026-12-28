@@ -80,15 +80,17 @@ function FieldStatus({disabled, error}: {disabled?: boolean | string; error?: st
 
   if (errorMessage) {
     return (
-      <Tooltip
-        id={errorId}
-        position="bottom"
-        title={errorMessage}
-        forceVisible
-        skipWrapper
-      >
-        <IconWarning variant="danger" size="sm" />
-      </Tooltip>
+      <Flex flexShrink={0}>
+        <Tooltip
+          id={errorId}
+          position="bottom"
+          title={errorMessage}
+          forceVisible
+          skipWrapper
+        >
+          <IconWarning variant="danger" size="sm" />
+        </Tooltip>
+      </Flex>
     );
   }
 

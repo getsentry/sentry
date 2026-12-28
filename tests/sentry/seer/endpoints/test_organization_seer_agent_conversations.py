@@ -393,11 +393,6 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
         self.create_query({"projectIds": [self.project.id]}, 403)
         mock_request.assert_not_called()
 
-    @patch(REQUEST_PATH)
-    def test_issues_requires_feature(self, mock_request: MagicMock) -> None:
-        self.create_query({"projectIds": [self.project.id], "strategy": "Issues"}, 403)
-        mock_request.assert_not_called()
-
 
 class OrganizationSeerAgentConversationDetailsEndpointTest(
     OrganizationSeerAgentConversationsTestBase

@@ -293,7 +293,7 @@ function ScmCreateProjectWizard({
     <SentryDocumentTitle title={t('Create a project')}>
       <Access access={canUserCreateProject ? ['project:read'] : ['project:admin']}>
         <form onSubmit={handleSubmit}>
-          <Stack padding="3xl" gap="2xl" align="center">
+          <Stack padding={{zero: 'xl', md: '3xl'}} gap="2xl" align="center">
             <LayoutGroup>
               {/* Keep spacing inside each animated section so it collapses with it. */}
               <MotionStack

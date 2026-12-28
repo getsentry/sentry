@@ -90,7 +90,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     render(
       <TimeSeriesWidgetVisualization
         plottables={plottables}
-        annotationCounts={annotationCounts}
+        annotations={{counts: annotationCounts}}
       />
     );
 
@@ -116,7 +116,10 @@ describe('TimeSeriesWidgetVisualization', () => {
     ).toBeUndefined();
 
     rerender(
-      <TimeSeriesWidgetVisualization plottables={plottables} isAnnotationsLoading />
+      <TimeSeriesWidgetVisualization
+        plottables={plottables}
+        annotations={{isLoading: true}}
+      />
     );
     const loading = jest.mocked(BaseChart).mock.calls.at(-1)![0];
     const loadingBand = loading.series?.find(({id}) => id === ANNOTATION_BAND_SERIES_ID);
@@ -130,7 +133,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     rerender(
       <TimeSeriesWidgetVisualization
         plottables={plottables}
-        annotationCounts={annotationCounts}
+        annotations={{counts: annotationCounts}}
       />
     );
     const loaded = jest.mocked(BaseChart).mock.calls.at(-1)![0];
@@ -145,7 +148,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     render(
       <TimeSeriesWidgetVisualization
         plottables={plottables}
-        annotationCounts={annotationCounts}
+        annotations={{counts: annotationCounts}}
         droppedData={{
           dataset: DiscoverDatasets.SPANS,
           droppedEvents: [OutcomeRowFixture({start, count: 10})],
@@ -170,7 +173,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     render(
       <TimeSeriesWidgetVisualization
         plottables={plottables}
-        annotationCounts={annotationCounts}
+        annotations={{counts: annotationCounts}}
         droppedData={{
           dataset: DiscoverDatasets.SPANS,
           droppedEvents: [OutcomeRowFixture({start, end, count: 10})],
@@ -194,11 +197,10 @@ describe('TimeSeriesWidgetVisualization', () => {
     expect(fromAnnotations).toContain('Release');
   });
 
-  it('calls onAnnotationClick with the bucket and contents of a clicked pinned marker', () => {
+  it('calls the annotations click handler with the bucket and contents of a clicked pinned marker', () => {
     const {timestamp: start} = sampleThroughputTimeSeries.values[2]!;
     const pinned: AnnotationItem = {
       id: 'timeseriesAnnotation:1',
-      kind: 'timeseriesAnnotation',
       category: 'infrastructure_change',
       start,
       title: 'Span ingestion outage',
@@ -209,8 +211,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     render(
       <TimeSeriesWidgetVisualization
         plottables={plottables}
-        pinnedAnnotations={[pinned]}
-        onAnnotationClick={onAnnotationClick}
+        annotations={{pinned: [pinned], onClick: onAnnotationClick}}
       />
     );
 

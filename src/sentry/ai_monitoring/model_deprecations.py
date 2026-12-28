@@ -65,10 +65,6 @@ class Deprecation:
 
     @classmethod
     def from_litellm_entry(cls, data: Any) -> list[Deprecation]:
-        """
-        One deprecation per model ID a LiteLLM entry lists. Raises ValueError when a required
-        field is missing or has the wrong type.
-        """
         if not isinstance(data, dict):
             raise ValueError("Expected an object")
         provider = data.get("p")
@@ -86,7 +82,7 @@ class Deprecation:
             provider_name = None
         # Replacements are LiteLLM keys too, like `azure_ai/gpt-6.1-terra`.
         if isinstance(replacement, str):
-            replacement = _model_id(replacement) or None
+            replacement = parse_model_id(replacement) or None
         else:
             replacement = None
         if not isinstance(url, str) or not url.startswith("https://"):
@@ -95,7 +91,7 @@ class Deprecation:
 
         # Government clouds, like `azure/us-gov/`, can retire models on their own dates, and the
         # span attributes we match on don't say which cloud served a call.
-        model_ids = {_model_id(key) for key in keys if "/us-gov" not in key}
+        model_ids = {parse_model_id(key) for key in keys if "/us-gov" not in key}
         return [
             cls(
                 model_id=model_id,
@@ -112,8 +108,9 @@ class Deprecation:
         ]
 
 
-def _model_id(key: str) -> str:
-    return key.rsplit("/", 1)[-1].strip().lower()
+def parse_model_id(name: str) -> str:
+    """The model ID in a LiteLLM key or a span's model name: `openai/GPT-4o` is `gpt-4o`."""
+    return name.rsplit("/", 1)[-1].strip().lower()
 
 
 # Deprecations by (platform, model ID).
@@ -194,6 +191,18 @@ def refresh_deprecations(today: date) -> int:
         ]
         cache.set(CACHE_KEY, upcoming, int(timedelta(days=7).total_seconds()))
     return len(deprecations)
+
+
+def get_deprecations(today: date) -> Deprecations | None:
+    data = cache.get(CACHE_KEY)
+    if data is None:
+        return None
+    deprecations = (Deprecation.deserialize(item) for item in data)
+    return {
+        (deprecation.platform, deprecation.model_id): deprecation
+        for deprecation in deprecations
+        if _within_horizon(deprecation.shutdown, today)
+    }
 
 
 def _within_horizon(shutdown: date, today: date) -> bool:

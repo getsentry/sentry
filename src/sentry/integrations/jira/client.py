@@ -80,7 +80,7 @@ class JiraCloudClient(ApiClient):
     PROPERTIES_URL = "/rest/api/3/issue/%s/properties/%s"
 
     integration_name = IntegrationProviderSlug.JIRA.value
-    # Configures `get_with_pagination`, used by the paginated `get_project_statuses`.
+    # Configures `get_with_pagination`, used by `get_project_statuses`.
     page_size = STATUS_SEARCH_PAGE_SIZE
     page_number_limit = STATUS_SEARCH_MAX_PAGES
 
@@ -300,13 +300,7 @@ class JiraCloudClient(ApiClient):
             self.AUTOCOMPLETE_URL, params={"fieldName": jql_name, "fieldValue": value}
         )
 
-    def get_project_statuses(self, project_id: str, paginate: bool = False) -> dict[str, Any]:
-        if not paginate:
-            # TODO: Remove this after rolling out lazy status feature flag fully
-            return dict(
-                self.get_cached_mapping(self.STATUS_SEARCH_URL, params={"projectId": project_id})
-            )
-
+    def get_project_statuses(self, project_id: str) -> dict[str, Any]:
         values = self.get_with_pagination(
             self.STATUS_SEARCH_URL,
             gen_params=lambda page_num, page_size: {

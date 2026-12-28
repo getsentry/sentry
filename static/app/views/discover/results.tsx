@@ -81,6 +81,10 @@ import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {
+  canCreateAlerts,
+  getCreateAlertFromViewUrl,
+} from 'sentry/views/alerts/createAlertFromView';
 import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {useGlobalAlerts, type AddAlert} from 'sentry/views/app/globalAlerts';
 import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
@@ -115,9 +119,7 @@ import {
 } from './savedQuery/utils';
 import {Table} from './table';
 import {
-  canCreateAlerts,
   generateTitle,
-  getCreateAlertFromViewUrl,
   handleAddQueryToDashboard,
   SAVED_QUERY_DATASET_TO_WIDGET_TYPE,
 } from './utils';

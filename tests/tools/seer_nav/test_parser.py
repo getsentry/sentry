@@ -197,12 +197,7 @@ def test_show_new_seer_becomes_its_flag_checks() -> None:
             "any": [
                 {"flag": "seat-based-seer-enabled"},
                 {"flag": "token-billed-seer-enabled"},
-                {
-                    "all": [
-                        {"not": {"flag": "seer-added"}},
-                        {"flag": "seer-user-billing-launch"},
-                    ]
-                },
+                {"not": {"flag": "seer-added"}},
             ]
         }
     }

@@ -826,10 +826,6 @@ export function CustomerOverview({customer, updateMutation, organization}: Props
           </DetailLabel>
           <DetailLabel title="Type">{customer.type || 'n/a'}</DetailLabel>
           <DetailLabel title="Managed" yesNo={customer.isManaged} />
-          <DetailLabel
-            title="Billing Platform"
-            yesNo={customer.hasMigratedToBillingPlatform}
-          />
           <DetailLabel title="Sponsored Type">
             {customer.sponsoredType || 'n/a'}
           </DetailLabel>

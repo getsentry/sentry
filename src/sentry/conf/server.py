@@ -954,6 +954,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.monitors.tasks.clock_pulse",
     "sentry.monitors.tasks.detect_broken_monitor_envs",
     "sentry.notebooks.tasks",
+    "sentry.notifications.platform.inbox",
     "sentry.notifications.platform.service",
     "sentry.notifications.utils.tasks",
     "sentry.preprod.size_analysis.tasks",
@@ -1335,6 +1336,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "fetch-deprecated-ai-models": {
         "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
         "schedule": crontab("45", "3", "*", "*", "*"),
+    },
+    "deprecated-ai-model-detection-schedule": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.schedule_deprecated_ai_model_detection",
+        "schedule": timedelta(minutes=1),
     },
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
@@ -3095,7 +3100,7 @@ SENTRY_API_DEPRECATION_BROWNOUTS = True
 
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.12.1"
+SELF_HOSTED_STABLE_VERSION = "26.12.2"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses
