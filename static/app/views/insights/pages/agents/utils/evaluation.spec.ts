@@ -624,6 +624,7 @@ describe('getAnswerLabel for value answers', () => {
       answer: {...extract, type: 'multi_extract_text', value: ['Dana', 'Priya']},
       label: 'Dana, Priya',
     },
+    {answer: {...extract, type: 'multi_extract_text', value: []}, label: 'None'},
     {answer: {...extract, type: 'extract_text', value: null}, label: null},
   ])('labels a $answer.kind answer as $label', ({answer, label}) => {
     expect(getAnswerLabel(answer)).toBe(label);

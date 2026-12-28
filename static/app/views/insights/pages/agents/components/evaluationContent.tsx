@@ -324,6 +324,9 @@ function AnswerSummary({
     case 'multi_choice':
       return <AnswerHeadline label={getAnswerLabel(answer) ?? ''} />;
     case 'extract':
+      if (Array.isArray(answer.value)) {
+        return answer.value.length > 0 ? null : <AnswerHeadline label={t('None')} />;
+      }
       return (
         <ExtractedValue value={answer.value} nullProbability={answer.nullProbability} />
       );
@@ -532,6 +535,18 @@ function AnswerOptions({
         }
         selected={selected}
       />
+    );
+  }
+
+  if (answer?.kind === 'extract' && Array.isArray(answer.value)) {
+    return (
+      <Flex wrap="wrap" gap="xs">
+        {answer.value.map((item, index) => (
+          <TruncatedTag key={index} variant="info">
+            {formatExtractedValue(item)}
+          </TruncatedTag>
+        ))}
+      </Flex>
     );
   }
 

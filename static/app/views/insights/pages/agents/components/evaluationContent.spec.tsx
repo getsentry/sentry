@@ -376,6 +376,25 @@ describe('EvaluationResults', () => {
     expect(screen.queryByText('42%')).not.toBeInTheDocument();
   });
 
+  it('shows that an extracted list is empty', () => {
+    render(
+      <EvaluationResults
+        answers={[
+          {
+            kind: 'extract',
+            key: 'contacts',
+            type: 'multi_extract_text',
+            value: [],
+            nullProbability: undefined,
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('None')).toBeInTheDocument();
+    expect(screen.queryByText('Not in source')).not.toBeInTheDocument();
+  });
+
   it('shows the coordinates of a box', () => {
     render(
       <EvaluationResults

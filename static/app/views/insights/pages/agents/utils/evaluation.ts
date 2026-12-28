@@ -517,6 +517,9 @@ export function getAnswerLabel(
       );
     }
     case 'extract':
+      if (Array.isArray(answer.value) && answer.value.length === 0) {
+        return t('None');
+      }
       return hasValue(answer) ? formatExtractedValues(answer.value) : null;
     case 'refusal':
       return t('Refused');
