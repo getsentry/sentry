@@ -16,6 +16,12 @@ export type EmailAuthResult =
   | {methods: MfaMethod[]; status: 'mfa-required'}
   | (AuthenticatedResult & {status: 'authenticated'});
 
+export interface EmailVerificationRequired {
+  credentials: EmailAuthCredentials;
+  maskedEmail: string;
+  status: 'email-verification-required';
+}
+
 type EmailAuthResponse =
   | {mfaMethods: MfaMethod[]; mfaRequired: true}
   | AuthenticatedResult;
@@ -35,9 +41,12 @@ function getEmailAuthResult(response: EmailAuthResponse): EmailAuthResult {
  */
 export function useEmailAuth(organizationSlug?: string) {
   const mutation = useMutation({
-    mutationFn: async ({email, password}: EmailAuthCredentials) => {
+    mutationFn: async (
+      credentials: EmailAuthCredentials
+    ): Promise<EmailAuthResult | EmailVerificationRequired> => {
+      const {email, password} = credentials;
       const response = await fetchMutation<
-        EmailAuthResponse | {emailVerificationRequired: true}
+        EmailAuthResponse | {emailVerificationRequired: true; maskedEmail: string}
       >({
         url: getApiUrl('/auth/login/'),
         method: 'POST',
@@ -45,7 +54,11 @@ export function useEmailAuth(organizationSlug?: string) {
       });
 
       if ('emailVerificationRequired' in response) {
-        return {status: 'email-verification-required' as const};
+        return {
+          status: 'email-verification-required',
+          credentials,
+          maskedEmail: response.maskedEmail,
+        };
       }
 
       return getEmailAuthResult(response);

@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, useState} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -10,69 +10,122 @@ import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {
+  type EmailAuthCredentials,
   type EmailAuthResult,
+  useEmailAuth,
   useEmailVerification,
 } from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
 
+const RESEND_COOLDOWN_SECONDS = 30;
+
 interface EmailVerificationProps {
-  codesSent: number;
-  isResending: boolean;
+  credentials: EmailAuthCredentials;
+  maskedEmail: string;
   onAuthResult: (result: EmailAuthResult) => void;
   onBack: () => void;
-  onResend: () => void;
-  resendError: string | null;
+  organizationSlug?: string;
 }
 
 export function EmailVerification({
-  codesSent,
-  isResending,
+  credentials,
+  maskedEmail,
   onAuthResult,
   onBack,
-  onResend,
-  resendError,
+  organizationSlug,
 }: EmailVerificationProps) {
   const verification = useEmailVerification();
-  const isVerifying = verification.isPending || Boolean(verification.result);
-  const isProcessing = isVerifying || isResending;
-  const errorMessage = verification.errorMessage ?? resendError;
+  // Submitting the credentials again sends a new code
+  const resend = useEmailAuth(organizationSlug);
+  const [hasResent, setHasResent] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+  // Remounting the input empties and focuses it
+  const [inputKey, setInputKey] = useState(0);
+  const isProcessing =
+    verification.isPending || Boolean(verification.result) || resend.isPending;
 
   useEffect(() => {
-    if (verification.result) {
-      onAuthResult(verification.result);
+    if (resendCooldown === 0) {
+      return;
     }
-  }, [verification.result, onAuthResult]);
+
+    const timeout = window.setTimeout(() => setResendCooldown(resendCooldown - 1), 1000);
+    return () => window.clearTimeout(timeout);
+  }, [resendCooldown]);
+
+  function verifyCode(code: string) {
+    resend.reset();
+    setHasResent(false);
+    verification.verify(code, {
+      onSuccess: onAuthResult,
+      onError: () => setInputKey(key => key + 1),
+    });
+  }
+
+  function sendNewCode() {
+    verification.reset();
+    setHasResent(false);
+    resend.authenticate(credentials, {
+      onSuccess: result => {
+        if (result.status !== 'email-verification-required') {
+          onAuthResult(result);
+          return;
+        }
+
+        setHasResent(true);
+        setResendCooldown(RESEND_COOLDOWN_SECONDS);
+        setInputKey(key => key + 1);
+      },
+    });
+  }
 
   return (
     <Stack gap="lg">
-      {errorMessage && (
+      {verification.errorMessage && (
         <Alert.Container>
           <Alert role="alert" variant="danger" showIcon={false}>
-            {errorMessage}
+            {verification.errorMessage}
+          </Alert>
+        </Alert.Container>
+      )}
+      {resend.errorMessage && (
+        <Alert.Container>
+          <Alert role="alert" variant="danger" showIcon={false}>
+            {resend.errorMessage} {t('If you already have a code, you can still use it.')}
           </Alert>
         </Alert.Container>
       )}
 
       <Stack gap="md" align="center">
         <Text as="p" align="center">
-          {t('Enter the code we sent to your account’s primary email address')}
+          {tct('Enter the code we sent to [email]', {
+            email: (
+              <Text as="span" bold>
+                {maskedEmail}
+              </Text>
+            ),
+          })}
         </Text>
         <OTPInput
-          // Start empty after a rejected code or a new one
-          key={`${codesSent}-${errorMessage}`}
+          key={inputKey}
+          aria-label={t('Code from your email')}
+          autoFocus
           disabled={isProcessing}
           format="00000000"
-          onComplete={verification.verify}
+          onComplete={verifyCode}
         />
-        <Text as="p" align="center" size="sm" variant="muted">
-          {t(
-            'We ask for this the first time you sign in with your password in a browser.'
-          )}
-        </Text>
-        {codesSent > 1 && !isProcessing && !errorMessage && (
+        {hasResent && (
           <Text as="p" role="status" align="center" size="sm">
             {t('We sent a new code. Earlier codes no longer work.')}
           </Text>
         )}
+        <Text as="p" align="center" size="sm" variant="muted">
+          {t(
+            'Codes work for 15 minutes. If you don’t see the email, check your spam folder. If you have more than one, use the newest.'
+          )}
+        </Text>
+        <Text as="p" align="center" size="sm" variant="muted">
+          {t('We ask once in each browser, and again after your password changes.')}
+        </Text>
       </Stack>
 
       <Flex justify="between">
@@ -88,14 +141,13 @@ export function EmailVerification({
         <Button
           size="xs"
           variant="transparent"
-          busy={isResending}
-          disabled={isProcessing}
-          onClick={() => {
-            verification.reset();
-            onResend();
-          }}
+          busy={resend.isPending}
+          disabled={isProcessing || resendCooldown > 0}
+          onClick={sendNewCode}
         >
-          {t('Send a new code')}
+          {resendCooldown > 0
+            ? t('Send a new code (%s)', resendCooldown)
+            : t('Send a new code')}
         </Button>
       </Flex>
 
