@@ -1,4 +1,5 @@
 from django.db import router, transaction
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -56,6 +57,7 @@ class ApiAuthorizationsEndpoint(Endpoint):
             on_results=lambda x: serialize(x, request.user),
         )
 
+    @extend_schema(request=ApiAuthorizationUpdateSerializer)
     def put(self, request: Request) -> Response:
         """Change the organizations that the tokens of an application can access."""
         serializer = ApiAuthorizationUpdateSerializer(data=request.data)
