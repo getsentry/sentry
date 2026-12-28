@@ -65,7 +65,7 @@ dependencies = [
   "meteorjson>=3.13.0",
   "mistune>=3.3.4",
   "mmh3>=4.0.0",
-  "msgspec>=0.20.0",
+  "msgspec>=0.21.1",
   "msgpack>=1.2.3",
   "objectstore-client>=0.3.1",
   "packaging>=24.1",
@@ -345,6 +345,8 @@ filterwarnings = [
 
   # python 3.14 deprecated this, and emmett-core (tests/apigw) still calls it
   "ignore:'asyncio.iscoroutinefunction' is deprecated.*:DeprecationWarning",
+  # same for drf-spectacular; it only checks isinstance against this alias
+  "ignore:'_UnionGenericAlias' is deprecated.*:DeprecationWarning",
 
   # The following warning filters are for pytest only.
   "ignore:.*sentry.digests.backends.dummy.DummyBackend.*:sentry.utils.warnings.UnsupportedBackend",
