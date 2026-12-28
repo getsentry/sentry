@@ -382,7 +382,8 @@ def _assemble_preprod_artifact_file(
             )
             return
 
-        callback(assemble_result, project)
+        with assemble_result.bundle_temp_file:
+            callback(assemble_result, project)
     except Exception as e:
         logger.exception(
             "Failed to assemble preprod file",
