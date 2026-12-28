@@ -102,11 +102,22 @@ def is_in_allowed_organization(request: HttpRequest | Request, field: str = "org
     """
     Rows in the organizations that the credential can reach: every row when it isn't limited.
 
-    ``filter()`` with it when a query covers all of a user's organizations. For a single
-    organization, ``request.access`` already checks it.
+    For rows that belong to an organization, such as projects. To list the organizations of
+    the caller, use ``is_own_membership``. For a single organization, ``request.access``
+    already checks it.
     """
     organization_ids = get_allowed_organization_ids(request)
     return Q() if organization_ids is None else Q(**{f"{field}__in": organization_ids})
+
+
+def is_own_membership(request: HttpRequest | Request) -> Q:
+    """
+    Memberships of the user behind the caller, in the organizations its credential can reach.
+
+    ``filter()`` ``OrganizationMember`` or ``OrganizationMemberMapping`` with it wherever an
+    endpoint starts from "my organizations", instead of looking them up by user ID.
+    """
+    return is_owned_by_acting_user(request.user) & is_in_allowed_organization(request)
 
 
 def get_request_auth_kind(request: HttpRequest | Request) -> str:
