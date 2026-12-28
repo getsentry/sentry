@@ -94,11 +94,11 @@ class ParameterValidationError(SentryAPIException):
 
 
 class SsoRequired(SentryAPIException):
-    status_code = status.HTTP_401_UNAUTHORIZED
+    status_code: int = status.HTTP_401_UNAUTHORIZED
     code = "sso-required"
     auth_challenge = True
     message = "Must login via SSO"
-    extra_keys = ("loginUrl", "organizationSlug")
+    extra_keys: ClassVar[tuple[str, ...]] = ("loginUrl", "organizationSlug")
 
     def __init__(
         self,
@@ -117,7 +117,13 @@ class SsoRequired(SentryAPIException):
         super().__init__(loginUrl=login_url, organizationSlug=organization.slug)
 
 
-class TokenReplacementRequired(SentryAPIException):
+class TokenReplacementRequired(SsoRequired):
+    """
+    The organization's SSO rule rejects this token, and logging in can't fix it.
+
+    Subclasses SsoRequired so callers that skip organizations needing SSO skip these too.
+    """
+
     status_code = status.HTTP_403_FORBIDDEN
     code = "token-replacement-required"
     auth_challenge = False
@@ -125,6 +131,10 @@ class TokenReplacementRequired(SentryAPIException):
         "This organization requires single sign-on, and this token was created without it. "
         "Create a new token to access this organization."
     )
+    extra_keys = ()
+
+    def __init__(self) -> None:
+        SentryAPIException.__init__(self)
 
 
 class MemberDisabledOverLimit(SentryAPIException):

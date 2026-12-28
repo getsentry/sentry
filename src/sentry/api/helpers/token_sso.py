@@ -129,9 +129,10 @@ def require_sso_to_approve_application(
         )
 
 
-def require_token_replacement(auth: object, organization_id: int) -> None:
+def needs_token_replacement(auth: object, organization_id: int) -> bool:
     """
-    Reject personal tokens in the configured ID range at organizations that require SSO.
+    Whether the organization requires SSO and `auth` is a personal token in the configured
+    ID range.
 
     The range covers tokens issued before issuance required SSO. Token IDs are the only
     creation order that is available in every silo.
@@ -139,21 +140,26 @@ def require_token_replacement(auth: object, organization_id: int) -> None:
     min_id = options.get("auth.token-sso.replace-min-id")
     max_id = options.get("auth.token-sso.replace-max-id")
     if not min_id or not max_id or not is_api_token_auth(auth):
-        return
+        return False
 
     token = AuthenticatedToken.from_token(auth)
     if token is None or token.entity_id is None or token.application_id is not None:
-        return
+        return False
     if not min_id <= token.entity_id <= max_id:
-        return
+        return False
 
     provider = access_service.get_auth_provider(organization_id)
     if provider is None or provider.flags.allow_unlinked:
-        return
+        return False
 
     metrics.incr("token_sso.replacement_required")
     logger.info(
         "token-sso.replacement-required",
         extra={"token_id": token.entity_id, "organization_id": organization_id},
     )
-    raise TokenReplacementRequired()
+    return True
+
+
+def require_token_replacement(auth: object, organization_id: int) -> None:
+    if needs_token_replacement(auth, organization_id):
+        raise TokenReplacementRequired()

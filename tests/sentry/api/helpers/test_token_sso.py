@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.response import Response
 
 from sentry.api.endpoints.setup_wizard import SETUP_WIZARD_CACHE_KEY
 from sentry.api.helpers.oauth_consent import persist_authorization
@@ -330,3 +331,56 @@ class TokenReplacementTest(TokenSsoTestCase):
         ):
             assert self.request_organization(oauth, self.sso_organization) == 200
             assert self.request_organization(integration, self.sso_organization) == 200
+
+    def test_lists_only_projects_the_token_can_reach(self) -> None:
+        other_organization = self.create_organization(owner=self.member)
+        projects = {}
+        for organization in (self.sso_organization, other_organization):
+            with assume_test_silo_mode(SiloMode.CELL):
+                member = OrganizationMember.objects.get(
+                    organization_id=organization.id, user_id=self.member.id
+                )
+            team = self.create_team(organization=organization)
+            self.create_team_membership(team, member=member)
+            projects[organization] = self.create_project(organization=organization, teams=[team])
+        token = self.create_user_auth_token(user=self.member, scope_list=["project:read"])
+
+        def list_projects(**params: int) -> Response:
+            with assume_test_silo_mode(SiloMode.CELL):
+                return self.client.get(
+                    reverse("sentry-api-0-projects"),
+                    params,
+                    HTTP_AUTHORIZATION=f"Bearer {token.token}",
+                )
+
+        with self.replace_range(token, token):
+            response = list_projects()
+            assert [p["id"] for p in response.data] == [str(projects[other_organization].id)]
+            response = list_projects(organizationId=self.sso_organization.id)
+            assert response.status_code == 403
+            assert response.data["detail"]["code"] == "token-replacement-required"
+
+        assert {p["id"] for p in list_projects().data} == {str(p.id) for p in projects.values()}
+
+    def test_lists_only_apps_the_token_can_reach(self) -> None:
+        other_organization = self.create_organization(owner=self.member)
+        apps = {
+            organization: self.create_internal_integration(organization=organization)
+            for organization in (self.sso_organization, other_organization)
+        }
+        token = self.create_user_auth_token(user=self.member, scope_list=["org:read"])
+
+        def list_apps() -> set[str]:
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                response = self.client.get(
+                    reverse("sentry-api-0-sentry-apps"),
+                    {"status": "internal"},
+                    HTTP_AUTHORIZATION=f"Bearer {token.token}",
+                )
+            assert response.status_code == 200
+            return {app["uuid"] for app in response.data}
+
+        with self.replace_range(token, token):
+            assert list_apps() == {apps[other_organization].uuid}
+
+        assert list_apps() == {app.uuid for app in apps.values()}

@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.db.models.query import EmptyQuerySet
 from rest_framework.exceptions import AuthenticationFailed, ParseError, PermissionDenied
 from rest_framework.request import Request
@@ -7,8 +7,9 @@ from rest_framework.response import Response
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, cell_silo_endpoint
 from sentry.api.bases.project import ProjectPermission
-from sentry.api.exceptions import SsoRequired
+from sentry.api.exceptions import SsoRequired, TokenReplacementRequired
 from sentry.api.helpers.deprecation import deprecated
+from sentry.api.helpers.token_sso import needs_token_replacement
 from sentry.api.paginator import DateTimePaginator
 from sentry.api.serializers import ProjectWithOrganizationSerializer, serialize
 from sentry.auth import access
@@ -44,14 +45,16 @@ class ProjectIndexEndpoint(Endpoint):
         )
 
     @staticmethod
-    def _get_organizations_needing_sso(request: Request) -> list[Organization]:
-        user = require_user(request)
-        organizations = Organization.objects.filter(
-            member_set__user_id=user.id,
+    def _get_organizations_with_sso(user_id: int) -> QuerySet[Organization]:
+        return Organization.objects.filter(
+            member_set__user_id=user_id,
             id__in=AuthProviderReplica.objects.values("organization_id"),
         )
+
+    def _get_organizations_needing_sso(self, request: Request) -> list[Organization]:
+        user = require_user(request)
         needs_sso = []
-        for organization in organizations:
+        for organization in self._get_organizations_with_sso(user.id):
             org_access = access.from_user(user, organization)
             if org_access.requires_sso and not (
                 org_access.sso_is_valid and auth.has_completed_sso(request, organization.id)
@@ -130,6 +133,15 @@ class ProjectIndexEndpoint(Endpoint):
                     if str(organization.id) == org_id_filter:
                         raise SsoRequired(organization=organization, request=request)
                 queryset = queryset.exclude(organization__in=needs_sso)
+            elif request.auth and not request.user.is_sentry_app:
+                rejects_token = [
+                    organization.id
+                    for organization in self._get_organizations_with_sso(require_user(request).id)
+                    if needs_token_replacement(request.auth, organization.id)
+                ]
+                if org_id_filter and org_id_filter in map(str, rejects_token):
+                    raise TokenReplacementRequired()
+                queryset = queryset.exclude(organization_id__in=rejects_token)
 
         query = request.GET.get("query")
         if query:
