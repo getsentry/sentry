@@ -151,7 +151,8 @@ register(
 
 # Ways to issue a user token that require completed SSO for each organization the token can
 # reach that requires it. Values are from TokenIssuanceFlow. Other flows are only logged.
-# "token-replacement" enforces the ID range below, which is also only logged without it.
+# "token-replacement" and "token-authorization" enforce the token IDs below, which are also
+# only logged without them.
 register(
     "auth.token-sso.enforced-flows",
     type=Sequence,
@@ -174,8 +175,9 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 # User tokens, including OAuth tokens, with a higher ID need authorization for each organization
-# that requires SSO. Set it to the last ID issued before authorizations were recorded, or to 0 to
-# include every token. A higher value exempts new tokens too. -1 disables the check.
+# that requires SSO, once "token-authorization" is in auth.token-sso.enforced-flows. Set it to the
+# last ID issued before authorizations were recorded, or to 0 to include every token. Tokens up to
+# this ID are only logged. A higher value exempts new tokens too. -1 disables the check.
 register(
     "auth.token-sso.legacy-max-id",
     type=Int,

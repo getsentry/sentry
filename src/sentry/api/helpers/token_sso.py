@@ -48,9 +48,11 @@ class TokenIssuanceFlow(StrEnum):
     AGENT_HANDOFF = "agent-handoff"
 
 
-# Listed in `auth.token-sso.enforced-flows` to reject older personal tokens. It isn't a way
-# to issue a token, so it stays out of TokenIssuanceFlow.
+# Listed in `auth.token-sso.enforced-flows` to reject older personal tokens, and tokens that
+# aren't authorized for an organization. They aren't ways to issue a token, so they stay out
+# of TokenIssuanceFlow.
 TOKEN_REPLACEMENT_FLOW = "token-replacement"
+TOKEN_AUTHORIZATION_FLOW = "token-authorization"
 
 
 @dataclass(frozen=True)
@@ -66,7 +68,9 @@ class OrganizationSso:
 
 def is_token_authorization_enforced() -> bool:
     """Whether new tokens only reach the organizations requiring SSO they're authorized for."""
-    return options.get("auth.token-sso.legacy-max-id") >= 0
+    enforced_flows = options.get("auth.token-sso.enforced-flows")
+    legacy_max_id = options.get("auth.token-sso.legacy-max-id")
+    return TOKEN_AUTHORIZATION_FLOW in enforced_flows and legacy_max_id >= 0
 
 
 def get_organizations_requiring_sso(
@@ -290,13 +294,16 @@ def needs_token_authorization(auth: object, member: RpcOrganizationMemberSummary
     """
     Whether the member's organization requires SSO and `auth` is a user token that isn't
     authorized for it, or whose SSO identity is no longer valid.
+
+    For legacy tokens, and until `TOKEN_AUTHORIZATION_FLOW` is enforced, this only records
+    the tokens it would reject and returns False.
     """
     legacy_max_id = options.get("auth.token-sso.legacy-max-id")
     if legacy_max_id < 0 or not is_api_token_auth(auth):
         return False
 
     token = AuthenticatedToken.from_token(auth)
-    if token is None or token.entity_id is None or token.entity_id <= legacy_max_id:
+    if token is None or token.entity_id is None:
         return False
 
     provider = access_service.get_auth_provider(member.organization_id)
@@ -315,17 +322,26 @@ def needs_token_authorization(auth: object, member: RpcOrganizationMemberSummary
     ):
         return False
 
-    metrics.incr("token_sso.authorization_required")
+    legacy = token.entity_id <= legacy_max_id
+    enforced = is_token_authorization_enforced() and not legacy
+    metrics.incr("token_sso.authorization_required", tags={"enforced": enforced, "legacy": legacy})
     logger.info(
         "token-sso.authorization-required",
-        extra={"token_id": token.entity_id, "organization_id": member.organization_id},
+        extra={
+            "enforced": enforced,
+            "legacy": legacy,
+            "token_id": token.entity_id,
+            "organization_id": member.organization_id,
+        },
     )
-    return True
+    return enforced
 
 
 def has_token_sso_rules() -> bool:
-    """Whether `get_token_sso_error` can reject any token."""
-    return is_token_authorization_enforced() or bool(options.get("auth.token-sso.replace-max-id"))
+    """Whether `get_token_sso_error` can reject or record any token."""
+    return options.get("auth.token-sso.legacy-max-id") >= 0 or bool(
+        options.get("auth.token-sso.replace-max-id")
+    )
 
 
 def get_token_sso_error(

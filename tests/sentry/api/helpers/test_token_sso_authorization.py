@@ -1,10 +1,12 @@
 from contextlib import AbstractContextManager
+from unittest.mock import patch
 
 from django.urls import reverse
 from rest_framework.response import Response
 
+from sentry import options
 from sentry.api.endpoints.setup_wizard import SETUP_WIZARD_CACHE_KEY
-from sentry.api.helpers.token_sso import TokenIssuanceFlow
+from sentry.api.helpers.token_sso import TOKEN_AUTHORIZATION_FLOW, TokenIssuanceFlow
 from sentry.cache import default_cache
 from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_key_jobs
 from sentry.models.apiapplication import ApiApplication
@@ -23,7 +25,13 @@ PERSONAL_TOKENS_PATH = "/settings/account/api/auth-tokens/"
 
 
 def require_authorization_after(token_id: int) -> AbstractContextManager[None]:
-    return override_options({"auth.token-sso.legacy-max-id": token_id})
+    enforced_flows = options.get("auth.token-sso.enforced-flows")
+    return override_options(
+        {
+            "auth.token-sso.enforced-flows": [*enforced_flows, TOKEN_AUTHORIZATION_FLOW],
+            "auth.token-sso.legacy-max-id": token_id,
+        }
+    )
 
 
 class TokenAuthorizationTestCase(TokenSsoTestCase):
@@ -100,6 +108,23 @@ class TokenAuthorizationTest(TokenAuthorizationTestCase):
                 self.organization_without_sso,
             )
             self.assert_reaches(token, self.organization_without_sso)
+
+    def test_only_logged_for_legacy_tokens_and_until_enforced(self) -> None:
+        legacy = self.create_token()
+        token = self.create_token()
+
+        with (
+            override_options({"auth.token-sso.legacy-max-id": legacy.id}),
+            patch("sentry.api.helpers.token_sso.logger") as logger,
+        ):
+            assert self.request_organization(legacy, self.sso_organization).status_code == 200
+            assert self.request_organization(token, self.sso_organization).status_code == 200
+
+        assert [
+            (call.kwargs["extra"]["token_id"], call.kwargs["extra"]["legacy"])
+            for call in logger.info.call_args_list
+        ] == [(legacy.id, True), (token.id, False)]
+        assert not any(call.kwargs["extra"]["enforced"] for call in logger.info.call_args_list)
 
     def test_ends_when_identity_is_removed(self) -> None:
         token = self.create_token(self.sso_organization)
