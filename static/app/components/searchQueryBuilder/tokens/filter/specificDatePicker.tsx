@@ -1,12 +1,12 @@
 import {Fragment, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import styled from '@emotion/styled';
+import {Temporal} from '@js-temporal/polyfill';
 import {IconArrow} from '@sentry/icons/arrow';
-import moment from 'moment-timezone';
 
 import {Button} from '@sentry/scraps/button';
 import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
-import {useTimezone} from '@sentry/scraps/dateTime';
+import {parseDate, useTimezone} from '@sentry/scraps/dateTime';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Overlay} from '@sentry/scraps/overlay';
 
@@ -15,7 +15,7 @@ import {useSearchQueryBuilderLayout} from 'sentry/components/searchQueryBuilder/
 import type {CustomComboboxMenuProps} from 'sentry/components/searchQueryBuilder/tokens/combobox';
 import {Token} from 'sentry/components/searchSyntax/parser';
 import {t} from 'sentry/locale';
-import {DEFAULT_DAY_START_TIME} from 'sentry/utils/dates';
+import {formatIsoDateTime} from 'sentry/utils/dates';
 
 import {parseFilterValueDate} from './parsers/date/parser';
 
@@ -35,20 +35,26 @@ interface SearchBarDatePickerProps extends CustomComboboxMenuProps<
 
 type TimeInputProps = {setTime: (newTime: string) => void; time: string};
 
-const ISO_DATE_FORMAT = 'YYYY-MM-DD';
+const DEFAULT_TIME = '00:00:00';
+
+function getDay(date: Date, timezone: string) {
+  return Temporal.Instant.fromEpochMilliseconds(date.getTime())
+    .toZonedDateTimeISO(timezone)
+    .toPlainDate();
+}
 
 /**
  * Formats what the pickers show, a calendar day and a time in `timezone`, as a filter
  * value.
  */
-function createDateString(date: Date, time: string | undefined, timezone: string) {
-  // The pickers use days in the system timezone, so don't format with the user's timezone
-  const day = moment(date).local().format(ISO_DATE_FORMAT);
-  return time ? formatMoment(moment.tz(`${day}T${time}`, timezone), timezone) : day;
-}
-
-function formatMoment(value: moment.Moment, timezone: string) {
-  return value.format(`${ISO_DATE_FORMAT}THH:mm:ss${timezone === 'UTC' ? '[Z]' : 'Z'}`);
+function createDateString(
+  date: Temporal.PlainDate,
+  time: string | undefined,
+  timezone: string
+) {
+  return time
+    ? formatIsoDateTime(date.toZonedDateTime({timeZone: timezone, plainTime: time}))
+    : date.toString();
 }
 
 export function SpecificDatePicker({
@@ -91,27 +97,21 @@ export function SpecificDatePicker({
       return null;
     }
     const {date, time, tz} = parsedToken;
-    return moment
-      .utc(`${date}T${time ?? DEFAULT_DAY_START_TIME}${tz ?? 'Z'}`)
-      .tz(timezone);
+    return parseDate(`${date}T${time ?? DEFAULT_TIME}${tz ?? 'Z'}`, timezone);
   }, [parsedToken, timezone]);
 
-  // DatePicker needs a Date object, but if we pass it in as-is it may
-  // display the wrong date due to timezone differences.
-  const internalDate = useMemo(
-    () => (value ? new Date(value.year(), value.month(), value.date()) : undefined),
-    [value]
-  );
   const [now] = useState(() => new Date());
-  const time = value?.format('HH:mm:ss') ?? DEFAULT_DAY_START_TIME;
+  const day = value?.toPlainDate();
+  const time = value?.toPlainTime().toString({smallestUnit: 'second'}) ?? DEFAULT_TIME;
 
   const handleChangeUtc = (newUtc: boolean) => {
     if (!value) {
       setNewValueUtc(newUtc);
       return;
     }
-    const newTimezone = newUtc ? 'UTC' : userTimezone;
-    handleSelectDateTime(formatMoment(moment(value).tz(newTimezone), newTimezone));
+    handleSelectDateTime(
+      formatIsoDateTime(value.withTimeZone(newUtc ? 'UTC' : userTimezone))
+    );
   };
 
   const datePicker = (
@@ -132,7 +132,7 @@ export function SpecificDatePicker({
         {isOpen ? (
           <Fragment>
             <DatePicker
-              date={internalDate}
+              date={day}
               onChange={newDate =>
                 handleSelectDateTime(
                   createDateString(newDate, includeTime ? time : undefined, timezone)
@@ -151,12 +151,12 @@ export function SpecificDatePicker({
                   time={time}
                   setTime={newTime =>
                     handleSelectDateTime(
-                      createDateString(internalDate ?? now, newTime, timezone)
+                      createDateString(day ?? getDay(now, timezone), newTime, timezone)
                     )
                   }
                 />
                 <TimezoneControl
-                  date={value?.toDate() ?? now}
+                  date={value ? new Date(value.epochMilliseconds) : now}
                   utc={utc}
                   onChange={handleChangeUtc}
                 />

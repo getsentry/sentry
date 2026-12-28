@@ -71,7 +71,7 @@ export function NativeDateField({
     <NativeInput
       {...props}
       type="date"
-      value={date ? toCalendarDate(date).toString() : ''}
+      value={date ? date.toString() : ''}
       min={min?.toString()}
       max={max?.toString()}
       // Not every platform picker enforces min and max

@@ -1,39 +1,36 @@
+import type {Temporal} from '@js-temporal/polyfill';
+
 export type FieldSize = 'md' | 'sm' | 'xs';
 
 export interface DatePickerProps {
-  /**
-   * Called with midnight of the selected day in the system timezone.
-   */
-  onChange: (date: Date) => void;
+  onChange: (date: Temporal.PlainDate) => void;
   'aria-label'?: string;
-  date?: Date;
-  maxDate?: Date;
-  minDate?: Date;
+  date?: Temporal.PlainDate;
+  maxDate?: Temporal.PlainDate;
+  minDate?: Temporal.PlainDate;
 }
 
 export interface DateFieldProps {
   'aria-label': string;
   /**
-   * Called with midnight of the entered day in the system timezone. Not called while the
-   * date is incomplete. A day outside of the min and max date becomes the nearest one
-   * that can be selected once the field loses focus.
+   * Not called while the date is incomplete. A day outside of the min and max date becomes
+   * the nearest one that can be selected once the field loses focus.
    */
-  onChange: (date: Date) => void;
+  onChange: (date: Temporal.PlainDate) => void;
   'aria-invalid'?: boolean;
-  date?: Date;
-  maxDate?: Date;
-  minDate?: Date;
+  date?: Temporal.PlainDate;
+  maxDate?: Temporal.PlainDate;
+  minDate?: Temporal.PlainDate;
   size?: FieldSize;
 }
 
 export interface DateRange {
-  endDate: Date;
-  startDate: Date;
+  endDate: Temporal.PlainDate;
+  startDate: Temporal.PlainDate;
 }
 
 export interface DateRangePickerProps {
   /**
-   * Called with midnight of the first and last selected day in the system timezone.
    * Selecting the first day reports it as a one-day range until the last day is selected.
    */
   onChange: (range: DateRange) => void;
@@ -41,14 +38,14 @@ export interface DateRangePickerProps {
    * Focus the calendar when it mounts.
    */
   autoFocus?: boolean;
-  endDate?: Date;
-  maxDate?: Date;
+  endDate?: Temporal.PlainDate;
+  maxDate?: Temporal.PlainDate;
   /**
    * The most days that can be selected, including the first and last one.
    */
   maxDateRange?: number;
-  minDate?: Date;
-  startDate?: Date;
+  minDate?: Temporal.PlainDate;
+  startDate?: Temporal.PlainDate;
 }
 
 export interface TimeFieldProps {

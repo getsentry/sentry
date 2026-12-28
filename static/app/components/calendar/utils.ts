@@ -1,18 +1,15 @@
 import {CalendarDate} from '@internationalized/date';
+import {Temporal} from '@js-temporal/polyfill';
 
 /**
- * The pickers exchange plain `Date` objects and only read their system-timezone
- * calendar day, so callers can pass "internal" dates (see `getInternalDate`).
+ * React Aria has its own date type, which only the inside of the pickers uses.
  */
-export function toCalendarDate(date: Date): CalendarDate {
-  return new CalendarDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
+export function toCalendarDate({year, month, day}: Temporal.PlainDate): CalendarDate {
+  return new CalendarDate(year, month, day);
 }
 
-/**
- * Returns midnight of the calendar day in the system timezone.
- */
-export function fromCalendarDate({year, month, day}: CalendarDate): Date {
-  return new Date(year, month - 1, day);
+export function fromCalendarDate(date: CalendarDate): Temporal.PlainDate {
+  return Temporal.PlainDate.from(date.toString());
 }
 
 export function clampDate(date: CalendarDate, min?: CalendarDate, max?: CalendarDate) {

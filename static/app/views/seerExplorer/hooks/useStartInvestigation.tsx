@@ -57,7 +57,7 @@ function getProjectIds(selectedProjects: number[], projects: Project[]) {
 function getTimeRange(datetime: PageFilters['datetime']) {
   const {statsPeriod, start, end} = normalizeDateTimeParams(datetime);
   if (typeof statsPeriod === 'string') {
-    return parseStatsPeriod(statsPeriod, null, true);
+    return parseStatsPeriod(statsPeriod, {utc: true, withOffset: true});
   }
   // Absolute page dates normalize to UTC without an offset.
   return {start: moment.utc(start).format(), end: moment.utc(end).format()};

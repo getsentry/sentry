@@ -1,4 +1,5 @@
 import {type ComponentProps, useState} from 'react';
+import {Temporal} from '@js-temporal/polyfill';
 
 import {act, fireEvent, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
@@ -7,7 +8,11 @@ import {DateTimeProvider} from '@sentry/scraps/dateTime';
 import type {DateRange} from './types';
 import {DateField, DatePicker, DateRangePicker, TimeField, TimezoneControl} from '.';
 
+const day = (date: string) => Temporal.PlainDate.from(date);
+
 const onChange = jest.fn();
+// Jest treats all Temporal objects as equal, so compare strings
+const reportDay = (date: Temporal.PlainDate) => onChange(date.toString());
 const navigatorLanguage = jest.spyOn(navigator, 'language', 'get');
 
 beforeEach(() => {
@@ -17,7 +22,7 @@ beforeEach(() => {
 
 describe('DatePicker', () => {
   it('selects a day with the keyboard', async () => {
-    render(<DatePicker date={new Date(2017, 9, 17)} onChange={onChange} />);
+    render(<DatePicker date={day('2017-10-17')} onChange={reportDay} />);
 
     await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
     expect(screen.getByRole('grid', {name: 'November 2017'})).toBeInTheDocument();
@@ -26,25 +31,25 @@ describe('DatePicker', () => {
     act(() => screen.getByRole('button', {name: 'Sunday, October 1, 2017'}).focus());
     await userEvent.keyboard('{ArrowDown}{ArrowRight}{Enter}');
 
-    expect(onChange).toHaveBeenCalledWith(new Date(2017, 9, 9));
+    expect(onChange).toHaveBeenCalledWith('2017-10-09');
   });
 
   it('shows the month of a new date', async () => {
     const {rerender} = render(
-      <DatePicker date={new Date(2017, 9, 17)} onChange={onChange} />
+      <DatePicker date={day('2017-10-17')} onChange={reportDay} />
     );
     expect(await screen.findByRole('grid', {name: 'October 2017'})).toBeInTheDocument();
 
-    rerender(<DatePicker date={new Date(2015, 2, 4)} onChange={onChange} />);
+    rerender(<DatePicker date={day('2015-03-04')} onChange={reportDay} />);
     expect(screen.getByRole('grid', {name: 'March 2015'})).toBeInTheDocument();
   });
 
   it('only offers months and years between the min and max date', async () => {
     render(
       <DatePicker
-        date={new Date(2018, 0, 5)}
-        minDate={new Date(2017, 9, 20)}
-        maxDate={new Date(2018, 0, 10)}
+        date={day('2018-01-05')}
+        minDate={day('2017-10-20')}
+        maxDate={day('2018-01-10')}
         onChange={onChange}
       />
     );
@@ -68,9 +73,13 @@ describe('DatePicker', () => {
   });
 });
 
-function RangePicker(props: {maxDate?: Date; maxDateRange?: number; range?: DateRange}) {
+function RangePicker(props: {
+  maxDate?: Temporal.PlainDate;
+  maxDateRange?: number;
+  range?: DateRange;
+}) {
   const [range, setRange] = useState(
-    props.range ?? {startDate: new Date(2017, 9, 10), endDate: new Date(2017, 9, 10)}
+    props.range ?? {startDate: day('2017-10-10'), endDate: day('2017-10-10')}
   );
   return (
     <DateRangePicker
@@ -79,7 +88,7 @@ function RangePicker(props: {maxDate?: Date; maxDateRange?: number; range?: Date
       maxDateRange={props.maxDateRange}
       onChange={newRange => {
         setRange(newRange);
-        onChange(newRange);
+        onChange(`${newRange.startDate}/${newRange.endDate}`);
       }}
     />
   );
@@ -92,16 +101,10 @@ describe('DateRangePicker', () => {
     await userEvent.click(
       await screen.findByRole('button', {name: 'Friday, October 20, 2017'})
     );
-    expect(onChange).toHaveBeenLastCalledWith({
-      startDate: new Date(2017, 9, 20),
-      endDate: new Date(2017, 9, 20),
-    });
+    expect(onChange).toHaveBeenLastCalledWith('2017-10-20/2017-10-20');
 
     await userEvent.click(screen.getByRole('button', {name: 'Monday, October 16, 2017'}));
-    expect(onChange).toHaveBeenLastCalledWith({
-      startDate: new Date(2017, 9, 16),
-      endDate: new Date(2017, 9, 20),
-    });
+    expect(onChange).toHaveBeenLastCalledWith('2017-10-16/2017-10-20');
   });
 
   it('limits the range only after the first day is selected', async () => {
@@ -157,7 +160,7 @@ describe('TimeField', () => {
 
 describe('DateField', () => {
   function Field(props: Partial<ComponentProps<typeof DateField>>) {
-    const [date, setDate] = useState(new Date(2017, 9, 17));
+    const [date, setDate] = useState(day('2017-10-17'));
     return (
       <DateField
         aria-label="Date"
@@ -165,7 +168,7 @@ describe('DateField', () => {
         {...props}
         onChange={newDate => {
           setDate(newDate);
-          onChange(newDate);
+          reportDay(newDate);
         }}
       />
     );
@@ -183,7 +186,7 @@ describe('DateField', () => {
   });
 
   it('ignores the years that typing goes through', async () => {
-    render(<Field minDate={new Date(2016, 0, 1)} maxDate={new Date(2017, 11, 31)} />);
+    render(<Field minDate={day('2016-01-01')} maxDate={day('2017-12-31')} />);
 
     const year = await screen.findByRole('spinbutton', {name: /year/});
     await userEvent.click(year);
@@ -191,11 +194,11 @@ describe('DateField', () => {
     expect(onChange).not.toHaveBeenCalled();
     await userEvent.keyboard('6');
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith(new Date(2016, 9, 17));
+    expect(onChange).toHaveBeenCalledWith('2016-10-17');
   });
 
   it('uses the nearest day when a day outside of the limits loses focus', async () => {
-    render(<Field maxDate={new Date(2017, 9, 20)} />);
+    render(<Field maxDate={day('2017-10-20')} />);
 
     const field = await screen.findByRole('group', {name: 'Date'});
     await userEvent.click(screen.getByRole('spinbutton', {name: /day/}));
@@ -205,8 +208,8 @@ describe('DateField', () => {
     await userEvent.click(document.body);
     expect(field).toBeValid();
     expect(field).toHaveTextContent('10/20/2017');
-    expect(onChange).not.toHaveBeenCalledWith(new Date(2017, 9, 25));
-    expect(onChange).toHaveBeenLastCalledWith(new Date(2017, 9, 20));
+    expect(onChange).not.toHaveBeenCalledWith('2017-10-25');
+    expect(onChange).toHaveBeenLastCalledWith('2017-10-20');
   });
 });
 
@@ -269,13 +272,13 @@ describe('on touch devices', () => {
   });
 
   it('uses a native date input', () => {
-    render(<DatePicker date={new Date(2017, 9, 17)} onChange={onChange} />);
+    render(<DatePicker date={day('2017-10-17')} onChange={reportDay} />);
 
     const input = screen.getByLabelText('Date');
     expect(input).toHaveAttribute('type', 'date');
     expect(input).toHaveValue('2017-10-17');
     fireEvent.change(input, {target: {value: '2017-10-20'}});
-    expect(onChange).toHaveBeenCalledWith(new Date(2017, 9, 20));
+    expect(onChange).toHaveBeenCalledWith('2017-10-20');
   });
 
   it('keeps the previous value when a native input is cleared', () => {

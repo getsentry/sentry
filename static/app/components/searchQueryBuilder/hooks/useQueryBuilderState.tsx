@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useReducer, type Reducer} from 'react';
+import {Temporal} from '@js-temporal/polyfill';
 import * as Sentry from '@sentry/react';
-import moment from 'moment-timezone';
 
 import {parseFilterValueDate} from 'sentry/components/searchQueryBuilder/tokens/filter/parsers/date/parser';
 import {
@@ -34,6 +34,7 @@ import {
   stringifyToken,
   unescapeRegexDelimiters,
 } from 'sentry/components/searchSyntax/utils';
+import {formatIsoDateTime, getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 
 type QueryBuilderState = {
@@ -412,8 +413,10 @@ function modifyFilterOperatorDate(
       // If it's a relative date, modify the operator and generate an ISO timestamp
       if (token.filter === FilterType.RELATIVE_DATE) {
         // Uses the user's timezone, like new dates in the date picker
-        const generatedIsoDateStr = moment(token.value.parsed?.value).format(
-          'YYYY-MM-DDTHH:mm:ssZ'
+        const generatedIsoDateStr = formatIsoDateTime(
+          Temporal.Instant.fromEpochMilliseconds(
+            token.value.parsed?.value.getTime() ?? Date.now()
+          ).toZonedDateTimeISO(getUserTimezone() ?? Temporal.Now.timeZoneId())
         );
         const newTokenStr = `${token.key.text}:${newOperator}${generatedIsoDateStr}`;
         return replaceQueryToken(query, token, newTokenStr);

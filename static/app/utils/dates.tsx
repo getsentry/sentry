@@ -1,10 +1,10 @@
+import type {Temporal} from '@js-temporal/polyfill';
 import moment from 'moment-timezone';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import type {TableDataRow} from './discover/discoverQuery';
 
-export const DEFAULT_DAY_START_TIME = '00:00:00';
 const DATE_FORMAT_NO_TIMEZONE = 'YYYY/MM/DD HH:mm:ss';
 const MILLISECOND_TIMESTAMP = 100_000_000_000;
 const MICROSECOND_TIMESTAMP = 100_000_000_000_000;
@@ -80,29 +80,6 @@ export function getUtcToLocalDateObject(date: moment.MomentInput): Date {
 }
 
 /**
- * Sets time (hours + minutes) of the current date object
- *
- * @param timeStr Time in 24hr format (HH:mm)
- */
-export function setDateToTime(dateObj: string | Date, timeStr: string): Date {
-  const [hours, minutes, seconds] = timeStr.split(':').map(t => parseInt(t, 10)) as [
-    number,
-    number,
-    number,
-  ];
-
-  const date = new Date(+dateObj);
-
-  date.setHours(hours, minutes);
-
-  if (seconds !== undefined) {
-    date.setSeconds(seconds);
-  }
-
-  return date;
-}
-
-/**
  * Given a UTC timestamp, return a system date object with the same date
  * e.g. given: system is -0700 (PST),
  * 1/1/2001 @ 22:00 UTC, return:  1/1/2001 @ 22:00 -0700 (PST)
@@ -113,27 +90,6 @@ function getUtcToSystem(dateObj: moment.MomentInput): Date {
   //
   // We purposely strip the timezone when formatting from the utc timezone
   return new Date(moment.utc(dateObj).format(DATE_FORMAT_NO_TIMEZONE));
-}
-
-/**
- * Get tomorrow at midnight so that default endtime is inclusive of today
- */
-export function getEndOfDay(date: moment.MomentInput): Date {
-  return moment(date)
-    .add(1, 'day')
-    .startOf('hour')
-    .startOf('minute')
-    .startOf('second')
-    .subtract(1, 'second')
-    .local()
-    .toDate();
-}
-
-export function getPeriodAgo(
-  period: moment.unitOfTime.DurationConstructor,
-  unit: number
-): moment.Moment {
-  return moment().local().subtract(unit, period);
 }
 
 /**
@@ -194,4 +150,13 @@ export function getDateFromTimestampAssumeUtc(value: unknown): Date | null {
       : value;
 
   return getDateFromTimestamp(withTz);
+}
+
+/**
+ * Formats a date and time with its UTC offset, e.g. 2026-12-10T00:00:00-05:00.
+ */
+export function formatIsoDateTime(date: Temporal.ZonedDateTime): string {
+  return date.timeZoneId === 'UTC'
+    ? date.toInstant().toString({smallestUnit: 'second'})
+    : date.toString({smallestUnit: 'second', timeZoneName: 'never'});
 }

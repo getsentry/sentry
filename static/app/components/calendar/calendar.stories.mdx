@@ -5,6 +5,7 @@ source: sentry/components/calendar
 ---
 
 import {Fragment, useState} from 'react';
+import {Temporal} from '@js-temporal/polyfill';
 
 import {
   DateField,
@@ -16,10 +17,10 @@ import {
 import * as Storybook from 'sentry/stories';
 
 export function DatePickerDemo() {
-  const [date, setDate] = useState(() => new Date(2026, 5, 15));
+  const [date, setDate] = useState(() => Temporal.PlainDate.from('2026-06-15'));
   return (
     <Fragment>
-      <p>{date.toDateString()}</p>
+      <p>{date.toString()}</p>
       <DatePicker date={date} onChange={setDate} />
     </Fragment>
   );
@@ -27,13 +28,13 @@ export function DatePickerDemo() {
 
 export function DateRangePickerDemo(/** @type {{maxDateRange?: number}} */ props) {
   const [range, setRange] = useState(() => ({
-    startDate: new Date(2026, 5, 9),
-    endDate: new Date(2026, 5, 18),
+    startDate: Temporal.PlainDate.from('2026-06-09'),
+    endDate: Temporal.PlainDate.from('2026-06-18'),
   }));
   return (
     <Fragment>
       <p>
-        {range.startDate.toDateString()} – {range.endDate.toDateString()}
+        {range.startDate.toString()} – {range.endDate.toString()}
       </p>
       <DateRangePicker {...props} {...range} onChange={setRange} />
     </Fragment>
@@ -41,7 +42,7 @@ export function DateRangePickerDemo(/** @type {{maxDateRange?: number}} */ props
 }
 
 export function DateFieldDemo() {
-  const [date, setDate] = useState(new Date());
+  const [date, setDate] = useState(() => Temporal.Now.plainDateISO());
   return <DateField aria-label="Date" date={date} onChange={setDate} />;
 }
 
@@ -57,10 +58,10 @@ export function TimezoneControlDemo() {
   return <TimezoneControl date={new Date()} utc={utc} onChange={setUtc} />;
 }
 
-These pickers use plain `Date` objects and 24-hour time strings. They follow the date format of the user's region, and times follow their 12 or 24-hour clock preference. On devices whose main input is touch, they render native `date` and `time` inputs that open the platform's own picker in the format of the device.
+These pickers use `Temporal.PlainDate` and 24-hour time strings. They follow the date format of the user's region, and times follow their 12 or 24-hour clock preference. On devices whose main input is touch, they render native `date` and `time` inputs that open the platform's own picker in the format of the device.
 
 > [!NOTE]
-> The pickers read and return calendar days in the **system** timezone. Convert dates that belong to the user's configured timezone or UTC with `getInternalDate` first.
+> A `PlainDate` has no timezone. To show the day of a point in time, choose the timezone first: `parseDate(date, timezone)?.toPlainDate()`.
 
 ## DatePicker
 

@@ -2483,7 +2483,7 @@ describe('SearchQueryBuilder', () => {
 
         // Changes operator and fills in the current date (ISO format)
         expect(
-          await screen.findByRole('row', {name: 'age:>=2017-10-17T02:41:20+00:00'})
+          await screen.findByRole('row', {name: 'age:>=2017-10-17T02:41:20Z'})
         ).toBeInTheDocument();
       });
 
