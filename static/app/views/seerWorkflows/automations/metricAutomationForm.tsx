@@ -144,7 +144,7 @@ export function MetricAutomationForm(props: Props) {
     ...defaultFormOptions,
     ...(props.mode === 'edit' ? {formId: props.formId} : {}),
     defaultValues: {
-      enabled: props.mode === 'edit' ? props.config.enabled : false,
+      enabled: props.mode === 'edit' ? props.config.enabled : true,
       name:
         props.mode === 'create'
           ? t('Breached Metric Investigation')
@@ -254,6 +254,7 @@ export function MetricAutomationForm(props: Props) {
                         value={field.state.value}
                         onChange={field.handleChange}
                         placeholder={t('e.g. Investigate checkout errors')}
+                        data-1p-ignore
                         maxLength={64}
                       />
                     </field.Layout.Stack>

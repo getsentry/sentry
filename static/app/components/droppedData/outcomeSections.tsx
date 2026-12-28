@@ -44,6 +44,60 @@ export function filterDroppedEventsByScope(
   return scope === 'all' ? droppedEvents : droppedEvents.filter(isUnintentional);
 }
 
+export type DropKind = `${'unexpected' | 'expected'}:${string}`;
+export type DroppedOutcomeFilter = 'unexpected' | readonly DropKind[];
+
+export function dropKindOf(event: OutcomeRow): DropKind {
+  return `${isUnintentional(event) ? 'unexpected' : 'expected'}:${event.outcome}`;
+}
+
+export function isUnexpectedKind(kind: DropKind): boolean {
+  return kind.startsWith('unexpected:');
+}
+
+export function outcomeOfKind(kind: DropKind): string {
+  return kind.slice(kind.indexOf(':') + 1);
+}
+
+export function dropKindsOf(droppedEvents: OutcomeRow[]): DropKind[] {
+  const kinds = [...new Set(droppedEvents.map(dropKindOf))];
+  const byOutcome = (a: DropKind, b: DropKind) =>
+    outcomeOfKind(a).localeCompare(outcomeOfKind(b));
+  return [
+    ...kinds.filter(isUnexpectedKind).sort(byOutcome),
+    ...kinds.filter(kind => !isUnexpectedKind(kind)).sort(byOutcome),
+  ];
+}
+
+export function pickedDropKinds(
+  filter: DroppedOutcomeFilter,
+  kinds: DropKind[]
+): DropKind[] {
+  return filter === 'unexpected'
+    ? kinds.filter(isUnexpectedKind)
+    : kinds.filter(kind => filter.includes(kind));
+}
+
+interface FilteredDroppedEvents {
+  droppedEvents: OutcomeRow[];
+  isPicked: (kind: DropKind) => boolean;
+  scope: DroppedDataScope;
+}
+
+export function filterDroppedEventsByKind(
+  droppedEvents: OutcomeRow[],
+  filter: DroppedOutcomeFilter
+): FilteredDroppedEvents {
+  const picked = pickedDropKinds(filter, dropKindsOf(droppedEvents));
+  const showsAll = filter !== 'unexpected' && picked.length === 0;
+  const isPicked = (kind: DropKind) => showsAll || picked.includes(kind);
+  return {
+    droppedEvents: droppedEvents.filter(event => isPicked(dropKindOf(event))),
+    isPicked,
+    scope: !showsAll && picked.every(isUnexpectedKind) ? 'unexpected' : 'all',
+  };
+}
+
 export function unexpectedDroppedShare(
   droppedEvents: OutcomeRow[],
   acceptedEvents: OutcomeRow[]

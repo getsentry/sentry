@@ -8,8 +8,17 @@ import { describe, expect, test } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { join, relative } from "node:path";
-import ts from "typescript";
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isImportDeclaration,
+  isNoSubstitutionTemplateLiteral,
+  isStringLiteral,
+  type Node,
+  SyntaxKind,
+} from "tsrs/ast";
 import { fileURLToPath } from "node:url";
+import { parseSource } from "../../lib/generated-source.mjs";
 
 const LIB = fileURLToPath(new URL("../../lib/api-client/", import.meta.url));
 
@@ -26,25 +35,25 @@ function forbidden(specifier: string): boolean {
 
 /** Module specifiers a source file imports, re-exports, or loads dynamically. */
 function importedModules(fileName: string, source: string): string[] {
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const file = parseSource(fileName, source);
   const specifiers: string[] = [];
-  const visit = (node: ts.Node) => {
+  const visit = (node: Node) => {
     if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      (isImportDeclaration(node) || isExportDeclaration(node)) &&
       node.moduleSpecifier &&
-      ts.isStringLiteral(node.moduleSpecifier)
+      isStringLiteral(node.moduleSpecifier)
     ) {
       specifiers.push(node.moduleSpecifier.text);
     }
     if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      isCallExpression(node) &&
+      node.expression.kind === SyntaxKind.ImportKeyword &&
       node.arguments[0] &&
-      ts.isStringLiteralLike(node.arguments[0])
+      (isStringLiteral(node.arguments[0]) || isNoSubstitutionTemplateLiteral(node.arguments[0]))
     ) {
       specifiers.push(node.arguments[0].text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   return specifiers;

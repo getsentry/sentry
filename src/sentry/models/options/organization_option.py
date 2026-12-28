@@ -112,7 +112,7 @@ class OrganizationOptionManager(OptionManager["OrganizationOption"]):
         # Relay caches its own config and still needs to rebuild if eviction fails.
         if transaction.get_autocommit(using):
             try:
-                cache.delete(cache_key)
+                self._evict_shared_cache(cache_key, scope="organization")
             finally:
                 invalidate_relay_config()
             return
@@ -126,7 +126,7 @@ class OrganizationOptionManager(OptionManager["OrganizationOption"]):
                 "update_reason": update_reason,
             }
             try:
-                cache.delete(cache_key)
+                self._evict_shared_cache(cache_key, scope="organization")
             except Exception:
                 logger.exception("organizationoption.cache_eviction_failed", extra=log_context)
 

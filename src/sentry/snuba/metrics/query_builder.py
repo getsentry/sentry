@@ -35,6 +35,7 @@ from sentry.sentry_metrics.utils import (
     STRING_NOT_FOUND,
     MetricIndexNotFound,
     bulk_reverse_resolve_tag_value,
+    resolve_many_weak,
     resolve_tag_key,
     resolve_tag_value,
     resolve_weak,
@@ -161,6 +162,10 @@ def resolve_tags(
     if input_ is None:
         return None
     if isinstance(input_, (list, tuple)):
+        # Look up plain lists of values, such as releases, together to avoid N+1 cache lookups.
+        if isinstance(input_, list) and all(isinstance(item, str) for item in input_):
+            return resolve_many_weak(use_case_id, org_id, input_)
+
         elements = [
             resolve_tags(
                 use_case_id,

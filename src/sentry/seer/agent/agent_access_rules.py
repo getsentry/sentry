@@ -63,11 +63,6 @@ class AssistedQueryAccessRules(BaseAgentAccessRules):
         ):
             raise ValidationError("Expected [-1] or a non-empty list of positive project IDs.")
 
-        if parameters.get("strategy") == "Issues" and not features.has(
-            "organizations:gen-ai-issues-search", self.organization, actor=self.request.user
-        ):
-            raise PermissionDenied("Feature flag not enabled")
-
         projects = endpoint.get_projects(self.request, self.organization, project_ids=set(ids))
         if all_projects:
             if not projects:

@@ -67,6 +67,30 @@ class OrganizationTelemetryClassifiersTest(APITestCase):
         assert disabled_data["status"] == "disabled"
         assert disabled_data["createdBy"] is None
 
+    def test_lists_custom_classifiers_without_their_compiled_prompt(self) -> None:
+        self.create_telemetry_classifier(
+            prebuilt_classifier_key=None,
+            natural_language_prompt="Is the user frustrated?",
+            compiled_prompt={
+                "runner": "seer_decision",
+                "version": 1,
+                "question": {"type": "predicate", "instructions": "Compiled instructions"},
+            },
+            output_type=TelemetryClassifierOutputType.BINARY,
+        )
+
+        with self.feature(self.features):
+            response = self.get_success_response(self.organization.slug)
+
+        (data,) = response.data
+        assert data["prebuiltClassifierKey"] is None
+        assert data["prebuiltClassifierName"] is None
+        assert data["prebuiltClassifierDescription"] is None
+        assert data["naturalLanguagePrompt"] == "Is the user frustrated?"
+        assert data["outputType"] == "binary"
+        assert data["binaryThreshold"] == 0.8
+        assert "Compiled instructions" not in response.content.decode()
+
     def test_hides_and_reports_classifiers_with_invalid_definition(self) -> None:
         valid = self.create_telemetry_classifier()
         invalid = self.create_telemetry_classifier(prebuilt_classifier_key="removed_classifier")

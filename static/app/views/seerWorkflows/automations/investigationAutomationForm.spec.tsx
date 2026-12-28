@@ -46,7 +46,7 @@ describe('InvestigationAutomationForm', () => {
     name: 'Checkout triage',
     strategy: 'scheduled_investigation',
     enabled: false,
-    projects: [1],
+    projectIds: [1],
     environments: ['production'],
     serviceAccount: {scopes, projectIds: [1], allProjects: false, serviceAccountId: '5'},
   });
@@ -118,7 +118,7 @@ describe('InvestigationAutomationForm', () => {
             cronSchedules: [{crontab: '0 0 * * *', timezone: 'UTC'}],
             strategy: 'scheduled_investigation',
             name: 'Agentic Triage',
-            enabled: false,
+            enabled: true,
             actionSettings: {skill: 'agentic_triage'},
             projectIds: [-1],
             environments: [],
@@ -181,8 +181,6 @@ describe('InvestigationAutomationForm', () => {
       expect(screen.getByRole('combobox', {name: 'Environments'})).toBeInTheDocument();
       await chooseStart('On a trigger');
 
-      await userEvent.click(getAllProjectsSwitches()[0]!);
-      await addProject('checkout-api');
       await userEvent.type(screen.getByRole('textbox', {name: 'Prompt'}), 'Triage it');
       await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
@@ -686,7 +684,7 @@ describe('InvestigationAutomationForm', () => {
     });
 
     it('shows a saved all-projects scope as All projects', () => {
-      render(<EditForm editConfig={{...config, projects: [-1]}} />, {organization});
+      render(<EditForm editConfig={{...config, projectIds: [-1]}} />, {organization});
 
       expect(getAllProjectsSwitches()[0]).toBeChecked();
       expect(
@@ -717,7 +715,7 @@ describe('InvestigationAutomationForm', () => {
       const update = MockApiClient.addMockResponse({
         url: `${configsUrl}42/`,
         method: 'PUT',
-        body: {...config, projects: [1, 2]},
+        body: {...config, projectIds: [1, 2]},
       });
       render(<AutomationDetail />, {
         organization,

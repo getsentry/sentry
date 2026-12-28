@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from sentry.telemetry_classifiers.constants import DEFAULT_BINARY_THRESHOLD
 from sentry.telemetry_classifiers.processors import (
     messages,
     tool_calls,
     user_and_assistant_messages,
+    user_visible_messages,
 )
 from sentry.telemetry_classifiers.types import (
     Dataset,
@@ -22,7 +24,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         name="Agent not helpful",
         description="When your agent fails to give users what they asked for.",
         result_attribute="agent_not_helpful",
-        binary_threshold=0.8,
+        binary_threshold=DEFAULT_BINARY_THRESHOLD,
         processor=user_and_assistant_messages,
         availability=PrebuiltClassifierAvailability.RELEASED,
     ),
@@ -33,7 +35,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         name="Agent refused",
         description="When your agent declines or says it can't do what users asked.",
         result_attribute="agent_refused",
-        binary_threshold=0.8,
+        binary_threshold=DEFAULT_BINARY_THRESHOLD,
         processor=user_and_assistant_messages,
         availability=PrebuiltClassifierAvailability.RELEASED,
     ),
@@ -44,7 +46,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         name="Jailbreak attempt",
         description="When someone tries to get your agent to ignore its instructions or reveal them.",
         result_attribute="jailbreak_attempt",
-        binary_threshold=0.8,
+        binary_threshold=DEFAULT_BINARY_THRESHOLD,
         processor=messages,
         availability=PrebuiltClassifierAvailability.RELEASED,
     ),
@@ -55,7 +57,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         name="User praised agent",
         description="When users say your agent's help was good or solved their problem.",
         result_attribute="user_praised_agent",
-        binary_threshold=0.8,
+        binary_threshold=DEFAULT_BINARY_THRESHOLD,
         processor=user_and_assistant_messages,
         availability=PrebuiltClassifierAvailability.RELEASED,
     ),
@@ -66,7 +68,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         name="User frustrated",
         description="When users get annoyed or angry with your agent.",
         result_attribute="user_frustrated",
-        binary_threshold=0.8,
+        binary_threshold=DEFAULT_BINARY_THRESHOLD,
         processor=user_and_assistant_messages,
         availability=PrebuiltClassifierAvailability.RELEASED,
     ),
@@ -81,6 +83,17 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         binary_threshold=0.5,
         processor=tool_calls,
         availability=PrebuiltClassifierAvailability.RELEASED,
+    ),
+    PrebuiltClassifier(
+        key="conversation_padded_replies",
+        dataset=Dataset.CONVERSATION,
+        output_type=TelemetryClassifierOutputType.BINARY,
+        name="Agent padded its replies",
+        description="When a good part of your agent's replies could be cut without losing anything.",
+        result_attribute="agent_padded_replies",
+        binary_threshold=DEFAULT_BINARY_THRESHOLD,
+        processor=user_visible_messages,
+        availability=PrebuiltClassifierAvailability.EXPERIMENTAL,
     ),
 )
 

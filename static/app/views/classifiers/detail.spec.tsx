@@ -57,7 +57,6 @@ describe('ClassifierDetail', () => {
   const timeSeriesUrl = `/organizations/${organization.slug}/events-timeseries/`;
   const eventsUrl = `/organizations/${organization.slug}/events/`;
   const conversationsUrl = `/organizations/${organization.slug}/agents/conversations/`;
-  const prebuiltUrl = `/organizations/${organization.slug}/classifiers/prebuilt/`;
 
   function renderDetail(
     org: Organization = organization,
@@ -75,7 +74,11 @@ describe('ClassifierDetail', () => {
   function mockClassifier(params: Parameters<typeof TelemetryClassifierFixture>[0] = {}) {
     return MockApiClient.addMockResponse({
       url: detailUrl,
-      body: TelemetryClassifierFixture({id: '10', ...params}),
+      body: TelemetryClassifierFixture({
+        id: '10',
+        dateAdded: '2017-01-01T00:00:00Z',
+        ...params,
+      }),
     });
   }
 
@@ -104,7 +107,6 @@ describe('ClassifierDetail', () => {
       url: `/organizations/${organization.slug}/trace-items/attributes/`,
       body: [],
     });
-    MockApiClient.addMockResponse({url: prebuiltUrl, body: []});
     MockApiClient.addMockResponse({url: monitorsUrl, body: []});
   });
 
@@ -162,19 +164,8 @@ describe('ClassifierDetail', () => {
   it('shows the prebuilt type and description', async () => {
     mockClassifier({
       name: 'Frustration on checkout',
-      prebuiltClassifierKey: 'user_frustration',
-    });
-    MockApiClient.addMockResponse({
-      url: prebuiltUrl,
-      body: [
-        {
-          key: 'user_frustration',
-          name: 'User frustration',
-          dataset: 'conversation',
-          description: 'When users express frustration.',
-          resultAttribute: 'user_frustration',
-        },
-      ],
+      prebuiltClassifierName: 'User frustration',
+      prebuiltClassifierDescription: 'When users express frustration.',
     });
 
     renderDetail();
@@ -191,6 +182,8 @@ describe('ClassifierDetail', () => {
   it('shows the prompt for a custom classifier', async () => {
     mockClassifier({
       prebuiltClassifierKey: null,
+      prebuiltClassifierName: null,
+      prebuiltClassifierDescription: null,
       naturalLanguagePrompt: 'Find repeated requests.',
     });
 
@@ -200,18 +193,6 @@ describe('ClassifierDetail', () => {
     expect(
       within(screen.getByRole('complementary')).getByText('Find repeated requests.')
     ).toBeInTheDocument();
-  });
-
-  it('uses the prompt when the description is blank', async () => {
-    mockClassifier({naturalLanguagePrompt: 'Look for duplicate orders.'});
-    MockApiClient.addMockResponse({
-      url: prebuiltUrl,
-      body: [{key: 'user_frustration', name: 'User frustration', description: '   '}],
-    });
-
-    renderDetail();
-
-    expect(await screen.findByText('Look for duplicate orders.')).toBeInTheDocument();
   });
 
   it('hides the filters when the classifier has no search query', async () => {
@@ -245,6 +226,15 @@ describe('ClassifierDetail', () => {
         }),
       })
     );
+  });
+
+  it('waits for the first results of a new classifier', async () => {
+    mockClassifier({dateAdded: new Date().toISOString()});
+
+    renderDetail();
+
+    expect(await screen.findByText('Waiting for the first results')).toBeInTheDocument();
+    expect(screen.queryByText('Classification results')).not.toBeInTheDocument();
   });
 
   it('resets the table cursor when the time range changes', async () => {

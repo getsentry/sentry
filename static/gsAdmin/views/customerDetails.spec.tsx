@@ -995,10 +995,7 @@ describe('Customer Details', () => {
       organization,
     });
 
-    expect(await screen.findByText('Legacy Billing')).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('banner')).queryByText('Billing Platform')
-    ).not.toBeInTheDocument();
+    await screen.findByRole('heading', {name: 'Customers'});
 
     await openCustomerActions();
 
@@ -1066,14 +1063,13 @@ describe('Customer Details', () => {
   });
 
   // Tests run at 2017-10-17T02:41:20Z (resetMockDate in tests/js/setup.ts).
-  describe('billing platform trials', () => {
+  describe('trials', () => {
     function renderTrialOrg(trialEnd: string, overrides: Partial<MockSubscription> = {}) {
       setUpMocks(organization, {
         plan: 'am1_f',
         isFree: true,
         trialPlan: 'am1_t',
         trialEnd,
-        hasMigratedToBillingPlatform: true,
         ...overrides,
       });
 
@@ -1092,7 +1088,7 @@ describe('Customer Details', () => {
       expect(await screen.findByText(reason)).toBeInTheDocument();
     }
 
-    it('explains that ending a platform trial early takes effect at 00:00 UTC', async () => {
+    it('explains that ending a trial early takes effect at 00:00 UTC', async () => {
       renderTrialOrg('2017-10-20T00:00:00Z');
 
       await openCustomerActions();
@@ -1103,7 +1099,7 @@ describe('Customer Details', () => {
       );
       expect(
         screen.getByText(
-          'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
+          'End the current trial at the next 00:00 UTC. Trials cannot end sooner.'
         )
       ).toBeInTheDocument();
       await expectDisabledReason(
@@ -1113,7 +1109,7 @@ describe('Customer Details', () => {
       );
     });
 
-    it('disables ending a platform trial that already stops tonight', async () => {
+    it('disables ending a trial that already stops tonight', async () => {
       renderTrialOrg('2017-10-18T00:00:00Z');
 
       await openCustomerActions();
@@ -1130,7 +1126,7 @@ describe('Customer Details', () => {
       );
     });
 
-    it('asks for a reload when the platform trial stopped after the page loaded', async () => {
+    it('asks for a reload when the trial stopped after the page loaded', async () => {
       renderTrialOrg('2017-10-17T00:00:00Z');
 
       await openCustomerActions();
@@ -1147,7 +1143,7 @@ describe('Customer Details', () => {
       );
     });
 
-    it('lets staff end a platform trial whose last day is tomorrow', async () => {
+    it('lets staff end a trial whose last day is tomorrow', async () => {
       renderTrialOrg('2017-10-19T00:00:00Z');
 
       await openCustomerActions();
@@ -1158,7 +1154,7 @@ describe('Customer Details', () => {
       );
     });
 
-    it('says a platform enterprise trial is already an enterprise trial', async () => {
+    it('says an enterprise trial is already an enterprise trial', async () => {
       renderTrialOrg('2017-10-20T00:00:00Z', {isEnterpriseTrial: true});
 
       await openCustomerActions();
@@ -1170,7 +1166,7 @@ describe('Customer Details', () => {
       );
     });
 
-    it('names the third party before the running platform trial', async () => {
+    it('names the third party before the running trial', async () => {
       renderTrialOrg('2017-10-20T00:00:00Z', {isPartner: true});
 
       await openCustomerActions();
@@ -1179,18 +1175,6 @@ describe('Customer Details', () => {
         'startEnterpriseTrial',
         'Start Enterprise Trial',
         'This account is managed by a third-party.'
-      );
-    });
-
-    it('keeps legacy trials ending immediately', async () => {
-      renderTrialOrg('2017-10-20T02:41:20Z', {hasMigratedToBillingPlatform: false});
-
-      await openCustomerActions();
-
-      expect(screen.getByText('End the current trial immediately.')).toBeInTheDocument();
-      expect(screen.getByTestId('startEnterpriseTrial')).not.toHaveAttribute(
-        'aria-disabled',
-        'true'
       );
     });
   });
@@ -1602,76 +1586,6 @@ describe('Customer Details', () => {
     });
   });
 
-  describe('billing platform migration', () => {
-    const migrationOrg = OrganizationFixture();
-
-    async function openMigrationAction(name: string) {
-      render(<CustomerDetails />, {
-        initialRouterConfig: {
-          location: {pathname: `/customers/${migrationOrg.slug}`},
-          route: '/customers/:orgId',
-        },
-        organization: migrationOrg,
-      });
-
-      await screen.findByRole('heading', {name: 'Customers'});
-
-      const isMigrated = name.includes('Unmigrate');
-      const header = within(screen.getByRole('banner'));
-      expect(
-        header.getByText(isMigrated ? 'Billing Platform' : 'Legacy Billing')
-      ).toBeInTheDocument();
-      expect(
-        header.queryByText(isMigrated ? 'Legacy Billing' : 'Billing Platform')
-      ).not.toBeInTheDocument();
-
-      await userEvent.click(
-        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
-      );
-
-      await userEvent.click(screen.getByText(name));
-
-      renderGlobalModal();
-      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
-    }
-
-    it('migrates an org to the billing platform', async () => {
-      setUpMocks(migrationOrg, {hasMigratedToBillingPlatform: false});
-
-      const migrateMock = MockApiClient.addMockResponse({
-        url: `/_admin/customers/${migrationOrg.slug}/billing-platform-migration/`,
-        method: 'POST',
-      });
-
-      await openMigrationAction('[Do Not Use] Migrate to Billing Platform');
-
-      await waitFor(() => {
-        expect(migrateMock).toHaveBeenCalledWith(
-          `/_admin/customers/${migrationOrg.slug}/billing-platform-migration/`,
-          expect.objectContaining({method: 'POST', data: {migrated: true}})
-        );
-      });
-    });
-
-    it('unmigrates an org from the billing platform', async () => {
-      setUpMocks(migrationOrg, {hasMigratedToBillingPlatform: true});
-
-      const unmigrateMock = MockApiClient.addMockResponse({
-        url: `/_admin/customers/${migrationOrg.slug}/billing-platform-migration/`,
-        method: 'POST',
-      });
-
-      await openMigrationAction('[Do Not Use] Unmigrate from Billing Platform');
-
-      await waitFor(() => {
-        expect(unmigrateMock).toHaveBeenCalledWith(
-          `/_admin/customers/${migrationOrg.slug}/billing-platform-migration/`,
-          expect.objectContaining({method: 'POST', data: {migrated: false}})
-        );
-      });
-    });
-  });
-
   describe('set contract package', () => {
     const packageOrg = OrganizationFixture({slug: 'package-org'});
     const packageUid = 'c2fa2600-1075-4855-99a2-f11e35baffde';
@@ -1686,19 +1600,9 @@ describe('Customer Details', () => {
       });
     }
 
-    it('is hidden for orgs on legacy billing', async () => {
-      ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
-      setUpMocks(packageOrg, {hasMigratedToBillingPlatform: false});
-      renderPackageOrg();
-
-      await openCustomerActions();
-
-      expect(screen.queryByText('Set Contract Package')).not.toBeInTheDocument();
-    });
-
     it('posts the package uid and refreshes the contracts table', async () => {
       ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
-      setUpMocks(packageOrg, {hasMigratedToBillingPlatform: true});
+      setUpMocks(packageOrg);
       const contractsMock = MockApiClient.addMockResponse({
         url: `/_admin/customers/${packageOrg.slug}/contracts/`,
         body: [],
@@ -1745,19 +1649,9 @@ describe('Customer Details', () => {
       });
     }
 
-    it('is hidden for orgs on legacy billing', async () => {
-      ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
-      setUpMocks(billingDayOrg, {hasMigratedToBillingPlatform: false});
-      renderBillingDayOrg();
-
-      await openCustomerActions();
-
-      expect(screen.queryByText('Set Billing Day')).not.toBeInTheDocument();
-    });
-
     it('posts the billing day and reports the new period ends', async () => {
       ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
-      setUpMocks(billingDayOrg, {hasMigratedToBillingPlatform: true});
+      setUpMocks(billingDayOrg);
       MockApiClient.addMockResponse({
         url: `/_admin/customers/${billingDayOrg.slug}/contracts/`,
         body: [],

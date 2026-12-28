@@ -1,5 +1,6 @@
 import {useCallback, useState} from 'react';
 
+import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
 import {
   useAnnotationClick,
   useAnnotationLayer,
@@ -61,7 +62,7 @@ export function useWidgetChartLayers({
     ? WIDGET_TYPE_TO_DROPPED_DATA_DATASET[widget.widgetType]
     : undefined;
   const dataset = droppedDataDataset ?? DiscoverDatasets.SPANS;
-  const annotations = useAnnotationLayer({
+  const annotationLayer = useAnnotationLayer({
     dataset,
     interval: interval ?? '',
     enabled: enabled && defined(droppedDataDataset),
@@ -71,13 +72,12 @@ export function useWidgetChartLayers({
     {dataset, interval: interval ?? ''},
     {
       source: 'dashboards',
-      annotationKinds: annotations.annotationKinds,
       enabled:
         enabled &&
         defined(droppedDataDataset) &&
         organization.features.includes('dashboards-data-fidelity-annotations'),
       hidden,
-      showAnnotationTabs: annotations.isEnabled,
+      showAnnotationTabs: annotationLayer.isEnabled,
     }
   );
   const onAnnotationClick = useAnnotationClick(droppedData.openContextDrawer);
@@ -103,7 +103,7 @@ export function useWidgetChartLayers({
 
   // Releases are drawn in the annotations band when it's shown.
   const supportsReleases =
-    widget.widgetType !== WidgetType.PREPROD_APP_SIZE && !annotations.isEnabled;
+    widget.widgetType !== WidgetType.PREPROD_APP_SIZE && !annotationLayer.isEnabled;
   const supportsConfidence =
     defined(widget.widgetType) &&
     CONFIDENCE_WIDGET_TYPES.has(widget.widgetType) &&
@@ -128,14 +128,20 @@ export function useWidgetChartLayers({
   const layerControl: ChartLayersControlProps | undefined =
     layers.length > 0 ? {layers, onChange: onLayerChange} : undefined;
 
+  const annotations: ChartAnnotations | undefined = annotationLayer.isEnabled
+    ? {
+        counts: annotationLayer.counts,
+        isLoading: annotationLayer.isLoading,
+        onClick: onAnnotationClick,
+        pinned: annotationLayer.pinned,
+      }
+    : undefined;
+
   return {
     showReleases: supportsReleases && isReleasesLayerOn,
     showConfidence: enabled && supportsConfidence && isConfidenceLayerOn,
     droppedData,
-    annotationCounts: annotations.annotationCounts,
-    isAnnotationsLoading: annotations.isLoading,
-    pinnedAnnotations: annotations.pinnedAnnotations,
-    onAnnotationClick: annotations.isEnabled ? onAnnotationClick : undefined,
+    annotations,
     layerControl,
   };
 }

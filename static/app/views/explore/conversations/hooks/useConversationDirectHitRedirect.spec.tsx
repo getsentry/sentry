@@ -43,6 +43,13 @@ describe('useConversationDirectHitRedirect', () => {
         `/organizations/${organization.slug}/explore/agents/conversations/conv-1/`
       );
     });
+    expect(router.location.query).toEqual(
+      expect.objectContaining({
+        start: new Date(1000).toISOString(),
+        end: new Date(2000).toISOString(),
+        referrer: 'conversations-table',
+      })
+    );
   });
 
   it('does not redirect when it is not a direct hit', () => {

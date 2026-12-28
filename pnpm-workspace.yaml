@@ -15,6 +15,7 @@ catalog:
   '@oxlint/plugins': 1.98.0
   oxlint: 1.98.0
   oxlint-plugin-eslint: 1.98.0
+  tsrs: 7.1.0
 disallowWorkspaceCycles: true
 shamefullyHoist: true
 minimumReleaseAge: 720
