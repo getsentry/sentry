@@ -3,6 +3,7 @@ import logging
 from django.db import router, transaction
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.fields import CharField
@@ -88,6 +89,7 @@ class ApiTokenDetailsEndpoint(Endpoint):
     def get(self, request: Request, instance: ApiToken) -> Response:
         return Response(serialize(instance, request.user, include_token=False))
 
+    @extend_schema(request=ApiTokenUpdateSerializer)
     @method_decorator(never_cache)
     def put(self, request: Request, instance: ApiToken) -> Response:
         keys = list(request.data.keys())
