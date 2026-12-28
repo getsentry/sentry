@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
 
-from sentry import features
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.constants import ALL_ACCESS_PROJECT_ID
 from sentry.models.organization import Organization
@@ -69,17 +68,13 @@ class AssistedQueryAccessRules(BaseAgentAccessRules):
                 raise PermissionDenied("No accessible projects.")
             parameters = {**parameters, key: sorted(project.id for project in projects)}
 
-        # Flags gate these capabilities, so Sentry derives them instead of trusting the client.
+        # Sentry sets these capabilities instead of trusting the client.
         parameters = {
             name: value
             for name, value in parameters.items()
             if name not in SERVER_DERIVED_PARAMETERS
         }
-        parameters["crossEvent"] = features.has(
-            "organizations:seer-assisted-query-cross-event-explorer",
-            self.organization,
-            actor=self.request.user,
-        )
+        parameters["crossEvent"] = True
         parameters["transformationCapabilities"] = get_transformation_capabilities(
             self.organization, actor=self.request.user
         )

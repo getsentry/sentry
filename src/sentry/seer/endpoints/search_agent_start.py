@@ -124,7 +124,6 @@ def send_search_agent_start_request(
     model_name: str | None = None,
     metric_context: dict[str, Any] | None = None,
     viewer_context: SeerViewerContext | None = None,
-    cross_event: bool = False,
     code_mode: bool = False,
     result_target: SearchAgentResultTarget | None = None,
     referrer: SearchAgentReferrer | None = None,
@@ -144,7 +143,7 @@ def send_search_agent_start_request(
         body["timezone"] = timezone
 
     options: dict[str, Any] = {
-        "cross_event": cross_event,
+        "cross_event": True,
         "code_mode": code_mode,
     }
     if model_name is not None:
@@ -244,11 +243,6 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
                 model_name=model_name,
                 metric_context=metric_context,
                 viewer_context=viewer_context,
-                cross_event=features.has(
-                    "organizations:seer-assisted-query-cross-event-explorer",
-                    organization,
-                    actor=request.user,
-                ),
                 code_mode=features.has(
                     "organizations:seer-assisted-query-codemode",
                     organization,

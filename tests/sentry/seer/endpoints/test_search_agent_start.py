@@ -88,8 +88,8 @@ class SendSearchAgentStartRequestTest(TestCase):
         )
 
         sent_options = mock_request.call_args[0][0]["options"]
-        for flag in ["cross_event", "code_mode"]:
-            assert sent_options[flag] is False
+        assert sent_options["cross_event"] is True
+        assert sent_options["code_mode"] is False
         assert "result_target" not in sent_options
         assert "source" not in sent_options
 
@@ -103,15 +103,14 @@ class SendSearchAgentStartRequestTest(TestCase):
             project_ids=[self.project.id],
             natural_language_query="errors today",
             model_name="gpt-5",
-            cross_event=True,
             code_mode=True,
             result_target=SearchAgentResultTarget.AGENT_SEARCH,
             referrer=SearchAgentReferrer.MCP,
         )
 
         sent_options = mock_request.call_args[0][0]["options"]
-        for flag in ["cross_event", "code_mode"]:
-            assert sent_options[flag] is True
+        assert sent_options["cross_event"] is True
+        assert sent_options["code_mode"] is True
         assert sent_options["model_name"] == "gpt-5"
         assert sent_options["result_target"] == "agent_search"
         assert sent_options["source"] == "mcp"
@@ -155,30 +154,13 @@ class SearchAgentStartEndpointTest(APITestCase):
 
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
-    @with_feature("organizations:seer-assisted-query-cross-event-explorer")
-    @with_feature("organizations:seer-assisted-query-codemode")
-    def test_start_forwards_feature_flags(self, mock_send_request: MagicMock) -> None:
-        """Feature flags are forwarded to Seer as request options. Code mode tested separately."""
+    def test_start_returns_run_ids(self, mock_send_request: MagicMock) -> None:
         mock_send_request.return_value = Mock(seer_run_state_id=42, uuid="run-uuid")
 
         response = self._post()
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"run_id": 42, "sentry_run_id": "run-uuid"}
-        kwargs = mock_send_request.call_args.kwargs
-        assert kwargs["cross_event"] is True
-
-    @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
-    @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
-    def test_start_without_feature_flags(self, mock_send_request: MagicMock) -> None:
-        """Options are False when the org has none of the flags."""
-        mock_send_request.return_value = Mock(seer_run_state_id=42, uuid="run-uuid")
-
-        response = self._post()
-
-        assert response.status_code == status.HTTP_200_OK
-        kwargs = mock_send_request.call_args.kwargs
-        assert kwargs["cross_event"] is False
 
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")

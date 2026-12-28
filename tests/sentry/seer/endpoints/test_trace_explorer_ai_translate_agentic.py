@@ -66,7 +66,7 @@ class SearchAgentTranslateEndpointTest(APITestCase):
                 "user_id": self.user.id,
             },
             options={
-                "cross_event": False,
+                "cross_event": True,
                 "code_mode": False,
                 "source": "frontend",
             },
