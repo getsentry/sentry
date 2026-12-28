@@ -1,3 +1,4 @@
+import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
 const PAPER_CUT_MASK_SVG = `
@@ -16,8 +17,8 @@ interface BrandLayoutArtProps {
 }
 
 /**
- * Positions full-height artwork and clips its left edge with a repeating
- * paper-cut mask. Bleed values use the artwork's intrinsic coordinate space.
+ * Positions full-height artwork. Bleed values use the artwork's intrinsic
+ * coordinate space.
  */
 export function BrandLayoutArt({
   children,
@@ -44,6 +45,13 @@ const Artwork = styled('div')<{$aspectRatio: number; $bleedRatio: number}>`
   aspect-ratio: ${p => p.$aspectRatio};
   height: 100%;
   transform: translateX(${p => p.$bleedRatio * 100}%);
+`;
+
+/**
+ * Clips the left edge of artwork with a repeating paper-cut edge. Masks also
+ * clip overflow, so artwork that flies in from outside its box stays outside it.
+ */
+export const paperCutMask = css`
   mask-image: url('${PAPER_CUT_MASK_URL}'), linear-gradient(#fff 0 0);
   mask-position:
     left top,

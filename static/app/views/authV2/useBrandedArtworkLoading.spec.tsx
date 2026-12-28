@@ -46,7 +46,7 @@ describe('useBrandedArtworkLoading', () => {
 
   it('starts all desktop requests immediately and waits for every image to decode', async () => {
     render(<ArtworkLoading />);
-    expect(requests).toHaveLength(ARTWORK_LAYERS.length + 2);
+    expect(requests).toHaveLength(ARTWORK_LAYERS.length + 3);
 
     act(() => {
       requests.slice(1).forEach(request => request.resolve());
