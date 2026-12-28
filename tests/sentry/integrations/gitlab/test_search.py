@@ -173,6 +173,18 @@ class GitlabSearchTest(GitLabTestCase):
         assert "detail" in resp.data
 
     @responses.activate
+    def test_projects_request_error_hides_provider_response(self) -> None:
+        responses.get(
+            "https://example.gitlab.com/api/v4/groups/1/projects",
+            body="<html>internal-host.example.com</html>",
+            status=500,
+        )
+        resp = self.client.get(self.url, data={"field": "project", "query": ""})
+
+        assert resp.status_code == 400
+        assert resp.data == {"detail": "Error Communicating with GitLab (HTTP 500): unknown error"}
+
+    @responses.activate
     def test_external_issue_without_selected_project(self) -> None:
         resp = self.client.get(
             self.url, data={"field": "externalIssue", "query": "AEIOU", "project": ""}

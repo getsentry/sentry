@@ -70,7 +70,7 @@ class GithubSharedSearchEndpoint(_SearchEndpointBase):
             )
 
     def handle_search_repositories_error(
-        self, error: ApiError | IntegrationError, lifecycle: EventLifecycle
+        self, installation: T, error: ApiError | IntegrationError, lifecycle: EventLifecycle
     ) -> Response:
         if isinstance(error, ApiError):
             if error.code in {403, 429}:

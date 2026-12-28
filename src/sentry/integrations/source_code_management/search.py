@@ -97,7 +97,7 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
                     query or None, page_number_limit=None if query else PREFETCH_PAGE_LIMIT
                 )
             except (ApiError, IntegrationError) as error:
-                return self.handle_search_repositories_error(error, lifecycle)
+                return self.handle_search_repositories_error(installation, error, lifecycle)
             return Response(
                 [
                     {"label": repository["name"], "value": repository["identifier"]}
@@ -106,10 +106,15 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
             )
 
     def handle_search_repositories_error(
-        self, error: ApiError | IntegrationError, lifecycle: EventLifecycle
+        self, installation: T, error: ApiError | IntegrationError, lifecycle: EventLifecycle
     ) -> Response:
         lifecycle.record_failure(error)
-        return Response({"detail": str(error)}, status=400)
+        # The text of an ApiError is the provider's raw response, which users must not see.
+        # An IntegrationError already holds a message for users.
+        detail = (
+            installation.message_from_error(error) if isinstance(error, ApiError) else str(error)
+        )
+        return Response({"detail": detail}, status=400)
 
     def handle_search_field(
         self, installation: T, field: str, query: str, repo: str | None
