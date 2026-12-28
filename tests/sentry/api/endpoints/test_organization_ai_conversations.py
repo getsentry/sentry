@@ -298,6 +298,14 @@ def test_group_filter_matches_tree_lookups_sorted_by_totals_per_conversation(
     assert "gen_ai.conversation.tree" not in str(where)
 
 
+def test_group_filter_matches_tree_lookups_per_conversation_without_sorts() -> None:
+    # Callers such as classifier selection filter and sort by totals themselves.
+    query = 'gen_ai.conversation.tree:"root~*"'
+    resolver = Spans.get_resolver(SnubaParams(), SearchResolverConfig())
+    where, _, _ = resolver.resolve_query(compile_conversation_query(query, resolver))
+    assert "gen_ai.conversation.tree" not in str(where)
+
+
 class OrganizationAIConversationsEndpointTest(
     BaseAIConversationsTestCase, EnrichmentAttributesTestCase
 ):

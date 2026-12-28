@@ -76,13 +76,16 @@ _CONVERSATION_TREE_LOOKUP_RE = re.compile(
 _UNSUMMED_SORT_EXPRESSIONS = {"max(timestamp)", "gen_ai.conversation.id"}
 
 
-def _get_tree_lookup_span_filter(query: str, sorts: Sequence[str]) -> str | None:
+def _get_tree_lookup_span_filter(query: str, sorts: Sequence[str] | None) -> str | None:
     """Return the span filter of a sub-conversation lookup, or None for other queries.
 
     Only spans that carry the tree are grouped then, so sorting by a total such as
     cost would leave out the conversation's other spans. Lookups sorted that way keep
-    grouping every span.
+    grouping every span, and so do callers that don't say how they sort (`sorts` is
+    None), since they may filter or sort by totals themselves.
     """
+    if sorts is None:
+        return None
     match = _CONVERSATION_TREE_LOOKUP_RE.match(query.strip())
     if match is None:
         return None
@@ -93,7 +96,7 @@ def _get_tree_lookup_span_filter(query: str, sorts: Sequence[str]) -> str | None
     return match["descendants"]
 
 
-def is_conversation_tree_lookup(query: str, sorts: Sequence[str] = ()) -> bool:
+def is_conversation_tree_lookup(query: str, sorts: Sequence[str]) -> bool:
     """Whether the query is a sub-conversation lookup that filters spans before grouping."""
     return _get_tree_lookup_span_filter(query, sorts) is not None
 
@@ -274,14 +277,15 @@ def split_classifier_filters(query: str, resolver: SearchResolver) -> tuple[str,
 
 
 def compile_conversation_query(
-    query: str, resolver: SearchResolver, sorts: Sequence[str] = ()
+    query: str, resolver: SearchResolver, sorts: Sequence[str] | None = None
 ) -> str:
     """Turn span filters into conversation filters while keeping Boolean logic.
 
     For example, `gen_ai.tool.name:search OR conversation.errors:>0` can match either
     any search span or the conversation's error total.
 
-    `sorts` are the sorts the conversations will be ordered by.
+    `sorts` are the sorts the conversations will be ordered by. Only callers that pass
+    them get the sub-conversation lookup's span filter.
     """
     conversation_scope = "has:gen_ai.conversation.id has:gen_ai.operation.type"
     if is_conversation_id_lookup(query):
