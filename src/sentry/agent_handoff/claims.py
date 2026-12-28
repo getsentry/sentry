@@ -21,6 +21,7 @@ from sentry.api.helpers.oauth_consent import (
     persist_authorization,
     resolve_organization,
 )
+from sentry.api.helpers.token_sso import get_required_sso_identity_ids
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apisetupcode import ApiSetupCode
 from sentry.models.organization import OrganizationStatus
@@ -164,6 +165,7 @@ def _mint_setup_code(
         user_id=handoff.user_id,
         scope_list=handoff.scope_list,
         organization_id=organization_id,
+        sso_identity_ids=get_required_sso_identity_ids(handoff.user_id, handoff.organization_id),
     )
     analytics.record(
         OAuthSetupCodeIssuedEvent(

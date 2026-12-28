@@ -124,6 +124,7 @@ class ApiSetupCode(Model):
         user_id: int,
         scope_list: Sequence[str],
         organization_id: int | None,
+        sso_identity_ids: Sequence[int] = (),
     ) -> tuple[ApiSetupCode, str]:
         """
         Create a setup code for the user and revoke any of their unredeemed
@@ -143,6 +144,7 @@ class ApiSetupCode(Model):
                         user_id=user_id,
                         organization_id=organization_id,
                         scope_list=list(scope_list),
+                        sso_identity_ids=list(sso_identity_ids),
                     )
                 return setup_code, code
             except IntegrityError:

@@ -36,6 +36,7 @@ from sentry.api.helpers.oauth_consent import get_organization_options, has_exist
 from sentry.api.helpers.token_sso import (
     OrganizationSso,
     TokenIssuanceFlow,
+    get_session_sso_identity_ids,
     get_sso_for_consent,
     require_sso_to_approve_application,
     session_needs_sso,
@@ -195,7 +196,7 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 "This authorization flow is only available for users who are members of an organization."
             )
 
-        organization_sso = get_sso_for_consent(request, require_user(request).id)
+        organization_sso = get_sso_for_consent(request, require_user(request).id, application)
         consent = OAuthAuthorizeConsent(
             transaction_id=save_authorization_transaction(
                 request.session, authorization, request.user.id
@@ -254,6 +255,9 @@ class OAuthAuthorizeEndpoint(Endpoint):
 
         return self.redirect_response(
             approve_authorization(
-                authorization, request.user.id, decision["selected_organization_id"]
+                authorization,
+                request.user.id,
+                decision["selected_organization_id"],
+                get_session_sso_identity_ids(request, request.user.id),
             )
         )

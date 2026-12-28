@@ -710,6 +710,7 @@ class OAuthTokenView(View):
                             user_id=device_code.user.id,
                             scope_list=device_code.scope_list,
                             scoping_organization_id=device_code.organization_id,
+                            sso_identity_ids=device_code.sso_identity_ids,
                         )
 
                         # Delete the device code (one-time use)
@@ -854,6 +855,7 @@ class OAuthTokenView(View):
                 user_id=setup_code.user_id,
                 scope_list=setup_code.scope_list,
                 scoping_organization_id=setup_code.organization_id,
+                sso_identity_ids=setup_code.sso_identity_ids,
             )
 
         analytics.record(OAuthSetupCodeRedeemedEvent(**analytics_args, outcome="exchanged"))

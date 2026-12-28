@@ -207,6 +207,7 @@ class OAuthIssuanceTest(IssuanceTestCase):
                     "name": organization.name,
                     "loginUrl": f"/auth/login/{organization.slug}/",
                     "isComplete": is_complete,
+                    "canSkip": False,
                 }
                 for organization, is_complete in ((self.sso_organization, False), (other, True))
             ]

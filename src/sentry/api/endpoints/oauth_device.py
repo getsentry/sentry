@@ -29,6 +29,7 @@ from sentry.api.helpers.oauth_device import (
 )
 from sentry.api.helpers.token_sso import (
     OrganizationSso,
+    get_session_sso_identity_ids,
     get_sso_for_consent,
     require_sso_to_approve_application,
 )
@@ -196,7 +197,9 @@ class OAuthDeviceEndpoint(Endpoint):
         return Response(
             serialize(
                 OAuthDeviceConsent(
-                    device.user_code, organizations, get_sso_for_consent(request, user.id)
+                    device.user_code,
+                    organizations,
+                    get_sso_for_consent(request, user.id, device.application),
                 ),
                 serializer=OAuthDeviceConsentSerializer(),
             )
@@ -221,7 +224,11 @@ class OAuthDeviceEndpoint(Endpoint):
             )
         try:
             status = complete_device_request(
-                device.id, user.id, decision["op"], decision["selected_organization_id"]
+                device.id,
+                user.id,
+                decision["op"],
+                decision["selected_organization_id"],
+                get_session_sso_identity_ids(request, user.id),
             )
         except InvalidOrganizationSelection as exc:
             raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc

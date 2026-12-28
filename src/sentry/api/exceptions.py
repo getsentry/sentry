@@ -18,7 +18,7 @@ from sentry.users.services.user.model import RpcUser
 if TYPE_CHECKING:
     from rest_framework.exceptions import _Detail
 from sentry.utils.auth import construct_link_with_query
-from sentry.utils.http import is_using_customer_domain
+from sentry.utils.http import absolute_uri, is_using_customer_domain
 
 
 class ResourceDoesNotExist(APIException):
@@ -93,10 +93,18 @@ class ParameterValidationError(SentryAPIException):
         super().__init__(message=message, context=".".join(context or []))
 
 
-def get_sso_login_url(organization: Organization | RpcOrganization, request: HttpRequest) -> str:
+def get_sso_login_url(
+    organization: Organization | RpcOrganization, request: HttpRequest, link_identity: bool = False
+) -> str:
+    """
+    Pass `link_identity` for a user who can already access the organization without SSO.
+    Otherwise the login page sends them back without offering SSO.
+    """
     login_url = reverse("sentry-auth-organization", args=[organization.slug])
     if is_using_customer_domain(request):
-        return organization.absolute_url(path=login_url)
+        login_url = organization.absolute_url(path=login_url)
+    if link_identity:
+        login_url = construct_link_with_query(path=login_url, query_params={"link": "1"})
     return login_url
 
 
@@ -139,6 +147,28 @@ class TokenReplacementRequired(SsoRequired):
 
     def __init__(self) -> None:
         SentryAPIException.__init__(self)
+
+
+class TokenAuthorizationRequired(SsoRequired):
+    """
+    The organization requires SSO, and this token isn't authorized for it.
+
+    Subclasses SsoRequired so callers that skip organizations needing SSO skip these too.
+    """
+
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "token-authorization-required"
+    auth_challenge = False
+    message = "This organization requires single sign-on, and this token isn't authorized for it."
+    extra_keys = ()
+
+    def __init__(self, is_application: bool) -> None:
+        if is_application:
+            fix = "Sign in to the organization with SSO, then reconnect the application."
+        else:
+            url = absolute_uri("/settings/account/api/auth-tokens/")
+            fix = f"Authorize the token at {url}"
+        SentryAPIException.__init__(self, message=f"{self.message} {fix}")
 
 
 class MemberDisabledOverLimit(SentryAPIException):

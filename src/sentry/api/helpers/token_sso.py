@@ -1,27 +1,39 @@
 """
 SSO rules for tokens that act as a user.
 
-A user token carries no record of how it was created, so organizations that require
-SSO rely on it being checked when the token is issued.
+Issuing a token records the SSO identities its user has signed in with. Tokens issued
+after `auth.token-sso.legacy-max-id` only reach organizations that require SSO through
+one of those identities. Older tokens carry no record, so organizations rely on SSO
+being checked when the token is issued.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from django.http.request import HttpRequest
 
 from sentry import options
-from sentry.api.exceptions import SsoRequired, TokenReplacementRequired, get_sso_login_url
+from sentry.api.exceptions import (
+    SsoRequired,
+    TokenAuthorizationRequired,
+    TokenReplacementRequired,
+    get_sso_login_url,
+)
 from sentry.auth.services.access.service import access_service
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apitoken import is_api_token_auth
+from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.organizations.services.organization import organization_service
-from sentry.organizations.services.organization.model import RpcOrganization
+from sentry.organizations.services.organization.model import (
+    RpcOrganization,
+    RpcOrganizationMemberSummary,
+    RpcUserOrganizationContext,
+)
 from sentry.users.services.user.service import user_service
 from sentry.utils import metrics
 from sentry.utils.auth import has_completed_sso
@@ -43,15 +55,28 @@ class OrganizationSso:
     organization: RpcOrganization
     login_url: str
     is_complete: bool
+    # Whether the token can be issued anyway, without access to this organization.
+    can_skip: bool = False
+
+
+def is_token_authorization_enforced() -> bool:
+    """Whether new tokens only reach the organizations requiring SSO they're authorized for."""
+    return options.get("auth.token-sso.legacy-max-id") >= 0
 
 
 def get_organizations_requiring_sso(
-    request: HttpRequest, user_id: int, organization_id: str | int | None = None
+    request: HttpRequest,
+    user_id: int,
+    organization_id: str | int | None = None,
+    *,
+    allow_owner_exception: bool = True,
 ) -> list[OrganizationSso]:
     """
     Return each organization the token could reach that requires SSO from this user.
 
-    Pass `organization_id` when the token is limited to one organization.
+    Pass `organization_id` when the token is limited to one organization. An owner can skip
+    SSO on the web while no other owner has linked it, but a user token can't, so pass
+    `allow_owner_exception=False` when the token needs authorization.
     """
     organizations = user_service.get_organizations(user_id=user_id, only_visible=True)
     organization_ids = [
@@ -62,6 +87,9 @@ def get_organizations_requiring_sso(
     requiring_sso = []
     providers = AuthProvider.objects.filter(organization_id__in=organization_ids)
     for provider in providers.order_by("organization_id"):
+        if provider.flags.allow_unlinked:
+            continue
+
         context = organization_service.get_access_context(
             organization_id=provider.organization_id, user_id=user_id
         )
@@ -71,14 +99,16 @@ def get_organizations_requiring_sso(
         sso_state = access_service.query_sso_state(
             organization_id=provider.organization_id, is_super_user=False, member=context.member
         )
-        if sso_state.is_required:
+        if sso_state.is_required or not allow_owner_exception:
             is_complete = sso_state.is_valid and has_completed_sso(
                 request, provider.organization_id
             )
             requiring_sso.append(
                 OrganizationSso(
                     organization=context.organization,
-                    login_url=get_sso_login_url(context.organization, request),
+                    login_url=get_sso_login_url(
+                        context.organization, request, link_identity=not sso_state.is_required
+                    ),
                     is_complete=is_complete,
                 )
             )
@@ -87,10 +117,16 @@ def get_organizations_requiring_sso(
 
 
 def get_organization_needing_sso(
-    request: HttpRequest, user_id: int, organization_id: str | int | None = None
+    request: HttpRequest,
+    user_id: int,
+    organization_id: str | int | None = None,
+    *,
+    allow_owner_exception: bool = True,
 ) -> RpcOrganization | None:
     """Return the first organization the token could reach whose SSO isn't completed."""
-    requiring_sso = get_organizations_requiring_sso(request, user_id, organization_id)
+    requiring_sso = get_organizations_requiring_sso(
+        request, user_id, organization_id, allow_owner_exception=allow_owner_exception
+    )
     return next((sso.organization for sso in requiring_sso if not sso.is_complete), None)
 
 
@@ -104,9 +140,22 @@ def session_needs_sso(
     Like `get_organization_needing_sso`, but only reports an organization once `flow` is
     enforced. Until then it records what would have been blocked and never fails.
     """
+    token_needs_authorization = (
+        # The wizard issues an organization token, which SSO doesn't limit.
+        flow != TokenIssuanceFlow.SETUP_WIZARD and is_token_authorization_enforced()
+    )
+    if token_needs_authorization and organization_id is None:
+        # The token won't reach the organizations whose SSO the user skipped.
+        return None
+
     enforced = flow in options.get("auth.token-sso.enforced-flows")
     try:
-        organization = get_organization_needing_sso(request, user_id, organization_id)
+        organization = get_organization_needing_sso(
+            request,
+            user_id,
+            organization_id,
+            allow_owner_exception=not token_needs_authorization,
+        )
     except Exception:
         if enforced:
             raise
@@ -140,11 +189,20 @@ def require_sso_to_issue_token(
         raise SsoRequired(organization=organization, request=request)
 
 
-def get_sso_for_consent(request: HttpRequest, user_id: int) -> list[OrganizationSso]:
+def get_sso_for_consent(
+    request: HttpRequest, user_id: int, application: ApiApplication
+) -> list[OrganizationSso]:
     """The organizations to show SSO for before approving an application, once enforced."""
     if TokenIssuanceFlow.OAUTH not in options.get("auth.token-sso.enforced-flows"):
         return []
-    return get_organizations_requiring_sso(request, user_id)
+    needs_authorization = is_token_authorization_enforced()
+    can_skip = needs_authorization and not application.requires_org_level_access
+    return [
+        replace(sso, can_skip=can_skip)
+        for sso in get_organizations_requiring_sso(
+            request, user_id, allow_owner_exception=not needs_authorization
+        )
+    ]
 
 
 def require_sso_to_approve_application(
@@ -160,6 +218,28 @@ def require_sso_to_approve_application(
         require_sso_to_issue_token(
             request, user_id, TokenIssuanceFlow.OAUTH, selected_organization_id
         )
+
+
+def get_session_sso_identity_ids(request: HttpRequest, user_id: int) -> list[int]:
+    """The user's SSO identities this session signed in with, which authorize a new token."""
+    identities = AuthIdentity.objects.filter(user_id=user_id).select_related("auth_provider")
+    return sorted(
+        identity.id
+        for identity in identities
+        if has_completed_sso(request, identity.auth_provider.organization_id)
+    )
+
+
+def get_required_sso_identity_ids(user_id: int, organization_id: int) -> list[int]:
+    """
+    Like `get_session_sso_identity_ids` for a token issued without a session, when an earlier
+    request already required SSO for the organization.
+    """
+    provider = access_service.get_auth_provider(organization_id)
+    if provider is None or provider.flags.allow_unlinked:
+        return []
+    identity = access_service.get_auth_identity_for_user(provider.id, user_id)
+    return [identity.id] if identity is not None else []
 
 
 def needs_token_replacement(auth: object, organization_id: int) -> bool:
@@ -193,6 +273,58 @@ def needs_token_replacement(auth: object, organization_id: int) -> bool:
     return True
 
 
-def require_token_replacement(auth: object, organization_id: int) -> None:
-    if needs_token_replacement(auth, organization_id):
-        raise TokenReplacementRequired()
+def needs_token_authorization(auth: object, member: RpcOrganizationMemberSummary) -> bool:
+    """
+    Whether the member's organization requires SSO and `auth` is a user token that isn't
+    authorized for it, or whose SSO identity is no longer valid.
+    """
+    legacy_max_id = options.get("auth.token-sso.legacy-max-id")
+    if legacy_max_id < 0 or not is_api_token_auth(auth):
+        return False
+
+    token = AuthenticatedToken.from_token(auth)
+    if token is None or token.entity_id is None or token.entity_id <= legacy_max_id:
+        return False
+
+    provider = access_service.get_auth_provider(member.organization_id)
+    if provider is None or provider.flags.allow_unlinked:
+        return False
+
+    identity = (
+        access_service.get_auth_identity_for_user(provider.id, member.user_id)
+        if member.user_id is not None
+        else None
+    )
+    if (
+        identity is not None
+        and identity.id in token.sso_identity_ids
+        and access_service.auth_identity_is_valid(provider, identity, member)
+    ):
+        return False
+
+    metrics.incr("token_sso.authorization_required")
+    logger.info(
+        "token-sso.authorization-required",
+        extra={"token_id": token.entity_id, "organization_id": member.organization_id},
+    )
+    return True
+
+
+def has_token_sso_rules() -> bool:
+    """Whether `get_token_sso_error` can reject any token."""
+    return is_token_authorization_enforced() or bool(options.get("auth.token-sso.replace-max-id"))
+
+
+def get_token_sso_error(
+    auth: object, organization_context: RpcUserOrganizationContext
+) -> SsoRequired | None:
+    """Return why the organization's SSO rules reject the user token, if they do."""
+    if needs_token_replacement(auth, organization_context.organization.id):
+        return TokenReplacementRequired()
+    member = organization_context.member
+    if member is not None and needs_token_authorization(auth, member):
+        token = AuthenticatedToken.from_token(auth)
+        return TokenAuthorizationRequired(
+            is_application=token is not None and token.application_id is not None
+        )
+    return None

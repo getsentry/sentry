@@ -88,6 +88,9 @@ class OAuthOrganizationSsoResponse(TypedDict):
     name: str
     loginUrl: str
     isComplete: bool
+    # Whether approval works without completing SSO. The application then can't access
+    # this organization.
+    canSkip: bool
 
 
 class OAuthOrganizationSsoSerializer(Serializer[OAuthOrganizationSsoResponse]):
@@ -106,6 +109,7 @@ class OAuthOrganizationSsoSerializer(Serializer[OAuthOrganizationSsoResponse]):
             "name": obj.organization.name,
             "loginUrl": obj.login_url,
             "isComplete": obj.is_complete,
+            "canSkip": obj.can_skip,
         }
 
 

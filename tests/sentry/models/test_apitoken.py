@@ -6,6 +6,8 @@ import pytest
 from django.db import router, transaction
 from django.utils import timezone
 
+from sentry.backup.helpers import ImportFlags
+from sentry.backup.scopes import ImportScope
 from sentry.conf.server import SENTRY_SCOPE_HIERARCHY_MAPPING, SENTRY_SCOPES
 from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.hybridcloud.models.outbox import ControlOutbox, outbox_context
@@ -174,6 +176,13 @@ class ApiTokenTest(TestCase):
 
         assert token.token_last_characters == "1234"
         assert token.hashed_token == new_token_expected_hash
+
+    def test_import_clears_sso_authorizations(self) -> None:
+        token = ApiToken(user=self.create_user(), sso_identity_ids=[1])
+
+        token.write_relocation_import(ImportScope.Global, ImportFlags())
+
+        assert ApiToken.objects.get(id=token.id).sso_identity_ids == []
 
     def test_default_string_serialization(self) -> None:
         user = self.create_user()

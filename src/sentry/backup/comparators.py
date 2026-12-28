@@ -843,6 +843,8 @@ def get_default_comparators() -> dict[str, list[JSONScrubbingComparator]]:
                 # sure that none of the originals are left, we can compare these above. Until then,
                 # just ignore them.
                 IgnoredComparator("hashed_token", "hashed_refresh_token", "token_last_characters"),
+                # Imports clear SSO authorizations.
+                IgnoredComparator("sso_identity_ids"),
                 UnorderedListComparator("scope_list"),
             ],
             "sentry.apiapplication": [HashObfuscatingComparator("client_id", "client_secret")],

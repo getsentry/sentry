@@ -386,6 +386,7 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
                 user=grant.user,
                 scope_list=grant.get_scopes(),
                 scoping_organization_id=grant.organization_id,
+                sso_identity_ids=grant.sso_identity_ids,
             )
 
         return exchange_grant(grant, redirect_uri, code_verifier, issue)
@@ -470,6 +471,9 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
                 self.refresh_token = generate_token(token_type=self.token_type)
             if self.expires_at is not None:
                 self.expires_at = timezone.now() + DEFAULT_EXPIRATION
+
+        # Importing gives SSO identities new IDs, so these could authorize the wrong one.
+        self.sso_identity_ids = []
 
         return super().write_relocation_import(scope, flags)
 

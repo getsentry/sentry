@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Sequence
 from enum import Enum
 from typing import Literal, TypedDict
 
@@ -100,6 +101,7 @@ def complete_device_request(
     user_id: int,
     decision: OAuthDecision,
     selected_organization_id: str | None = None,
+    sso_identity_ids: Sequence[int] = (),
 ) -> Literal["approved", "denied"]:
     # Hold the pending request until both its decision and authorization commit.
     with transaction.atomic(router.db_for_write(ApiDeviceCode)):
@@ -125,6 +127,7 @@ def complete_device_request(
             status=status,
             user_id=user_id if decision == "approve" else None,
             organization_id=organization_id,
+            sso_identity_ids=list(sso_identity_ids) if decision == "approve" else [],
         )
 
     if decision == "approve":

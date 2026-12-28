@@ -171,6 +171,15 @@ register(
     default=0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# User tokens, including OAuth tokens, with a higher ID need authorization for each organization
+# that requires SSO. Set it to the last ID issued before authorizations were recorded, or to 0 to
+# include every token. A higher value exempts new tokens too. -1 disables the check.
+register(
+    "auth.token-sso.legacy-max-id",
+    type=Int,
+    default=-1,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # SMS
 register(

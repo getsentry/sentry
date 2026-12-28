@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Sequence
 
 from django.db import router, transaction
 from django.utils import timezone
@@ -29,6 +30,7 @@ def approve_authorization(
     authorization: AuthorizationRequest,
     user_id: int,
     selected_organization_id: str | None = None,
+    sso_identity_ids: Sequence[int] = (),
 ) -> str:
     try:
         organization_id = resolve_organization(
@@ -50,13 +52,16 @@ def approve_authorization(
     )
 
     if authorization.response_type == "code":
-        return issue_authorization_code(authorization, user_id, organization_id)
+        return issue_authorization_code(authorization, user_id, organization_id, sso_identity_ids)
 
-    return issue_implicit_token(authorization, user_id, organization_id)
+    return issue_implicit_token(authorization, user_id, organization_id, sso_identity_ids)
 
 
 def issue_authorization_code(
-    authorization: AuthorizationRequest, user_id: int, organization_id: int | None
+    authorization: AuthorizationRequest,
+    user_id: int,
+    organization_id: int | None,
+    sso_identity_ids: Sequence[int],
 ) -> str:
     grant = ApiGrant.objects.create(
         user_id=user_id,
@@ -66,6 +71,7 @@ def issue_authorization_code(
         organization_id=organization_id,
         code_challenge=authorization.code_challenge,
         code_challenge_method=authorization.code_challenge_method,
+        sso_identity_ids=list(sso_identity_ids),
     )
     logger.info(
         "approve.grant",
@@ -83,7 +89,10 @@ def issue_authorization_code(
 
 
 def issue_implicit_token(
-    authorization: AuthorizationRequest, user_id: int, organization_id: int | None
+    authorization: AuthorizationRequest,
+    user_id: int,
+    organization_id: int | None,
+    sso_identity_ids: Sequence[int],
 ) -> str:
     token: ApiToken | None = None
     try:
@@ -97,6 +106,7 @@ def issue_implicit_token(
                 refresh_token=None,
                 scope_list=authorization.scopes,
                 scoping_organization_id=organization_id,
+                sso_identity_ids=list(sso_identity_ids),
             )
     except (OutboxDatabaseError, OutboxFlushError):
         if token is None:

@@ -17,7 +17,11 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.exceptions import ResourceDoesNotExist
-from sentry.api.helpers.token_sso import TokenIssuanceFlow, require_sso_to_issue_token
+from sentry.api.helpers.token_sso import (
+    TokenIssuanceFlow,
+    get_session_sso_identity_ids,
+    require_sso_to_issue_token,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import serialize
 from sentry.auth.elevated_mode import has_elevated_mode
@@ -129,6 +133,7 @@ class ApiTokensEndpoint(Endpoint):
                         token_type=AuthTokenType.USER,
                         scope_list=result["scopes"],
                         expires_at=None,
+                        sso_identity_ids=get_session_sso_identity_ids(request, user.id),
                     )
             except (OutboxDatabaseError, OutboxFlushError):
                 if token is None:

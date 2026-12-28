@@ -47,6 +47,7 @@ class RpcApiToken(RpcModel):
     allowed_origins: list[str] = Field(default_factory=list)
     scope_list: list[str] = Field(default_factory=list)
     scoping_organization_id: int | None = None
+    sso_identity_ids: list[int] = Field(default_factory=list)
 
 
 class RpcMemberSsoState(RpcModel):
@@ -70,6 +71,8 @@ class AuthenticatedToken(RpcModel):
     application_id: int | None = None  # only relevant for ApiToken
     project_id: int | None = None  # only relevant for ProjectKey
     superuser: SuperuserAccess | None = Field(default=None, repr=False)
+    # The user's SSO identities that authorize an ApiToken for organizations requiring SSO.
+    sso_identity_ids: list[int] = Field(default_factory=list)
 
     def token_has_org_access(self, organization_id: int) -> bool:
         return self.kind == "api_token" and self.organization_id == organization_id
@@ -120,6 +123,7 @@ class AuthenticatedToken(RpcModel):
             organization_id=getattr(token, "organization_id", None),
             application_id=getattr(token, "application_id", None),
             project_id=getattr(token, "project_id", None),
+            sso_identity_ids=getattr(token, "sso_identity_ids", []),
         )
 
     def get_audit_log_data(self) -> dict[str, Any]:
