@@ -8,6 +8,7 @@ from django.http import HttpRequest
 from django.urls import reverse
 
 import sentry.utils.auth
+from sentry.auth.authenticators.totp import TotpInterface
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.user import User
@@ -222,6 +223,22 @@ class LoginTest(TestCase):
         assert login(request, self.user, organization_id=org.id)
         assert request.user == self.user
         assert f"{SsoSession.SSO_SESSION_KEY}:{org.id}" in request.session
+
+    def test_pending_2fa_keeps_organization(self) -> None:
+        org = self.create_organization(name="foo", owner=self.user)
+        TotpInterface().enroll(self.user)
+        request = self._make_request()
+        assert not login(request, self.user, organization_id=org.id)
+        assert login(request, self.user, passed_2fa=True)
+        assert SsoSession.django_session_key(org.id) in request.session
+
+    def test_pending_2fa_organization_is_dropped_for_another_user(self) -> None:
+        org = self.create_organization(name="foo", owner=self.user)
+        TotpInterface().enroll(self.user)
+        request = self._make_request()
+        assert not login(request, self.user, organization_id=org.id)
+        assert login(request, self.create_user())
+        assert SsoSession.django_session_key(org.id) not in request.session
 
     def test_with_nonce(self) -> None:
         self.user.refresh_session_nonce()
