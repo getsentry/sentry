@@ -1,3 +1,15 @@
+## 4.16.0
+
+### Bug Fixes 🐛
+
+- (auth) Don't treat GitHub rate limits as a failed SSO check by @dcramer and @Jeffreyhung with @sentry-junior and @claude in [#135995](https://github.com/getsentry/sentry/pull/135995)
+
+## 4.15.0
+
+### Bug Fixes 🐛
+
+- (sentry-apps) Use the shared organization access check by @dcramer and @Jeffreyhung with @sentry-junior in [#135984](https://github.com/getsentry/sentry/pull/135984)
+
 ## 4.14.0
 
 ### New Features ✨

@@ -210,6 +210,15 @@ register(
     default=False,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_REQUIRED,
 )
+# Share of accounts asked for an emailed code when they sign in with a password in a
+# browser that is not yet verified for them, including browsers they used before the
+# rollout. Set it to 0 to turn the check off, for example while email is down.
+register(
+    "auth.sign-in-verification.rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE | FLAG_MODIFIABLE_RATE,
+)
 register(
     "auth.email-verification-at-signup.rollout-rate",
     type=Float,
@@ -293,6 +302,14 @@ register(
     "api.rate-limit.org-create",
     default=5,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Personal tokens that can be created from one IP address per UTC day. 0 turns the limit off.
+register(
+    "api.rate-limit.personal-token-create",
+    type=Int,
+    default=20,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 register(

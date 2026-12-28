@@ -974,6 +974,54 @@ def test_before_send_filters_setup_callback() -> None:
     assert "failed with [Filtered]" in repr(filtered)
 
 
+def test_before_send_filters_submitted_passwords() -> None:
+    password = "it's a\\secret"
+    event: Event = {
+        "request": {
+            "url": "https://sentry.io/api/0/users/me/password/",
+            "data": {"passwordNew": password, "password": "short", "name": "Jane"},
+        },
+        "exception": {
+            "values": [
+                {
+                    "value": f"failed with {password}",
+                    "stacktrace": {
+                        "frames": [
+                            {
+                                "vars": {
+                                    "value": repr(password),
+                                    "serializer": f"Serializer(data={{'passwordNew': {password!r}}})",
+                                    "attempt": "1",
+                                }
+                            }
+                        ]
+                    },
+                }
+            ]
+        },
+    }
+    filtered = sdk.before_send(event, {})
+    assert filtered
+    assert filtered["request"]["data"] == {
+        "passwordNew": "[Filtered]",
+        "password": "[Filtered]",
+        "name": "Jane",
+    }
+    exception = filtered["exception"]["values"][0]
+    assert exception["value"] == "failed with [Filtered]"
+    frame_vars = exception["stacktrace"]["frames"][0]["vars"]
+    assert "secret" not in repr(frame_vars)
+    assert frame_vars["attempt"] == "1"
+
+
+@pytest.mark.parametrize("data", [None, "password=a-long-password", ["password"], {"name": "Jane"}])
+def test_before_send_keeps_bodies_without_passwords(data: object) -> None:
+    event = sdk.before_send({"request": {"data": data}, "message": "failed"}, {})
+    assert event
+    assert event["request"]["data"] == data
+    assert event["message"] == "failed"
+
+
 def test_before_send_keeps_code_and_state_elsewhere() -> None:
     request = {"url": "https://sentry.io/settings/", "query_string": SETUP_QUERY}
     event = sdk.before_send({"request": dict(request), "message": "csrf-state"}, {})
