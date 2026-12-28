@@ -1,5 +1,4 @@
 import {Alert} from '@sentry/scraps/alert';
-import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -8,6 +7,7 @@ import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestEr
 import {AccountBadge} from 'sentry/views/authV2/components/accountBadge';
 import {ApplicationSummary} from 'sentry/views/authV2/oauth/applicationSummary';
 import {ConsentActions} from 'sentry/views/authV2/oauth/consentActions';
+import {ConsentError} from 'sentry/views/authV2/oauth/consentError';
 import {OAuthAccountFlow} from 'sentry/views/authV2/oauth/oauthAccountFlow';
 import {OAuthFlowTransition} from 'sentry/views/authV2/oauth/oauthFlowTransition';
 import {OAuthLayout} from 'sentry/views/authV2/oauth/oauthLayout';
@@ -100,9 +100,13 @@ export default function OAuthAuthorize() {
             </Stack>
           </form>
         )}
-        {state.status === 'error' && <Alert variant="danger">{state.message}</Alert>}
-        {state.status === 'error' && state.canRetry && (
-          <Button onClick={actions.retry}>{t('Start over')}</Button>
+        {state.status === 'error' && (
+          <ConsentError
+            canRetry={state.canRetry}
+            message={state.message}
+            onRetry={actions.retry}
+            sso={state.sso}
+          />
         )}
       </OAuthFlowTransition>
     </OAuthLayout>

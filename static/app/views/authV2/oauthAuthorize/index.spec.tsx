@@ -432,4 +432,32 @@ describe('OAuthAuthorize', () => {
     );
     expect(screen.getByRole('button', {name: 'Switch account'})).toBeEnabled();
   });
+
+  it('sends the user through SSO and back when an organization requires it', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/',
+      method: 'POST',
+      statusCode: 401,
+      body: {
+        detail: {
+          code: 'sso-required',
+          message: 'Must login via SSO',
+          extra: {loginUrl: '/auth/login/org-slug/', organizationSlug: 'org-slug'},
+        },
+      },
+    });
+    const {router} = render(<OAuthAuthorize />, {initialRouterConfig: {location}});
+    await userEvent.click(await waitForAuthorization());
+
+    const link = await screen.findByRole('button', {name: 'Sign in with SSO'});
+    const loginUrl = new URL(link.getAttribute('href')!);
+    expect(loginUrl.pathname).toBe('/auth/login/org-slug/');
+    expect(loginUrl.searchParams.get('next')).toBe(
+      `${window.location.origin}${router.location.pathname}${router.location.search}`
+    );
+    expect(
+      screen.getByText('org-slug requires single sign-on. Sign in with SSO to continue.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Start over'})).toBeEnabled();
+  });
 });

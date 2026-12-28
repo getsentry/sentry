@@ -4,6 +4,7 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryState, useQueryStates} from 'nuqs';
 
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {getSsoRequirement} from 'sentry/utils/requestError/getSsoRequirement';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {canRetryOAuthRequest} from 'sentry/views/authV2/oauth/errors';
 import {authorizationDecisionMutationOptions} from 'sentry/views/authV2/oauth/mutations';
@@ -157,6 +158,7 @@ export function useOAuthAuthorizeFlow() {
   const contextData = contextQuery.data;
   const context: OAuthContext | undefined =
     contextData?.stage === 'context' ? contextData : undefined;
+  const returnTo = `${location.pathname}${location.search}`;
   const shared = {
     context,
     user: session.user,
@@ -164,7 +166,8 @@ export function useOAuthAuthorizeFlow() {
     isSwitchingAccount: session.switchAccount.isPending,
     isSubmitting: decision.isPending || decision.isSuccess,
     switchError: session.switchAccount.error,
-    returnTo: `${location.pathname}${location.search}`,
+    returnTo,
+    sso: getSsoRequirement(decision.error, returnTo),
   };
 
   if (contextQuery.isError) {
