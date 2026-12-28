@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
+from sentry.api.helpers.token_organizations import get_request_organization_ids
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.auth.principal import require_user
@@ -33,8 +34,11 @@ class UserOrganizationIntegrationsEndpoint(UserEndpoint):
         """
         user_id = require_user(request).id
         organizations = user_service.get_organizations(user_id=user_id, only_visible=True)
+        request_organization_ids = get_request_organization_ids(request)
         organization_ids = []
         for o in organizations:
+            if request_organization_ids is not None and o.id not in request_organization_ids:
+                continue
             org_context = organization_service.get_access_context(
                 organization_id=o.id, user_id=user_id
             )

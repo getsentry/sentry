@@ -329,6 +329,13 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
 
         return super().update(*args, **kwargs)
 
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        with outbox_context(transaction.atomic(router.db_for_write(ApiToken))):
+            # Wait for an edit that is adding an organization. Its row would otherwise be
+            # missed here and stop the token from being deleted.
+            list(ApiToken.objects.select_for_update().filter(id=self.id).values_list("id"))
+            return super().delete(*args, **kwargs)
+
     def outbox_cell_names(self) -> Collection[str]:
         return list(find_all_cell_names())
 

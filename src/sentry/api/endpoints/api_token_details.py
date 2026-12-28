@@ -23,6 +23,7 @@ from sentry.api.helpers.token_organization_selection import (
     TokenOrganizationIdsField,
     check_organization_selection,
     get_organization_names,
+    lock_added_memberships,
     save_token_organizations,
 )
 from sentry.api.permissions import (
@@ -118,6 +119,8 @@ class ApiTokenDetailsEndpoint(Endpoint):
 
         try:
             with outbox_context(transaction.atomic(router.db_for_write(ApiToken))):
+                if selection is not None:
+                    lock_added_memberships(instance.user_id, selection)
                 # Two edits at once must not mix their organizations.
                 instance = ApiToken.objects.select_for_update().get(id=instance.id)
                 if "name" in result:

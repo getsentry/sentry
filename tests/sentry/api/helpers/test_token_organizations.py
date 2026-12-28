@@ -296,3 +296,63 @@ class ViewerContextSentryAppsTest(ViewerContextTestCase):
 
         assert response.status_code == 200
         assert "clientSecret" not in response.data
+
+
+class ViewerContextUserTestCase(ViewerContextTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            for organization in (self.granted, self.other):
+                provider = AuthProvider.objects.create(
+                    organization_id=organization.id, provider="dummy"
+                )
+                AuthIdentity.objects.create(
+                    auth_provider=provider, user=self.member, ident=organization.slug
+                )
+
+    def request_user(self, name: str) -> Response:
+        response = self.request_from_seer(name, "me", organization=self.granted)
+        assert response.status_code == 200
+        return response
+
+
+@cell_silo_test
+class ViewerContextUserOrganizationsTest(ViewerContextUserTestCase):
+    @override_options({"api.token-organizations.enabled": True})
+    def test_lists_only_its_organization(self) -> None:
+        response = self.request_user("sentry-api-0-user-organizations")
+        assert [org["slug"] for org in response.data] == [self.granted.slug]
+
+
+@control_silo_test
+class ViewerContextUserDataTest(ViewerContextUserTestCase):
+    @override_options({"api.token-organizations.enabled": True})
+    def test_lists_only_integrations_of_its_organization(self) -> None:
+        for organization in (self.granted, self.other):
+            self.create_integration(
+                organization=organization, provider="github", external_id=organization.slug
+            )
+
+        response = self.request_user("sentry-api-0-user-organization-integrations")
+        assert {item["organizationId"] for item in response.data} == {self.granted.id}
+
+    @override_options({"api.token-organizations.enabled": True})
+    def test_lists_only_identities_of_its_organization(self) -> None:
+        response = self.request_user("sentry-api-0-user-identity-config")
+        assert [item["organization"]["slug"] for item in response.data] == [self.granted.slug]
+
+        response = self.request_user("sentry-api-0-user-details")
+        assert [item["organization"]["slug"] for item in response.data["identities"]] == [
+            self.granted.slug
+        ]
+
+    @override_options({"api.token-organizations.enabled": True})
+    def test_offers_only_its_organization(self) -> None:
+        response = self.request_from_seer(
+            "sentry-api-0-token-organizations", organization=self.granted
+        )
+        assert [org["slug"] for org in response.data["organizations"]] == [self.granted.slug]
+
+    def test_lists_every_identity_when_off(self) -> None:
+        response = self.request_user("sentry-api-0-user-identity-config")
+        assert len(response.data) == 2

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from django.http import HttpRequest
 from rest_framework.request import Request
 
 from sentry import options
 from sentry.api.exceptions import TokenOrganizationRequired, ViewerContextOrganizationMismatch
 from sentry.models.apitoken import is_api_token_auth
 from sentry.organizations.services.organization.model import RpcUserOrganizationContext
-from sentry.utils.auth import is_user_from_viewer_context
 
 
 def get_token_organization_ids(auth: object) -> list[int] | None:
@@ -18,7 +18,7 @@ def get_token_organization_ids(auth: object) -> list[int] | None:
     return auth.organization_ids
 
 
-def get_viewer_context_organization_id(request: Request) -> int | None:
+def get_viewer_context_organization_id(request: HttpRequest | Request) -> int | None:
     """
     The organization that a service, such as Seer, works in for the user. None when the request
     isn't from a service, or the service didn't name an organization.
@@ -26,19 +26,18 @@ def get_viewer_context_organization_id(request: Request) -> int | None:
     The service's request doesn't say which token started its work, so it can't be checked
     against that token's organizations. The token had access to this one.
     """
-    if not is_user_from_viewer_context(request) or not options.get(
-        "api.token-organizations.enabled"
-    ):
+    organization_id = getattr(request, "viewer_context_organization_id", None)
+    if organization_id is None or not options.get("api.token-organizations.enabled"):
         return None
-    return getattr(request, "viewer_context_organization_id", None)
+    return organization_id
 
 
-def get_request_organization_ids(request: Request) -> list[int] | None:
+def get_request_organization_ids(request: HttpRequest | Request) -> list[int] | None:
     """The organizations the request is limited to, or None when it isn't limited."""
     organization_id = get_viewer_context_organization_id(request)
     if organization_id is not None:
         return [organization_id]
-    return get_token_organization_ids(request.auth)
+    return get_token_organization_ids(getattr(request, "auth", None))
 
 
 def check_viewer_context_organization(
