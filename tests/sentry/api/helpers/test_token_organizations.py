@@ -235,3 +235,12 @@ class SentryAppsTest(TokenOrganizationsTestCase):
 
         assert response.status_code == 200
         assert "clientSecret" not in response.data
+
+    def test_error_names_only_granted_organizations(self) -> None:
+        app = self.create_sentry_app(name="app", organization=self.create_organization())
+        token = self.create_limited_token(self.granted)
+
+        response = self.request_as(token, "sentry-api-0-sentry-app-details", app.slug)
+
+        assert response.status_code == 403
+        assert response.data["context"] == {"user_organizations": [self.granted.slug]}
