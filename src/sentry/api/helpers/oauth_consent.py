@@ -13,6 +13,8 @@ from sentry.models.apidevicecode import ApiDeviceCode
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apisetupcode import ApiSetupCode
 from sentry.models.apitoken import ApiToken
+from sentry.security.utils import capture_security_activity
+from sentry.users.models.user import User
 from sentry.users.services.user.service import user_service
 
 OAuthDecision = Literal["approve", "deny"]
@@ -468,7 +470,11 @@ def persist_authorization(
     user_id: int,
     scopes: Sequence[str],
     organization_id: int | None,
-) -> None:
+) -> bool:
+    """
+    Save the user's consent. Returns whether it gave the application access it didn't have:
+    a first authorization, or one with new scopes.
+    """
     # Catch outside the savepoint so a conflicting insert doesn't prevent the update.
     try:
         with transaction.atomic(router.db_for_write(ApiAuthorization)):
@@ -478,17 +484,32 @@ def persist_authorization(
                 scope_list=list(scopes),
                 organization_id=organization_id,
             )
+        return True
     except IntegrityError:
         if not scopes:
-            return
+            return False
 
         with transaction.atomic(router.db_for_write(ApiAuthorization)):
             # Serialize scope merges so concurrent approvals retain each other's scopes.
             authorization = ApiAuthorization.objects.select_for_update().get(
                 application=application, user_id=user_id, organization_id=organization_id
             )
+            has_new_scopes = not set(scopes).issubset(authorization.scope_list)
             authorization.scope_list = list(dict.fromkeys([*authorization.scope_list, *scopes]))
             authorization.save(update_fields=["scope_list"])
+        return has_new_scopes
+
+
+def send_authorization_notice(application: ApiApplication, user_id: int, ip_address: str) -> None:
+    """Tell the user that an application got access. Call it after the authorization commits."""
+    user = User.objects.get(id=user_id)
+    capture_security_activity(
+        account=user,
+        type="oauth-application-authorized",
+        actor=user,
+        ip_address=ip_address,
+        context={"application": application},
+    )
 
 
 def revoke_authorization(

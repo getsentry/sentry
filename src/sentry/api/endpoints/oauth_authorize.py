@@ -226,6 +226,9 @@ class OAuthAuthorizeEndpoint(Endpoint):
 
         return self.redirect_response(
             approve_authorization(
-                authorization, request.user.id, decision["selected_organization_id"]
+                authorization,
+                request.user.id,
+                decision["selected_organization_id"],
+                ip_address=request.META["REMOTE_ADDR"],
             )
         )

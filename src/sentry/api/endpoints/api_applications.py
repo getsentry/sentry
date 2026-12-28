@@ -9,6 +9,7 @@ from sentry.api.permissions import SentryIsAuthenticated
 from sentry.api.serializers import serialize
 from sentry.auth.principal import is_owned_by_acting_user, require_user
 from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
+from sentry.security.utils import capture_security_activity
 
 
 @control_silo_endpoint
@@ -35,11 +36,19 @@ class ApiApplicationsEndpoint(Endpoint):
 
     def post(self, request: Request) -> Response:
         is_public = request.data.get("isPublic", False)
-        owner_id = require_user(request).id
+        user = require_user(request)
 
         if is_public:
-            app = ApiApplication.objects.create(owner_id=owner_id, client_secret=None)
+            app = ApiApplication.objects.create(owner_id=user.id, client_secret=None)
         else:
-            app = ApiApplication.objects.create(owner_id=owner_id)
+            app = ApiApplication.objects.create(owner_id=user.id)
+
+        capture_security_activity(
+            account=user,
+            type="oauth-application-created",
+            actor=user,
+            ip_address=request.META["REMOTE_ADDR"],
+            context={"application": app},
+        )
 
         return Response(serialize(app, request.user), status=201)

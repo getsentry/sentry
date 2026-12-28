@@ -1,6 +1,7 @@
 import re
 from unittest.mock import ANY, MagicMock, patch
 
+from django.core import mail
 from django.http import HttpResponse
 from django.utils import timezone
 
@@ -116,6 +117,16 @@ class AgentHandoffViewTest(TestCase):
                 flow=HandoffFlow.ONBOARDING.value,
             ),
         )
+
+    def test_claim_with_setup_code_emails_user(self) -> None:
+        with self.tasks():
+            response = self.claim_api(self.issue())
+        assert json.loads(response.content)["setupCode"]
+
+        [message] = mail.outbox
+        assert message.to == [self.user.email]
+        assert self.application.name in message.body
+        assert "IP: 127.0.0.1" in message.body
 
     def test_claim_activates_existing_onboarding_run(self) -> None:
         progress = get_onboarding_progress_service()

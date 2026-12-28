@@ -200,7 +200,11 @@ class OAuthDeviceEndpoint(Endpoint):
         ensure_expected_account(device, user)
         try:
             status = complete_device_request(
-                device.id, user.id, decision["op"], decision["selected_organization_id"]
+                device.id,
+                user.id,
+                decision["op"],
+                decision["selected_organization_id"],
+                ip_address=request.META["REMOTE_ADDR"],
             )
         except InvalidOrganizationSelection as exc:
             raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc

@@ -104,6 +104,13 @@ class OAuthConsentTest(TestCase):
         authorization.refresh_from_db()
         assert set(authorization.scope_list) == {"project:read", "org:read"}
 
+    def test_reports_whether_application_gained_access(self) -> None:
+        application = self.create_api_application()
+        assert persist_authorization(application, self.user.id, ["project:read"], None)
+        assert not persist_authorization(application, self.user.id, ["project:read"], None)
+        assert not persist_authorization(application, self.user.id, [], None)
+        assert persist_authorization(application, self.user.id, ["project:read", "org:read"], None)
+
     def test_organization_authorizations_are_separate(self) -> None:
         application = self.create_api_application(requires_org_level_access=True)
         first = self.create_organization(owner=self.user)
