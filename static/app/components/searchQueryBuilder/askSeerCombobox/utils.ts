@@ -69,9 +69,6 @@ export function trackAiQueryOutcome({
   const referrer = `assisted_query.search_bar.${dataset === 'spans' ? 'traces' : dataset}`;
   const conversationUrl = getConversationsUrlForExternalUse('sentry', runId);
   const codeMode = organization.features.includes('seer-assisted-query-codemode');
-  const crossEventEnabled = organization.features.includes(
-    'seer-assisted-query-cross-event-explorer'
-  );
 
   const attributes = {
     dataset,
@@ -83,7 +80,7 @@ export function trackAiQueryOutcome({
     outcome,
     error_reason: errorReason,
     code_mode: codeMode,
-    cross_event_enabled: crossEventEnabled,
+    cross_event_enabled: true,
   };
 
   Sentry.logger.info('assisted_query.outcome', {

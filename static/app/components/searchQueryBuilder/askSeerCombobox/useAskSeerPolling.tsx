@@ -159,7 +159,7 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
                 strategy: options.strategy,
                 projectIds: options.projectIds,
                 timezone,
-                crossEvent: features.includes('seer-assisted-query-cross-event-explorer'),
+                crossEvent: true,
                 transformationCapabilities: {datasets},
                 metricContext: options.options?.metric_context,
               },
