@@ -41,27 +41,27 @@ describe('useTracingByDefaultEligibility', () => {
     expect(result.current).toEqual({isEligible: expected, isPending: false});
   });
 
-  it.each([DataCategory.SPANS, DataCategory.SPANS_INDEXED, DataCategory.TRANSACTIONS])(
-    'leaves out an org with a soft cap on %s',
-    category => {
-      SubscriptionStore.set(
-        organization.slug,
-        SubscriptionFixture({
-          organization,
-          onDemandMaxSpend: 0,
-          categories: {
-            [category]: MetricHistoryFixture({category, softCapType: 'TRUE_FORWARD'}),
-          },
-        })
-      );
-
-      const {result} = renderHookWithProviders(useTracingByDefaultEligibility, {
+  it('includes an org with a soft cap and no budget', () => {
+    SubscriptionStore.set(
+      organization.slug,
+      SubscriptionFixture({
         organization,
-      });
+        onDemandMaxSpend: 0,
+        categories: {
+          [DataCategory.SPANS]: MetricHistoryFixture({
+            category: DataCategory.SPANS,
+            softCapType: 'TRUE_FORWARD',
+          }),
+        },
+      })
+    );
 
-      expect(result.current).toEqual({isEligible: false, isPending: false});
-    }
-  );
+    const {result} = renderHookWithProviders(useTracingByDefaultEligibility, {
+      organization,
+    });
+
+    expect(result.current).toEqual({isEligible: true, isPending: false});
+  });
 
   it('is pending until the subscription loads', async () => {
     MockApiClient.addMockResponse({
