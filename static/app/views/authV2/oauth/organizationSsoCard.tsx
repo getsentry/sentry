@@ -29,23 +29,18 @@ export function OrganizationSsoCard({organizations, returnTo}: OrganizationSsoCa
             align="center"
             justify="between"
             gap="lg"
-            padding="lg"
+            padding="md lg"
           >
             <Flex align="center" gap="md" flex="1" minWidth="0">
               <Avatar
                 type="letter_avatar"
                 identifier={organization.slug}
                 name={organization.name}
-                size={32}
+                size={24}
               />
-              <Stack gap="2xs" minWidth="0">
-                <Text bold ellipsis>
-                  {organization.name}
-                </Text>
-                <Text size="xs" variant="muted" ellipsis>
-                  {organization.slug}
-                </Text>
-              </Stack>
+              <Text bold ellipsis>
+                {organization.name}
+              </Text>
             </Flex>
             {organization.isComplete ? (
               <Flex align="center" gap="xs">
