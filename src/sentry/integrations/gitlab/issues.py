@@ -15,7 +15,6 @@ from sentry.integrations.utils.issue_url import get_issue_url_path
 from sentry.models.group import Group
 from sentry.shared_integrations.exceptions import (
     ApiError,
-    ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
     IntegrationFormError,
@@ -52,8 +51,11 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
         try:
             # default_repo should be the project_id
             project = client.get_project(default_repo)
-        except (ApiError, ApiUnauthorized):
-            return ("", "")
+        except ApiError as e:
+            if e.code == 404:
+                return ("", "")
+            # The project can still exist. Without a value, the form would drop the selection.
+            return (default_repo, default_repo)
         return (str(project["id"]), project["name_with_namespace"])
 
     @all_silo_function

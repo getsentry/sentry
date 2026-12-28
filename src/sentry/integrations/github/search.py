@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, TypeVar
 from rest_framework.response import Response
 
 from sentry.api.base import control_silo_endpoint
+from sentry.auth.exceptions import IdentityNotValid
 from sentry.exceptions import InvalidIdentity
 from sentry.integrations.github.integration import GitHubIntegration
 from sentry.integrations.github_enterprise.integration import GitHubEnterpriseIntegration
@@ -70,7 +71,10 @@ class GithubSharedSearchEndpoint(_SearchEndpointBase):
             )
 
     def handle_search_repositories_error(
-        self, installation: T, error: ApiError | IntegrationError, lifecycle: EventLifecycle
+        self,
+        installation: T,
+        error: ApiError | IntegrationError | IdentityNotValid,
+        lifecycle: EventLifecycle,
     ) -> Response:
         if isinstance(error, ApiError):
             if error.code in {403, 429}:

@@ -254,6 +254,18 @@ class GitlabIssuesTest(GitLabTestCase):
         assert field["choices"] == []
 
     @responses.activate
+    def test_issue_config_keeps_selected_project_when_gitlab_fails(self) -> None:
+        for status in (401, 403, 429, 500):
+            responses.upsert(
+                responses.GET, "https://example.gitlab.com/api/v4/projects/22", status=status
+            )
+
+            field = self.installation.get_link_issue_config(self.group, params={"project": "22"})[0]
+
+            assert field["default"] == "22", status
+            assert field["choices"] == [("22", "22")], status
+
+    @responses.activate
     def test_create_issue(self) -> None:
         issue_iid = "1"
         project_id = "10"

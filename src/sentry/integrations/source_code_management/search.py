@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
+from sentry.auth.exceptions import IdentityNotValid
 from sentry.integrations.api.bases.integration import IntegrationEndpoint
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.source_code_management.issues import SourceCodeIssueIntegration
@@ -18,8 +19,10 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionType,
 )
 from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.utils.halt_reason import halt_if_integration_error
 from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.organizations.services.organization import RpcOrganization
+from sentry.shared_integrations.constants import ERR_UNAUTHORIZED
 from sentry.shared_integrations.exceptions import ApiError, IntegrationError
 
 T = TypeVar("T", bound=SourceCodeIssueIntegration)
@@ -96,7 +99,7 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
                 repositories = installation.get_repositories(
                     query or None, page_number_limit=None if query else PREFETCH_PAGE_LIMIT
                 )
-            except (ApiError, IntegrationError) as error:
+            except (ApiError, IntegrationError, IdentityNotValid) as error:
                 return self.handle_search_repositories_error(installation, error, lifecycle)
             return Response(
                 [
@@ -106,14 +109,21 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
             )
 
     def handle_search_repositories_error(
-        self, installation: T, error: ApiError | IntegrationError, lifecycle: EventLifecycle
+        self,
+        installation: T,
+        error: ApiError | IntegrationError | IdentityNotValid,
+        lifecycle: EventLifecycle,
     ) -> Response:
-        lifecycle.record_failure(error)
-        # The text of an ApiError is the provider's raw response, which users must not see.
-        # An IntegrationError already holds a message for users.
-        detail = (
-            installation.message_from_error(error) if isinstance(error, ApiError) else str(error)
-        )
+        if not halt_if_integration_error(lifecycle, installation, error, not_found_halts=False):
+            lifecycle.record_failure(error)
+        # Only an IntegrationError holds a message for users. The text of the other errors can be
+        # the provider's raw response.
+        if isinstance(error, IntegrationError):
+            detail = str(error)
+        elif isinstance(error, IdentityNotValid):
+            detail = ERR_UNAUTHORIZED
+        else:
+            detail = installation.message_from_error(error)
         return Response({"detail": detail}, status=400)
 
     def handle_search_field(

@@ -165,15 +165,30 @@ class GitlabSearchTest(GitLabTestCase):
         assert projects.call_count == 1
 
     @responses.activate
-    def test_projects_request_forbidden(self) -> None:
-        responses.get("https://example.gitlab.com/api/v4/groups/1/projects", status=403)
-        resp = self.client.get(self.url, data={"field": "project", "query": ""})
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_projects_request_halts_on_broken_integration(self, mock_record: MagicMock) -> None:
+        # GitLab answers 401 to a revoked token, then refuses to refresh it.
+        responses.post(
+            "https://example.gitlab.com/oauth/token", status=400, json={"error": "invalid_grant"}
+        )
+        for status in (401, 403, 404, 429, 503):
+            mock_record.reset_mock()
+            responses.upsert(
+                responses.GET,
+                "https://example.gitlab.com/api/v4/groups/1/projects",
+                status=status,
+            )
+            resp = self.client.get(self.url, data={"field": "project", "query": ""})
 
-        assert resp.status_code == 400
-        assert "detail" in resp.data
+            assert resp.status_code == 400, status
+            assert "detail" in resp.data, status
+            outcomes = [call.args[0] for call in mock_record.mock_calls]
+            assert EventLifecycleOutcome.HALTED in outcomes, status
+            assert EventLifecycleOutcome.FAILURE not in outcomes, status
 
     @responses.activate
-    def test_projects_request_error_hides_provider_response(self) -> None:
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_projects_request_error_hides_provider_response(self, mock_record: MagicMock) -> None:
         responses.get(
             "https://example.gitlab.com/api/v4/groups/1/projects",
             body="<html>internal-host.example.com</html>",
@@ -183,6 +198,7 @@ class GitlabSearchTest(GitLabTestCase):
 
         assert resp.status_code == 400
         assert resp.data == {"detail": "Error Communicating with GitLab (HTTP 500): unknown error"}
+        assert EventLifecycleOutcome.FAILURE in [call.args[0] for call in mock_record.mock_calls]
 
     @responses.activate
     def test_external_issue_without_selected_project(self) -> None:
@@ -306,7 +322,7 @@ class GitlabSearchTest(GitLabTestCase):
     @responses.activate
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_projects_request_fails(self, mock_record: MagicMock) -> None:
-        responses.add(responses.GET, "https://example.gitlab.com/api/v4/projects", status=503)
+        responses.get("https://example.gitlab.com/api/v4/groups/1/projects", status=500)
         resp = self.client.get(self.url, data={"field": "project", "query": "GetSentry"})
         assert resp.status_code == 400
         assert len(mock_record.mock_calls) == 6
