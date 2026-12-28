@@ -27,9 +27,17 @@ from sentry.api.helpers.oauth_device import (
     get_prepared_device_request,
     prepare_device_consent,
 )
-from sentry.api.helpers.token_sso import require_sso_to_approve_application
+from sentry.api.helpers.token_sso import (
+    OrganizationSso,
+    get_sso_for_consent,
+    require_sso_to_approve_application,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
+from sentry.api.serializers.models.oauth_consent import (
+    OAuthOrganizationSsoResponse,
+    OAuthOrganizationSsoSerializer,
+)
 from sentry.api.serializers.models.organization import (
     ControlSiloOrganizationSerializer,
     ControlSiloOrganizationSerializerResponse,
@@ -61,12 +69,15 @@ class OAuthDeviceConsentResponse(TypedDict):
     stage: Literal["consent"]
     userCode: str
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
+    # Organizations that require SSO. The application can reach one only after it is complete.
+    organizationSso: list[OAuthOrganizationSsoResponse]
 
 
 @dataclass(frozen=True, eq=False)
 class OAuthDeviceConsent:
     user_code: str
     organizations: Sequence[RpcOrganizationMapping]
+    organization_sso: Sequence[OrganizationSso]
 
 
 class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
@@ -82,6 +93,9 @@ class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
             "userCode": obj.user_code,
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
+            ),
+            "organizationSso": serialize(
+                obj.organization_sso, serializer=OAuthOrganizationSsoSerializer()
             ),
         }
 
@@ -181,7 +195,9 @@ class OAuthDeviceEndpoint(Endpoint):
         )
         return Response(
             serialize(
-                OAuthDeviceConsent(device.user_code, organizations),
+                OAuthDeviceConsent(
+                    device.user_code, organizations, get_sso_for_consent(request, user.id)
+                ),
                 serializer=OAuthDeviceConsentSerializer(),
             )
         )

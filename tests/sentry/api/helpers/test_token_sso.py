@@ -187,6 +187,36 @@ class OAuthIssuanceTest(IssuanceTestCase):
         assert self.decide("approve", selectedOrganizationId=str(self.sso_organization.id)) == 401
         assert self.decide("approve", selectedOrganizationId=str(organization.id)) == 200
 
+    def test_consent_lists_sso_for_every_organization(self) -> None:
+        other = self.create_sso_organization(linked=[self.owner, self.member])
+        self.create_organization(owner=self.member)
+        device = self.create_api_device_code(application=self.application)
+        persist_authorization(self.application, self.member.id, ["project:read"], None)
+        self.login_as(self.member, organization_id=other.id)
+
+        authorize = self.client.get(reverse("sentry-api-0-oauth-authorize"), self.query)
+        prepare_device = self.client.get(
+            reverse("sentry-api-0-oauth-device"), {"user_code": device.user_code}
+        )
+
+        for response in (authorize, prepare_device):
+            assert response.data["organizationSso"] == [
+                {
+                    "id": str(organization.id),
+                    "slug": organization.slug,
+                    "name": organization.name,
+                    "loginUrl": f"/auth/login/{organization.slug}/",
+                    "isComplete": is_complete,
+                }
+                for organization, is_complete in ((self.sso_organization, False), (other, True))
+            ]
+        assert not authorize.data["hasExistingConsent"]
+
+        with override_options({"auth.token-sso.enforced-flows": []}):
+            response = self.client.get(reverse("sentry-api-0-oauth-authorize"), self.query)
+        assert response.data["organizationSso"] == []
+        assert response.data["hasExistingConsent"]
+
     def test_prompt_none(self) -> None:
         persist_authorization(self.application, self.member.id, ["project:read"], None)
         self.login_as(self.member)

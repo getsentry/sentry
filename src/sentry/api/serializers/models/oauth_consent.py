@@ -9,6 +9,7 @@ from sentry.api.helpers.oauth_consent import (
     get_permission_descriptions,
     get_permission_groups,
 )
+from sentry.api.helpers.token_sso import OrganizationSso
 from sentry.api.serializers import Serializer, serialize
 from sentry.models.apiapplication import ApiApplication
 from sentry.users.models.user import User
@@ -79,6 +80,33 @@ def serialize_request_context(
     return serialize(
         OAuthRequestContext(application, scopes), serializer=OAuthRequestContextSerializer()
     )
+
+
+class OAuthOrganizationSsoResponse(TypedDict):
+    id: str
+    slug: str
+    name: str
+    loginUrl: str
+    isComplete: bool
+
+
+class OAuthOrganizationSsoSerializer(Serializer[OAuthOrganizationSsoResponse]):
+    """An organization that requires SSO before an application can be approved for it."""
+
+    def serialize(
+        self,
+        obj: OrganizationSso,
+        attrs: Mapping[str, Any],
+        user: User | RpcUser | AnonymousUser,
+        **kwargs: Any,
+    ) -> OAuthOrganizationSsoResponse:
+        return {
+            "id": str(obj.organization.id),
+            "slug": obj.organization.slug,
+            "name": obj.organization.name,
+            "loginUrl": obj.login_url,
+            "isComplete": obj.is_complete,
+        }
 
 
 class OAuthRedirectResponse(TypedDict):

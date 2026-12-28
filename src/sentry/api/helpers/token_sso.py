@@ -8,12 +8,13 @@ SSO rely on it being checked when the token is issued.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from enum import StrEnum
 
 from django.http.request import HttpRequest
 
 from sentry import options
-from sentry.api.exceptions import SsoRequired, TokenReplacementRequired
+from sentry.api.exceptions import SsoRequired, TokenReplacementRequired, get_sso_login_url
 from sentry.auth.services.access.service import access_service
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.models.apiapplication import ApiApplication
@@ -35,11 +36,20 @@ class TokenIssuanceFlow(StrEnum):
     AGENT_HANDOFF = "agent-handoff"
 
 
-def get_organization_needing_sso(
+@dataclass(frozen=True)
+class OrganizationSso:
+    """An organization that requires SSO, and whether this session has completed it."""
+
+    organization: RpcOrganization
+    login_url: str
+    is_complete: bool
+
+
+def get_organizations_requiring_sso(
     request: HttpRequest, user_id: int, organization_id: str | int | None = None
-) -> RpcOrganization | None:
+) -> list[OrganizationSso]:
     """
-    Return an organization the token could reach whose SSO this session hasn't completed.
+    Return each organization the token could reach that requires SSO from this user.
 
     Pass `organization_id` when the token is limited to one organization.
     """
@@ -49,6 +59,7 @@ def get_organization_needing_sso(
         for organization in organizations
         if organization_id is None or str(organization.id) == str(organization_id)
     ]
+    requiring_sso = []
     providers = AuthProvider.objects.filter(organization_id__in=organization_ids)
     for provider in providers.order_by("organization_id"):
         context = organization_service.get_access_context(
@@ -60,12 +71,27 @@ def get_organization_needing_sso(
         sso_state = access_service.query_sso_state(
             organization_id=provider.organization_id, is_super_user=False, member=context.member
         )
-        if sso_state.is_required and not (
-            sso_state.is_valid and has_completed_sso(request, provider.organization_id)
-        ):
-            return context.organization
+        if sso_state.is_required:
+            is_complete = sso_state.is_valid and has_completed_sso(
+                request, provider.organization_id
+            )
+            requiring_sso.append(
+                OrganizationSso(
+                    organization=context.organization,
+                    login_url=get_sso_login_url(context.organization, request),
+                    is_complete=is_complete,
+                )
+            )
 
-    return None
+    return requiring_sso
+
+
+def get_organization_needing_sso(
+    request: HttpRequest, user_id: int, organization_id: str | int | None = None
+) -> RpcOrganization | None:
+    """Return the first organization the token could reach whose SSO isn't completed."""
+    requiring_sso = get_organizations_requiring_sso(request, user_id, organization_id)
+    return next((sso.organization for sso in requiring_sso if not sso.is_complete), None)
 
 
 def session_needs_sso(
@@ -112,6 +138,13 @@ def require_sso_to_issue_token(
     organization = session_needs_sso(request, user_id, flow, organization_id)
     if organization is not None:
         raise SsoRequired(organization=organization, request=request)
+
+
+def get_sso_for_consent(request: HttpRequest, user_id: int) -> list[OrganizationSso]:
+    """The organizations to show SSO for before approving an application, once enforced."""
+    if TokenIssuanceFlow.OAUTH not in options.get("auth.token-sso.enforced-flows"):
+        return []
+    return get_organizations_requiring_sso(request, user_id)
 
 
 def require_sso_to_approve_application(

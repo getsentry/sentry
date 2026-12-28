@@ -34,13 +34,17 @@ from sentry.api.helpers.oauth_authorize.transactions import (
 )
 from sentry.api.helpers.oauth_consent import get_organization_options, has_existing_consent
 from sentry.api.helpers.token_sso import (
+    OrganizationSso,
     TokenIssuanceFlow,
+    get_sso_for_consent,
     require_sso_to_approve_application,
     session_needs_sso,
 )
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.oauth_consent import (
+    OAuthOrganizationSsoResponse,
+    OAuthOrganizationSsoSerializer,
     OAuthRedirect,
     OAuthRedirectResponse,
     OAuthRedirectSerializer,
@@ -73,6 +77,8 @@ class OAuthAuthorizeConsentResponse(TypedDict):
     # decision POST, which validates the bound transaction and current access.
     hasExistingConsent: bool
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
+    # Organizations that require SSO. The application can reach one only after it is complete.
+    organizationSso: list[OAuthOrganizationSsoResponse]
 
 
 class OAuthAuthorizeReauthenticateResponse(TypedDict):
@@ -84,6 +90,7 @@ class OAuthAuthorizeReauthenticateResponse(TypedDict):
 class OAuthAuthorizeConsent:
     transaction_id: str = field(repr=False)
     organizations: Sequence[RpcOrganizationMapping]
+    organization_sso: Sequence[OrganizationSso]
     has_existing_consent: bool
 
 
@@ -101,6 +108,9 @@ class OAuthAuthorizeConsentSerializer(Serializer[OAuthAuthorizeConsentResponse])
             "hasExistingConsent": obj.has_existing_consent,
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
+            ),
+            "organizationSso": serialize(
+                obj.organization_sso, serializer=OAuthOrganizationSsoSerializer()
             ),
         }
 
@@ -185,12 +195,15 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 "This authorization flow is only available for users who are members of an organization."
             )
 
+        organization_sso = get_sso_for_consent(request, require_user(request).id)
         consent = OAuthAuthorizeConsent(
             transaction_id=save_authorization_transaction(
                 request.session, authorization, request.user.id
             ),
             organizations=organizations,
-            has_existing_consent=existing_consent,
+            organization_sso=organization_sso,
+            has_existing_consent=existing_consent
+            and all(sso.is_complete for sso in organization_sso),
         )
         analytics.record(
             OAuthConsentEvent(
