@@ -54,7 +54,7 @@ describe('AutomationsList', () => {
 
     render(<AutomationsList />, {organization: OrganizationFixture()});
 
-    expect(await screen.findByText('Page Not Found')).toBeInTheDocument();
+    expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
     expect(request).not.toHaveBeenCalled();
   });
 

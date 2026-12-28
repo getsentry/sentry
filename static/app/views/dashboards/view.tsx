@@ -5,6 +5,7 @@ import {updateDashboardVisit} from 'sentry/actionCreators/dashboards';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {t} from 'sentry/locale';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -44,7 +45,12 @@ export default function ViewEditDashboard() {
     <OrgDashboards initialDashboard={optimisticDashboard}>
       {({dashboard, error, onDashboardUpdate}) => {
         return error ? (
-          <NotFound />
+          <NotFound
+            returnTo={{
+              label: t('Return to dashboards'),
+              to: `/organizations/${organization.slug}/dashboards/`,
+            }}
+          />
         ) : dashboard ? (
           <ErrorBoundary>
             <DashboardDetail

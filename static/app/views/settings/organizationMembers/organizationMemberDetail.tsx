@@ -385,7 +385,14 @@ export default function OrganizationMemberDetail() {
   }
 
   if (!member) {
-    return <NotFound />;
+    return (
+      <NotFound
+        returnTo={{
+          label: t('Return to members'),
+          to: `/settings/${organization.slug}/members/`,
+        }}
+      />
+    );
   }
 
   return <OrganizationMemberDetailContent member={member} key={member.id} />;

@@ -249,7 +249,6 @@
   "components/errors/detailedError.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/errors/notFound.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/events/autofix/autofixReferrer.tsx": {
     "app-boundaries/no-views": {"count": 1}
   },

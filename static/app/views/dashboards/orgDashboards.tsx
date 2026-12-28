@@ -187,7 +187,14 @@ export function OrgDashboards({children, initialDashboard}: OrgDashboardsProps) 
         selectedDashboardError.status === 404);
 
     if (notFound) {
-      return <NotFound />;
+      return (
+        <NotFound
+          returnTo={{
+            label: t('Return to dashboards'),
+            to: `/organizations/${organization.slug}/dashboards/`,
+          }}
+        />
+      );
     }
 
     return <LoadingError />;

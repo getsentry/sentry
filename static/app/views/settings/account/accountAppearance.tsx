@@ -40,7 +40,14 @@ export default function AccountAppearance() {
   const user = useUser();
 
   if (!organization?.features.includes('theme-variants')) {
-    return <NotFound />;
+    return (
+      <NotFound
+        returnTo={{
+          label: t('Return to account settings'),
+          to: '/settings/account/details/',
+        }}
+      />
+    );
   }
 
   return (

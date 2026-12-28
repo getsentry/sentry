@@ -97,9 +97,7 @@ describe('ProjectEventRedirect', () => {
       },
     });
 
-    expect(
-      await screen.findByText(/page you are looking for was not found/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
   });
 
   it('shows permission error for 403 errors', async () => {

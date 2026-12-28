@@ -97,7 +97,14 @@ function IssueViewWrapper({children}: Props) {
   }
 
   if (isError) {
-    return <NotFound />;
+    return (
+      <NotFound
+        returnTo={{
+          label: t('Return to all views'),
+          to: `/organizations/${organization.slug}/issues/views/`,
+        }}
+      />
+    );
   }
 
   if (groupSearchView) {

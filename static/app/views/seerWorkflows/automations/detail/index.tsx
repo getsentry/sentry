@@ -117,7 +117,12 @@ export default function AutomationDetail() {
         ) : isError ? (
           <LoadingError onRetry={refetch} />
         ) : (
-          <NotFound />
+          <NotFound
+            returnTo={{
+              label: t('Return to automations'),
+              to: getAutomationsPath(organization.slug),
+            }}
+          />
         )}
       </Container>
     );

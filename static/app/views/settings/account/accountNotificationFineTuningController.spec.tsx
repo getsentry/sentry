@@ -27,7 +27,7 @@ describe('AccountNotificationFineTuningController', () => {
     });
 
     expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
-    expect(screen.queryByText('Page Not Found')).not.toBeInTheDocument();
+    expect(screen.queryByText('404 — Page not found.')).not.toBeInTheDocument();
   });
 
   it('shows not found when the loaded organization lacks the inbox', () => {
@@ -39,6 +39,6 @@ describe('AccountNotificationFineTuningController', () => {
       organization,
     });
 
-    expect(screen.getByText('Page Not Found')).toBeInTheDocument();
+    expect(screen.getByText('404 — Page not found.')).toBeInTheDocument();
   });
 });

@@ -1541,7 +1541,7 @@ describe('InboxPage', () => {
       initialRouterConfig,
     });
 
-    expect(screen.getByText('Page Not Found')).toBeInTheDocument();
+    expect(screen.getByText('404 — Page not found.')).toBeInTheDocument();
   });
 
   it('does not show the empty state when the container is narrow', async () => {

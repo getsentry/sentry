@@ -29,6 +29,8 @@ describe('ClassifiersLayout', () => {
     });
 
     expect(screen.queryByText('Classifiers child')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', {name: 'Page Not Found'})).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {name: '404 — Page not found.'})
+    ).toBeInTheDocument();
   });
 });

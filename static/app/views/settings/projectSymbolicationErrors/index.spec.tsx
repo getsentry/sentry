@@ -172,7 +172,7 @@ describe('ProjectSymbolicationErrors', () => {
       initialRouterConfig,
     });
 
-    expect(screen.getByText('Page Not Found')).toBeInTheDocument();
+    expect(screen.getByText('404 — Page not found.')).toBeInTheDocument();
     expect(screen.queryByText('Symbolication Errors')).not.toBeInTheDocument();
   });
 });

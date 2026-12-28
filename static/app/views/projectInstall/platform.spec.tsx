@@ -141,7 +141,7 @@ describe('ProjectInstallPlatform', () => {
       {organization}
     );
 
-    expect(await screen.findByText('Page Not Found')).toBeInTheDocument();
+    expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
   });
 
   it('should display info for a non-supported platform', async () => {
