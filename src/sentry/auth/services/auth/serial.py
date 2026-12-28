@@ -8,7 +8,7 @@ from sentry.auth.services.auth import (
     RpcAuthProviderFlags,
 )
 from sentry.models.apikey import ApiKey
-from sentry.models.apiorganizationgrant import get_organization_grants
+from sentry.models.apiorganizationgrant import get_organization_access
 from sentry.models.apitoken import ApiToken
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authidentityreplica import AuthIdentityReplica
@@ -81,7 +81,7 @@ def serialize_api_key(ak: ApiKey) -> RpcApiKey:
 
 
 def serialize_api_token(at: ApiToken) -> RpcApiToken:
-    grants = get_organization_grants(at)
+    organization_access = get_organization_access(at)
     return RpcApiToken(
         id=at.id,
         user_id=at.user_id,
@@ -94,8 +94,6 @@ def serialize_api_token(at: ApiToken) -> RpcApiToken:
         expires_at=at.expires_at,
         allowed_origins=list(at.get_allowed_origins()),
         scope_list=at.get_scopes(),
-        organization_ids=(None if grants is None else [grant.organization_id for grant in grants]),
-        sso_identity_ids=[
-            grant.sso_identity_id for grant in grants or () if grant.sso_identity_id is not None
-        ],
+        organization_ids=organization_access.organization_ids,
+        sso_identity_ids=organization_access.sso_identity_ids,
     )

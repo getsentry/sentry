@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from django.db import models
 from django.db.models import Q
@@ -54,6 +54,26 @@ class ApiOrganizationGrant(DefaultFieldsModel):
         ]
 
     __repr__ = sane_repr("api_token_id", "api_authorization_id", "organization_id")
+
+
+class OrganizationAccess(NamedTuple):
+    """The organizations a token may access, in the form its copies in the cells have."""
+
+    # None means all of its user's, empty means none.
+    organization_ids: list[int] | None
+    sso_identity_ids: list[int]
+
+
+def get_organization_access(token: ApiToken) -> OrganizationAccess:
+    grants = get_organization_grants(token)
+    if grants is None:
+        return OrganizationAccess(organization_ids=None, sso_identity_ids=[])
+    return OrganizationAccess(
+        organization_ids=[grant.organization_id for grant in grants],
+        sso_identity_ids=[
+            grant.sso_identity_id for grant in grants if grant.sso_identity_id is not None
+        ],
+    )
 
 
 def get_organization_grants(token: ApiToken) -> list[ApiOrganizationGrant] | None:

@@ -17,6 +17,7 @@ from sentry.api.exceptions import (
     SuperuserRequired,
     TwoFactorRequired,
 )
+from sentry.api.helpers.token_organizations import get_token_organization_error
 from sentry.auth import access
 from sentry.auth.deprecated_scope_translation import record_deprecated_scope_translation
 from sentry.auth.principal import acting_user_id, has_user
@@ -257,6 +258,9 @@ class SentryPermission(ScopedPermission):
                     auth=agent_auth, rpc_user_org_context=org_context
                 )
             elif has_user(request.user):
+                token_error = get_token_organization_error(request.auth, org_context)
+                if token_error is not None:
+                    raise token_error
                 request.access = access.from_request_org_and_scopes(
                     request=request,
                     rpc_user_org_context=org_context,
