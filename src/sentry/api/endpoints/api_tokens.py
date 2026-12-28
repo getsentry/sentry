@@ -23,6 +23,7 @@ from sentry.api.helpers.token_organization_selection import (
     TokenOrganizationIdsField,
     are_token_organizations_enabled,
     check_organization_selection,
+    lock_added_memberships,
     require_recent_sign_in,
     save_token_organizations,
 )
@@ -172,6 +173,8 @@ class ApiTokensEndpoint(Endpoint):
                 # when replication fails. The outbox_context is just to flag
                 # that this is an outbox-producing operation.
                 with outbox_context(transaction.atomic(router.db_for_write(ApiToken))):
+                    if selection is not None:
+                        lock_added_memberships(user.id, selection)
                     token = ApiToken.objects.create(
                         user_id=user.id,
                         name=result.get("name", None),

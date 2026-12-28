@@ -1,10 +1,25 @@
 import time
+from collections.abc import Callable
+from functools import partial
+from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
 from django.core import mail
+from django.db import close_old_connections, router, transaction
 from django.utils import timezone
 
+from sentry.api.helpers.token_organization_selection import (
+    OrganizationSelection,
+    check_organization_selection,
+    lock_added_memberships,
+    save_token_organizations,
+)
 from sentry.hybridcloud.models import ApiTokenReplica
+from sentry.hybridcloud.models.outbox import outbox_context
+from sentry.hybridcloud.services.organizationmember_mapping import (
+    organizationmember_mapping_service,
+)
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
@@ -14,13 +29,15 @@ from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
+from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.silo.base import SiloMode
-from sentry.testutils.cases import APITestCase
+from sentry.testutils.cases import APITestCase, TransactionTestCase
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.types.token import AuthTokenType
 from sentry.utils.auth import AUTH_TIME_SESSION_KEY
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 
 class TokenOrganizationsTestCase(APITestCase):
@@ -278,6 +295,28 @@ class EditTokenOrganizationsTest(TokenOrganizationsTestCase):
 
         self.assert_organizations(token)
 
+    @override_options({"api.token-organizations.enabled": True})
+    def test_rejects_an_organization_the_user_leaves_meanwhile(self) -> None:
+        token = self.create_token(self.first)
+
+        def leave_after_check(*args: Any, **kwargs: Any) -> OrganizationSelection:
+            selection = check_organization_selection(*args, **kwargs)
+            OrganizationMemberMapping.objects.filter(
+                organization_id=self.second.id, user_id=self.member.id
+            ).delete()
+            return selection
+
+        with patch(
+            "sentry.api.endpoints.api_token_details.check_organization_selection",
+            side_effect=leave_after_check,
+        ):
+            response = self.get_error_response(
+                token.id, organizationIds=[self.first.id, self.second.id], status_code=400
+            )
+
+        assert "organizationIds" in response.data
+        assert token.organization_ids == [self.first.id]
+
     def test_requires_a_field(self) -> None:
         response = self.get_error_response(self.create_token().id, status_code=400)
         assert response.data == {"name": ["This field is required."]}
@@ -338,3 +377,53 @@ class LeaveOrganizationTest(TokenOrganizationsTestCase):
             duplicate.merge_to(self.member)
 
         assert ApiTokenOrganization.objects.get(api_token=token).organization_id == self.first.id
+
+
+@control_silo_test
+class ConcurrentTokenEditTest(TransactionTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.first = self.create_organization(owner=self.user)
+        self.token = ApiToken.objects.create(user=self.user, all_organizations=False)
+
+    def run_during_edit(self, func: Callable[[], object]) -> None:
+        """Start `func` while an edit that adds an organization isn't committed yet."""
+
+        def run() -> None:
+            close_old_connections()
+            try:
+                func()
+            finally:
+                close_old_connections()
+
+        selection = OrganizationSelection(kept=frozenset(), added=frozenset({self.first.id}))
+        with ContextPropagatingThreadPoolExecutor(max_workers=1) as executor:
+            with outbox_context(transaction.atomic(router.db_for_write(ApiToken)), flush=False):
+                lock_added_memberships(self.user.id, selection)
+                token = ApiToken.objects.select_for_update().get(id=self.token.id)
+                save_token_organizations(token, selection)
+                future = executor.submit(run)
+                with pytest.raises(TimeoutError):
+                    future.result(timeout=1)
+            future.result(timeout=10)
+
+    def test_deletes_a_token_being_edited(self) -> None:
+        self.run_during_edit(self.token.delete)
+
+        assert not ApiToken.objects.filter(id=self.token.id).exists()
+
+    def test_leaving_takes_an_organization_being_added(self) -> None:
+        mapping = OrganizationMemberMapping.objects.get(
+            organization_id=self.first.id, user_id=self.user.id
+        )
+        assert mapping.organizationmember_id is not None
+
+        self.run_during_edit(
+            partial(
+                organizationmember_mapping_service.delete,
+                organization_id=self.first.id,
+                organizationmember_id=mapping.organizationmember_id,
+            )
+        )
+
+        assert self.token.organization_ids == []

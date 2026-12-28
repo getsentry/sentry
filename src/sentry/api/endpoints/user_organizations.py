@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
+from sentry.api.helpers.token_organizations import get_request_organization_ids
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.organization import OrganizationSummarySerializerResponse
@@ -62,6 +63,9 @@ class UserOrganizationsEndpoint(RegionSiloUserEndpoint):
         Return a list of organizations that the given user is a member of.
         """
         queryset = Organization.objects.get_for_user_ids({user.id})
+        organization_ids = get_request_organization_ids(request)
+        if organization_ids is not None:
+            queryset = queryset.filter(id__in=organization_ids)
 
         query = request.GET.get("query")
         if query:

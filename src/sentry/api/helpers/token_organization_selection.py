@@ -12,6 +12,7 @@ from rest_framework.request import Request
 from sentry import options
 from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import RecentSignInRequired, SsoRequired, get_sso_login_url
+from sentry.api.helpers.token_organizations import get_request_organization_ids
 from sentry.auth.principal import require_user
 from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
@@ -20,6 +21,7 @@ from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganizat
 from sentry.models.apitoken import ApiToken
 from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.models.authprovider import AuthProvider
+from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.organizations.services.organization import RpcOrganization, organization_service
 from sentry.users.services.user.service import user_service
 from sentry.utils.auth import AUTH_TIME_SESSION_KEY, has_completed_sso
@@ -56,6 +58,13 @@ class OrganizationSelection:
 
     kept: frozenset[int]
     added: frozenset[int]
+
+
+class NotAMember(serializers.ValidationError):
+    def __init__(self) -> None:
+        super().__init__(
+            {"organizationIds": ["You aren't a member of one of these organizations."]}
+        )
 
 
 class TokenOrganizationIdsField(serializers.ListField):
@@ -99,6 +108,9 @@ def _get_required_sso(
 def get_token_organization_options(request: Request) -> list[OrganizationOption]:
     user_id = require_user(request).id
     organizations = user_service.get_organizations(user_id=user_id, only_visible=True)
+    request_organization_ids = get_request_organization_ids(request)
+    if request_organization_ids is not None:
+        organizations = [org for org in organizations if org.id in request_organization_ids]
     required_sso = _get_required_sso(request, user_id, {org.id for org in organizations})
 
     def get_login_url(organization_id: int) -> str | None:
@@ -130,9 +142,7 @@ def check_organization_selection(
         org.id for org in user_service.get_organizations(user_id=user_id, only_visible=True)
     }
     if not chosen <= member_of:
-        raise serializers.ValidationError(
-            {"organizationIds": ["You aren't a member of one of these organizations."]}
-        )
+        raise NotAMember
 
     kept = chosen.intersection(current_ids)
     added = chosen - kept
@@ -145,6 +155,24 @@ def check_organization_selection(
     if added:
         require_recent_sign_in(request)
     return OrganizationSelection(kept=kept, added=added)
+
+
+def lock_added_memberships(user_id: int, selection: OrganizationSelection) -> None:
+    """
+    Check again that the user is in the organizations they add, and keep them from leaving one
+    until the transaction ends. Otherwise the token could keep an organization they just left.
+
+    Call it before locking the token or authorization, which is the order that removing a
+    member uses.
+    """
+    member_of = set(
+        OrganizationMemberMapping.objects.select_for_update()
+        .filter(user_id=user_id, organization_id__in=selection.added)
+        .order_by("id")
+        .values_list("organization_id", flat=True)
+    )
+    if not selection.added <= member_of:
+        raise NotAMember
 
 
 def get_organization_names(user_id: int, organization_ids: Collection[int]) -> list[str]:
