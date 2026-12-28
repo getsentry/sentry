@@ -18,6 +18,7 @@ import {toast} from '@sentry/scraps/toast';
 import {Client} from 'sentry/api';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {unreachable} from 'sentry/utils/unreachable';
 
@@ -178,21 +179,6 @@ function buildAsyncSelectQuery(
   dynamicFieldValues?: Record<string, unknown>
 ): Record<string, unknown> {
   return {...dynamicFieldValues, field: fieldName, query};
-}
-
-/**
- * Put the known options of the selected values first when `options` lacks them.
- */
-function addSelectedOptions(
-  options: Array<SelectValue<JsonFormAdapterChoiceValue>>,
-  knownOptions: Array<SelectValue<JsonFormAdapterChoiceValue>>,
-  selectedValues: JsonFormAdapterChoiceValue[]
-): Array<SelectValue<JsonFormAdapterChoiceValue>> {
-  const missingOptions = knownOptions.filter(
-    ({value}) =>
-      selectedValues.includes(value) && !options.some(option => option.value === value)
-  );
-  return missingOptions.length > 0 ? [...missingOptions, ...options] : options;
 }
 
 function hasFieldValue(value: unknown): boolean {
@@ -445,17 +431,6 @@ export function BackendJsonSubmitForm({
                               }
                               return results;
                             },
-                            // The prefetched page can lack the selected option, such as a
-                            // saved default. Without it the select looks empty but still
-                            // submits the value.
-                            select: options =>
-                              debouncedInput
-                                ? options
-                                : addSelectedOptions(
-                                    options,
-                                    staticOptions,
-                                    multipleValue
-                                  ),
                             staleTime: 30_000,
                           });
                         }) satisfies AsyncSelectQueryOptionsFactory;
@@ -476,6 +451,8 @@ export function BackendJsonSubmitForm({
                                 }
                                 disabled={disabledProp}
                                 queryOptions={asyncQueryOptions}
+                                knownOptions={staticOptions}
+                                getErrorMessage={getRequestErrorUserMessage}
                               />
                             </fieldApi.Layout.Stack>
                           );
@@ -497,6 +474,8 @@ export function BackendJsonSubmitForm({
                                 }
                                 disabled={disabledProp}
                                 queryOptions={asyncQueryOptions}
+                                knownOptions={staticOptions}
+                                getErrorMessage={getRequestErrorUserMessage}
                               />
                             ) : (
                               <fieldApi.SelectAsync
@@ -510,6 +489,8 @@ export function BackendJsonSubmitForm({
                                 }
                                 disabled={disabledProp}
                                 queryOptions={asyncQueryOptions}
+                                knownOptions={staticOptions}
+                                getErrorMessage={getRequestErrorUserMessage}
                               />
                             )}
                           </fieldApi.Layout.Stack>
