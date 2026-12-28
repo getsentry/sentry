@@ -117,7 +117,9 @@ function BaseDateRange({
   // so when you pick Jan 1 the time becomes Jan 1 @ 23:59:59,
   // (or really, Jan 2 @ 00:00:00 - 1 second), while the start time is at 00:00
   const today = getInternalDate(now, utc);
+  // The calendar uses days in the system timezone, so don't subtract in the user's timezone
   const minDate = moment(today)
+    .local()
     .subtract(maxPickableDays - 1, 'days')
     .toDate();
 
