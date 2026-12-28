@@ -492,11 +492,14 @@ def persist_authorization(
 
 
 def revoke_authorization(
-    user_id: int, application_id: int, organization_id: int | None
+    user_id: int, application_id: int, *, scoping_organization_id: int | None
 ) -> set[int]:
     """
     Remove a user's authorization of an application, its tokens, and the codes that could
     still be exchanged for one. Returns the IDs of the deleted tokens.
+
+    `scoping_organization_id` is the one organization that the authorization is limited to.
+    It is None for apps without org-level access, whose authorization covers the whole account.
 
     Run it in a transaction, so that a failure can't leave some of them behind.
     """
@@ -504,12 +507,14 @@ def revoke_authorization(
     # token from that exchange is visible below.
     for model in (ApiGrant, ApiDeviceCode, ApiSetupCode, ApiAuthorization):
         model.objects.filter(
-            user_id=user_id, application_id=application_id, organization_id=organization_id
+            user_id=user_id, application_id=application_id, organization_id=scoping_organization_id
         ).delete()
 
     deleted = set()
     for token in ApiToken.objects.filter(
-        user_id=user_id, application_id=application_id, scoping_organization_id=organization_id
+        user_id=user_id,
+        application_id=application_id,
+        scoping_organization_id=scoping_organization_id,
     ):
         deleted.add(token.id)
         token.delete()
