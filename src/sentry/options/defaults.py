@@ -295,24 +295,11 @@ register(
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Personal tokens that can be created per UTC day by one user, from one IP address, and by
-# the members of one organization. 0 turns that limit off.
+# Personal tokens that can be created from one IP address per UTC day. 0 turns the limit off.
 register(
-    "api.personal-token-create.daily-limit.user",
-    type=Int,
-    default=10,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "api.personal-token-create.daily-limit.ip",
+    "api.rate-limit.personal-token-create",
     type=Int,
     default=20,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "api.personal-token-create.daily-limit.organization",
-    type=Int,
-    default=50,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

@@ -215,15 +215,9 @@ class ApiTokensCreateTest(APITestCase):
 class ApiTokensCreateRateLimitTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
-        limits = override_options(
-            {
-                "api.personal-token-create.daily-limit.user": 2,
-                "api.personal-token-create.daily-limit.ip": 3,
-                "api.personal-token-create.daily-limit.organization": 4,
-            }
-        )
-        limits.__enter__()
-        self.addCleanup(limits.__exit__, None, None, None)
+        limit = override_options({"api.rate-limit.personal-token-create": 2})
+        limit.__enter__()
+        self.addCleanup(limit.__exit__, None, None, None)
 
     def create_token(self, user: User, ip_address: str, scope: str = "event:read") -> int:
         self.login_as(user)
@@ -232,59 +226,24 @@ class ApiTokensCreateRateLimitTest(APITestCase):
         )
         return response.status_code
 
-    def test_user_limit(self) -> None:
+    def test_limit_is_per_ip(self) -> None:
         user = self.create_user()
-
+        assert self.create_token(self.create_user(), "192.0.2.1") == 201
         assert self.create_token(user, "192.0.2.1") == 201
+        assert self.create_token(user, "192.0.2.1") == 429
+        assert ApiToken.objects.filter(user=user).count() == 1
+
         assert self.create_token(user, "192.0.2.2") == 201
-        assert self.create_token(user, "192.0.2.3") == 429
-        assert ApiToken.objects.filter(user=user).count() == 2
 
-        assert self.create_token(self.create_user(), "192.0.2.3") == 201
-
-    def test_limit_resets_after_window(self) -> None:
+    def test_limit_resets_each_day(self) -> None:
         user = self.create_user()
         for _ in range(2):
             assert self.create_token(user, "192.0.2.1") == 201
-        assert self.create_token(user, "192.0.2.1") == 429
 
         with freeze_time("2025-01-01 23:59:00"):
             assert self.create_token(user, "192.0.2.1") == 429
         with freeze_time("2025-01-02 00:00:00"):
             assert self.create_token(user, "192.0.2.1") == 201
-
-    def test_ip_limit(self) -> None:
-        for _ in range(3):
-            assert self.create_token(self.create_user(), "192.0.2.1") == 201
-
-        user = self.create_user()
-        assert self.create_token(user, "192.0.2.1") == 429
-        assert self.create_token(user, "192.0.2.2") == 201
-
-    def test_organization_limit(self) -> None:
-        organization = self.create_organization()
-        members = [self.create_user() for _ in range(5)]
-        for member in members:
-            self.create_member(organization=organization, user=member)
-
-        for index, member in enumerate(members[:4]):
-            assert self.create_token(member, f"192.0.2.{index}") == 201
-        assert self.create_token(members[4], "192.0.2.4") == 429
-
-        assert self.create_token(self.create_user(), "192.0.2.5") == 201
-
-    def test_user_over_limit_does_not_use_up_organization_limit(self) -> None:
-        organization = self.create_organization()
-        user, other = self.create_user(), self.create_user()
-        self.create_member(organization=organization, user=user)
-        self.create_member(organization=organization, user=other)
-
-        for _ in range(2):
-            assert self.create_token(user, "192.0.2.1") == 201
-        for _ in range(3):
-            assert self.create_token(user, "192.0.2.1") == 429
-
-        assert self.create_token(other, "192.0.2.2") == 201
 
     def test_invalid_request_is_not_counted(self) -> None:
         user = self.create_user()
@@ -295,34 +254,22 @@ class ApiTokensCreateRateLimitTest(APITestCase):
 
     def test_zero_turns_limit_off(self) -> None:
         user = self.create_user()
-        with override_options({"api.personal-token-create.daily-limit.user": 0}):
+        with override_options({"api.rate-limit.personal-token-create": 0}):
             for _ in range(3):
                 assert self.create_token(user, "192.0.2.1") == 201
 
     def test_exceeded_limit_is_logged(self) -> None:
-        organization = self.create_organization()
-        members = [self.create_user() for _ in range(5)]
-        for member in members:
-            self.create_member(organization=organization, user=member)
-        for index, member in enumerate(members[:4]):
-            assert self.create_token(member, f"192.0.2.{index}") == 201
+        user = self.create_user()
+        for _ in range(2):
+            assert self.create_token(user, "192.0.2.1") == 201
 
         with self.assertLogs("sentry.security", level="INFO") as logs:
-            assert self.create_token(members[4], "192.0.2.4") == 429
+            assert self.create_token(user, "192.0.2.1") == 429
 
         (record,) = logs.records
         assert record.getMessage() == "user.api-token-rate-limited"
-        logged = {
-            key: record.__dict__[key]
-            for key in ("user_id", "ip_address", "limit_scope", "limit", "organization_id")
-        }
-        assert logged == {
-            "user_id": members[4].id,
-            "ip_address": "192.0.2.4",
-            "limit_scope": "organization",
-            "limit": 4,
-            "organization_id": organization.id,
-        }
+        assert record.__dict__["user_id"] == user.id
+        assert record.__dict__["ip_address"] == "192.0.2.1"
 
 
 @control_silo_test

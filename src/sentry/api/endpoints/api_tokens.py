@@ -49,27 +49,11 @@ def can_use_scope_bundles(user: User) -> bool:
     )
 
 
-def get_exceeded_creation_limit(user_id: int, ip_address: str) -> dict[str, int | str] | None:
-    """Count one token creation and return the daily limit it goes over, for the security log."""
-    limits: list[tuple[str, int | str]] = [("user", user_id), ("ip", ip_address)]
-    # A personal token works in every organization its owner belongs to, so it counts
-    # against each of them.
-    limits.extend(
-        ("organization", organization.id)
-        for organization in user_service.get_organizations(user_id=user_id)
+def is_creation_rate_limited(ip_address: str) -> bool:
+    limit = options.get("api.rate-limit.personal-token-create")
+    return bool(limit) and ratelimits.backend.is_limited(
+        f"api-token-create:ip:{ip_address}", limit=limit, window=CREATE_RATE_LIMIT_WINDOW
     )
-    # Stops at the first limit reached, so a user over their own limit can't use up
-    # their organization's.
-    for scope, identifier in limits:
-        limit = options.get(f"api.personal-token-create.daily-limit.{scope}")
-        if limit and ratelimits.backend.is_limited(
-            f"api-token-create:{scope}:{identifier}", limit=limit, window=CREATE_RATE_LIMIT_WINDOW
-        ):
-            exceeded: dict[str, int | str] = {"limit_scope": scope, "limit": limit}
-            if scope == "organization":
-                exceeded["organization_id"] = identifier
-            return exceeded
-    return None
 
 
 class ApiTokenSerializer(serializers.Serializer):
@@ -140,19 +124,18 @@ class ApiTokensEndpoint(Endpoint):
         if serializer.is_valid():
             result = serializer.validated_data
 
-            exceeded_limit = get_exceeded_creation_limit(user.id, request.META["REMOTE_ADDR"])
-            if exceeded_limit is not None:
+            ip_address = request.META["REMOTE_ADDR"]
+            if is_creation_rate_limited(ip_address):
                 capture_security_activity(
                     account=user,
                     type="api-token-rate-limited",
                     actor=user,
-                    ip_address=request.META["REMOTE_ADDR"],
-                    context=exceeded_limit,
+                    ip_address=ip_address,
                     send_email=False,
                 )
                 return Response(
                     {
-                        "detail": "Too many personal tokens were created today. Try again tomorrow, or use an existing token."
+                        "detail": "Too many personal tokens were created from your network today. Try again tomorrow, or use an existing token."
                     },
                     status=429,
                 )
@@ -187,7 +170,7 @@ class ApiTokensEndpoint(Endpoint):
                 account=user,
                 type="api-token-generated",
                 actor=user,
-                ip_address=request.META["REMOTE_ADDR"],
+                ip_address=ip_address,
                 context={},
                 send_email=True,
             )
