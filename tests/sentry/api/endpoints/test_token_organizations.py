@@ -325,3 +325,15 @@ class LeaveOrganizationTest(TokenOrganizationsTestCase):
         with assume_test_silo_mode(SiloMode.CELL):
             replica = ApiTokenReplica.objects.get(apitoken_id=app_token.id)
         assert replica.organization_ids == [self.second.id]
+
+    def test_removing_the_user_takes_the_organization_from_tokens(self) -> None:
+        token = self.create_token(self.first, self.second)
+
+        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
+            member = OrganizationMember.objects.get(
+                organization_id=self.first.id, user_id=self.member.id
+            )
+            member.remove_user()
+            member.save()
+
+        self.assert_organizations(token, self.second)

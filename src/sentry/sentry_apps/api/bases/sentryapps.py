@@ -14,8 +14,12 @@ from sentry_sdk import Scope
 from sentry import options
 from sentry.api.authentication import ClientIdSecretAuthentication, JWTClientSecretAuthentication
 from sentry.api.base import Endpoint
-from sentry.api.exceptions import SsoRequired, TokenOrganizationRequired
-from sentry.api.helpers.token_organizations import get_token_organization_ids
+from sentry.api.exceptions import (
+    SsoRequired,
+    TokenOrganizationRequired,
+    ViewerContextOrganizationMismatch,
+)
+from sentry.api.helpers.token_organizations import get_request_organization_ids
 from sentry.api.permissions import SentryPermission, StaffPermissionMixin
 from sentry.auth import access
 from sentry.auth.principal import acting_user_id, is_acting_user, require_user
@@ -83,7 +87,7 @@ def meets_sso_requirement(request: Request, organization: RpcUserOrganizationCon
     original_access = request.access
     try:
         SentryPermission().determine_access(request, organization)
-    except (SsoRequired, TokenOrganizationRequired):
+    except (SsoRequired, TokenOrganizationRequired, ViewerContextOrganizationMismatch):
         return False
     finally:
         request.access = original_access
@@ -305,7 +309,7 @@ class SentryAppPermission(SentryPermission):
         is_public_read = sentry_app.is_published and request.method == "GET"
         try:
             self.determine_access(request, owner_app)
-        except (SsoRequired, TokenOrganizationRequired):
+        except (SsoRequired, TokenOrganizationRequired, ViewerContextOrganizationMismatch):
             if not is_public_read:
                 raise
             # Anyone can read a published app, so a member who has not completed SSO, or
@@ -326,7 +330,7 @@ class SentryAppPermission(SentryPermission):
         # if app is unpublished, user must be in the Org who owns the app.
         if not sentry_app.is_published and not is_owner_service_account:
             if not any(sentry_app.owner_id == org.id for org in organizations):
-                token_organization_ids = get_token_organization_ids(request.auth)
+                token_organization_ids = get_request_organization_ids(request)
                 raise SentryAppError(
                     message="User must be in the app owner's organization for unpublished apps",
                     status_code=403,

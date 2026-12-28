@@ -10,8 +10,8 @@ from sentry.api.bases.project import ProjectPermission
 from sentry.api.exceptions import SsoRequired
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.token_organizations import (
+    get_request_organization_ids,
     get_token_organization_error,
-    get_token_organization_ids,
 )
 from sentry.api.paginator import DateTimePaginator
 from sentry.api.serializers import ProjectWithOrganizationSerializer, serialize
@@ -65,11 +65,11 @@ class ProjectIndexEndpoint(Endpoint):
 
     @staticmethod
     def _get_token_organization_ids(request: Request) -> list[int]:
-        """The organizations a limited token reaches now, given their SSO rules."""
+        """The organizations a limited request reaches now, given their SSO rules."""
         user_id = require_user(request).id
         # Only this cell's organizations, since the others would each need a cross-cell call.
         organization_ids = Organization.objects.filter(
-            id__in=get_token_organization_ids(request.auth) or (), member_set__user_id=user_id
+            id__in=get_request_organization_ids(request) or (), member_set__user_id=user_id
         ).values_list("id", flat=True)
         contexts = [
             organization_service.get_access_context(
@@ -154,7 +154,7 @@ class ProjectIndexEndpoint(Endpoint):
                     if str(organization.id) == org_id_filter:
                         raise SsoRequired(organization=organization, request=request)
                 queryset = queryset.exclude(organization__in=needs_sso)
-            elif get_token_organization_ids(request.auth) is not None:
+            elif get_request_organization_ids(request) is not None:
                 queryset = queryset.filter(
                     organization_id__in=self._get_token_organization_ids(request)
                 )
