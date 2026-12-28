@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -112,8 +112,10 @@ export default function ConversationDetailPage() {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [organization, conversationId]);
 
+  const viewRef = useRef<HTMLDivElement>(null);
   const handleSelectSpan = useCallback(
     (spanId: string, message?: MessageBubble) => {
+      viewRef.current?.scrollIntoView({block: 'end', behavior: 'smooth'});
       setQueryState({spanId, message: message ?? null, focusedTool: null});
     },
     [setQueryState]
@@ -156,7 +158,14 @@ export default function ConversationDetailPage() {
         hasMoreSpans={hasNextPage}
         isLoading={isInitialLoading}
       />
-      <Stack flex={1} minHeight="0" overflow="hidden" padding="xl" gap="xl">
+      <Stack
+        ref={viewRef}
+        flex={1}
+        minHeight={{zero: '640px', '2xl': '0'}}
+        overflow="hidden"
+        padding="xl"
+        gap="xl"
+      >
         <Flex flexShrink={0} align="center" justify="between" gap="md">
           {isDefaultTabPending ? (
             <Placeholder width="180px" height="32px" />

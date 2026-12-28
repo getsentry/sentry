@@ -1,6 +1,6 @@
 import type React from 'react';
 
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack, useResponsivePropValue} from '@sentry/scraps/layout';
 import {SplitPanel} from '@sentry/scraps/splitPanel';
 
 import {useDimensions} from 'sentry/utils/useDimensions';
@@ -171,15 +171,17 @@ function MeasuredContentSplit({
     SPLIT_LAYOUT_STORAGE_KEY,
     MAX_CONTENT_WIDTH
   );
+  const contentMinSize = useResponsivePropValue({zero: 160, '2xl': CONTENT_MIN_WIDTH});
+  const detailMinSize = useResponsivePropValue({zero: 320, '2xl': DETAIL_MIN_WIDTH});
 
   return (
     <SplitPanel
       orientation={{zero: 'vertical', '2xl': 'horizontal'}}
       defaultSize={MAX_CONTENT_WIDTH}
       initialSize={storedSize}
-      minSize={CONTENT_MIN_WIDTH}
+      minSize={contentMinSize}
       maxSize={MAX_CONTENT_WIDTH}
-      fillMinSize={DETAIL_MIN_WIDTH}
+      fillMinSize={detailMinSize}
       onResizeEnd={({endSize}) => setStoredSize(endSize)}
       sized={
         <Stack
