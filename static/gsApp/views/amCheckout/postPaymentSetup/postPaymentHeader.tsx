@@ -15,7 +15,7 @@ interface PostPaymentHeaderProps {
 
 export function PostPaymentHeader({actions}: PostPaymentHeaderProps) {
   return (
-    <Stack as="header" align="center" padding="0 2xl 2xl">
+    <Stack as="header" align="center" padding="0 2xl 2xl" edgeGutter="2xl">
       <Container height={HEADER_TOP_SPACE} />
       <Flex
         width="100%"
