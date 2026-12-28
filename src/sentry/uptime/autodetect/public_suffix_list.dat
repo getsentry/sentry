@@ -5,8 +5,8 @@
 // Please pull this list from, and only from https://publicsuffix.org/list/public_suffix_list.dat,
 // rather than any other VCS sites. Pulling from any other URL is not guaranteed to be supported.
 
-// VERSION: 2026-12-13_18-26-49_UTC
-// COMMIT: 52389f110536e0a394bb64e93ed532183506f2da
+// VERSION: 2026-12-23_14-22-00_UTC
+// COMMIT: fb7b2f6c14cfb03225337305b59adbc9a0fadc1e
 
 // Instructions on pulling and using this list can be found at https://publicsuffix.org/list/.
 
@@ -11369,6 +11369,10 @@ edgekey-staging.net
 edgesuite.net
 edgesuite-staging.net
 
+// Akuru Pty Ltd : https://onakuru.app/
+// Submitted by Akuru Security Team <security@onakuru.app>
+onakuru.app
+
 // alboto.ca : http://alboto.ca
 // Submitted by Anton Avramov <avramov@alboto.ca>
 barsy.ca
@@ -12417,9 +12421,17 @@ cdn.amba.host
 fn.amba.host
 go.amba.host
 
+// Amp : https://app.withamp.dev/
+// Submitted by Amp <security@withamp.dev>
+withamp.app
+
 // Amp Frontier Corporation : https://ampcode.com/
 // Submitted by Quinn Slack <security@ampcode.com>
 onamp.dev
+
+// amp.pr : https://amp.pr
+// Submitted by adminamppr <hostmaster@amp.pr>
+amp.pr
 
 // Anomaly : https://opencode.ai
 // Submitted by Dax Raad <security@anoma.ly>
@@ -12893,6 +12905,10 @@ cloudzyro.app
 // Submitted by Patrick Nielsen <patrick@clovyr.io>
 wnext.app
 
+// Clusterz : https://clusterz.eu
+// Submitted by Frank Mogbuk <contact@clusterz.eu>
+clusterz.app
+
 // CNPY : https://cnpy.gdn
 // Submitted by Angelo Gladding <angelo@lahacker.net>
 cnpy.gdn
@@ -12907,6 +12923,10 @@ co.ca
 // co.com Registry, LLC : https://registry.co.com
 // Submitted by Gavin Brown <gavin.brown@centralnic.com>
 co.com
+
+// Codara Solutions SL : https://codaracloud.com/
+// Submitted by Codara Cloud Team <cloud@codaracloud.com>
+codara.cloud
 
 // Code For Host Inc Ltd : https://codeforhost.com
 // Submitted by Mehedi Hasan <support@codeforhost.com>
@@ -12994,6 +13014,10 @@ feste-ip.net
 knx-server.net
 static-access.net
 
+// Cosmic Rocks Ltd. : https://merka.space
+// Submitted by Cosmic Rocks Security <security@merka.space>
+merka.space
+
 // Craft Docs Ltd : https://www.craft.do/
 // Submitted by Zsombor Fuszenecker <security@craft.do>
 craft.me
@@ -13004,6 +13028,7 @@ realm.cz
 
 // Crescendo Lab : https://agentlab.cresclab.com/
 // Submitted by Crescendo Lab Security <security@agentlab.run>
+hosting.agentlab.page
 hosting.agentlab.run
 
 // CTFd : https://ctfd.io/
@@ -13013,6 +13038,10 @@ ctfd.io
 // Curia : https://curiabots.com
 // Submitted by Curia <psl@crbts.app>
 crbts.app
+
+// Cutvey LLC : https://cutveysites.com/
+// Submitted by Vipul Bindra <contact@cutvey.com>
+cutveysites.com
 
 // cyber_Folks S.A. : https://cyberfolks.pl
 // Submitted by Bartlomiej Kida <security@cyberfolks.pl>
@@ -13575,6 +13604,10 @@ v6.rocks
 // Submitted by Vladimir Dudr <info@e4you.cz>
 e4.cz
 
+// Earthmover : https://earthmover.io
+// Submitted by Samantha Hughes <security@earthmover.io>
+apps.arraylake.app
+
 // Easypanel : https://easypanel.io
 // Submitted by Andrei Canta <andrei@easypanel.io>
 easypanel.app
@@ -13960,10 +13993,15 @@ freedesktop.org
 pvf.cc
 kz.ci
 xyz.ci
+nl0.net
 
 // freemyip.com : https://freemyip.com
 // Submitted by Cadence <contact@freemyip.com>
 freemyip.com
+
+// FreeTZ : https://nic.tz.kg/
+// Submitted by FreeTZ Operations Team <admin@tz.kg>
+tz.kg
 
 // Fresha : https://www.fresha.com
 // Submitted by Fresha Security <security@fresha.com>
@@ -14066,6 +14104,10 @@ github.io
 // GitLab, Inc. : https://about.gitlab.com/
 // Submitted by Alex Hanselka <alex@gitlab.com>
 gitlab.io
+
+// Gitmoap : https://gitmoap.com/
+// Submitted by Kevin De Notariis <security@gitmoap.com>
+gitmoap.page
 
 // Gitplac.si : https://gitplac.si
 // Submitted by Aljaž Starc <me@aljaxus.eu>
@@ -14392,6 +14434,10 @@ ltd.ng
 ngo.ng
 plc.ng
 
+// Hostilo : https://hostilo.app/
+// Submitted by Hostilo Abuse Team <abuse@hostilo.page>
+hostilo.page
+
 // Hostinger : https://hostinger.com
 // Submitted by Valentinas Cirba <domains@hostinger.com>
 hstgr.cloud
@@ -14548,6 +14594,15 @@ iopsys.se
 // Submitted by Matthew Hardeman <mhardeman@ipifony.com>
 ipifony.net
 
+// Ipso Machina : https://ipsomachina.com/
+// Submitted by Pierre Carrier <contact@ipsomachina.com>
+preview.xmit.co
+xmit.dev
+madethis.site
+srv.us
+gh.srv.us
+gl.srv.us
+
 // IPv64.net : https://ipv64.net/
 // Submitted by Dennis Schröder <info@ipv64.net>
 home64.de
@@ -14641,7 +14696,6 @@ nordeste-idc.saveincloud.net
 j.scaleforce.net
 sdscloud.pl
 unicloud.pl
-mircloud.ru
 enscaled.sg
 jele.site
 jelastic.team
@@ -14715,6 +14769,10 @@ keenetic.link
 keenetic.name
 keenetic.pro
 
+// Keg Cloud : https://runkeg.com/keg-cloud.html
+// Submitted by Rahul Trikha <contact@runkeg.com>
+runkeg.dev
+
 // Kevin Service : https://kevsrv.me
 // Submitted by Kevin Service Team <cs@kevsrv.me>
 ae.kg
@@ -14732,6 +14790,10 @@ kiloapps.io
 // Submitted by Felipe Keller Braz <felipebraz@kinghost.com.br>
 kinghost.net
 uni5.net
+
+// Kleap Technologies SA : https://kleap.co
+// Submitted by Eliott Dupuy <security@kleap.io>
+kleap.io
 
 // Kliv : https://kliv.dev
 // Submitted by Anders Olsson <security@kliv.dev>
@@ -14779,6 +14841,11 @@ on-vapor.com
 // Submitted by eth.limo team <security@eth.limo>
 *.eth.limo
 *.eth.link
+
+// Layerbase, LLC : https://layerbase.com
+// Submitted by Layerbase Operations <ops@layerbase.com>
+layerbase.tech
+app.layerbase.tech
 
 // LCube - Professional hosting e.K. : https://www.lcube-webhosting.de
 // Submitted by Lars Laehn <info@lcube.de>
@@ -14844,9 +14911,17 @@ we.bs
 filegear-sg.me
 ggff.net
 
+// liveme : https://liveme.dev/
+// Submitted by liveme Security <security@liveme.page>
+liveme.page
+
 // Localcert : https://localcert.dev
 // Submitted by Lann Martin <security@localcert.dev>
 *.user.localcert.dev
+
+// localhost.cc : https://localhost.cc/
+// Submitted by localhost.cc Team <security@localhost.cc>
+localhost.cc
 
 // Localtonet : https://localtonet.com/
 // Submitted by Burak Isleyici <support@localtonet.com>
@@ -14877,6 +14952,11 @@ lohmus.me
 // Loop32 : https://loop32.com
 // Submitted by Loop32 Ltd <admin@loop32.com>
 *.loop32.app
+
+// Louped : https://louped.ai
+// Submitted by Tony Seets <security@louped.page>
+louped.dev
+louped.page
 
 // Lovable : https://lovable.dev
 // Submitted by Fabian Hedin <security@lovable.dev>
@@ -14969,6 +15049,10 @@ hb.cldmail.ru
 mailerpage.io
 subscribepage.io
 
+// MAJORISO Inc. : https://www.majoriso.com/
+// Submitted by MAJORISO Security <security@onmajoriso.com>
+onmajoriso.com
+
 // MathWorks : https://www.mathworks.com/
 // Submitted by Emily Reed <psl-maintainers@groups.mathworks.com>
 matlab.cloud
@@ -14979,6 +15063,10 @@ polyspace.com
 // May First - People Link : https://mayfirst.org/
 // Submitted by Jamie McClelland <info@mayfirst.org>
 mayfirst.info
+
+// Maze : https://maze.co/
+// Submitted by Karl Hepler <sre@maze.design>
+mazeusercontent.co
 
 // McHost : https://mchost.ru
 // Submitted by Evgeniy Subbotin <e.subbotin@mchost.ru>
@@ -14996,10 +15084,18 @@ mediatech.dev
 // Submitted by Michael Olson <molson@medicomhealth.com>
 hra.health
 
+// MEDO : https://appmedo.com
+// Submitted by MEDO <admin@medo.dev>
+appmedo.com
+
 // MedusaJS, Inc : https://medusajs.com/
 // Submitted by Stevche Radevski <engineering@medusajs.com>
 medusajs.app
 medusajs.site
+
+// meetsurge (Optimize Media LLC) : https://meetsurge.io
+// Submitted by meetsurge Security <security@meetsurge.page>
+meetsurge.page
 
 // Memset hosting : https://www.memset.com
 // Submitted by Tom Whitwell <domains@memset.com>
@@ -15032,6 +15128,10 @@ pub.atoms.world
 // Submitted by Pierre Carrier <pierre@meteor.com>
 meteorapp.com
 eu.meteorapp.com
+
+// Meticulous : https://www.meticulous.ai
+// Submitted by Meticulous Support Team <support@meticulous.ai>
+meticulous-preview.app
 
 // Michau Enterprises Limited : http://www.co.pl/
 co.pl
@@ -15162,6 +15262,10 @@ same-preview.com
 // Submitted by Robert Böttinger <r@minion.systems>
 csx.cc
 
+// Miovision : https://miovision.com/
+// Submitted by Miovision Security <security@miovisionusercontent.com>
+miovisionusercontent.com
+
 // Miren, Inc. : https://miren.dev
 // Submitted by Miren Product Team <team-product@miren.dev>
 miren.app
@@ -15242,6 +15346,10 @@ cust.retrosnub.co.uk
 // Nabu Casa : https://www.nabucasa.com
 // Submitted by Paulus Schoutsen <infra@nabucasa.com>
 ui.nabu.casa
+
+// NAKN Internet : https://nakn.jp
+// Submitted by NAKN Internet <security@nakn.jp>
+ndjp.net
 
 // nanou : https://nanou.ai/
 // Submitted by Caner Candan <security@nanou.page>
@@ -15577,6 +15685,10 @@ simplesite.pl
 123paginaweb.pt
 123minsida.se
 
+// One9x : https://one9x.com
+// Submitted by Raman Kumar <security@one9x.com>
+one9x.app
+
 // ONID : https://get.onid.ca
 // Submitted by ONID Engineering Team <psl@onid.ca>
 onid.ca
@@ -15604,9 +15716,11 @@ opencraft.hosting
 
 // OpenHost : https://registry.openhost.uk
 // Submitted by OpenHost Registry Team <support@openhost.uk>
+co.cv
 16-b.it
 32-b.it
 64-b.it
+pride.moe
 
 // OpenResearch GmbH : https://openresearch.com/
 // Submitted by Philipp Schmid <ops@openresearch.com>
@@ -15687,18 +15801,13 @@ pgfog.com
 gotpantheon.com
 pantheonsite.io
 
+// Path Systems : https://path.dev/
+// Submitted by Nagaraj <psl@path.dev>
+path.build
+
 // Paywhirl, Inc : https://paywhirl.com/
 // Submitted by Daniel Netzer <dan@paywhirl.com>
 *.paywhirl.com
-
-// pcarrier.ca Software Inc : https://pcarrier.ca/
-// Submitted by Pierre Carrier <pc@rrier.ca>
-*.xmit.co
-xmit.dev
-madethis.site
-srv.us
-gh.srv.us
-gl.srv.us
 
 // PDAT s.r.o. : https://www.pdat.cz/
 // Submitted by PDAT <security@pdat.cz>
@@ -15714,6 +15823,7 @@ pplx.app
 
 // Phron : https://phron.net
 // Submitted by Phron Security <security@phron.net>
+phronsandbox.com
 phronusercontent.com
 
 // Ping Identity : https://www.pingidentity.com
@@ -15747,6 +15857,14 @@ playcode.site
 // Submitted by Henning Pohl <infra@pley.com>
 pley.games
 
+// Plurabase : https://plurabase.com/
+// Submitted by Plurabase Security <abuse@plurabase.com>
+plurabase.app
+
+// Poehali : https://poehali.dev
+// Submitted by Daniil Iarotskii <abuse@poehali.dev>
+poehali.ws
+
 // Popcan : https://popcan.app/
 // Submitted by Jonas Danila <security@cans.page>
 cans.page
@@ -15773,6 +15891,10 @@ httpbin.org
 // prequalifyme.today : https://prequalifyme.today
 // Submitted by DeepakTiwari deepak@ivylead.io
 prequalifyme.today
+
+// PreviewShip : https://previewship.com
+// Submitted by PreviewShip Security <security@previewship.net>
+previewship.net
 
 // prgmr.com : https://prgmr.com/
 // Submitted by Sarah Newman <owner@prgmr.com>
@@ -15949,6 +16071,10 @@ rhcloud.com
 // Submitted by Andrew Farries <andrew.farries@red-gate.com>
 instances.spawn.cc
 
+// Redo : https://redo.com
+// Submitted by Redo Security <security@redo.com>
+apps.redo.cloud
+
 // Redpanda Data : https://redpanda.com
 // Submitted by Infrastructure Team <security@redpanda.com>
 *.clusters.rdpa.co
@@ -15989,6 +16115,10 @@ devices.resinstaging.io
 // Retool : https://retool.com
 // Submitted by Andrew Guan <security@retool.com>
 retool.app
+
+// Rigaway : https://rigaway.com/
+// Submitted by Rigaway <security@rigaway.com>
+rigaway.app
 
 // Riseup Networks : https://riseup.net
 // Submitted by Micah Anderson <micah@riseup.net>
@@ -16218,10 +16348,6 @@ gov.scot
 service.gov.scot
 mygov.scot
 
-// Scry Security : http://www.scrysec.com
-// Submitted by Shante Adam <shante@skyhat.io>
-scrysec.com
-
 // Scrypted : https://scrypted.app
 // Submitted by Koushik Dutta <public-suffix-list@scrypted.app>
 client.scrypted.io
@@ -16315,13 +16441,9 @@ wz.org
 // Submitted by Oliver Graebner <security@mo-siemens.io>
 mo-siemens.io
 
-// SinaAppEngine : http://sae.sina.com.cn/
-// Submitted by SinaAppEngine <saesupport@sinacloud.com>
-1kapp.com
-appchizi.com
-applinzi.com
-sinaapp.com
-vipsinaapp.com
+// Simular : https://simular.ai
+// Submitted by Simular Security <security@simularbox.app>
+simularbox.app
 
 // Siteleaf : https://www.siteleaf.com/
 // Submitted by Skylar Challand <support@siteleaf.com>
@@ -16475,6 +16597,10 @@ stackit.zone
 sryze.cc
 indevs.in
 
+// Stacks : https://stacks.design
+// Submitted by Jason Rai <security@onstacks.site>
+onstacks.site
+
 // Staclar : https://staclar.com
 // Submitted by Q Misell <q@staclar.com>
 // Submitted by Matthias Merkel <matthias.merkel@staclar.com>
@@ -16488,6 +16614,10 @@ staticrun.app
 // statichost.eu : https://www.statichost.eu
 // Submitted by Eric Selin <admin@statichost.eu>
 statichost.page
+
+// StatikCMS : https://statikcms.com
+// Submitted by Zonayed Ahmed <security@statikcms.app>
+statikcms.app
 
 // stereosense GmbH : https://www.involve.me
 // Submitted by Florian Burmann <publicsuffix@involve.me>
@@ -16719,6 +16849,7 @@ lima.zone
 
 // TransFur.io : https://www.transfur.io
 // Submitted by Aether <furry@org.digital>
+furry.biz
 xwx.me
 
 // TransIP : https://www.transip.nl
@@ -16767,6 +16898,10 @@ hk.org
 // Submitted by ITComdomains <to@it.com>
 it.com
 
+// uk.app : https://uk.app
+// Submitted by adminukapp <hostmaster@uk.app>
+uk.app
+
 // Umso Software Inc. : https://www.umso.com
 // Submitted by Alexis Taylor <security@umso.com>
 umso.co
@@ -16813,6 +16948,7 @@ bielsko.pl
 // Unrent : https://unrent.dev
 // Submitted by Unrent <security@mail.unrent.dev>
 unrent.page
+tun.unrent.page
 
 // urown.net : https://urown.net
 // Submitted by Hostmaster <hostmaster@urown.net>
@@ -16893,10 +17029,6 @@ voorloper.cloud
 // Submitted by Niels Maumenee <storage@vultr.com>
 *.vultrobjects.com
 
-// Waffle Computer Inc., Ltd. : https://docs.waffleinfo.com
-// Submitted by Masayuki Note <masa@blade.wafflecell.com>
-wafflecell.com
-
 // Walrus : https://walrus.xyz
 // Submitted by Max Spector <info@walrus.xyz>
 wal.app
@@ -16937,6 +17069,7 @@ wpsquared.site
 
 // WENTIAN : https://wwxx.uk
 // Submitted by WENTIAN maintainers <admin@wwxx.uk>
+kk5.uk
 wwxx.uk
 
 // Western Digital Technologies, Inc : https://www.wdc.com
@@ -17063,6 +17196,7 @@ xtooldevice.com
 
 // XVer Cloud : https://xver.cloud
 // Submitted by XVer Cloud <admin@xver.cloud>
+bkk1.xverstorage.com
 *.xver.run
 
 // Yandex.Cloud LLC : https://cloud.yandex.com
@@ -17140,7 +17274,6 @@ zite.so
 // Zone.ID: https://zone.id
 // Submitted by Gx1.org <security@gx1.org>
 zone.id
-nett.to
 
 // ZoneABC : https://zoneabc.net
 // Submitted by ZoneABC Team <support@zoneabc.net>
