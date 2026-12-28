@@ -17,6 +17,7 @@ from sentry.api.exceptions import (
     SuperuserRequired,
     TwoFactorRequired,
 )
+from sentry.api.helpers.token_sso import require_token_replacement
 from sentry.auth import access
 from sentry.auth.deprecated_scope_translation import record_deprecated_scope_translation
 from sentry.auth.principal import acting_user_id, has_user
@@ -260,6 +261,9 @@ class SentryPermission(ScopedPermission):
                 request.access = access.from_rpc_auth(
                     auth=request.auth, rpc_user_org_context=org_context
                 )
+
+            if has_user(request.user) and not request.user.is_sentry_app:
+                require_token_replacement(request.auth, organization.id)
 
             if org_context.member and self.is_not_2fa_compliant(request, organization):
                 logger.info(

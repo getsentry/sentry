@@ -27,6 +27,7 @@ from sentry.api.helpers.oauth_device import (
     get_prepared_device_request,
     prepare_device_consent,
 )
+from sentry.api.helpers.token_sso import require_sso_to_approve_application
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.organization import (
@@ -198,6 +199,10 @@ class OAuthDeviceEndpoint(Endpoint):
         decision = serializer.validated_data
         device = get_prepared_device_request(request.session, decision["user_code"], user.id)
         ensure_expected_account(device, user)
+        if decision["op"] == "approve":
+            require_sso_to_approve_application(
+                request, user.id, device.application, decision["selected_organization_id"]
+            )
         try:
             status = complete_device_request(
                 device.id, user.id, decision["op"], decision["selected_organization_id"]

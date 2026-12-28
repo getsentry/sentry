@@ -33,6 +33,11 @@ from sentry.api.helpers.oauth_authorize.transactions import (
     save_authorization_transaction,
 )
 from sentry.api.helpers.oauth_consent import get_organization_options, has_existing_consent
+from sentry.api.helpers.token_sso import (
+    TokenIssuanceFlow,
+    require_sso_to_approve_application,
+    session_needs_sso,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.oauth_consent import (
@@ -170,6 +175,8 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 raise prompt_error(authorization, "interaction_required")
             if not existing_consent:
                 raise prompt_error(authorization, "consent_required")
+            if session_needs_sso(request, request.user.id, TokenIssuanceFlow.OAUTH):
+                raise prompt_error(authorization, "interaction_required")
 
         organizations = get_organization_options(application, request.user.id)
         if application.requires_org_level_access and not organizations:
@@ -207,6 +214,13 @@ class OAuthAuthorizeEndpoint(Endpoint):
         authorization = consume_authorization_transaction(
             request.session, decision["transaction_id"], request.user.id
         )
+        if decision["op"] == "approve":
+            require_sso_to_approve_application(
+                request,
+                request.user.id,
+                authorization.application,
+                decision["selected_organization_id"],
+            )
         analytics.record(
             OAuthConsentEvent(
                 user_id=request.user.id,

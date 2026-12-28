@@ -117,6 +117,16 @@ class SsoRequired(SentryAPIException):
         super().__init__(loginUrl=login_url, organizationSlug=organization.slug)
 
 
+class TokenReplacementRequired(SentryAPIException):
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "token-replacement-required"
+    auth_challenge = False
+    message = (
+        "This organization requires single sign-on, and this token was created without it. "
+        "Create a new token to access this organization."
+    )
+
+
 class MemberDisabledOverLimit(SentryAPIException):
     status_code = status.HTTP_401_UNAUTHORIZED
     code = "member-disabled-over-limit"

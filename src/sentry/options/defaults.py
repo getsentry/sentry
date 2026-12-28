@@ -149,6 +149,29 @@ register(
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Ways to issue a user token that require completed SSO for each organization the token can
+# reach that requires it. Values are from TokenIssuanceFlow. Other flows are only logged.
+register(
+    "auth.token-sso.enforced-flows",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Personal tokens in this inclusive ID range can't access organizations that require SSO.
+# Set the last ID only after personal-token is enforced everywhere. 0 disables the check.
+register(
+    "auth.token-sso.replace-min-id",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "auth.token-sso.replace-max-id",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # SMS
 register(
     "sms.disallow-new-enrollment",

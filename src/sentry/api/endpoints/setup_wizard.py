@@ -19,6 +19,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
+from sentry.api.helpers.token_sso import TokenIssuanceFlow, require_sso_to_issue_token
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryPermission
 from sentry.api.serializers import serialize
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
@@ -213,7 +214,7 @@ class SetupWizardSession(Endpoint):
         if project is None:
             return Response(state)
 
-        return self.select_project(user, wizard_hash, mapping, project)
+        return self.select_project(request, user, wizard_hash, mapping, project)
 
     @extend_schema(
         operation_id="Select a Wizard Project",
@@ -250,7 +251,7 @@ class SetupWizardSession(Endpoint):
         if project is None:
             return Response({"detail": "Project not found"}, status=404)
 
-        return self.select_project(user, wizard_hash, mapping, project)
+        return self.select_project(request, user, wizard_hash, mapping, project)
 
     def get_state(self, wizard_hash: str) -> WizardSessionResponse:
         data = default_cache.get(f"{SETUP_WIZARD_CACHE_KEY}{wizard_hash}")
@@ -263,8 +264,16 @@ class SetupWizardSession(Endpoint):
         return {"status": "selected"}
 
     def select_project(
-        self, user: User, wizard_hash: str, mapping: OrganizationMapping, project: RpcProject
+        self,
+        request: Request,
+        user: User,
+        wizard_hash: str,
+        mapping: OrganizationMapping,
+        project: RpcProject,
     ) -> Response:
+        require_sso_to_issue_token(
+            request, user.id, TokenIssuanceFlow.SETUP_WIZARD, mapping.organization_id
+        )
         try:
             data = get_cache_data(mapping=mapping, project=project, user=user)
         except Http404:

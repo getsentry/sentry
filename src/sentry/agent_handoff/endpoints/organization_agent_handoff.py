@@ -24,6 +24,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import control_silo_endpoint
 from sentry.api.bases.organization import ControlSiloOrganizationEndpoint, OrganizationPermission
+from sentry.api.helpers.token_sso import TokenIssuanceFlow, require_sso_to_issue_token
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN
@@ -172,6 +173,9 @@ class OrganizationAgentHandoffEndpoint(ControlSiloOrganizationEndpoint):
         application = get_handoff_application(HANDOFF_SCOPES)
         if application is None:
             return Response({"detail": "Agent onboarding is not configured."}, status=503)
+
+        if not application.requires_org_level_access:
+            require_sso_to_issue_token(request, user.id, TokenIssuanceFlow.AGENT_HANDOFF)
 
         values = serializer.validated_data
         flow = HandoffFlow(values["flow"])
