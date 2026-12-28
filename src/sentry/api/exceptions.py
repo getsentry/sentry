@@ -119,8 +119,7 @@ class SsoRequired(SentryAPIException):
 
 class TokenOrganizationRequired(SentryAPIException):
     """
-    The user didn't give this token access to the organization, or has to give it again because
-    the organization's SSO changed.
+    The user didn't give this token access to the organization.
 
     `detail` is a plain string, since that is the only form sentry-cli prints as a message.
     Clients that need to recognize the error can read the ``WWW-Authenticate`` header.

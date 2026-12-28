@@ -9,10 +9,7 @@ from sentry.api.base import Endpoint, cell_silo_endpoint
 from sentry.api.bases.project import ProjectPermission
 from sentry.api.exceptions import SsoRequired
 from sentry.api.helpers.deprecation import deprecated
-from sentry.api.helpers.token_organizations import (
-    get_token_organization_error,
-    get_token_organization_ids,
-)
+from sentry.api.helpers.token_organizations import get_token_organization_ids
 from sentry.api.paginator import DateTimePaginator
 from sentry.api.serializers import ProjectWithOrganizationSerializer, serialize
 from sentry.auth import access
@@ -62,26 +59,6 @@ class ProjectIndexEndpoint(Endpoint):
             ):
                 needs_sso.append(organization)
         return needs_sso
-
-    @staticmethod
-    def _get_token_organization_ids(request: Request) -> list[int]:
-        """The organizations a limited token reaches now, given their SSO rules."""
-        user_id = require_user(request).id
-        # Only this cell's organizations, since the others would each need a cross-cell call.
-        organization_ids = Organization.objects.filter(
-            id__in=get_token_organization_ids(request.auth) or (), member_set__user_id=user_id
-        ).values_list("id", flat=True)
-        contexts = [
-            organization_service.get_access_context(
-                organization_id=organization_id, user_id=user_id, include_resource_ids=False
-            )
-            for organization_id in organization_ids
-        ]
-        return [
-            context.organization.id
-            for context in contexts
-            if context is not None and get_token_organization_error(request.auth, context) is None
-        ]
 
     @deprecated(CELL_API_DEPRECATION_DATE, suggested_api="sentry-api-0-organization-projects")
     def get(self, request: Request) -> Response:
@@ -154,10 +131,10 @@ class ProjectIndexEndpoint(Endpoint):
                     if str(organization.id) == org_id_filter:
                         raise SsoRequired(organization=organization, request=request)
                 queryset = queryset.exclude(organization__in=needs_sso)
-            elif get_token_organization_ids(request.auth) is not None:
-                queryset = queryset.filter(
-                    organization_id__in=self._get_token_organization_ids(request)
-                )
+
+            token_organization_ids = get_token_organization_ids(request.auth)
+            if token_organization_ids is not None:
+                queryset = queryset.filter(organization_id__in=token_organization_ids)
 
         query = request.GET.get("query")
         if query:
