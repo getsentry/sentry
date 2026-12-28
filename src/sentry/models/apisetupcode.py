@@ -12,7 +12,12 @@ from django.utils import timezone
 
 from sentry import options
 from sentry.backup.scopes import RelocationScope
-from sentry.db.models import FlexibleForeignKey, Model, control_silo_model
+from sentry.db.models import (
+    BoundedBigIntegerField,
+    FlexibleForeignKey,
+    Model,
+    control_silo_model,
+)
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.utils import hashlib, json
 
@@ -86,6 +91,9 @@ class ApiSetupCode(Model):
     )
 
     scope_list = ArrayField(models.TextField(), default=list)
+
+    # Copied to ApiToken.sso_identity_ids when the code is redeemed.
+    sso_identity_ids = ArrayField(BoundedBigIntegerField(), default=list, db_default=[])
 
     expires_at = models.DateTimeField(db_index=True, default=default_expiration)
 

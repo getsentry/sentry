@@ -129,6 +129,9 @@ class ApiDeviceCode(Model):
     # make the apps depend on each other. Issuing the token checks the account is still active.
     service_account_id = BoundedBigIntegerField(db_index=True, null=True)
 
+    # Copied to ApiToken.sso_identity_ids when the device code is exchanged.
+    sso_identity_ids = ArrayField(BoundedBigIntegerField(), default=list, db_default=[])
+
     # Email of the account the client expects to approve the request. When set,
     # only the user with this primary email may approve it.
     login_hint = models.CharField(max_length=LOGIN_HINT_MAX_LENGTH, null=True)
