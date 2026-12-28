@@ -13,7 +13,7 @@ ADD --chmod=755 \
 ARG TARGETARCH
 FROM odiff-${TARGETARCH} AS odiff
 
-FROM ghcr.io/getsentry/image-mirror-library-python:3.13.18-slim-trixie AS application
+FROM ghcr.io/getsentry/image-mirror-library-python:3.14.10-slim-trixie AS application
 
 LABEL maintainer="oss@sentry.io"
 LABEL org.opencontainers.image.title="Sentry"
@@ -104,9 +104,9 @@ LABEL org.opencontainers.image.licenses="https://github.com/getsentry/sentry/blo
 FROM application AS distroless-prep
 USER 0
 # The distroless base has Python at /usr/bin, not /usr/local/bin.
-RUN ln -sf /usr/bin/python3.13 /.venv/bin/python3
+RUN ln -sf /usr/bin/python3.14 /.venv/bin/python3
 
-FROM us-docker.pkg.dev/sentryio/dhi-mirror/python:3.13.18-debian13 AS distroless
+FROM us-docker.pkg.dev/sentryio/dhi-mirror/python:3.14.10-debian13 AS distroless
 
 LABEL maintainer="oss@sentry.io"
 LABEL org.opencontainers.image.title="Sentry"
