@@ -181,13 +181,13 @@ export function ConversationViewContent({
 
   // Search selects each match as the user steps through them. A sheet would
   // cover the search bar, so it stays closed until the user taps the match.
-  const [searchedSpanId, setSearchedSpanId] = useState<string | null>(null);
-  const sheetNode = selectedNode?.id === searchedSpanId ? undefined : selectedNode;
+  const [isSearchSelection, setIsSearchSelection] = useState(false);
+  const sheetNode = isSearchSelection ? undefined : selectedNode;
 
   const handleSelectAndOpenDetail = useCallback(
     (node: AITraceSpanNode, message?: MessageBubble) => {
       setTimelineDefaultDismissed(false);
-      setSearchedSpanId(null);
+      setIsSearchSelection(false);
       handleSelectNode(node, message);
     },
     [handleSelectNode]
@@ -240,7 +240,7 @@ export function ConversationViewContent({
                 loadMore={loadNextPage}
                 onSelectMatch={({spanId, range, message}) => {
                   centerOnSelect(spanId, range);
-                  setSearchedSpanId(spanId);
+                  setIsSearchSelection(true);
                   handleSelectSpan(spanId, message);
                 }}
               />

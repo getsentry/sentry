@@ -673,7 +673,7 @@ describe('ConversationViewContent', () => {
       expect(onDeselectSpan).toHaveBeenCalled();
     });
 
-    it('does not cover a search match until the match is clicked', async () => {
+    it('does not cover search matches until one is clicked', async () => {
       const onSelectSpan = jest.fn();
       const {rerender} = render(
         <ConversationViewContent
@@ -686,20 +686,27 @@ describe('ConversationViewContent', () => {
 
       await userEvent.type(
         screen.getByRole('textbox', {name: 'Search in transcript'}),
-        'second answer{Enter}'
+        'answer{Enter}'
       );
-      expect(await screen.findByText('1/1')).toBeInTheDocument();
+      expect(await screen.findByText('1/2')).toBeInTheDocument();
       rerender(
         <ConversationViewContent
           conversation={{conversationId: CONVERSATION_ID}}
           activeTab="transcript"
           onSelectSpan={onSelectSpan}
-          selectedSpanId="span-b"
+          selectedSpanId="span-a"
         />
       );
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('button', {name: 'Second answer'}));
+      // The selected span comes from the URL, which updates after the search does.
+      await userEvent.click(screen.getByRole('button', {name: 'Next match'}));
+      await waitFor(() =>
+        expect(onSelectSpan).toHaveBeenLastCalledWith('span-b', 'assistant')
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'First answer'}));
       expect(
         await screen.findByRole('dialog', {name: 'Span details'})
       ).toBeInTheDocument();
