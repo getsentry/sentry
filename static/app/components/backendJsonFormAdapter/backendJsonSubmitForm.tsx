@@ -180,6 +180,21 @@ function buildAsyncSelectQuery(
   return {...dynamicFieldValues, field: fieldName, query};
 }
 
+/**
+ * Put the known options of the selected values first when `options` lacks them.
+ */
+function addSelectedOptions(
+  options: Array<SelectValue<JsonFormAdapterChoiceValue>>,
+  knownOptions: Array<SelectValue<JsonFormAdapterChoiceValue>>,
+  selectedValues: JsonFormAdapterChoiceValue[]
+): Array<SelectValue<JsonFormAdapterChoiceValue>> {
+  const missingOptions = knownOptions.filter(
+    ({value}) =>
+      selectedValues.includes(value) && !options.some(option => option.value === value)
+  );
+  return missingOptions.length > 0 ? [...missingOptions, ...options] : options;
+}
+
 function hasFieldValue(value: unknown): boolean {
   if (Array.isArray(value)) {
     return value.length > 0;
@@ -430,6 +445,17 @@ export function BackendJsonSubmitForm({
                               }
                               return results;
                             },
+                            // The prefetched page can lack the selected option, such as a
+                            // saved default. Without it the select looks empty but still
+                            // submits the value.
+                            select: options =>
+                              debouncedInput
+                                ? options
+                                : addSelectedOptions(
+                                    options,
+                                    staticOptions,
+                                    multipleValue
+                                  ),
                             staleTime: 30_000,
                           });
                         }) satisfies AsyncSelectQueryOptionsFactory;

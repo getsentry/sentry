@@ -681,6 +681,47 @@ describe('BackendJsonSubmitForm', () => {
       expect(await screen.findByText('searched-repo')).toBeInTheDocument();
     });
 
+    it('shows a default that the prefetched options do not include', async () => {
+      const searchResponse = MockApiClient.addMockResponse({
+        url: '/search',
+        match: [MockApiClient.matchQuery({field: 'repo', query: ''})],
+        body: [{value: 'my-org/recent-repo', label: 'recent-repo'}],
+      });
+
+      render(
+        <BackendJsonSubmitForm
+          fields={[
+            {
+              name: 'repo',
+              type: 'select',
+              label: 'Repository',
+              url: '/search',
+              default: 'my-org/older-repo',
+              choices: [
+                ['my-org/older-repo', 'older-repo'],
+                ['my-org/unselected-repo', 'unselected-repo'],
+              ],
+              prefetch: true,
+              required: true,
+            },
+          ]}
+          onSubmit={onSubmit}
+          submitLabel="Create"
+        />,
+        {organization: org}
+      );
+
+      await waitFor(() => expect(searchResponse).toHaveBeenCalled());
+      expect(await screen.findByText('older-repo')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('combobox', {name: 'Repository'}));
+      expect(await screen.findByRole('option', {name: 'older-repo'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'recent-repo'})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('option', {name: 'unselected-repo'})
+      ).not.toBeInTheDocument();
+    });
+
     it('only waits for the fields declared as prefetch dependencies', async () => {
       const prefetchResponse = MockApiClient.addMockResponse({
         url: '/search',
