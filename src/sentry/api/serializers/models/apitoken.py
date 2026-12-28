@@ -2,6 +2,12 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import NotRequired, TypedDict, cast
 
+from sentry.api.helpers.token_sso import (
+    OrganizationSso,
+    TokenSsoResponse,
+    get_token_sso_status,
+    serialize_token_sso,
+)
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.apiapplication import ApiApplicationSerializerResponse
 from sentry.auth.principal import RequestPrincipal
@@ -20,6 +26,10 @@ class ApiTokenSerializerResponse(TypedDict):
     token: NotRequired[str]
     refreshToken: NotRequired[str]
     tokenLastCharacters: str | None
+
+
+class ApiTokenWithSsoSerializerResponse(ApiTokenSerializerResponse):
+    ssoOrganizations: list[TokenSsoResponse]
 
 
 @register(ApiToken)
@@ -73,3 +83,25 @@ class ApiTokenSerializer(Serializer[ApiTokenSerializerResponse]):
         considered a security risk, and better for this to throw an exception than to leak a dangerous token.
         """
         return data
+
+
+class ApiTokenWithSsoSerializer(ApiTokenSerializer):
+    """Adds the token's status for each organization its user belongs to that requires SSO."""
+
+    def __init__(self, organizations: Sequence[OrganizationSso]) -> None:
+        self.organizations = organizations
+
+    def serialize(
+        self,
+        obj: ApiToken,
+        attrs: Mapping[str, object],
+        user: RequestPrincipal,
+        **kwargs: object,
+    ) -> ApiTokenWithSsoSerializerResponse:
+        return {
+            **super().serialize(obj, attrs, user, **kwargs),
+            "ssoOrganizations": [
+                serialize_token_sso(sso, get_token_sso_status(obj, sso))
+                for sso in self.organizations
+            ],
+        }

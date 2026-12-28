@@ -177,7 +177,8 @@ register(
 # User tokens, including OAuth tokens, with a higher ID need authorization for each organization
 # that requires SSO, once "token-authorization" is in auth.token-sso.enforced-flows. Set it to the
 # last ID issued before authorizations were recorded, or to 0 to include every token. Tokens up to
-# this ID are only logged. A higher value exempts new tokens too. -1 disables the check.
+# this ID are only logged. A higher value exempts new tokens too. From 0, people can see and
+# authorize their tokens. -1 disables the check.
 register(
     "auth.token-sso.legacy-max-id",
     type=Int,

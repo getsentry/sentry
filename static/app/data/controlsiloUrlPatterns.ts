@@ -194,6 +194,7 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^api/0/api-authorizations/$'),
   new RegExp('^api/0/api-tokens/$'),
   new RegExp('^api/0/api-tokens/[^/]+/$'),
+  new RegExp('^api/0/api-tokens/[^/]+/sso-authorizations/$'),
   new RegExp('^api/0/scope-bundles/$'),
   new RegExp('^api/0/authenticators/$'),
   new RegExp('^api/0/accept-invite/[^/]+/[^/]+/[^/]+/$'),

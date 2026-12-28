@@ -19,11 +19,14 @@ from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.token_sso import (
     TokenIssuanceFlow,
+    can_authorize_tokens,
+    get_organizations_requiring_sso,
     get_session_sso_identity_ids,
     require_sso_to_issue_token,
 )
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import serialize
+from sentry.api.serializers.models.apitoken import ApiTokenWithSsoSerializer
 from sentry.auth.elevated_mode import has_elevated_mode
 from sentry.auth.principal import acting_user_id, require_user
 from sentry.hybridcloud.models.outbox import (
@@ -110,7 +113,19 @@ class ApiTokensEndpoint(Endpoint):
                 "application"
             )
         )
-        return Response(serialize(token_list, request.user, include_token=False))
+        organizations = (
+            get_organizations_requiring_sso(request, user_id, allow_owner_exception=False)
+            if can_authorize_tokens()
+            else []
+        )
+        return Response(
+            serialize(
+                token_list,
+                request.user,
+                ApiTokenWithSsoSerializer(organizations),
+                include_token=False,
+            )
+        )
 
     @method_decorator(never_cache)
     def post(self, request: Request) -> Response:

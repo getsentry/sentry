@@ -827,6 +827,7 @@ from .endpoints.api_application_rotate_secret import ApiApplicationRotateSecretE
 from .endpoints.api_applications import ApiApplicationsEndpoint
 from .endpoints.api_authorizations import ApiAuthorizationsEndpoint
 from .endpoints.api_token_details import ApiTokenDetailsEndpoint
+from .endpoints.api_token_sso_authorizations import ApiTokenSsoAuthorizationsEndpoint
 from .endpoints.api_tokens import ApiTokensEndpoint
 from .endpoints.artifact_bundles import ArtifactBundlesEndpoint
 from .endpoints.artifact_lookup import ProjectArtifactLookupEndpoint
@@ -4101,6 +4102,11 @@ urlpatterns = [
         r"^api-tokens/(?P<token_id>[^/]+)/$",
         ApiTokenDetailsEndpoint.as_view(),
         name="sentry-api-0-api-token-details",
+    ),
+    re_path(
+        r"^api-tokens/(?P<token_id>[^/]+)/sso-authorizations/$",
+        ApiTokenSsoAuthorizationsEndpoint.as_view(),
+        name="sentry-api-0-api-token-sso-authorizations",
     ),
     re_path(
         r"^scope-bundles/$",

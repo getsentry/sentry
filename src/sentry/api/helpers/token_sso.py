@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from typing import TypedDict
 
 from django.http.request import HttpRequest
 
@@ -25,7 +26,7 @@ from sentry.api.exceptions import (
 from sentry.auth.services.access.service import access_service
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.models.apiapplication import ApiApplication
-from sentry.models.apitoken import is_api_token_auth
+from sentry.models.apitoken import ApiToken, is_api_token_auth
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.organizations.services.organization import organization_service
@@ -62,6 +63,10 @@ class OrganizationSso:
     organization: RpcOrganization
     login_url: str
     is_complete: bool
+    # The user's SSO identity for the organization, unless it's missing or no longer valid.
+    identity_id: int | None
+    # Whether the user can access the organization without SSO on the web, for now.
+    is_exempt: bool
     # Whether the token can be issued anyway, without access to this organization.
     can_skip: bool = False
 
@@ -112,6 +117,7 @@ def get_organizations_requiring_sso(
             is_complete = sso_state.is_valid and has_completed_sso(
                 request, provider.organization_id
             )
+            identity = access_service.get_auth_identity_for_user(provider.id, user_id)
             requiring_sso.append(
                 OrganizationSso(
                     organization=context.organization,
@@ -119,6 +125,8 @@ def get_organizations_requiring_sso(
                         context.organization, request, link_identity=not sso_state.is_required
                     ),
                     is_complete=is_complete,
+                    identity_id=identity.id if identity and sso_state.is_valid else None,
+                    is_exempt=not sso_state.is_required,
                 )
             )
 
@@ -251,33 +259,52 @@ def get_required_sso_identity_ids(user_id: int, organization_id: int) -> list[in
     return [identity.id] if identity is not None else []
 
 
-def needs_token_replacement(auth: object, organization_id: int) -> bool:
+def is_in_replacement_range(token_id: int, application_id: int | None) -> bool:
     """
-    Whether the organization requires SSO and `auth` is a personal token in the configured
-    ID range.
+    Whether this is a personal token in the configured ID range.
 
     The range covers tokens issued before issuance required SSO. Token IDs are the only
     creation order that is available in every silo.
+    """
+    min_id = options.get("auth.token-sso.replace-min-id")
+    max_id = options.get("auth.token-sso.replace-max-id")
+    if not min_id or not max_id or application_id is not None:
+        return False
+    return min_id <= token_id <= max_id
+
+
+def is_token_replacement_enforced() -> bool:
+    return TOKEN_REPLACEMENT_FLOW in options.get("auth.token-sso.enforced-flows")
+
+
+def must_replace_token(token: ApiToken) -> bool:
+    """Whether organizations that require SSO reject the token until it's replaced."""
+    return is_token_replacement_enforced() and is_in_replacement_range(
+        token.id, token.application_id
+    )
+
+
+def needs_token_replacement(auth: object, organization_id: int) -> bool:
+    """
+    Whether the organization requires SSO and `auth` is in the replacement range.
 
     Until `TOKEN_REPLACEMENT_FLOW` is enforced, this only records the tokens it would
     reject and returns False.
     """
-    min_id = options.get("auth.token-sso.replace-min-id")
-    max_id = options.get("auth.token-sso.replace-max-id")
-    if not min_id or not max_id or not is_api_token_auth(auth):
+    if not is_api_token_auth(auth):
         return False
 
     token = AuthenticatedToken.from_token(auth)
-    if token is None or token.entity_id is None or token.application_id is not None:
+    if token is None or token.entity_id is None:
         return False
-    if not min_id <= token.entity_id <= max_id:
+    if not is_in_replacement_range(token.entity_id, token.application_id):
         return False
 
     provider = access_service.get_auth_provider(organization_id)
     if provider is None or provider.flags.allow_unlinked:
         return False
 
-    enforced = TOKEN_REPLACEMENT_FLOW in options.get("auth.token-sso.enforced-flows")
+    enforced = is_token_replacement_enforced()
     metrics.incr("token_sso.replacement_required", tags={"enforced": enforced})
     logger.info(
         "token-sso.replacement-required",
@@ -357,3 +384,50 @@ def get_token_sso_error(
             is_application=token is not None and token.application_id is not None
         )
     return None
+
+
+class TokenSsoStatus(StrEnum):
+    """Whether a user token can access an organization that requires SSO, most access first."""
+
+    AUTHORIZED = "authorized"
+    # It can for now, because it's exempt or authorization isn't enforced yet.
+    LEGACY = "legacy"
+    UNAUTHORIZED = "unauthorized"
+    # It can't, and authorizing it isn't allowed.
+    REPLACE = "replace"
+
+
+def can_authorize_tokens() -> bool:
+    """
+    Whether people see which organizations their tokens can access. This starts before
+    authorization is enforced, so that they can authorize tokens in time.
+    """
+    return options.get("auth.token-sso.legacy-max-id") >= 0 or is_token_replacement_enforced()
+
+
+def get_token_sso_status(token: ApiToken, sso: OrganizationSso) -> TokenSsoStatus:
+    if must_replace_token(token):
+        return TokenSsoStatus.REPLACE
+    if sso.identity_id in token.sso_identity_ids:
+        return TokenSsoStatus.AUTHORIZED
+    if is_token_authorization_enforced() and token.id > options.get("auth.token-sso.legacy-max-id"):
+        return TokenSsoStatus.UNAUTHORIZED
+    return TokenSsoStatus.LEGACY
+
+
+class TokenSsoResponse(TypedDict):
+    """An organization that requires SSO, and whether a token can access it."""
+
+    id: str
+    slug: str
+    name: str
+    status: TokenSsoStatus
+
+
+def serialize_token_sso(sso: OrganizationSso, status: TokenSsoStatus) -> TokenSsoResponse:
+    return {
+        "id": str(sso.organization.id),
+        "slug": sso.organization.slug,
+        "name": sso.organization.name,
+        "status": status,
+    }

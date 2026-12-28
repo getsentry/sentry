@@ -120,8 +120,9 @@ class SsoRequired(SentryAPIException):
         organization: Organization | RpcOrganization,
         request: HttpRequest,
         after_login_redirect: str | None = None,
+        link_identity: bool = False,
     ) -> None:
-        login_url = get_sso_login_url(organization, request)
+        login_url = get_sso_login_url(organization, request, link_identity)
         if after_login_redirect:
             query_params = {REDIRECT_FIELD_NAME: after_login_redirect}
             login_url = construct_link_with_query(path=login_url, query_params=query_params)

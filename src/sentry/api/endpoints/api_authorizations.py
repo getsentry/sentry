@@ -6,10 +6,12 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, control_silo_endpoint
+from sentry.api.helpers.token_sso import can_authorize_tokens, get_organizations_requiring_sso
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.permissions import SentryIsAuthenticated
 from sentry.api.serializers import serialize
-from sentry.auth.principal import is_owned_by_acting_user
+from sentry.api.serializers.models.apiauthorization import ApiAuthorizationWithSsoSerializer
+from sentry.auth.principal import is_owned_by_acting_user, require_user
 from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apiauthorization import ApiAuthorization
@@ -35,12 +37,21 @@ class ApiAuthorizationsEndpoint(Endpoint):
             is_owned_by_acting_user(request.user), application__status=ApiApplicationStatus.active
         ).select_related("application")
 
+        organizations = (
+            get_organizations_requiring_sso(
+                request, require_user(request).id, allow_owner_exception=False
+            )
+            if can_authorize_tokens()
+            else []
+        )
+        serializer = ApiAuthorizationWithSsoSerializer(organizations)
+
         return self.paginate(
             request=request,
             queryset=queryset,
             order_by="application__name",
             paginator_cls=OffsetPaginator,
-            on_results=lambda x: serialize(x, request.user),
+            on_results=lambda x: serialize(x, request.user, serializer),
         )
 
     def delete(self, request: Request) -> Response:

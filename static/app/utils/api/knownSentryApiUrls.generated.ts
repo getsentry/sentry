@@ -18,6 +18,7 @@ export type KnownSentryApiUrls =
   | '/api-authorizations/'
   | '/api-tokens/'
   | '/api-tokens/$tokenId/'
+  | '/api-tokens/$tokenId/sso-authorizations/'
   | '/assistant/'
   | '/auth-v2/csrf/'
   | '/auth-v2/flag/'
