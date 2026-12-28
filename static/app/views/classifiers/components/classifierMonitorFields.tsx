@@ -6,10 +6,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {ScmIssueAlertNotificationOptions} from 'sentry/components/onboarding/scm/scmIssueAlertNotificationOptions';
 import {t} from 'sentry/locale';
-import {
-  type IssueAlertNotificationProps,
-  MultipleCheckboxOptions,
-} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import type {IssueAlertNotificationProps} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {
   AGGREGATE_OPTIONS,
   getDefaultMonitorSettings,
@@ -81,12 +78,7 @@ export const ClassifierMonitorFields = withFieldGroup({
             )}
           </group.AppField>
         </Stack>
-        <ScmIssueAlertNotificationOptions
-          {...notificationProps}
-          actions={notificationProps.actions.filter(
-            action => action !== MultipleCheckboxOptions.EMAIL
-          )}
-        />
+        <ScmIssueAlertNotificationOptions {...notificationProps} />
       </Stack>
     );
   },

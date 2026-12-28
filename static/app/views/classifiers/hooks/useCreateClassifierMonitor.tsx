@@ -7,6 +7,7 @@ import {
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {defined} from 'sentry/utils/defined';
+import type {MultipleCheckboxOptions} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useCreateAutomation} from 'sentry/views/automations/hooks';
 import {getMonitorFormData} from 'sentry/views/classifiers/getMonitorFormData';
 import type {
@@ -30,6 +31,9 @@ export const classifierMonitorSchema = z.object({
 });
 
 type ClassifierMonitorSettings = z.infer<typeof classifierMonitorSchema>;
+
+/** Metric alerts can't email issue owners, so the picker starts without email. */
+const DEFAULT_ACTIONS: MultipleCheckboxOptions[] = [];
 
 const USERS_OPTION = {value: USER_COUNT_FIELD, label: t('users')};
 
@@ -58,7 +62,9 @@ export function getDefaultMonitorSettings(
 export function useCreateClassifierMonitor() {
   const {mutateAsync: createDetector} = useCreateDetector();
   const {mutateAsync: createAutomation} = useCreateAutomation();
-  const {integrationAction, notificationProps} = useScmNotificationAction();
+  const {integrationAction, notificationProps} = useScmNotificationAction({
+    defaultActions: DEFAULT_ACTIONS,
+  });
 
   const createMonitor = async (
     classifier: TelemetryClassifier,
