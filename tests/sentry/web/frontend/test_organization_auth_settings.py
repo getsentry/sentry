@@ -212,6 +212,18 @@ class OrganizationAuthSettingsTest(AuthProviderTestCase):
             om.save()
         return om
 
+    def test_rejects_token(self) -> None:
+        organization, _ = self.create_org_and_auth_provider()
+        token = self.create_user_auth_token(self.user, scope_list=["org:write"])
+
+        resp = self.client.get(
+            reverse("sentry-organization-auth-provider-settings", args=[organization.slug]),
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert resp.status_code == 403
+        assert b"signed-in browser session" in resp.content
+
     def test_can_start_auth_flow(self) -> None:
         organization = self.create_organization(name="foo", owner=self.user)
 
