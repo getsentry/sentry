@@ -139,8 +139,9 @@ export function OnboardingContextProvider({children, initialValue}: ProviderProp
   const contextValue = useMemo(
     () => ({
       selectedPlatform: onboarding?.selectedPlatform,
+      // Features depend on the platform, so a new platform starts from its default.
       setSelectedPlatform: (selectedPlatform?: OnboardingSelectedSDK) => {
-        setOnboarding(prev => ({...prev, selectedPlatform}));
+        setOnboarding(prev => ({...prev, selectedPlatform, selectedFeatures: undefined}));
       },
       selectedIntegration: onboarding?.selectedIntegration,
       setSelectedIntegration: (selectedIntegration?: Integration) => {

@@ -179,9 +179,13 @@ export function ConversationViewContent({
     }
   }, [canAutoFetchNextPage, isLoading, loadNextPage, needsMoreSelectionData]);
 
+  const [isSearchSelection, setIsSearchSelection] = useState(false);
+  const sheetNode = isSearchSelection ? undefined : selectedNode;
+
   const handleSelectAndOpenDetail = useCallback(
     (node: AITraceSpanNode, message?: MessageBubble) => {
       setTimelineDefaultDismissed(false);
+      setIsSearchSelection(false);
       handleSelectNode(node, message);
     },
     [handleSelectNode]
@@ -234,6 +238,7 @@ export function ConversationViewContent({
                 loadMore={loadNextPage}
                 onSelectMatch={({spanId, range, message}) => {
                   centerOnSelect(spanId, range);
+                  setIsSearchSelection(true);
                   handleSelectSpan(spanId, message);
                 }}
               />
@@ -284,22 +289,25 @@ export function ConversationViewContent({
             )}
           </Fragment>
         }
-        right={
+        onCloseDetail={handleCloseDetail}
+        right={isSheet => {
           // Show the detail pane once a span is resolved: a deep link or manual
           // selection (either tab), or the timeline's default span. While
           // loading, only the deep-linked skeleton is known.
-          isDetailLoading || displayedNode ? (
+          const node = isSheet ? sheetNode : displayedNode;
+          return isDetailLoading || node ? (
             <ConversationSpanDetail
+              embedded={isSheet}
               isLoading={isDetailLoading}
               scrollResetKey={activeTab}
-              node={displayedNode ?? undefined}
-              traceId={displayedNode ? (nodeTraceMap?.get(displayedNode.id) ?? '') : ''}
+              node={node}
+              traceId={node ? (nodeTraceMap.get(node.id) ?? '') : ''}
               activeTab={detailState.detailTab}
               onTabChange={detailTab => setDetailState({detailTab})}
               onClose={handleCloseDetail}
             />
-          ) : null
-        }
+          ) : null;
+        }}
       />
     </TraceStateProvider>
   );
