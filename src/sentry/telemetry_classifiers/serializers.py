@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
+from django.db import IntegrityError, router, transaction
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
@@ -285,7 +286,15 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
             )
         if compiled is not None:
             validated_data = self._with_compiled(validated_data, compiled)
-        return TelemetryClassifier.objects.create(**validated_data, created_by_id=user_id)
+        try:
+            with transaction.atomic(router.db_for_write(TelemetryClassifier)):
+                return TelemetryClassifier.objects.create(**validated_data, created_by_id=user_id)
+        except IntegrityError:
+            if _is_result_attribute_taken(
+                validated_data["project"], validated_data["result_attribute"]
+            ):
+                raise serializers.ValidationError({"resultAttribute": [RESULT_ATTRIBUTE_TAKEN]})
+            raise
 
     def _with_compiled(
         self, validated_data: dict[str, Any], compiled: CompiledClassifier
@@ -300,8 +309,6 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
         }
         if not data["result_attribute"]:
             raise serializers.ValidationError({"resultAttribute": ["This field is required."]})
-        if _is_result_attribute_taken(data["project"], data["result_attribute"]):
-            raise serializers.ValidationError({"resultAttribute": [RESULT_ATTRIBUTE_TAKEN]})
         return data
 
 

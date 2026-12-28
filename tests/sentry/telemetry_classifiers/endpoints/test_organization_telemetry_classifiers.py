@@ -489,6 +489,25 @@ class OrganizationTelemetryClassifiersCreateTest(APITestCase):
                 self.organization.slug, **self.payload(project=other_project.id), status_code=201
             )
 
+    def test_rejects_result_attribute_taken_during_the_request(self) -> None:
+        self.create_telemetry_classifier(project=self.project, result_attribute="frustration")
+
+        with (
+            self.feature(self.features),
+            patch(
+                "sentry.telemetry_classifiers.serializers._is_result_attribute_taken",
+                side_effect=[False, True],
+            ),
+        ):
+            response = self.get_error_response(
+                self.organization.slug, **self.payload(), status_code=400
+            )
+
+        assert response.data == {
+            "resultAttribute": ["Another classifier in this project uses this attribute."]
+        }
+        assert TelemetryClassifier.objects.count() == 1
+
     def test_rejects_invalid_result_attribute(self) -> None:
         invalid = ["", "Frustration", "user frustration", ".frustration", "a..b", "a.", "é"]
 
