@@ -99,7 +99,9 @@ Current integrated validation: 396 focused tests pass across the R1a–R1d, proj
 
 `origin/master` at `88ba366b551` was merged into `ref/typing-campaign-integration`. The one conflict was `src/sentry/releases/use_cases/release.py`, which #135937 deleted along with the second releases list endpoint. The deletion stands, so the first/last seen fix from #127848 contributes no code: the remaining serializer in `src/sentry/api/serializers/models/release.py` already merges those timestamps across projects.
 
-The public schema build requires a description on every body parameter. `DeployInput`, `ProjectKeyCreateInput`, and `ProjectKeyUpdateInput` now carry the descriptions their DRF predecessors had, and `browserSdkVersion` keeps its enum. The source drafts #135484 and #135490 do not have this fix.
+The public schema build requires a description on every body parameter. `DeployInput`, `ProjectKeyCreateInput`, and `ProjectKeyUpdateInput` now carry the descriptions their DRF predecessors had, and `browserSdkVersion` keeps its documented choices.
+
+The `@sentry/api` client exports a type for each schema component. Struct inputs keep their DRF component names through `@extend_schema_serializer(component_name=...)`, and nested Structs are now separate components, not inlined, so no export is removed. The source drafts #135483, #135484, and #135490 do not have these fixes.
 
 ## Charter
 

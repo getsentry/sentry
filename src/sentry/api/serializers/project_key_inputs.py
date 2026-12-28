@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from inspect import getdoc
 from typing import Annotated, Literal
 
 import msgspec
+from drf_spectacular.utils import extend_schema_serializer
 
 from sentry.api.inputs import InputValidationError
 from sentry.apidocs.omissions import sentry_schema_serializer
@@ -20,6 +22,7 @@ def _empty_integer(value: int | Literal[""] | None | msgspec.UnsetType) -> int |
     return None
 
 
+@extend_schema_serializer(component_name="RateLimit")
 class RateLimitInput(msgspec.Struct):
     """
     Applies a rate limit to cap the number of errors accepted during a given time window. To
@@ -50,6 +53,7 @@ class RateLimitInput(msgspec.Struct):
         return _empty_integer(self.count), _empty_integer(self.window)
 
 
+@extend_schema_serializer(component_name="DynamicSdkLoaderOption")
 class DynamicSdkLoaderOptionsInput(msgspec.Struct, rename="camel"):
     """
     Configures multiple options for the Javascript Loader Script.
@@ -92,6 +96,7 @@ class DynamicSdkLoaderOptionsInput(msgspec.Struct, rename="camel"):
         return options
 
 
+@extend_schema_serializer(component_name="ProjectKeyPost")
 @sentry_schema_serializer(
     omit_from_public_schema={
         "public": "Lets a caller supply existing DSN key material; used by relocation and import, not by general clients.",
@@ -111,23 +116,28 @@ class ProjectKeyCreateInput(msgspec.Struct, rename="camel"):
     use_case: UseCase | msgspec.UnsetType = msgspec.UNSET
 
 
+@extend_schema_serializer(component_name="UpdateClientKey")
 class ProjectKeyUpdateInput(msgspec.Struct, rename="camel"):
     name: Annotated[str | None, msgspec.Meta(description="The name for the client key.")] = None
     is_active: Annotated[
         bool | msgspec.UnsetType,
         msgspec.Meta(description="Activate or deactivate the client key."),
     ] = msgspec.UNSET
-    rate_limit: RateLimitInput | None | msgspec.UnsetType = msgspec.UNSET
+    rate_limit: Annotated[
+        RateLimitInput | None | msgspec.UnsetType,
+        msgspec.Meta(description=getdoc(RateLimitInput)),
+    ] = msgspec.UNSET
     browser_sdk_version: Annotated[
         str | msgspec.UnsetType,
         msgspec.Meta(
-            description="The version of the JavaScript browser SDK that the loader script loads.",
-            extra_json_schema={"enum": sorted(_BROWSER_SDK_VERSIONS)},
+            description="The Sentry Javascript SDK version to use. The currently supported options are:\n\n* `latest` - Most recent version\n* `7.x` - Version 7 releases",
+            extra_json_schema={"enum": ["latest", "7.x"]},
         ),
     ] = msgspec.UNSET
-    dynamic_sdk_loader_options: DynamicSdkLoaderOptionsInput | None | msgspec.UnsetType = (
-        msgspec.UNSET
-    )
+    dynamic_sdk_loader_options: Annotated[
+        DynamicSdkLoaderOptionsInput | None | msgspec.UnsetType,
+        msgspec.Meta(description=getdoc(DynamicSdkLoaderOptionsInput)),
+    ] = msgspec.UNSET
 
 
 def _validate_name(name: str | None, errors: dict[str, list[str]]) -> str | None:

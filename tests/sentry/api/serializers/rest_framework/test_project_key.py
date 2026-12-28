@@ -1,6 +1,6 @@
-from unittest.mock import Mock
-
 import msgspec
+from drf_spectacular.openapi import AutoSchema
+from drf_spectacular.plumbing import ComponentRegistry
 
 from sentry.api.serializers.project_key_inputs import (
     DynamicSdkLoaderOptionsInput,
@@ -18,8 +18,11 @@ class ProjectKeySerializerTest(TestCase):
         } == {option.value for option in DynamicSdkLoaderOption}
 
     def test_project_key_create_schema_omits_key_material(self) -> None:
+        auto_schema = AutoSchema()
+        auto_schema.registry = ComponentRegistry()
         schema = MsgspecStructSerializerExtension(ProjectKeyCreateInput).map_serializer(
-            Mock(), "request"
+            auto_schema, "request"
         )
 
         assert set(schema["properties"]) == {"name", "rateLimit", "useCase"}
+        assert schema["properties"]["rateLimit"] == {"$ref": "#/components/schemas/RateLimit"}

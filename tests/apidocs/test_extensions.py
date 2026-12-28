@@ -3,7 +3,9 @@ from unittest.mock import Mock, patch
 
 import msgspec
 from drf_spectacular.extensions import OpenApiSerializerExtension
-from drf_spectacular.plumbing import is_basic_serializer
+from drf_spectacular.openapi import AutoSchema
+from drf_spectacular.plumbing import ComponentRegistry, is_basic_serializer
+from drf_spectacular.utils import extend_schema_serializer
 
 from sentry.apidocs.extensions import (
     MsgspecStructSerializerExtension,
@@ -24,6 +26,7 @@ from sentry.workflow_engine.types import DataConditionHandler
 
 
 def test_msgspec_struct_openapi_schema_documents_request() -> None:
+    @extend_schema_serializer(component_name="PublicInner")
     class Inner(msgspec.Struct, rename="camel"):
         count: Annotated[int, msgspec.Meta(ge=0)] | None = None
         has_replay: bool = False
@@ -36,8 +39,10 @@ def test_msgspec_struct_openapi_schema_documents_request() -> None:
     assert is_basic_serializer(Request)
     extension = OpenApiSerializerExtension.get_match(Request)
     assert isinstance(extension, MsgspecStructSerializerExtension)
-    assert extension.get_name(Mock(), "request") == "Request"
-    schema = extension.map_serializer(Mock(), "request")
+    auto_schema = AutoSchema()
+    auto_schema.registry = ComponentRegistry()
+    assert extension.get_name(auto_schema, "request") == "Request"
+    schema = extension.map_serializer(auto_schema, "request")
 
     assert schema["required"] == ["projects"]
     assert schema["properties"]["projects"] == {
@@ -46,13 +51,16 @@ def test_msgspec_struct_openapi_schema_documents_request() -> None:
         "minItems": 1,
     }
     assert schema["properties"]["inner"] == {
+        "allOf": [{"$ref": "#/components/schemas/PublicInner"}],
+        "nullable": True,
+        "default": None,
+    }
+    assert auto_schema.registry.build({})["schemas"]["PublicInner"] == {
         "type": "object",
         "properties": {
             "count": {"type": "integer", "minimum": 0, "nullable": True, "default": None},
             "hasReplay": {"type": "boolean", "default": False},
         },
-        "nullable": True,
-        "default": None,
     }
     assert schema["properties"]["dateStarted"] == {
         "type": "string",

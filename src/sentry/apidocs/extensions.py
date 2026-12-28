@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from typing import Any, cast, get_type_hints
 
+import msgspec
 from drf_spectacular.drainage import get_override
 from drf_spectacular.extensions import (
     OpenApiAuthenticationExtension,
@@ -348,10 +349,16 @@ class MsgspecStructSerializerExtension(_TypedExtension, OpenApiSerializerExtensi
     match_subclasses = True
 
     def get_name(self, auto_schema: AutoSchema, direction: Direction) -> str:
-        return self.target.__name__
+        name: str = get_override(self.target, "component_name", self.target.__name__)
+        return name
 
     def map_serializer(self, auto_schema: AutoSchema, direction: Direction) -> dict[str, Any]:
-        schema = msgspec_struct_schema(self.target)
+        def component_ref(nested: type[msgspec.Struct]) -> dict[str, Any]:
+            # drf-spectacular types this for DRF serializers only, but it accepts any class
+            # that a serializer extension matches.
+            return auto_schema.resolve_serializer(nested, direction).ref  # type: ignore[arg-type]
+
+        schema = msgspec_struct_schema(self.target, component_ref)
         excluded = set(get_override(self.target, "exclude_fields", []) or [])
         deprecated = set(get_override(self.target, "deprecate_fields", []) or [])
         properties = schema.get("properties")

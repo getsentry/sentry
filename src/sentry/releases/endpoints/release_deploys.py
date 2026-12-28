@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import URLValidator
 from django.db.models import F
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_serializer
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -58,6 +58,7 @@ class DeployResponseSerializer(serializers.Serializer):
     )
 
 
+@extend_schema_serializer(component_name="Deploy")
 class DeployInput(msgspec.Struct, rename="camel"):
     environment: Annotated[str, msgspec.Meta(description="The environment you're deploying to")]
     name: Annotated[str | None, msgspec.Meta(description="The optional name of the deploy")] = None
