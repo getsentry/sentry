@@ -992,7 +992,6 @@ from .endpoints.seer_models import SeerModelsEndpoint
 from .endpoints.setup_wizard import SetupWizard, SetupWizardSession
 from .endpoints.system_health import SystemHealthEndpoint
 from .endpoints.system_options import SystemOptionsEndpoint
-from .endpoints.token_organizations import TokenOrganizationsEndpoint
 from .endpoints.user_organizationintegrations import UserOrganizationIntegrationsEndpoint
 from .endpoints.user_organizations import UserOrganizationsEndpoint
 from .endpoints.user_subscriptions import UserSubscriptionsEndpoint
@@ -4097,11 +4096,6 @@ urlpatterns = [
         r"^api-authorizations/$",
         ApiAuthorizationsEndpoint.as_view(),
         name="sentry-api-0-api-authorizations",
-    ),
-    re_path(
-        r"^token-organizations/$",
-        TokenOrganizationsEndpoint.as_view(),
-        name="sentry-api-0-token-organizations",
     ),
     re_path(
         r"^api-tokens/$",

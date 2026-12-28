@@ -10,18 +10,19 @@ from rest_framework.request import Request
 
 from sentry.api.helpers.oauth_consent import resolve_organization
 from sentry.api.helpers.token_organization_selection import (
-    OrganizationOption,
     OrganizationSelection,
     are_token_organizations_enabled,
     check_organization_selection,
     get_organization_names,
-    get_token_organization_options,
+    get_sso_login_urls,
 )
 from sentry.api.serializers.rest_framework.oauth_consent import ConsentDecision
-from sentry.auth.principal import require_user
+from sentry.auth.principal import is_organization_allowed, require_user
+from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.security.utils import capture_security_activity
+from sentry.users.services.user.service import user_service
 
 
 @dataclass(frozen=True)
@@ -34,11 +35,35 @@ class ApplicationOrganizations:
     selection: OrganizationSelection | None
 
 
+@dataclass(frozen=True)
+class OrganizationOption:
+    """An organization the user can give an application access to."""
+
+    organization: RpcOrganizationMapping
+    # Where to complete SSO before choosing the organization. None when nothing is left to do.
+    sso_login_url: str | None
+
+
 @dataclass(frozen=True, eq=False)
 class ApplicationOrganizationOptions:
     options: Sequence[OrganizationOption]
     # What the user chose before. None when they haven't chosen yet.
     selected_ids: Sequence[int] | None
+
+
+def _get_organization_options(request: Request) -> list[OrganizationOption]:
+    organizations = [
+        org
+        for org in user_service.get_organizations(
+            user_id=require_user(request).id, only_visible=True
+        )
+        if is_organization_allowed(request, org.id)
+    ]
+    login_urls = get_sso_login_urls(request, {org.id for org in organizations})
+    return [
+        OrganizationOption(organization=org, sso_login_url=login_urls[org.id])
+        for org in sorted(organizations, key=lambda org: org.name.lower())
+    ]
 
 
 def get_application_organization_options(
@@ -48,7 +73,7 @@ def get_application_organization_options(
     if not are_token_organizations_enabled():
         return None
 
-    options = get_token_organization_options(request)
+    options = _get_organization_options(request)
     selected_ids = None
     if not application.requires_org_level_access:
         authorization = ApiAuthorization.objects.get_or_none(

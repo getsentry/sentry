@@ -105,6 +105,14 @@ def test_client_config_default() -> None:
 
 @no_silo_test
 @django_db_all
+def test_client_config_token_organizations() -> None:
+    assert "api:token-organizations" not in get_client_config()["features"]
+    options.set("api.token-organizations.enabled", True)
+    assert "api:token-organizations" in get_client_config()["features"]
+
+
+@no_silo_test
+@django_db_all
 @override_settings(SENTRY_SELF_HOSTED=True)
 def test_self_hosted_version_reads_beacon_result() -> None:
     options.set("sentry:latest_version", "999.0.0")

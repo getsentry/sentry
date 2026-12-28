@@ -1,8 +1,10 @@
 from collections.abc import Mapping
 from typing import TypedDict
 
-from sentry.api.helpers.oauth_organizations import ApplicationOrganizationOptions
-from sentry.api.helpers.token_organization_selection import OrganizationOption
+from sentry.api.helpers.oauth_organizations import (
+    ApplicationOrganizationOptions,
+    OrganizationOption,
+)
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.organization import (
     ControlSiloOrganizationSerializer,

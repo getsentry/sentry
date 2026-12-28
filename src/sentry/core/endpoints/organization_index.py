@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
 from django.conf import settings
@@ -17,6 +18,7 @@ from sentry import ratelimits as ratelimiter
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, all_silo_endpoint
 from sentry.api.bases.organization import OrganizationPermission
+from sentry.api.helpers.token_organization_selection import get_sso_login_urls
 from sentry.api.paginator import DateTimePaginator, OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.organization import (
@@ -130,6 +132,24 @@ class OrganizationPostSerializer(BaseOrganizationSerializer):
             attrs["cell_name"] = settings.SENTRY_LOCAL_CELL or settings.SENTRY_FALLBACK_CELL
 
         return attrs
+
+
+def _expand_sso_login_urls(
+    request: Request, organizations: Sequence[Mapping[str, object]]
+) -> Sequence[Mapping[str, object]]:
+    """
+    With `expand=ssoLoginUrl`, add where the user completes SSO for each organization, or None
+    when nothing is left to do. It doesn't change which organizations are listed.
+    """
+    if (
+        "ssoLoginUrl" not in request.GET.getlist("expand")
+        or not has_user(request.user)
+        # A cell doesn't have the SSO identities.
+        or SiloMode.get_current_mode() == SiloMode.CELL
+    ):
+        return organizations
+    login_urls = get_sso_login_urls(request, [int(str(org["id"])) for org in organizations])
+    return [{**org, "ssoLoginUrl": login_urls[int(str(org["id"]))]} for org in organizations]
 
 
 @extend_schema(tags=["Users"])
@@ -284,7 +304,9 @@ class OrganizationIndexEndpoint(Endpoint):
             request=request,
             queryset=queryset,
             order_by=order_by,
-            on_results=lambda x: serialize(x, request.user, include_feature_flags=False),
+            on_results=lambda x: _expand_sso_login_urls(
+                request, serialize(x, request.user, include_feature_flags=False)
+            ),
             paginator_cls=paginator_cls,
         )
 
@@ -410,15 +432,19 @@ class OrganizationIndexEndpoint(Endpoint):
             order_by = "-date_created"
             paginator_cls = DateTimePaginator
 
+        def on_results(
+            mappings: Sequence[OrganizationMapping],
+        ) -> Sequence[Mapping[str, object]]:
+            organizations = serialize(
+                mappings, request.user, serializer=ControlSiloOrganizationMappingSerializer()
+            )
+            return _expand_sso_login_urls(request, organizations)
+
         return self.paginate(
             request=request,
             queryset=queryset,
             order_by=order_by,
-            on_results=lambda x: serialize(
-                x,
-                request.user,
-                serializer=ControlSiloOrganizationMappingSerializer(),
-            ),
+            on_results=on_results,
             paginator_cls=paginator_cls,
         )
 

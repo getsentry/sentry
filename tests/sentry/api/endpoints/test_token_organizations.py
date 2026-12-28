@@ -101,46 +101,50 @@ class TokenOrganizationsTestCase(APITestCase):
         assert set(replica.organization_ids) == expected
 
 
-@control_silo_test
-class TokenOrganizationOptionsTest(TokenOrganizationsTestCase):
-    endpoint = "sentry-api-0-token-organizations"
+@control_silo_test(include_monolith_run=True)
+class ExpandSsoLoginUrlTest(TokenOrganizationsTestCase):
+    endpoint = "sentry-api-0-organizations"
 
-    def test_lists_the_organizations_of_the_user(self) -> None:
+    def get_login_urls(self, **headers: str) -> dict[str, str | None]:
+        response = self.get_success_response(
+            qs_params={"expand": "ssoLoginUrl"}, extra_headers=headers
+        )
+        return {org["slug"]: org["ssoLoginUrl"] for org in response.data}
+
+    def test_lists_the_same_organizations(self) -> None:
         self.create_organization(name="Not a member")
+        self.require_sso(self.first)
 
+        assert set(self.get_login_urls()) == {self.first.slug, self.second.slug}
         response = self.get_success_response()
-
-        assert response.data["organizations"] == [
-            {"id": str(org.id), "slug": org.slug, "name": org.name, "ssoLoginUrl": None}
-            for org in (self.first, self.second)
-        ]
+        assert {org["slug"] for org in response.data} == {self.first.slug, self.second.slug}
+        assert all("ssoLoginUrl" not in org for org in response.data)
 
     def test_links_to_sso_until_the_session_completed_it(self) -> None:
         self.require_sso(self.first)
-
-        response = self.get_success_response()
-        assert [org["ssoLoginUrl"] for org in response.data["organizations"]] == [
-            f"/auth/login/{self.first.slug}/",
-            None,
-        ]
+        assert self.get_login_urls() == {
+            self.first.slug: f"/auth/login/{self.first.slug}/",
+            self.second.slug: None,
+        }
 
         self.login_as(self.member, organization_id=self.first.id)
-        response = self.get_success_response()
-        assert [org["ssoLoginUrl"] for org in response.data["organizations"]] == [None, None]
+        assert self.get_login_urls() == {self.first.slug: None, self.second.slug: None}
 
     def test_links_an_owner_who_can_skip_sso_on_the_web(self) -> None:
         AuthProvider.objects.create(organization_id=self.first.id, provider="dummy")
 
-        response = self.get_success_response()
+        assert self.get_login_urls()[self.first.slug] == f"/auth/login/{self.first.slug}/?link=1"
 
-        assert (
-            response.data["organizations"][0]["ssoLoginUrl"]
-            == f"/auth/login/{self.first.slug}/?link=1"
-        )
+    def test_does_not_widen_a_limited_token(self) -> None:
+        self.require_sso(self.second)
+        with outbox_runner():
+            token = self.create_token(self.first)
+            token.save()
+        self.client.logout()
 
-    def test_unavailable_when_off(self) -> None:
-        with override_options({"api.token-organizations.enabled": False}):
-            self.get_error_response(status_code=404)
+        assert self.get_login_urls(HTTP_AUTHORIZATION=f"Bearer {token.token}") == {
+            self.first.slug: None
+        }
 
 
 @control_silo_test
