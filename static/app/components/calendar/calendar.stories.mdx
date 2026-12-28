@@ -7,6 +7,7 @@ source: sentry/components/calendar
 import {Fragment, useState} from 'react';
 
 import {
+  DateField,
   DatePicker,
   DateRangePicker,
   TimeField,
@@ -39,6 +40,11 @@ export function DateRangePickerDemo(/** @type {{maxDateRange?: number}} */ props
   );
 }
 
+export function DateFieldDemo() {
+  const [date, setDate] = useState(new Date());
+  return <DateField aria-label="Date" date={date} onChange={setDate} />;
+}
+
 export function TimeFieldDemo(
   /** @type {{value: string, withSeconds?: boolean}} */ props
 ) {
@@ -51,7 +57,7 @@ export function TimezoneControlDemo() {
   return <TimezoneControl date={new Date()} utc={utc} onChange={setUtc} />;
 }
 
-These pickers use plain `Date` objects and 24-hour time strings. On devices whose main input is touch, they render native `date` and `time` inputs that open the platform's own picker.
+These pickers use plain `Date` objects and 24-hour time strings. They follow the date format of the user's region, and times follow their 12 or 24-hour clock preference. On devices whose main input is touch, they render native `date` and `time` inputs that open the platform's own picker in the format of the device.
 
 > [!NOTE]
 > The pickers read and return calendar days in the **system** timezone. Convert dates that belong to the user's configured timezone or UTC with `getInternalDate` first.
@@ -70,6 +76,8 @@ Use `DatePicker` to select one day. `minDate` and `maxDate` limit the days that 
 ## DateRangePicker
 
 Use `DateRangePicker` to select a first and last day, by clicking, dragging, or with the keyboard. The first day is reported as a one-day range until the last day is selected.
+
+Pair it with a `DateField` for each end of the range. Touch devices have no platform picker for ranges, so `DateRangePicker` renders nothing there.
 
 <Storybook.Demo>
   <DateRangePickerDemo />
@@ -92,9 +100,20 @@ Use `DateRangePicker` to select a first and last day, by clicking, dragging, or 
 />
 ```
 
+## DateField
+
+Use `DateField` to type a date. A day outside of `minDate` and `maxDate` becomes the nearest day that can be selected once the field loses focus.
+
+<Storybook.Demo>
+  <DateFieldDemo />
+</Storybook.Demo>
+```jsx
+<DateField aria-label="Date" date={date} onChange={setDate} />
+```
+
 ## TimeField
 
-Use `TimeField` to enter a time. It follows the user's 24-hour clock preference, but `value` is always in 24-hour format.
+Use `TimeField` to enter a time. `value` is always in 24-hour format, whichever clock the user sees.
 
 <Storybook.Demo>
   <TimeFieldDemo value="21:30" />

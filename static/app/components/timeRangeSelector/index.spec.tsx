@@ -337,6 +337,69 @@ describe('TimeRangeSelector', () => {
     });
   });
 
+  it('keeps the times when dates are typed', async () => {
+    render(
+      <ExampleTimeRangeSelector
+        utc
+        start={new Date('2017-10-10T01:00:00Z')}
+        end={new Date('2017-10-11T02:00:00Z')}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: /Absolute date/}));
+
+    const startDate = screen.getByRole('group', {name: 'Start date'});
+    const endDate = screen.getByRole('group', {name: 'End date'});
+
+    await userEvent.click(within(startDate).getByRole('spinbutton', {name: /day/}));
+    await userEvent.keyboard('12');
+    expect(startDate).toBeInvalid();
+    expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
+
+    await userEvent.click(within(endDate).getByRole('spinbutton', {name: /day/}));
+    await userEvent.keyboard('14');
+    expect(startDate).toBeValid();
+    expect(
+      screen.getAllByRole('button', {
+        name: /^Selected Range: Thursday, October 12 to Saturday, October 14, 2017/,
+      })
+    ).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      relative: null,
+      start: new Date('2017-10-12T01:00:00Z'),
+      end: new Date('2017-10-14T02:00:00Z'),
+      utc: true,
+    });
+  });
+
+  it('shows the month of a typed date', async () => {
+    render(<ExampleTimeRangeSelector />);
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
+
+    const startDate = screen.getByRole('group', {name: 'Start date'});
+    await userEvent.click(within(startDate).getByRole('spinbutton', {name: /month/}));
+    await userEvent.keyboard('9');
+    expect(screen.getByRole('grid', {name: 'September 2017'})).toBeInTheDocument();
+  });
+
+  it('cannot apply typed dates that are too far apart', async () => {
+    render(<ExampleTimeRangeSelector maxDateRange={14} />);
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
+
+    const startDate = screen.getByRole('group', {name: 'Start date'});
+    await userEvent.click(within(startDate).getByRole('spinbutton', {name: /month/}));
+    await userEvent.keyboard('9');
+    expect(startDate).toBeInvalid();
+    expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
+  });
+
   it('uses the default absolute date', async () => {
     render(
       <ExampleTimeRangeSelector

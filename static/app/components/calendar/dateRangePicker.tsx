@@ -21,12 +21,13 @@ export default function DateRangePicker({
   const ref = useRef<HTMLDivElement>(null);
   const {locale} = useLocale();
 
+  const start = startDate && toCalendarDate(startDate);
+  const end = endDate && toCalendarDate(endDate);
+
   const props = {
     autoFocus,
-    value:
-      startDate && endDate
-        ? {start: toCalendarDate(startDate), end: toCalendarDate(endDate)}
-        : null,
+    // The dates can be out of order while they're entered in separate fields
+    value: start && end && start.compare(end) <= 0 ? {start, end} : null,
     minValue: minDate && toCalendarDate(minDate),
     maxValue: maxDate && toCalendarDate(maxDate),
     // Only limit the range once its first day is selected, so any day can start a range
@@ -36,8 +37,11 @@ export default function DateRangePicker({
           (date.compare(anchor.subtract({days: maxDateRange})) < 0 ||
             date.compare(anchor.add({days: maxDateRange})) > 0)
       : undefined,
-    onChange: ({start, end}: {end: CalendarDate; start: CalendarDate}) =>
-      onChange({startDate: fromCalendarDate(start), endDate: fromCalendarDate(end)}),
+    onChange: (range: {end: CalendarDate; start: CalendarDate}) =>
+      onChange({
+        startDate: fromCalendarDate(range.start),
+        endDate: fromCalendarDate(range.end),
+      }),
   };
   const state = useRangeCalendarState({...props, locale, createCalendar});
   const calendar = useRangeCalendar(props, state, ref);
@@ -53,6 +57,27 @@ export default function DateRangePicker({
       onSelectFirstDay(parseDate(firstDay));
     }
   }, [firstDay]);
+
+  // Show the month of a date that was changed outside of the calendar
+  const startDay = start?.toString();
+  const endDay = end?.toString();
+  const previousDays = useRef({startDay, endDay});
+  const showDay = useEffectEvent((day: string) => {
+    const date = parseDate(day);
+    const {start: firstVisible, end: lastVisible} = state.visibleRange;
+    if (date.compare(firstVisible) < 0 || date.compare(lastVisible) > 0) {
+      state.setFocusedDate(date);
+    }
+  });
+  useEffect(() => {
+    const previous = previousDays.current;
+    previousDays.current = {startDay, endDay};
+    if (startDay && startDay !== previous.startDay) {
+      showDay(startDay);
+    } else if (endDay && endDay !== previous.endDay) {
+      showDay(endDay);
+    }
+  }, [startDay, endDay]);
 
   return <CalendarGrid {...calendar} state={state} ref={ref} />;
 }

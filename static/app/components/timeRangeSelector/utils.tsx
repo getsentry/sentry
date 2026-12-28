@@ -197,6 +197,27 @@ function AbsoluteRangeSummary({
   );
 }
 
+/**
+ * Returns which part of a range has to change before it can be applied, if any.
+ */
+export function getDateRangeError(
+  start: Date | undefined,
+  end: Date | undefined,
+  maxDateRange?: number
+): 'dates' | 'times' | null {
+  if (!start || !end) {
+    return null;
+  }
+  const isTooLong = !!maxDateRange && moment(end).diff(start, 'days') > maxDateRange;
+  if (isTooLong) {
+    return 'dates';
+  }
+  if (start > end) {
+    return moment(start).local().isSame(moment(end).local(), 'day') ? 'times' : 'dates';
+  }
+  return null;
+}
+
 export function makeItem(
   amount: number,
   unit: string,

@@ -215,7 +215,7 @@ function CalendarCell({date, state, column}: CalendarCellProps) {
           (isSelected && (!range || isRangeStart || isRangeEnd)) || undefined
         }
       >
-        {formattedDate}
+        <DayNumber>{formattedDate}</DayNumber>
       </Day>
     </Cell>
   );
@@ -240,14 +240,22 @@ const Cell = styled('div')`
   }
 `;
 
+/**
+ * Always as wide as two digits, so that the ones line up in each column.
+ */
+const DayNumber = styled('span')`
+  width: 2ch;
+  font-family: ${p => p.theme.font.family.mono};
+  text-align: right;
+`;
+
 const Day = styled('div')`
   position: relative;
   display: grid;
   place-items: center;
-  height: 32px;
+  aspect-ratio: 1;
   color: ${p => p.theme.tokens.content.primary};
   font-size: ${p => p.theme.font.size.md};
-  font-variant-numeric: tabular-nums;
   cursor: pointer;
   user-select: none;
   border-radius: ${p => p.theme.radius.md};

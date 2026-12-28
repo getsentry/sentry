@@ -1,26 +1,24 @@
-import {useState} from 'react';
+import {Fragment, useState} from 'react';
 import {useMatches} from 'react-router';
 import styled from '@emotion/styled';
 import moment from 'moment-timezone';
 
-import {Stack} from '@sentry/scraps/layout';
+import {Container, Grid} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
-import {DateRangePicker, TimezoneControl} from 'sentry/components/calendar';
+import {DateField, DateRangePicker, TimeField} from 'sentry/components/calendar';
 import type {DateRange as SelectedDateRange} from 'sentry/components/calendar/types';
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
+import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {
-  getDateWithTimezoneInUtc,
-  getEndOfDay,
-  getInternalDate,
-  setDateToTime,
-} from 'sentry/utils/dates';
+import {getEndOfDay, getInternalDate, setDateToTime} from 'sentry/utils/dates';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 
-import {TimePicker} from './timePicker';
+import {getDateRangeError} from './utils';
 
-const getTimeStringFromDate = (date: Date) => moment(date).local().format('HH:mm');
+const getTimeStringFromDate = (date: Date, format = 'HH:mm') =>
+  moment(date).local().format(format);
 
 type ChangeData = {end?: Date; start?: Date};
 
@@ -35,11 +33,6 @@ type Props = {
    * Callback when value changes
    */
   onChange: (data: ChangeData) => void;
-
-  /**
-   * Called when the user switches between their timezone and UTC
-   */
-  onChangeUtc: (utc: boolean) => void;
 
   /**
    * Start date value for absolute date selector
@@ -64,11 +57,6 @@ type Props = {
   organization?: Organization;
 
   /**
-   * Should we have a time selector?
-   */
-  showTimePicker?: boolean;
-
-  /**
    * Use UTC
    */
   utc?: boolean | null;
@@ -81,9 +69,7 @@ function BaseDateRange({
   maxDateRange,
   maxPickableDays = MAX_PICKABLE_DAYS,
   onChange,
-  onChangeUtc,
   organization,
-  showTimePicker,
   start: startProp,
   utc,
 }: Props) {
@@ -94,6 +80,17 @@ function BaseDateRange({
 
   const handleSelectDateRange = ({startDate, endDate}: SelectedDateRange) =>
     onChange({start: startDate, end: getEndOfDay(endDate)});
+
+  const handleChangeDate = (field: 'start' | 'end', date: Date) => {
+    const withTimeOf = (value: Date) =>
+      setDateToTime(date, getTimeStringFromDate(value, 'HH:mm:ss'));
+
+    // Without a range yet, the first date selects its whole day
+    onChange({
+      start: field === 'start' && start ? withTimeOf(start) : (start ?? date),
+      end: field === 'end' && end ? withTimeOf(end) : (end ?? getEndOfDay(date)),
+    });
+  };
 
   const handleChangeTime = (field: 'start' | 'end', time: string) => {
     trackAnalytics('dateselector.time_changed', {
@@ -123,6 +120,12 @@ function BaseDateRange({
     .subtract(maxPickableDays - 1, 'days')
     .toDate();
 
+  const fieldProps = {
+    error: getDateRangeError(start, end, maxDateRange),
+    minDate,
+    maxDate: today,
+  };
+
   return (
     <div className={className} data-test-id="date-range">
       <DateRangePicker
@@ -134,25 +137,88 @@ function BaseDateRange({
         maxDateRange={maxDateRange}
         onChange={handleSelectDateRange}
       />
-      {showTimePicker && start && end && (
-        <Stack gap="md" padding="lg" borderTopColor="secondary">
-          <TimePicker
-            start={getTimeStringFromDate(start)}
-            end={getTimeStringFromDate(end)}
-            onChangeStart={time => handleChangeTime('start', time)}
-            onChangeEnd={time => handleChangeTime('end', time)}
-            hasErrors={start > end}
-          />
-          <TimezoneControl
-            date={getDateWithTimezoneInUtc(start, utc)}
-            utc={utc ?? false}
-            onChange={onChangeUtc}
-          />
-        </Stack>
-      )}
+      <Fields columns="max-content 1fr 1fr" gap="md" align="center" padding="lg">
+        <DateTimeFields
+          label={t('Start')}
+          dateLabel={t('Start date')}
+          timeLabel={t('Start time')}
+          value={start}
+          {...fieldProps}
+          onChangeDate={date => handleChangeDate('start', date)}
+          onChangeTime={time => handleChangeTime('start', time)}
+        />
+        <DateTimeFields
+          label={t('End')}
+          dateLabel={t('End date')}
+          timeLabel={t('End time')}
+          value={end}
+          {...fieldProps}
+          onChangeDate={date => handleChangeDate('end', date)}
+          onChangeTime={time => handleChangeTime('end', time)}
+        />
+      </Fields>
     </div>
   );
 }
+
+interface DateTimeFieldsProps {
+  dateLabel: string;
+  error: 'dates' | 'times' | null;
+  label: string;
+  maxDate: Date;
+  minDate: Date;
+  onChangeDate: (date: Date) => void;
+  onChangeTime: (time: string) => void;
+  timeLabel: string;
+  value: Date | undefined;
+}
+
+function DateTimeFields({
+  label,
+  dateLabel,
+  timeLabel,
+  value,
+  minDate,
+  maxDate,
+  error,
+  onChangeDate,
+  onChangeTime,
+}: DateTimeFieldsProps) {
+  return (
+    <Fragment>
+      <Text size="sm" variant="muted" aria-hidden>
+        {label}
+      </Text>
+      <Container column={value ? undefined : '2 / -1'}>
+        <DateField
+          aria-label={dateLabel}
+          aria-invalid={error === 'dates'}
+          size="sm"
+          date={value}
+          minDate={minDate}
+          maxDate={maxDate}
+          onChange={onChangeDate}
+        />
+      </Container>
+      {value && (
+        <TimeField
+          aria-label={timeLabel}
+          aria-invalid={error === 'times'}
+          size="sm"
+          value={getTimeStringFromDate(value)}
+          onChange={onChangeTime}
+        />
+      )}
+    </Fragment>
+  );
+}
+
+const Fields = styled(Grid)`
+  /* Touch devices have no calendar above the fields to separate them from */
+  &:not(:first-child) {
+    border-top: 1px solid ${p => p.theme.tokens.border.secondary};
+  }
+`;
 
 function DateRangeWithAnalyticsPath(props: Omit<Props, 'analyticsRoutePath'>) {
   const matches = useMatches();

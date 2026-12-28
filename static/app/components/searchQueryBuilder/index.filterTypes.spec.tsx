@@ -2483,7 +2483,7 @@ describe('SearchQueryBuilder', () => {
 
         // Changes operator and fills in the current date (ISO format)
         expect(
-          await screen.findByRole('row', {name: 'age:>=2017-10-17T02:41:20.000Z'})
+          await screen.findByRole('row', {name: 'age:>=2017-10-17T02:41:20+00:00'})
         ).toBeInTheDocument();
       });
 
@@ -2543,52 +2543,74 @@ describe('SearchQueryBuilder', () => {
         });
       });
 
-      it('can set an absolute date', async () => {
+      it('sets an absolute date in the timezone of the user', async () => {
         const mockOnChange = jest.fn();
         render(
-          <SearchQueryBuilder
-            {...defaultProps}
-            onChange={mockOnChange}
-            initialQuery="age:-24h"
-          />
+          <DateTimeProvider value={{timezone: 'America/New_York'}}>
+            <SearchQueryBuilder
+              {...defaultProps}
+              onChange={mockOnChange}
+              initialQuery="age:-24h"
+            />
+          </DateTimeProvider>
         );
         await userEvent.click(
           screen.getByRole('button', {name: 'Edit value for filter: age'})
         );
         await userEvent.click(await screen.findByRole('option', {name: 'Absolute date'}));
+        expect(await screen.findByRole('radio', {name: 'EDT'})).toBeChecked();
         await userEvent.click(
           await screen.findByRole('button', {name: /Monday, October 16, 2017/})
         );
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         await waitFor(() => {
-          expect(mockOnChange).toHaveBeenCalledWith('age:>2017-10-16', expect.anything());
+          expect(mockOnChange).toHaveBeenCalledWith(
+            'age:>2017-10-16T00:00:00-04:00',
+            expect.anything()
+          );
         });
       });
 
-      it('can set an absolute date with time (UTC)', async () => {
+      it('shows a day without a time as midnight in UTC', async () => {
+        render(
+          <DateTimeProvider value={{timezone: 'America/New_York'}}>
+            <SearchQueryBuilder {...defaultProps} initialQuery="age:>2017-10-17" />
+          </DateTimeProvider>
+        );
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Edit value for filter: age'})
+        );
+
+        expect(await screen.findByRole('radio', {name: 'UTC'})).toBeChecked();
+        expect(
+          await screen.findByRole('group', {name: 'Time'})
+        ).toHaveAccessibleDescription('Selected Time: 12:00:00 AM');
+        expect(
+          await screen.findByRole('button', {name: /Tuesday, October 17, 2017 selected/})
+        ).toBeInTheDocument();
+      });
+
+      it('has no time when the filter matches a whole day', async () => {
         const mockOnChange = jest.fn();
         render(
           <SearchQueryBuilder
             {...defaultProps}
             onChange={mockOnChange}
-            initialQuery="age:>2017-10-17"
+            initialQuery="age:2017-10-17"
           />
         );
         await userEvent.click(
           screen.getByRole('button', {name: 'Edit value for filter: age'})
         );
         await userEvent.click(
-          await screen.findByRole('checkbox', {name: 'Include time'})
+          await screen.findByRole('button', {name: /Monday, October 16, 2017/})
         );
-
-        await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+        expect(screen.queryByRole('group', {name: 'Time'})).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         await waitFor(() => {
-          expect(mockOnChange).toHaveBeenCalledWith(
-            'age:>2017-10-17T00:00:00Z',
-            expect.anything()
-          );
+          expect(mockOnChange).toHaveBeenCalledWith('age:2017-10-16', expect.anything());
         });
       });
 

@@ -11,6 +11,7 @@ import {CompactSelect, MenuComponents} from '@sentry/scraps/compactSelect';
 import {Flex, Container} from '@sentry/scraps/layout';
 import {OverlayTrigger, type TriggerProps} from '@sentry/scraps/overlayTrigger';
 
+import {TimezoneControl} from 'sentry/components/calendar';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {DEFAULT_RELATIVE_PERIODS, DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {t} from 'sentry/locale';
@@ -32,6 +33,7 @@ import {SelectorItems} from './selectorItems';
 import type {TimeRangeItem} from './types';
 import {
   getAbsoluteSummary,
+  getDateRangeError,
   getArbitraryRelativePeriod,
   getSortedRelativePeriods,
   timeRangeAutoCompleteFilter,
@@ -69,6 +71,7 @@ export interface TimeRangeSelectorProps extends Omit<
   | 'closeOnSelect'
   | 'onKeyDown'
   | 'trigger'
+  | 'menuHeaderTrailingItems'
 > {
   /**
    * Set an optional default value to prefill absolute date with
@@ -187,10 +190,11 @@ export function TimeRangeSelector({
     };
   });
 
-  const hasDateRangeErrors =
-    !!internalValue.start &&
-    !!internalValue.end &&
-    internalValue.start > internalValue.end;
+  const hasDateRangeErrors = !!getDateRangeError(
+    internalValue.start,
+    internalValue.end,
+    maxDateRange
+  );
 
   const getOptions = useCallback(
     (items: TimeRangeItem[]): Array<SelectOption<string>> => {
@@ -296,6 +300,25 @@ export function TimeRangeSelector({
     onChange?.({relative: option.value, start: undefined, end: undefined});
   };
 
+  const handleChangeUtc = (newUtc: boolean) => {
+    trackAnalytics('dateselector.utc_changed', {
+      utc: newUtc,
+      path: getRouteStringFromRoutes({matches}),
+      organization,
+    });
+
+    // Show the same moments in the other timezone
+    const convert = (date?: Date) =>
+      date && getInternalDate(getDateWithTimezoneInUtc(date, internalValue.utc), newUtc);
+    setInternalValue({
+      relative: null,
+      start: convert(internalValue.start),
+      end: convert(internalValue.end),
+      utc: newUtc,
+    });
+    setHasChanges(true);
+  };
+
   const arbitraryRelativePeriods = getArbitraryRelativePeriod(relative);
 
   const restrictedDefaultPeriods = Object.fromEntries(
@@ -378,6 +401,19 @@ export function TimeRangeSelector({
               <TimeRangeSelectTrigger {...mergedProps} />
             );
           }}
+          menuHeaderTrailingItems={
+            showAbsoluteSelector && (
+              <TimezoneControl
+                date={
+                  internalValue.start
+                    ? getDateWithTimezoneInUtc(internalValue.start, internalValue.utc)
+                    : new Date()
+                }
+                utc={internalValue.utc ?? false}
+                onChange={handleChangeUtc}
+              />
+            )
+          }
           menuWidth={showAbsoluteSelector ? undefined : (menuWidth ?? '16rem')}
           menuBody={
             (showAbsoluteSelector || menuBody) && (
@@ -390,7 +426,6 @@ export function TimeRangeSelector({
                       end={internalValue.end ?? null}
                       utc={internalValue.utc}
                       organization={organization ?? undefined}
-                      showTimePicker
                       onChange={val => {
                         setInternalValue(cur => ({
                           ...cur,
@@ -398,28 +433,6 @@ export function TimeRangeSelector({
                           start: val.start,
                           end: val.end,
                         }));
-                        setHasChanges(true);
-                      }}
-                      onChangeUtc={newUtc => {
-                        trackAnalytics('dateselector.utc_changed', {
-                          utc: newUtc,
-                          path: getRouteStringFromRoutes({matches}),
-                          organization,
-                        });
-
-                        // Show the same moments in the other timezone
-                        const convert = (date?: Date) =>
-                          date &&
-                          getInternalDate(
-                            getDateWithTimezoneInUtc(date, internalValue.utc),
-                            newUtc
-                          );
-                        setInternalValue({
-                          relative: null,
-                          start: convert(internalValue.start),
-                          end: convert(internalValue.end),
-                          utc: newUtc,
-                        });
                         setHasChanges(true);
                       }}
                       maxPickableDays={maxPickableDays}

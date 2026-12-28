@@ -1,18 +1,17 @@
-import {useState} from 'react';
-import {UserFixture} from 'sentry-fixture/user';
+import {type ComponentProps, useState} from 'react';
 
 import {act, fireEvent, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
-import {ConfigStore} from 'sentry/stores/configStore';
-
 import type {DateRange} from './types';
-import {DatePicker, DateRangePicker, TimeField, TimezoneControl} from '.';
+import {DateField, DatePicker, DateRangePicker, TimeField, TimezoneControl} from '.';
 
 const onChange = jest.fn();
+const navigatorLanguage = jest.spyOn(navigator, 'language', 'get');
 
 beforeEach(() => {
+  navigatorLanguage.mockReturnValue('en-US');
   onChange.mockReset();
 });
 
@@ -125,17 +124,22 @@ describe('DateRangePicker', () => {
 });
 
 describe('TimeField', () => {
-  it('follows the 24-hour clock preference', async () => {
-    const user = UserFixture();
-    ConfigStore.set('user', {...user, options: {...user.options, clock24Hours: true}});
-
-    render(<TimeField aria-label="Time" value="21:30" onChange={onChange} />);
-    expect(await screen.findByRole('group', {name: 'Time'})).toHaveAccessibleDescription(
-      'Selected Time: 21:30'
-    );
-
-    ConfigStore.set('user', user);
-  });
+  it.each([
+    {clock: '12', language: 'de-DE', description: '09:30 pm'},
+    {clock: '24', language: 'en-US', description: '21:30'},
+  ] as const)(
+    'follows the $clock-hour clock preference with the locale $language',
+    async ({clock, language, description}) => {
+      navigatorLanguage.mockReturnValue(language);
+      render(
+        <DateTimeProvider value={{clock}}>
+          <TimeField aria-label="Time" value="21:30" onChange={onChange} />
+        </DateTimeProvider>
+      );
+      const field = await screen.findByRole('group', {name: 'Time'});
+      expect(field).toHaveAccessibleDescription(`Selected Time: ${description}`);
+    }
+  );
 
   it('restores the time when an incomplete time loses focus', async () => {
     render(<TimeField aria-label="Time" value="09:30" onChange={onChange} />);
@@ -148,6 +152,61 @@ describe('TimeField', () => {
     await userEvent.tab({shift: true});
     expect(hour).toHaveAttribute('aria-valuetext', '9 AM');
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('DateField', () => {
+  function Field(props: Partial<ComponentProps<typeof DateField>>) {
+    const [date, setDate] = useState(new Date(2017, 9, 17));
+    return (
+      <DateField
+        aria-label="Date"
+        date={date}
+        {...props}
+        onChange={newDate => {
+          setDate(newDate);
+          onChange(newDate);
+        }}
+      />
+    );
+  }
+
+  it.each([
+    ['en-US', '10/17/2017'],
+    ['en-GB', '17/10/2017'],
+    ['de-DE', '17/10/2017'],
+    ['ja-JP', '2017/10/17'],
+  ])('uses the date format of the region in %s', async (language, text) => {
+    navigatorLanguage.mockReturnValue(language);
+    render(<Field />);
+    expect(await screen.findByRole('group', {name: 'Date'})).toHaveTextContent(text);
+  });
+
+  it('ignores the years that typing goes through', async () => {
+    render(<Field minDate={new Date(2016, 0, 1)} maxDate={new Date(2017, 11, 31)} />);
+
+    const year = await screen.findByRole('spinbutton', {name: /year/});
+    await userEvent.click(year);
+    await userEvent.keyboard('201');
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.keyboard('6');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(new Date(2016, 9, 17));
+  });
+
+  it('uses the nearest day when a day outside of the limits loses focus', async () => {
+    render(<Field maxDate={new Date(2017, 9, 20)} />);
+
+    const field = await screen.findByRole('group', {name: 'Date'});
+    await userEvent.click(screen.getByRole('spinbutton', {name: /day/}));
+    await userEvent.keyboard('25');
+    expect(field).toBeInvalid();
+
+    await userEvent.click(document.body);
+    expect(field).toBeValid();
+    expect(field).toHaveTextContent('10/20/2017');
+    expect(onChange).not.toHaveBeenCalledWith(new Date(2017, 9, 25));
+    expect(onChange).toHaveBeenLastCalledWith(new Date(2017, 9, 20));
   });
 });
 
@@ -230,24 +289,8 @@ describe('on touch devices', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('keeps the range in order, within the max range, and before the max date', () => {
-    render(<RangePicker maxDate={new Date(2017, 9, 25)} maxDateRange={7} />);
-
-    const start = screen.getByLabelText('Start date');
-    const end = screen.getByLabelText('End date');
-
-    fireEvent.change(start, {target: {value: '2017-10-15'}});
-    fireEvent.blur(start);
-    expect(end).toHaveValue('2017-10-15');
-
-    fireEvent.change(end, {target: {value: '2017-10-24'}});
-    fireEvent.blur(end);
-    expect(start).toHaveValue('2017-10-17');
-
-    // Some platform pickers let people select days after the max date
-    fireEvent.change(end, {target: {value: '2017-10-30'}});
-    fireEvent.blur(end);
-    expect(end).toHaveValue('2017-10-25');
-    expect(start).toHaveValue('2017-10-18');
+  it('leaves selecting a range to the date fields', () => {
+    const {container} = render(<RangePicker />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

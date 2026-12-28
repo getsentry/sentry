@@ -5,10 +5,9 @@ import {IconArrow} from '@sentry/icons/arrow';
 import moment from 'moment-timezone';
 
 import {Button} from '@sentry/scraps/button';
-import {Checkbox} from '@sentry/scraps/checkbox';
 import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
 import {useTimezone} from '@sentry/scraps/dateTime';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Overlay} from '@sentry/scraps/overlay';
 
 import {DatePicker, TimeField, TimezoneControl} from 'sentry/components/calendar';
@@ -25,6 +24,10 @@ interface SearchBarDatePickerProps extends CustomComboboxMenuProps<
 > {
   handleSelectDateTime: (value: string) => void;
   isOpen: boolean;
+  /**
+   * Whether a day matches everything that happened on it, so that it needs no time.
+   */
+  isWholeDay: boolean;
   dateString?: string;
   handleBack?: () => void;
   handleSave?: (value: string) => void;
@@ -55,6 +58,7 @@ export function SpecificDatePicker({
   handleBack,
   handleSave,
   isOpen,
+  isWholeDay,
   overlayProps,
 }: SearchBarDatePickerProps) {
   const {menuPresentation, portalTarget} = useSearchQueryBuilderLayout();
@@ -72,20 +76,24 @@ export function SpecificDatePicker({
   }, [dateString]);
 
   const userTimezone = useTimezone();
-  const hasTime = Boolean(parsedToken?.time);
-  const utc = !parsedToken?.tz || parsedToken.tz === 'Z' || userTimezone === 'UTC';
+  // A value that already has a time keeps it
+  const includeTime = !isWholeDay || Boolean(parsedToken?.time);
+  // The timezone for a new value, until it has a day to go with
+  const [newValueUtc, setNewValueUtc] = useState(false);
+  // Values without an offset are in UTC
+  const valueUtc = parsedToken ? !parsedToken.tz || parsedToken.tz === 'Z' : newValueUtc;
+  const utc = userTimezone === 'UTC' || valueUtc;
   const timezone = utc ? 'UTC' : userTimezone;
 
   // A value can have any offset, so convert it to the timezone that the picker shows.
-  // Days without a time don't depend on a timezone.
   const value = useMemo(() => {
     if (!parsedToken) {
       return null;
     }
     const {date, time, tz} = parsedToken;
-    return time
-      ? moment.utc(`${date}T${time}${tz ?? 'Z'}`).tz(timezone)
-      : moment.utc(date);
+    return moment
+      .utc(`${date}T${time ?? DEFAULT_DAY_START_TIME}${tz ?? 'Z'}`)
+      .tz(timezone);
   }, [parsedToken, timezone]);
 
   // DatePicker needs a Date object, but if we pass it in as-is it may
@@ -95,7 +103,16 @@ export function SpecificDatePicker({
     [value]
   );
   const [now] = useState(() => new Date());
-  const time = hasTime ? value?.format('HH:mm:ss') : undefined;
+  const time = value?.format('HH:mm:ss') ?? DEFAULT_DAY_START_TIME;
+
+  const handleChangeUtc = (newUtc: boolean) => {
+    if (!value) {
+      setNewValueUtc(newUtc);
+      return;
+    }
+    const newTimezone = newUtc ? 'UTC' : userTimezone;
+    handleSelectDateTime(formatMoment(moment(value).tz(newTimezone), newTimezone));
+  };
 
   const datePicker = (
     <StyledPositionWrapper {...overlayProps} visible={isOpen}>
@@ -117,48 +134,34 @@ export function SpecificDatePicker({
             <DatePicker
               date={internalDate}
               onChange={newDate =>
-                handleSelectDateTime(createDateString(newDate, time, timezone))
+                handleSelectDateTime(
+                  createDateString(newDate, includeTime ? time : undefined, timezone)
+                )
               }
             />
-            <Stack gap="md" padding="lg" borderTopColor="secondary">
-              <CheckboxLabel>
-                <Checkbox
-                  checked={hasTime}
-                  onChange={e =>
+            {includeTime && (
+              <Grid
+                columns="1fr max-content"
+                gap="md"
+                align="center"
+                padding="lg"
+                borderTopColor="secondary"
+              >
+                <TimeInput
+                  time={time}
+                  setTime={newTime =>
                     handleSelectDateTime(
-                      createDateString(
-                        internalDate ?? now,
-                        e.target.checked ? DEFAULT_DAY_START_TIME : undefined,
-                        timezone
-                      )
+                      createDateString(internalDate ?? now, newTime, timezone)
                     )
                   }
                 />
-                {t('Include time')}
-              </CheckboxLabel>
-              {hasTime && (
-                <Fragment>
-                  <TimeInput
-                    time={time ?? DEFAULT_DAY_START_TIME}
-                    setTime={newTime =>
-                      handleSelectDateTime(
-                        createDateString(internalDate ?? now, newTime, timezone)
-                      )
-                    }
-                  />
-                  <TimezoneControl
-                    date={value?.toDate() ?? now}
-                    utc={utc}
-                    onChange={newUtc => {
-                      const newTimezone = newUtc ? 'UTC' : userTimezone;
-                      handleSelectDateTime(
-                        formatMoment(moment(value).tz(newTimezone), newTimezone)
-                      );
-                    }}
-                  />
-                </Fragment>
-              )}
-            </Stack>
+                <TimezoneControl
+                  date={value?.toDate() ?? now}
+                  utc={utc}
+                  onChange={handleChangeUtc}
+                />
+              </Grid>
+            )}
             <Flex justify="end" gap="md" padding="md lg" borderTopColor="secondary">
               <Button
                 size="xs"
@@ -236,15 +239,4 @@ const StyledPositionWrapper = styled('div')<{visible?: boolean}>`
 
 const SearchBarDatePickerOverlay = styled(Overlay)`
   cursor: default;
-`;
-
-const CheckboxLabel = styled('label')`
-  display: inline-flex;
-  align-items: center;
-  margin: 0;
-  gap: ${p => p.theme.space.md};
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  font-size: ${p => p.theme.font.size.sm};
-  color: ${p => p.theme.tokens.content.primary};
-  cursor: pointer;
 `;

@@ -301,7 +301,10 @@ describe('SearchQueryBuilder', () => {
     expect(datePicker).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
     await waitFor(() => {
-      expect(onChange).toHaveBeenCalledWith('age:>2017-10-16', expect.anything());
+      expect(onChange).toHaveBeenCalledWith(
+        'age:>2017-10-16T00:00:00Z',
+        expect.anything()
+      );
     });
   });
 

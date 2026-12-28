@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useReducer, type Reducer} from 'react';
 import * as Sentry from '@sentry/react';
+import moment from 'moment-timezone';
 
 import {parseFilterValueDate} from 'sentry/components/searchQueryBuilder/tokens/filter/parsers/date/parser';
 import {
@@ -410,7 +411,10 @@ function modifyFilterOperatorDate(
     case TermOperator.LESS_THAN_EQUAL:
       // If it's a relative date, modify the operator and generate an ISO timestamp
       if (token.filter === FilterType.RELATIVE_DATE) {
-        const generatedIsoDateStr = token.value.parsed?.value ?? new Date().toISOString();
+        // Uses the user's timezone, like new dates in the date picker
+        const generatedIsoDateStr = moment(token.value.parsed?.value).format(
+          'YYYY-MM-DDTHH:mm:ssZ'
+        );
         const newTokenStr = `${token.key.text}:${newOperator}${generatedIsoDateStr}`;
         return replaceQueryToken(query, token, newTokenStr);
       }

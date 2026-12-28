@@ -1,14 +1,13 @@
 import {useState} from 'react';
 import styled from '@emotion/styled';
-import {type CalendarDate, parseDate} from '@internationalized/date';
+import {parseDate} from '@internationalized/date';
 
 import {Input, type InputProps} from '@sentry/scraps/input';
-import {Grid, Stack} from '@sentry/scraps/layout';
-import {Text} from '@sentry/scraps/text';
+import {Container} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 
-import type {DatePickerProps, DateRangePickerProps, TimeFieldProps} from './types';
+import type {DateFieldProps, DatePickerProps, TimeFieldProps} from './types';
 import {clampDate, fromCalendarDate, toCalendarDate} from './utils';
 
 interface NativeInputProps extends Omit<InputProps, 'onChange' | 'value'> {
@@ -58,110 +57,39 @@ const PickerInput = styled(Input)`
   }
 `;
 
-interface NativeDateInputProps {
-  'aria-label': string;
-  max: CalendarDate | undefined;
-  min: CalendarDate | undefined;
-  onChange: (date: CalendarDate) => void;
-  value: CalendarDate | undefined;
-}
+export function NativeDateField({
+  date,
+  minDate,
+  maxDate,
+  onChange,
+  ...props
+}: DateFieldProps) {
+  const min = minDate && toCalendarDate(minDate);
+  const max = maxDate && toCalendarDate(maxDate);
 
-function NativeDateInput({value, min, max, onChange, ...props}: NativeDateInputProps) {
   return (
     <NativeInput
       {...props}
       type="date"
-      value={value?.toString() ?? ''}
+      value={date ? toCalendarDate(date).toString() : ''}
       min={min?.toString()}
       max={max?.toString()}
       // Not every platform picker enforces min and max
-      onChange={date => onChange(clampDate(parseDate(date), min, max))}
+      onChange={value =>
+        onChange(fromCalendarDate(clampDate(parseDate(value), min, max)))
+      }
     />
   );
 }
 
 export function NativeDatePicker({
-  date,
-  minDate,
-  maxDate,
-  onChange,
   'aria-label': ariaLabel = t('Date'),
+  ...props
 }: DatePickerProps) {
   return (
-    <Stack padding="lg">
-      <NativeDateInput
-        aria-label={ariaLabel}
-        value={date && toCalendarDate(date)}
-        min={minDate && toCalendarDate(minDate)}
-        max={maxDate && toCalendarDate(maxDate)}
-        onChange={newDate => onChange(fromCalendarDate(newDate))}
-      />
-    </Stack>
-  );
-}
-
-export function NativeDateRangePicker({
-  startDate,
-  endDate,
-  minDate,
-  maxDate,
-  maxDateRange,
-  onChange,
-}: DateRangePickerProps) {
-  const start = startDate && toCalendarDate(startDate);
-  const end = endDate && toCalendarDate(endDate);
-  const bounds = {
-    min: minDate && toCalendarDate(minDate),
-    max: maxDate && toCalendarDate(maxDate),
-  };
-
-  const handleChange = (newStart: CalendarDate, newEnd: CalendarDate) =>
-    onChange({startDate: fromCalendarDate(newStart), endDate: fromCalendarDate(newEnd)});
-
-  return (
-    <Grid columns="repeat(2, minmax(0, 1fr))" gap="md" minWidth="300px" padding="lg">
-      <Stack gap="xs">
-        <Text size="sm" variant="muted" aria-hidden>
-          {t('Start')}
-        </Text>
-        <NativeDateInput
-          {...bounds}
-          aria-label={t('Start date')}
-          value={start}
-          // Move the end along when it would be before the start or too far after it
-          onChange={date =>
-            handleChange(
-              date,
-              clampDate(
-                end ?? date,
-                date,
-                maxDateRange ? date.add({days: maxDateRange}) : undefined
-              )
-            )
-          }
-        />
-      </Stack>
-      <Stack gap="xs">
-        <Text size="sm" variant="muted" aria-hidden>
-          {t('End')}
-        </Text>
-        <NativeDateInput
-          {...bounds}
-          aria-label={t('End date')}
-          value={end}
-          onChange={date =>
-            handleChange(
-              clampDate(
-                start ?? date,
-                maxDateRange ? date.subtract({days: maxDateRange}) : undefined,
-                date
-              ),
-              date
-            )
-          }
-        />
-      </Stack>
-    </Grid>
+    <Container padding="lg">
+      <NativeDateField {...props} aria-label={ariaLabel} />
+    </Container>
   );
 }
 

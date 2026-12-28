@@ -1,17 +1,12 @@
 import {useMemo, useRef} from 'react';
-import styled from '@emotion/styled';
 import {parseTime} from '@internationalized/date';
-import {useDateSegment, useTimeField} from '@react-aria/datepicker';
+import {useTimeField} from '@react-aria/datepicker';
 import {useLocale} from '@react-aria/i18n';
-import {
-  type DateFieldState,
-  type DateSegment,
-  type TimeValue,
-  useTimeFieldState,
-} from '@react-stately/datepicker';
+import {type TimeValue, useTimeFieldState} from '@react-stately/datepicker';
 
-import {shouldUse24Hours} from 'sentry/utils/dates';
+import {useClock} from '@sentry/scraps/dateTime';
 
+import {SegmentedField} from './segmentedField';
 import type {TimeFieldProps} from './types';
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
@@ -27,6 +22,7 @@ export default function TimeField({
 }: TimeFieldProps) {
   const ref = useRef<HTMLDivElement>(null);
   const {locale} = useLocale();
+  const clock = useClock();
   // The field state resets, and drops what is being typed, for every new `Time` object
   const timeValue = useMemo(() => parseTime(value), [value]);
 
@@ -34,8 +30,7 @@ export default function TimeField({
     'aria-label': ariaLabel,
     value: timeValue,
     granularity: withSeconds ? ('second' as const) : ('minute' as const),
-    // Without the 24-hour preference, follow the locale like native time inputs do
-    hourCycle: shouldUse24Hours() ? (24 as const) : undefined,
+    hourCycle: clock === '24' ? (24 as const) : (12 as const),
     shouldForceLeadingZeros: true,
     isDisabled: disabled,
     isInvalid,
@@ -57,71 +52,12 @@ export default function TimeField({
   const {fieldProps} = useTimeField(props, state, ref);
 
   return (
-    <Field {...fieldProps} ref={ref} size={size} aria-invalid={isInvalid || undefined}>
-      {state.segments.map((segment, i) => (
-        <Segment key={i} segment={segment} state={state} />
-      ))}
-    </Field>
-  );
-}
-
-function Segment({segment, state}: {segment: DateSegment; state: DateFieldState}) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const {segmentProps} = useDateSegment(segment, state, ref);
-
-  return (
-    <SegmentText
-      {...segmentProps}
+    <SegmentedField
+      {...fieldProps}
       ref={ref}
-      data-placeholder={segment.isPlaceholder || undefined}
-    >
-      {segment.text}
-    </SegmentText>
+      size={size}
+      state={state}
+      aria-invalid={isInvalid || undefined}
+    />
   );
 }
-
-const Field = styled('div')<{size: NonNullable<TimeFieldProps['size']>}>`
-  ${p => ({...p.theme.form[p.size]})}
-  display: flex;
-  align-items: center;
-  width: 100%;
-  background: ${p => p.theme.tokens.interactive.chonky.debossed.neutral.background};
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  box-shadow: 0 1px 0 0 ${p => p.theme.tokens.interactive.chonky.debossed.neutral.chonk}
-    inset;
-  color: ${p => p.theme.tokens.content.primary};
-  cursor: text;
-  font-variant-numeric: tabular-nums;
-  white-space: pre;
-
-  &:focus-within {
-    ${p => p.theme.focusRing()}
-  }
-
-  &[aria-disabled] {
-    color: ${p => p.theme.tokens.content.disabled};
-    cursor: not-allowed;
-    opacity: 60%;
-  }
-
-  &[aria-invalid] {
-    border-color: ${p => p.theme.tokens.focus.invalid};
-    box-shadow: 0 0 0 1px ${p => p.theme.tokens.focus.invalid};
-  }
-`;
-
-const SegmentText = styled('span')`
-  border-radius: ${p => p.theme.radius['2xs']};
-  caret-color: transparent;
-
-  /* The field shows the focus ring, the segment only shows what typing will replace */
-  &:focus {
-    outline: none;
-    background: ${p => p.theme.tokens.interactive.transparent.accent.selected.background.active};
-    color: ${p => p.theme.tokens.content.accent};
-  }
-
-  &[data-placeholder]:not(:focus) {
-    color: ${p => p.theme.tokens.content.secondary};
-  }
-`;
