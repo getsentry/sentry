@@ -322,7 +322,6 @@ function AnswerSummary({
     case 'choice':
       return <AnswerHeadline label={answer.choice} />;
     case 'multi_choice':
-    case 'box':
       return <AnswerHeadline label={getAnswerLabel(answer) ?? ''} />;
     case 'extract':
       return (
@@ -534,6 +533,10 @@ function AnswerOptions({
         selected={selected}
       />
     );
+  }
+
+  if (answer?.kind === 'box') {
+    return <Text size="sm">{getAnswerLabel(answer)}</Text>;
   }
 
   return (
