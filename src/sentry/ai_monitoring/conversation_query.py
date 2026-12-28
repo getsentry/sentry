@@ -24,7 +24,7 @@ Compiler replaces complete `filter` nodes by source position and keeps Boolean s
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from math import isfinite
 
 from parsimonious.exceptions import ParseError
@@ -58,6 +58,44 @@ _CONVERSATION_ID_LOOKUP_RE = re.compile(r'^gen_ai\.conversation\.id:(?:"[^"]+"|(
 
 def is_conversation_id_lookup(query: str) -> bool:
     return bool(_CONVERSATION_ID_LOOKUP_RE.match(query.strip()))
+
+
+# A quoted tree value without wildcards: characters other than a quote, a backslash or
+# `*`, and escape sequences such as `\*`.
+_TREE_PREFIX = r'(?:[^"\\*]|\\.)+'
+# Matches a query for a conversation's sub-conversations by `gen_ai.conversation.tree`:
+# all descendants (`gen_ai.conversation.tree:"A~B~*"`), or only the direct children
+# (that filter followed by `!gen_ai.conversation.tree:"A~B~*~*"`).
+_CONVERSATION_TREE_LOOKUP_RE = re.compile(
+    rf'^(?P<descendants>gen_ai\.conversation\.tree:"(?P<prefix>{_TREE_PREFIX})\*")'
+    r'(?:\s+(?:AND\s+)?!gen_ai\.conversation\.tree:"(?P=prefix)\*~\*")?$'
+)
+
+
+# Sorts that don't add up span values: the latest span and the conversation ID.
+_UNSUMMED_SORT_EXPRESSIONS = {"max(timestamp)", "gen_ai.conversation.id"}
+
+
+def _get_tree_lookup_span_filter(query: str, sorts: Sequence[str]) -> str | None:
+    """Return the span filter of a sub-conversation lookup, or None for other queries.
+
+    Only spans that carry the tree are grouped then, so sorting by a total such as
+    cost would leave out the conversation's other spans. Lookups sorted that way keep
+    grouping every span.
+    """
+    match = _CONVERSATION_TREE_LOOKUP_RE.match(query.strip())
+    if match is None:
+        return None
+    for sort in sorts:
+        field = AI_CONVERSATIONS_FIELDS.get(sort.removeprefix("-"))
+        if field is None or field[0] not in _UNSUMMED_SORT_EXPRESSIONS:
+            return None
+    return match["descendants"]
+
+
+def is_conversation_tree_lookup(query: str, sorts: Sequence[str] = ()) -> bool:
+    """Whether the query is a sub-conversation lookup that filters spans before grouping."""
+    return _get_tree_lookup_span_filter(query, sorts) is not None
 
 
 def _nodes(node: Node, names: set[str], depth: int = 0) -> Iterator[Node]:
@@ -235,15 +273,25 @@ def split_classifier_filters(query: str, resolver: SearchResolver) -> tuple[str,
     return query, filters
 
 
-def compile_conversation_query(query: str, resolver: SearchResolver) -> str:
+def compile_conversation_query(
+    query: str, resolver: SearchResolver, sorts: Sequence[str] = ()
+) -> str:
     """Turn span filters into conversation filters while keeping Boolean logic.
 
     For example, `gen_ai.tool.name:search OR conversation.errors:>0` can match either
     any search span or the conversation's error total.
+
+    `sorts` are the sorts the conversations will be ordered by.
     """
     conversation_scope = "has:gen_ai.conversation.id has:gen_ai.operation.type"
     if is_conversation_id_lookup(query):
         return f"{conversation_scope} AND ({query.strip()})"
+    if tree_span_filter := _get_tree_lookup_span_filter(query, sorts):
+        # Otherwise every conversation in scope is grouped before HAVING checks its tree.
+        # Every span the HAVING terms count, grandchildren included, matches the
+        # descendant filter, so filtering spans by it first returns the same conversations.
+        # Returned totals are recomputed over all of their spans.
+        conversation_scope = f"{conversation_scope} {tree_span_filter}"
 
     try:
         conditions = list(_nodes(event_search_grammar.parse(query), {"filter", "free_text"}))

@@ -7,7 +7,10 @@ import pytest
 from django.urls import reverse
 
 from sentry.ai_monitoring.constants import AI_CONVERSATIONS_FIELDS
-from sentry.ai_monitoring.conversation_query import compile_conversation_query
+from sentry.ai_monitoring.conversation_query import (
+    compile_conversation_query,
+    is_conversation_tree_lookup,
+)
 from sentry.ai_monitoring.endpoints.organization_ai_conversations import (
     OrganizationAIConversationsEndpoint,
 )
@@ -223,6 +226,76 @@ def test_group_filter_compiles_conversation_id_alias() -> None:
         "has:gen_ai.conversation.id has:gen_ai.operation.type AND "
         '(count_if(`gen_ai.conversation.id:"session:123"`,span.duration):>0)'
     )
+
+
+@pytest.mark.parametrize(
+    ("query", "descendants"),
+    [
+        ('gen_ai.conversation.tree:"root~parent~*"', 'gen_ai.conversation.tree:"root~parent~*"'),
+        (
+            'gen_ai.conversation.tree:"root~parent~*" !gen_ai.conversation.tree:"root~parent~*~*"',
+            'gen_ai.conversation.tree:"root~parent~*"',
+        ),
+        (
+            'gen_ai.conversation.tree:"root~parent~*" AND !gen_ai.conversation.tree:"root~parent~*~*"',
+            'gen_ai.conversation.tree:"root~parent~*"',
+        ),
+        (
+            r'gen_ai.conversation.tree:"a\*\"\\b%7Ec~*"',
+            r'gen_ai.conversation.tree:"a\*\"\\b%7Ec~*"',
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "sorts", [[], ["-conversation.age"], ["conversation.conversationId"], ["max(timestamp)"]]
+)
+def test_group_filter_filters_spans_for_tree_lookup(
+    query: str, descendants: str, sorts: list[str]
+) -> None:
+    resolver = Spans.get_resolver(SnubaParams(), SearchResolverConfig())
+    assert is_conversation_tree_lookup(query, sorts)
+    compiled = compile_conversation_query(query, resolver, sorts)
+    assert compiled.startswith(
+        f"has:gen_ai.conversation.id has:gen_ai.operation.type {descendants} AND (count_if("
+    )
+    where, having, _ = resolver.resolve_query(compiled)
+    assert "gen_ai.conversation.tree" in str(where)
+    assert "gen_ai.conversation.tree" in str(having)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        'gen_ai.conversation.tree:"root~*" gen_ai.tool.name:search',
+        'gen_ai.conversation.tree:"root~*" OR gen_ai.conversation.tree:"other~*"',
+        'gen_ai.conversation.tree:"root~*" !gen_ai.conversation.tree:"other~*~*"',
+        '!gen_ai.conversation.tree:"root~*"',
+        'gen_ai.conversation.tree:"*"',
+        'gen_ai.conversation.tree:"root*~*"',
+        "gen_ai.conversation.tree:root~*",
+    ],
+)
+def test_group_filter_matches_other_tree_queries_per_conversation(query: str) -> None:
+    resolver = Spans.get_resolver(SnubaParams(), SearchResolverConfig())
+    assert not is_conversation_tree_lookup(query, ["-conversation.age"])
+    compiled = compile_conversation_query(query, resolver, ["-conversation.age"])
+    where, having, _ = resolver.resolve_query(compiled)
+    assert "gen_ai.conversation.tree" not in str(where)
+    assert "gen_ai.conversation.tree" in str(having)
+
+
+@pytest.mark.parametrize(
+    "sort", ["-conversation.totalCost", "conversation.errors", "-conversation.timeSpan"]
+)
+def test_group_filter_matches_tree_lookups_sorted_by_totals_per_conversation(
+    sort: str,
+) -> None:
+    # Filtering spans first would leave spans without the tree out of the sorted total.
+    query = 'gen_ai.conversation.tree:"root~*"'
+    resolver = Spans.get_resolver(SnubaParams(), SearchResolverConfig())
+    assert not is_conversation_tree_lookup(query, [sort])
+    where, _, _ = resolver.resolve_query(compile_conversation_query(query, resolver, [sort]))
+    assert "gen_ai.conversation.tree" not in str(where)
 
 
 class OrganizationAIConversationsEndpointTest(
@@ -1300,6 +1373,153 @@ class OrganizationAIConversationsEndpointTest(
         assert response.status_code == 200
         assert len(response.data) == 1
         assert response.data[0]["conversationId"] == conversation_with_tool
+
+    def _store_tree_conversation(
+        self,
+        conversation_id: str,
+        tree: str | None,
+        timestamp: datetime,
+        project: Project | None = None,
+        cost: float = LLM_COST,
+    ) -> None:
+        """An agent span that carries the tree, and an LLM call that doesn't."""
+        self.store_ai_span(
+            conversation_id=conversation_id,
+            timestamp=timestamp,
+            op="gen_ai.invoke_agent",
+            operation_type="agent",
+            agent_name="agent",
+            conversation_tree=tree,
+            project=project,
+        )
+        self.store_ai_span(
+            conversation_id=conversation_id,
+            timestamp=timestamp + timedelta(seconds=1),
+            op="gen_ai.chat",
+            operation_type="ai_client",
+            tokens=LLM_TOKENS,
+            cost=cost,
+            project=project,
+        )
+
+    def _tree_query(self, now: datetime, query: str) -> dict[str, Any]:
+        return {
+            "project": [self.project.id],
+            "start": (now - timedelta(hours=1)).isoformat(),
+            "end": (now + timedelta(hours=1)).isoformat(),
+            "query": query,
+        }
+
+    def test_conversation_tree_lookup(self) -> None:
+        now = before_now(days=3).replace(microsecond=0)
+        root, child, grandchild, other = (uuid4().hex for _ in range(4))
+        self._store_tree_conversation(root, root, now)
+        self._store_tree_conversation(child, f"{root}~{child}", now + timedelta(seconds=10))
+        self._store_tree_conversation(
+            grandchild, f"{root}~{child}~{grandchild}", now + timedelta(seconds=20)
+        )
+        # Shares the root's ID as a prefix, but isn't in its tree.
+        self._store_tree_conversation(other, f"{root}x~{other}", now + timedelta(seconds=30))
+
+        response = self.do_request(
+            {
+                **self._tree_query(now, f'gen_ai.conversation.tree:"{root}~*"'),
+                "sort": "-conversation.age",
+            }
+        )
+        assert response.status_code == 200, response.data
+        assert [row["conversationId"] for row in response.data] == [grandchild, child]
+        # Totals still cover the conversation's spans that don't set the tree.
+        assert response.data[1]["llmCalls"] == 1
+        assert response.data[1]["totalTokens"] == LLM_TOKENS
+
+        response = self.do_request(
+            self._tree_query(
+                now,
+                f'gen_ai.conversation.tree:"{root}~*" !gen_ai.conversation.tree:"{root}~*~*"',
+            )
+        )
+        assert response.status_code == 200, response.data
+        assert [row["conversationId"] for row in response.data] == [child]
+
+    def test_conversation_tree_lookup_sorts_by_totals_over_every_span(self) -> None:
+        now = before_now(days=3).replace(microsecond=0)
+        root = uuid4().hex
+        # Ties on the sort fall back to the conversation ID, so a sort that only counted
+        # the agent spans, which carry no cost, would put `cheap` first.
+        cheap, expensive = f"a-{uuid4().hex}", f"b-{uuid4().hex}"
+        self._store_tree_conversation(cheap, f"{root}~{cheap}", now, cost=0.001)
+        self._store_tree_conversation(expensive, f"{root}~{expensive}", now, cost=0.5)
+
+        response = self.do_request(
+            {
+                **self._tree_query(now, f'gen_ai.conversation.tree:"{root}~*"'),
+                "sort": "-conversation.totalCost",
+            }
+        )
+        assert response.status_code == 200, response.data
+        assert [row["conversationId"] for row in response.data] == [expensive, cheap]
+
+    def test_conversation_tree_lookup_matches_special_characters_literally(self) -> None:
+        now = before_now(days=3).replace(microsecond=0)
+        # `%7E` is an encoded `~`; `%`, `_`, `*`, `"`, and `\` are search or LIKE syntax.
+        root = 'r%7E_*"\\'
+        child, lookalike = uuid4().hex, uuid4().hex
+        self._store_tree_conversation(child, f"{root}~{child}", now)
+        self._store_tree_conversation(lookalike, f'rx%7EX_*"\\~{lookalike}', now)
+
+        escaped_root = root.replace("\\", "\\\\").replace("*", "\\*").replace('"', '\\"')
+        response = self.do_request(
+            self._tree_query(now, f'gen_ai.conversation.tree:"{escaped_root}~*"')
+        )
+        assert response.status_code == 200, response.data
+        assert [row["conversationId"] for row in response.data] == [child]
+
+    def test_conversation_tree_lookup_ignores_spans_without_operation_type(self) -> None:
+        now = before_now(days=3).replace(microsecond=0)
+        root, child = uuid4().hex, uuid4().hex
+        self.store_ai_span(
+            conversation_id=child,
+            timestamp=now,
+            op="function",
+            conversation_tree=f"{root}~{child}",
+        )
+        self._store_tree_conversation(child, None, now)
+
+        response = self.do_request(self._tree_query(now, f'gen_ai.conversation.tree:"{root}~*"'))
+        assert response.status_code == 200, response.data
+        assert response.data == []
+
+    def test_conversation_tree_lookup_stays_in_requested_projects(self) -> None:
+        now = before_now(days=3).replace(microsecond=0)
+        other_project = self.create_project(organization=self.organization)
+        root, child, other_child = (uuid4().hex for _ in range(3))
+        self._store_tree_conversation(child, f"{root}~{child}", now)
+        self._store_tree_conversation(
+            other_child, f"{root}~{other_child}", now, project=other_project
+        )
+
+        response = self.do_request(self._tree_query(now, f'gen_ai.conversation.tree:"{root}~*"'))
+        assert response.status_code == 200, response.data
+        assert [row["conversationId"] for row in response.data] == [child]
+
+    @patch(
+        "sentry.ai_monitoring.endpoints.organization_ai_conversations.Spans.run_table_query",
+        return_value={"data": []},
+    )
+    def test_tree_lookup_uses_tree_referrer(self, run_table_query: MagicMock) -> None:
+        tree_query = 'gen_ai.conversation.tree:"root~*"'
+        response = self.do_request({"project": [self.project.id], "query": tree_query})
+        assert response.status_code == 200, response.data
+        assert run_table_query.call_args.kwargs["referrer"] == "api.ai-conversations.tree"
+
+        for query in (
+            {"query": "gen_ai.tool.name:a"},
+            {"query": tree_query, "sort": "-conversation.totalCost"},
+        ):
+            response = self.do_request({"project": [self.project.id], **query})
+            assert response.status_code == 200, response.data
+            assert run_table_query.call_args.kwargs["referrer"] == "api.ai-conversations"
 
     def test_conversation_with_user_data(self) -> None:
         """Test that user data is extracted from spans and returned in the response"""
