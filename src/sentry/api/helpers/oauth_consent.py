@@ -9,6 +9,7 @@ from django.db import IntegrityError, router, transaction
 from sentry.api.helpers.token_organization_selection import (
     OrganizationSelection,
     are_token_organizations_enabled,
+    lock_added_memberships,
     save_authorization_organizations,
 )
 from sentry.hybridcloud.models.outbox import outbox_context
@@ -467,8 +468,12 @@ def has_existing_consent(application: ApiApplication, user_id: int, scopes: Sequ
         return False
 
     # The user has to choose when they never did, or when nothing they chose is left.
-    if are_token_organizations_enabled() and not authorization.organization_ids:
-        return False
+    if are_token_organizations_enabled():
+        available_ids = {
+            org.id for org in user_service.get_organizations(user_id=user_id, only_visible=True)
+        }
+        if available_ids.isdisjoint(authorization.organization_ids or ()):
+            return False
 
     return all(authorization.has_scope(scope) for scope in scopes)
 
@@ -482,6 +487,8 @@ def persist_authorization(
 ) -> None:
     using = router.db_for_write(ApiAuthorization)
     with outbox_context(transaction.atomic(using), flush=False, drain_soon=True):
+        if selection is not None:
+            lock_added_memberships(user_id, selection)
         # Catch outside the savepoint so a conflicting insert doesn't prevent the update.
         try:
             with transaction.atomic(using):
@@ -521,10 +528,18 @@ def revoke_authorization(
     """
     # Codes go first. Deleting one waits for an exchange that has already deleted it, so the
     # token from that exchange is visible below.
-    for model in (ApiGrant, ApiDeviceCode, ApiSetupCode, ApiAuthorization):
+    for model in (ApiGrant, ApiDeviceCode, ApiSetupCode):
         model.objects.filter(
             user_id=user_id, application_id=application_id, organization_id=scoping_organization_id
         ).delete()
+
+    # Wait for an edit that is adding an organization. Its row would otherwise be missed here
+    # and stop the authorization from being deleted.
+    authorizations = ApiAuthorization.objects.filter(
+        user_id=user_id, application_id=application_id, organization_id=scoping_organization_id
+    )
+    list(authorizations.select_for_update().values_list("id"))
+    authorizations.delete()
 
     deleted = set()
     for token in ApiToken.objects.filter(

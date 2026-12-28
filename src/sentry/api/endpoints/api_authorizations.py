@@ -13,6 +13,7 @@ from sentry.api.helpers.oauth_organizations import notify_organizations_added
 from sentry.api.helpers.token_organization_selection import (
     TokenOrganizationIdsField,
     check_organization_selection,
+    lock_added_memberships,
     save_authorization_organizations,
 )
 from sentry.api.paginator import OffsetPaginator
@@ -91,6 +92,7 @@ class ApiAuthorizationsEndpoint(Endpoint):
             flush=False,
             drain_soon=True,
         ):
+            lock_added_memberships(api_authorization.user_id, selection)
             try:
                 api_authorization = ApiAuthorization.objects.select_for_update().get(
                     id=api_authorization.id

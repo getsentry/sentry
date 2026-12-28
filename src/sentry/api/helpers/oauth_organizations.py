@@ -48,6 +48,7 @@ def get_application_organization_options(
     if not are_token_organizations_enabled():
         return None
 
+    options = get_token_organization_options(request)
     selected_ids = None
     if not application.requires_org_level_access:
         authorization = ApiAuthorization.objects.get_or_none(
@@ -55,9 +56,11 @@ def get_application_organization_options(
         )
         if authorization is not None:
             selected_ids = authorization.organization_ids
-    return ApplicationOrganizationOptions(
-        options=get_token_organization_options(request), selected_ids=selected_ids
-    )
+    if selected_ids is not None:
+        # One that is being deleted is still in the list, but can't be approved again.
+        available_ids = {option.organization.id for option in options}
+        selected_ids = [org_id for org_id in selected_ids if org_id in available_ids]
+    return ApplicationOrganizationOptions(options=options, selected_ids=selected_ids)
 
 
 def check_application_organizations(

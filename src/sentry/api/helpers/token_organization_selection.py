@@ -214,13 +214,16 @@ def save_authorization_organizations(
     """
     organizations = ApiAuthorizationOrganization.objects.filter(api_authorization=authorization)
     # An organization that another request removed since the check stays removed.
-    organizations.exclude(organization_id__in=selection.kept).delete()
+    removed, _ = organizations.exclude(organization_id__in=selection.kept).delete()
     ApiAuthorizationOrganization.objects.bulk_create(
         ApiAuthorizationOrganization(
             api_authorization=authorization, organization_id=organization_id
         )
         for organization_id in selection.added
     )
+    if not (removed or selection.added or authorization.all_organizations):
+        # Most approvals repeat an earlier one, so its tokens have nothing to send.
+        return
     authorization.update(all_organizations=False)
     # This also sends the organizations to the cells. Expired tokens need it too, since the
     # application can be refreshing one right now.

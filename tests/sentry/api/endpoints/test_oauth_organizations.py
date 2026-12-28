@@ -8,6 +8,7 @@ import pytest
 from django.core import mail
 from django.db import close_old_connections, router, transaction
 from django.utils import timezone
+from rest_framework import serializers
 
 from sentry.agent_handoff.codes import HandoffFlow, ProjectSetupContext, issue_handoff
 from sentry.api.helpers.oauth_consent import (
@@ -17,13 +18,15 @@ from sentry.api.helpers.oauth_consent import (
 )
 from sentry.api.helpers.token_organization_selection import OrganizationSelection
 from sentry.hybridcloud.models import ApiTokenReplica
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.models.apidevicecode import DeviceCodeStatus
 from sentry.models.apigrant import ApiGrant, InvalidGrantError
 from sentry.models.apitoken import ApiToken
-from sentry.models.organization import Organization
+from sentry.models.organization import Organization, OrganizationStatus
+from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.onboarding.agentic_progress.service import get_onboarding_progress_service
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TransactionTestCase
@@ -50,6 +53,10 @@ class ApplicationOrganizationsTestCase(TokenOrganizationsTestCase):
             ),
         )
         return ApiAuthorization.objects.get(application=self.application, user=self.member)
+
+    def mark_for_deletion(self, organization: Organization) -> None:
+        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
+            organization.update(status=OrganizationStatus.PENDING_DELETION)
 
     def assert_application_organizations(self, *organizations: Organization) -> None:
         authorization = ApiAuthorization.objects.get(application=self.application, user=self.member)
@@ -198,6 +205,41 @@ class AuthorizeOrganizationsTest(ApplicationOrganizationsTestCase):
 
         ApiAuthorizationOrganization.objects.filter(api_authorization=authorization).delete()
         assert not has_consent()
+
+    def test_ignores_a_chosen_organization_that_is_being_deleted(self) -> None:
+        self.authorize(self.first, self.second)
+        self.mark_for_deletion(self.second)
+
+        consent = self.prepare()
+        assert consent["tokenOrganizations"]["selectedIds"] == [str(self.first.id)]
+        assert consent["hasExistingConsent"] is True
+
+        self.mark_for_deletion(self.first)
+
+        consent = self.prepare()
+        assert consent["tokenOrganizations"]["selectedIds"] == []
+        assert consent["hasExistingConsent"] is False
+
+    def test_repeating_an_approval_leaves_tokens_alone(self) -> None:
+        self.authorize(self.first)
+        ApiToken.objects.create(application=self.application, user=self.member)
+        selection = OrganizationSelection(kept=frozenset({self.first.id}), added=frozenset())
+
+        with patch.object(ApiToken, "update") as update:
+            persist_authorization(self.application, self.member.id, [], None, selection)
+
+        assert not update.called
+        self.assert_application_organizations(self.first)
+
+    def test_rejects_an_organization_the_user_left_meanwhile(self) -> None:
+        OrganizationMemberMapping.objects.filter(
+            organization_id=self.first.id, user_id=self.member.id
+        ).delete()
+
+        with pytest.raises(serializers.ValidationError):
+            self.authorize(self.first)
+
+        assert not ApiAuthorization.objects.filter(application=self.application).exists()
 
     def test_application_with_one_organization(self) -> None:
         self.application.update(requires_org_level_access=True, scopes=["org:read"])
@@ -441,3 +483,33 @@ class ConcurrentIssueTest(TransactionTestCase):
             pass
         with assume_test_silo_mode(SiloMode.CELL):
             assert ApiTokenReplica.objects.get(apitoken_id=token.id).organization_ids == []
+
+    def test_revokes_an_application_being_edited(self) -> None:
+        application = self.create_api_application()
+        user_id = self.user.id
+        organization = self.create_organization(owner=self.user)
+        persist_authorization(application, user_id, ["org:read"], None)
+
+        def revoke() -> None:
+            close_old_connections()
+            try:
+                with outbox_context(transaction.atomic(router.db_for_write(ApiToken)), flush=False):
+                    revoke_authorization(user_id, application.id, scoping_organization_id=None)
+            finally:
+                close_old_connections()
+
+        with ContextPropagatingThreadPoolExecutor(max_workers=1) as executor:
+            with transaction.atomic(router.db_for_write(ApiAuthorization)):
+                persist_authorization(
+                    application,
+                    user_id,
+                    [],
+                    None,
+                    OrganizationSelection(kept=frozenset(), added=frozenset({organization.id})),
+                )
+                future = executor.submit(revoke)
+                with pytest.raises(TimeoutError):
+                    future.result(timeout=1)
+            future.result(timeout=10)
+
+        assert not ApiAuthorization.objects.filter(application=application).exists()
