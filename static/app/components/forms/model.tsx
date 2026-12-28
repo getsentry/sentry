@@ -12,6 +12,8 @@ import type {RequestMethod} from 'sentry/utils/api/apiQueryKey';
 import {defined} from 'sentry/utils/defined';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {getErrorLogAttributes} from 'sentry/utils/getErrorLogAttributes';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 
 import {addUndoableFormChangeMessage} from './formIndicators';
 import {FormState} from './state';
@@ -87,6 +89,13 @@ export type FormOptions = {
    */
   transformData?: (data: Record<string, any>, instance: FormModel) => Record<string, any>;
 };
+
+function getSaveErrorMessage(err: unknown, fallbackMessage: string): string {
+  // The message of any other error is written for developers
+  return err instanceof RequestError
+    ? getRequestErrorUserMessage(err, fallbackMessage)
+    : fallbackMessage;
+}
 
 export class FormModel {
   /**
@@ -667,11 +676,11 @@ export class FormModel {
           } else if (Array.isArray(firstError) && firstError.length) {
             this.setError(id, this.normalizeError(firstError[0]));
           } else {
-            this.setError(id, defaultErrorMsg);
+            this.setError(id, getSaveErrorMessage(resp, defaultErrorMsg));
           }
         } else {
           // Default error behavior
-          this.setError(id, defaultErrorMsg);
+          this.setError(id, getSaveErrorMessage(resp, defaultErrorMsg));
         }
 
         Sentry.logger.error('Error saving form field', getErrorLogAttributes(resp));
@@ -802,9 +811,11 @@ export class FormModel {
     this.formState = formComplete ? FormState.READY : FormState.INCOMPLETE;
   }
 
-  handleErrorResponse({responseJSON: resp}: {responseJSON?: any} = {}) {
+  handleErrorResponse({responseJSON: resp}: {responseJSON?: any}, err: unknown) {
+    const fallbackMessage = getSaveErrorMessage(err, t('Unknown error while saving'));
+
     if (!resp) {
-      toast.error(t('Unknown error while saving'));
+      toast.error(fallbackMessage);
       return;
     }
 
@@ -829,7 +840,7 @@ export class FormModel {
     });
 
     if (!errorDisplayed) {
-      toast.error(t('Unknown error while saving'));
+      toast.error(fallbackMessage);
     }
   }
 
@@ -846,7 +857,7 @@ export class FormModel {
       ? this.options.mapFormErrors(err.responseJSON)
       : err.responseJSON;
 
-    this.handleErrorResponse({responseJSON: this.formErrors});
+    this.handleErrorResponse({responseJSON: this.formErrors}, err);
   }
 }
 

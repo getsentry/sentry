@@ -326,40 +326,17 @@ const form = useScrapsForm({
 });
 ```
 
-**Simpler pattern** - For flat error responses:
+**Flat error responses** need no mapping. Return the promise and let it reject:
 
 ```tsx
-import {setFieldErrors} from '@sentry/scraps/form';
+onSubmit: ({value}) => mutation.mutateAsync(value),
 
-import {RequestError} from 'sentry/utils/requestError/requestError';
-import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-
-onSubmit: async ({value, formApi}) => {
-  try {
-    await mutation.mutateAsync(value);
-  } catch (error) {
-    if (!(error instanceof RequestError)) {
-      toast.error(t('Unable to save changes.'));
-      return;
-    }
-
-    const handled = setFieldErrors(
-      formApi,
-      requestErrorToFieldErrors(error, formApi.state.values)
-    );
-
-    if (!handled) {
-      toast.error(t('Unable to save changes.'));
-    }
-  }
-},
+<form.AppForm form={form} submitErrorMessage={t('Unable to save changes.')}>
 ```
 
-`requestErrorToFieldErrors` accepts `RequestError`. Narrow unknown errors at the
-Sentry call site before conversion. The adapter filters response keys against
-`formApi.state.values` and returns the Scraps field-error shape. Use a direct
-`FieldErrors` object only when the migration needs custom response reshaping,
-such as the nested `config` example above.
+`form.AppForm` puts errors on the matching fields and shows any other server
+error in a toast. Catch the error only when the migration needs custom response
+reshaping, such as the nested `config` example above.
 
 For `AutoSaveForm`, standard request error handling is automatic. The Sentry
 form error provider uses `requestErrorToFieldErrors` for field errors and
@@ -490,11 +467,7 @@ const form = useScrapsForm({
 When using `useScrapsForm` for a form that stays on the page after save, call `form.reset()` after a successful mutation. This re-syncs the form with updated `defaultValues` so it becomes pristine again — any UI that depends on the form being dirty (like conditionally shown Save/Cancel buttons) will update correctly.
 
 ```tsx
-onSubmit: ({value}) =>
-  mutation
-    .mutateAsync(value)
-    .then(() => form.reset())
-    .catch(() => {}),
+onSubmit: ({value}) => mutation.mutateAsync(value).then(() => form.reset()),
 ```
 
 > **Note**: `AutoSaveForm` handles this automatically. You only need to add this when using `useScrapsForm`.
@@ -536,7 +509,7 @@ function SlugForm({project}: {project: Project}) {
     ...defaultFormOptions,
     defaultValues: {slug: project.slug},
     validators: {onDynamic: slugSchema},
-    onSubmit: ({value}) => mutation.mutateAsync(value).catch(() => {}),
+    onSubmit: ({value}) => mutation.mutateAsync(value),
   });
 
   return (
@@ -701,7 +674,7 @@ const form = useScrapsForm({
   validators: {onDynamic: schema},
   onSubmit: ({value}) => {
     // schema.parse narrows null away — mutation receives z.output
-    return mutation.mutateAsync(schema.parse(value)).catch(() => {});
+    return mutation.mutateAsync(schema.parse(value));
   },
 });
 ```
@@ -760,7 +733,7 @@ For a nullable number field, use `z.number().nullable()` in the form schema and 
 - [ ] Replace `extraHelp` → additional JSX in layout
 - [ ] Convert `confirm` object to function: `(value) => message | undefined`
 - [ ] Handle `getData` in mutationFn
-- [ ] For regular forms, narrow unknown errors to `RequestError` before `requestErrorToFieldErrors`, then call `setFieldErrors`
+- [ ] For regular forms, let `onSubmit` reject, and pass `submitErrorMessage` to `form.AppForm`
 - [ ] For `AutoSaveForm`, use the app-provided request error handling
 - [ ] Keep custom error mapping only when `mapFormErrors` reshaped the API response
 - [ ] Handle `saveMessage` in onSuccess callback

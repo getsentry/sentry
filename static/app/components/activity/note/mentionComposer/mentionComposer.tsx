@@ -57,7 +57,12 @@ export function MentionComposer(props: MentionComposerProps) {
     ...defaultFormOptions,
     defaultValues: {value: initialEditorValue},
     onSubmit: async ({value}) => {
-      await onSubmit(serializeMentions(value.value));
+      try {
+        await onSubmit(serializeMentions(value.value));
+      } catch {
+        // The caller shows the error. Keep the text so it can be sent again.
+        return;
+      }
 
       if (props.mode === 'create') {
         form.reset(

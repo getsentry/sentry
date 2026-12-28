@@ -39,7 +39,10 @@ export function getRequestErrorUserMessage(
 
   const detail = getResponseDetail(err.responseJSON);
   if (typeof detail === 'string' && detail.trim()) {
-    return detail;
+    const errorId = err.responseJSON?.errorId;
+    return typeof errorId === 'string' && errorId
+      ? t('%s (Error ID: %s)', detail, errorId)
+      : detail;
   }
   if (detail && typeof detail === 'object' && 'message' in detail) {
     const message = (detail as {message?: unknown}).message;
@@ -48,15 +51,21 @@ export function getRequestErrorUserMessage(
     }
   }
 
+  const nonFieldErrors =
+    err.responseJSON?.non_field_errors ?? err.responseJSON?.nonFieldErrors;
+  if (Array.isArray(nonFieldErrors) && typeof nonFieldErrors[0] === 'string') {
+    return nonFieldErrors[0];
+  }
+
   switch (err.status) {
     case 429:
       return t(
         'API requests have been temporarily rate-limited. Please wait a few minutes and try again.'
       );
     case 401:
-      return t('Authentication is required to load this data.');
+      return t('You need to sign in to do this.');
     case 403:
-      return t('You do not have permission to load this data.');
+      return t('You do not have permission to do this.');
     case 404:
       return t('The requested data could not be found.');
     case 500:

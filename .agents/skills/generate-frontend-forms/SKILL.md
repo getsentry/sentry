@@ -472,7 +472,7 @@ const form = useScrapsForm({
   validators: {onDynamic: schema},
   onSubmit: ({value}) => {
     // schema.parse narrows null away — mutation receives z.output
-    return mutation.mutateAsync(schema.parse(value)).catch(() => {});
+    return mutation.mutateAsync(schema.parse(value));
   },
 });
 ```
@@ -535,17 +535,11 @@ The `refine` rejects the `null` emitted when the number input is empty.
 
 ### Server-Side Errors
 
-Use `setFieldErrors` to display backend validation errors:
+Return the mutation promise from `onSubmit` and let it reject. `form.AppForm`
+shows validation errors on the matching fields, and any other server error in a
+toast. Pass `submitErrorMessage` to say what failed; the server's reason follows it.
 
 ```tsx
-import {useMutation} from '@tanstack/react-query';
-
-import {setFieldErrors} from '@sentry/scraps/form';
-
-import {fetchMutation} from 'sentry/utils/queryClient';
-import {RequestError} from 'sentry/utils/requestError/requestError';
-import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-
 function MyForm() {
   const mutation = useMutation({
     mutationFn: (data: {email: string; username: string}) => {
@@ -557,20 +551,23 @@ function MyForm() {
     ...defaultFormOptions,
     defaultValues: {email: '', username: ''},
     validators: {onDynamic: schema},
-    onSubmit: async ({value, formApi}) => {
-      try {
-        await mutation.mutateAsync(value);
-      } catch (error) {
-        if (error instanceof RequestError) {
-          setFieldErrors(formApi, requestErrorToFieldErrors(error, formApi.state.values));
-        }
-      }
-    },
+    onSubmit: ({value}) => mutation.mutateAsync(value),
   });
 
-  // ...
+  return (
+    <form.AppForm form={form} submitErrorMessage={t('Unable to create user.')}>
+      {/* fields */}
+    </form.AppForm>
+  );
 }
 ```
+
+- Do not catch the error or show an error toast in `onError`. Both hide the server's reason or show it twice.
+- If the server's message is unclear, fix it in the endpoint. Do not replace it in the form.
+- `form.AppForm` handles only submissions through the form element. Catch errors yourself when you call `form.handleSubmit()`.
+
+Catch the error only when the response does not match the form's fields, then use
+`setFieldErrors`.
 
 `setFieldErrors` accepts the Scraps `FieldErrors` contract. It does not accept
 Sentry's `RequestError`. Use `requestErrorToFieldErrors` at the app boundary to:
@@ -776,7 +773,7 @@ function MyForm() {
     defaultValues: {...},
     validators: {onDynamic: schema},
     onSubmit: ({value}) => {
-      return mutation.mutateAsync(value).catch(() => {});
+      return mutation.mutateAsync(value);
     },
   });
 
@@ -789,11 +786,7 @@ function MyForm() {
 When a form stays on the page after submission (e.g., settings pages), call `form.reset()` after a successful mutation. This re-syncs the form with updated `defaultValues` so it becomes pristine again — any UI that depends on the form being dirty (like conditionally shown Save/Cancel buttons) will update correctly.
 
 ```tsx
-onSubmit: ({value}) =>
-  mutation
-    .mutateAsync(value)
-    .then(() => form.reset())
-    .catch(() => {}),
+onSubmit: ({value}) => mutation.mutateAsync(value).then(() => form.reset()),
 ```
 
 > **Note**: `AutoSaveForm` handles this automatically. You only need to add this when using `useScrapsForm`.
@@ -859,7 +852,7 @@ const form = useScrapsForm({
   defaultValues,
   validators: {onDynamic: schema},
   onSubmit: ({value}) => {
-    return mutation.mutateAsync(schema.parse(value)).catch(() => {});
+    return mutation.mutateAsync(schema.parse(value));
   },
 });
 ```
@@ -872,25 +865,20 @@ onSubmit: async ({value}) => {
   await api.post('/users', value);
 };
 
-// ❌ Don't use mutateAsync without .catch() - causes unhandled rejection
+// ❌ Don't swallow the error - AppForm can't show the server's reason
 onSubmit: ({value}) => {
-  return mutation.mutateAsync(value);
+  return mutation.mutateAsync(value).catch(() => {});
 };
 
-// ✅ Use mutations with fetchMutation and .catch(() => {})
+// ✅ Use mutations with fetchMutation and return the promise
 const mutation = useMutation({
   mutationFn: data => fetchMutation({url: '/users/', method: 'POST', data}),
 });
 
 onSubmit: ({value}) => {
-  // Return the promise to keep form.isSubmitting working
-  // Add .catch(() => {}) to avoid unhandled rejection - error handling
-  // is done by TanStack Query (onError callback, mutation.isError state)
+  // The returned promise drives form.isSubmitting and AppForm's error handling
   // Add .then(() => form.reset()) if the form stays on the page after save
-  return mutation
-    .mutateAsync(value)
-    .then(() => form.reset())
-    .catch(() => {});
+  return mutation.mutateAsync(value).then(() => form.reset());
 };
 ```
 
@@ -999,15 +987,12 @@ is still useful after a successful save when the form remains mounted and is dir
 ```tsx
 // ❌ Don't forget to reset forms that stay on the page after save
 onSubmit: ({value}) => {
-  return mutation.mutateAsync(value).catch(() => {});
+  return mutation.mutateAsync(value);
 };
 
 // ✅ Call form.reset() after successful save to sync with updated defaultValues
 onSubmit: ({value}) => {
-  return mutation
-    .mutateAsync(value)
-    .then(() => form.reset())
-    .catch(() => {});
+  return mutation.mutateAsync(value).then(() => form.reset());
 };
 ```
 
@@ -1036,7 +1021,7 @@ When creating a new form:
 - [ ] Use `<form.AppField>` for each registered input, including read-only inputs
 - [ ] Use `DisplayField.Row` or `DisplayField.Stack` for display-only information; keep it out of form state
 - [ ] Choose appropriate layout (Stack or Row)
-- [ ] Narrow unknown errors to `RequestError` at the call site, convert them with `requestErrorToFieldErrors`, then call `setFieldErrors`
+- [ ] Let `onSubmit` reject, and pass `submitErrorMessage` to `form.AppForm`
 - [ ] Add `<form.SubmitButton>` for submission and keep it enabled; let Zod report invalid submissions
 - [ ] Prefer built-in Zod validators; justify any `.refine()` or `.superRefine()`
 - [ ] Call `form.reset()` after successful mutation if the form stays on the page

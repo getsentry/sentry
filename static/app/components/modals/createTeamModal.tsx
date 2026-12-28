@@ -49,25 +49,17 @@ export function CreateTeamModal({
       closeModal();
       onClose?.(team);
     },
-    onError: (_err, variables) => {
-      toast.error(
-        tct('Unable to create [team] in the [organization] organization', {
-          team: `#${variables.slug}`,
-          organization: organization.slug,
-        })
-      );
-    },
   });
 
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {slug: ''},
     validators: {onDynamic: schema},
-    onSubmit: ({value}) => submitCreateTeam(value).catch(() => {}),
+    onSubmit: ({value}) => submitCreateTeam(value),
   });
 
   return (
-    <form.AppForm form={form}>
+    <form.AppForm form={form} submitErrorMessage={t('Unable to create team.')}>
       <Header title={t('Create Team')} />
       <Body>
         <Stack gap="xl">
