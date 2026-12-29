@@ -129,3 +129,31 @@ class TestDartFlutterEnhancerJavaScript(_BaseJavaScriptDartFlutterEnhancerTest):
         result = self.apply_rules(frame)
         # The JS family definitions have no such rule → in_app should be untouched
         assert result.get("in_app") is None, f"{frame['abs_path']} should be untouched"
+
+
+def test_flutter_wasm_frames() -> None:
+    # Browser events mix native Wasm frames with JavaScript glue.
+    package = "https://example.com/web/main.dart.wasm"
+    wasm = {"platform": "native", "package": package}
+    app = "file:///build/app/lib/main.dart"
+    example = "file:///build/packages/flutter/example/lib/screens/errors_screen.dart"
+    frames: list[dict[str, Any]] = [
+        {**wasm, "abs_path": app},
+        {**wasm, "abs_path": example},
+        {**wasm, "abs_path": "file:///sdk/packages/flutter/lib/src/material/ink_well.dart"},
+        {**wasm, "abs_path": "file:///sdk/packages/flutter_web_plugins/lib/src/navigation.dart"},
+        {**wasm, "abs_path": "file:///sdk/packages/flutter_localizations/lib/src/material.dart"},
+        {**wasm, "abs_path": "file:///build/.pub-cache/hosted/pub.dev/foo-1.0.0/lib/foo.dart"},
+        {**wasm, "abs_path": "org-dartlang-sdk:///dart-sdk/lib/async/zone.dart"},
+        {**wasm, "abs_path": "org-dartlang-sdk:///lib/_engine/engine/pointer_binding.dart"},
+        {**wasm, "abs_path": "file:///build/app/.dart_tool/flutter_build/hash/main.dart"},
+        {**wasm, "abs_path": package},  # Unsymbolicated frame
+        {"abs_path": "https://example.com/web/main.dart.mjs"},
+        {"platform": "native", "package": "https://example.com/other.wasm", "abs_path": app},
+        {"platform": "javascript", "package": package, "abs_path": app},
+    ]
+
+    enhancements = ENHANCEMENT_BASES["all-platforms:2026-01-20"]
+    enhancements.apply_category_and_updated_in_app_to_frames(frames, "javascript", {})
+
+    assert [frame["abs_path"] for frame in frames if frame.get("in_app")] == [app, example]
