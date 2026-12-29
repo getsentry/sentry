@@ -15,6 +15,7 @@ function createConversation(conversation: Partial<Conversation>): Conversation {
     endTimestamp: Date.UTC(2026, 7, 25, 16, 39, 2),
     errors: 0,
     firstInput: 'Where is my refund?',
+    flow: [],
     generationDuration: 800,
     inputTokens: 100,
     lastOutput: 'Escalating to a human.',

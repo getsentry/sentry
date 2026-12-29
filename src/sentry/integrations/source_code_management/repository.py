@@ -18,7 +18,12 @@ from sentry.integrations.source_code_management.metrics import (
     get_current_scm_interaction_type,
     normalize_scm_provider_key,
 )
-from sentry.integrations.types import HaltReason, IntegrationProviderSlug
+from sentry.integrations.types import (
+    CUSTOMER_FIXABLE_HALT_REASONS,
+    HOST_HALT_REASONS,
+    HaltReason,
+    IntegrationProviderSlug,
+)
 from sentry.integrations.utils.halt_reason import halt_if_integration_error
 from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.models.repository import Repository
@@ -192,6 +197,19 @@ class RepositoryIntegration(
         repositories = self.get_repositories(query=repo.name)
         repo_info = self.find_repo_info(repositories, repo.name)
         return repo_info.get("default_branch") if repo_info else None
+
+    def is_customer_hosted(self) -> bool:
+        """Whether the customer runs the provider's server, such as GitHub Enterprise Server."""
+        return False
+
+    def is_customer_fixable(self, reason: HaltReason) -> bool:
+        """Whether a halt with this reason is for the integration's owner to fix.
+
+        A host Sentry can't reach is the customer's to fix only when the customer runs it.
+        """
+        if reason not in CUSTOMER_FIXABLE_HALT_REASONS:
+            return False
+        return reason not in HOST_HALT_REASONS or self.is_customer_hosted()
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
         """Return a halt reason if this is a terminal integration error, else None.

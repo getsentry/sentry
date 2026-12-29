@@ -175,7 +175,7 @@ function FeatureCardContent({
               {t('After 14 days')}
             </Text>
             {isVolumeLoading ? (
-              <Placeholder height="18px" width="88px" />
+              <Placeholder height="14px" width="88px" />
             ) : (
               // Keep the volume tooltip out of the keyboard tab order.
               // eslint-disable-next-line @sentry/scraps/prefer-info-text

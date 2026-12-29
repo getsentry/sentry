@@ -192,7 +192,6 @@ export function MetricFilterBar({
   const organization = useOrganization();
   const {selection} = usePageFilters();
 
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   const hiddenFields = useHiddenTraceMetricFields(
     [traceMetric],
     HiddenTraceMetricSearchFields
@@ -291,15 +290,12 @@ export function MetricFilterBar({
   }, [data?.booleanAttributes]);
 
   const visibleArrayTags = useMemo(() => {
-    if (!supportsArrays) {
-      return {};
-    }
     return Object.fromEntries(
       Object.entries(data?.arrayAttributes ?? {}).filter(
         ([key]) => !HiddenTraceMetricSearchFields.includes(key)
       )
     );
-  }, [data?.arrayAttributes, supportsArrays]);
+  }, [data?.arrayAttributes]);
 
   const {
     validatedArrayTags,
@@ -344,7 +340,7 @@ export function MetricFilterBar({
           };
         }
 
-        if (supportsArrays && item.attrType === 'array') {
+        if (item.attrType === 'array') {
           localArrayTags[item.name] ??= {
             key: item.name,
             name: prettifyAttributeName(item.name),
@@ -379,7 +375,6 @@ export function MetricFilterBar({
     data,
     datasetData,
     query,
-    supportsArrays,
     validatedFields,
     visibleArrayTags,
     visibleBooleanTags,
