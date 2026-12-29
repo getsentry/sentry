@@ -188,9 +188,8 @@ export type ContainerProps<T extends ContainerElement = 'div'> = ContainerLayout
   htmlFor?: T extends 'label' ? string : never;
   ref?: React.Ref<HTMLElementTagNameMap[T] | null>;
   /**
-   * Deprecated in favor of the Container component API.
-   * If you have an is an unsupported use-case, please contact design engineering for support.
-   * @deprecated
+   * @deprecated Use the other `Container` props instead, such as `padding`, `width`, or `background`.
+   * If they don't cover your use case, contact design engineering for support.
    */
   style?: React.CSSProperties;
 } & Omit<
