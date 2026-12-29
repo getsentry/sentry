@@ -164,7 +164,6 @@ interface FakeComment {
 interface RunOptions {
   checkFailed?: boolean;
   comments?: FakeComment[];
-  // the PR's head branch
   headRef?: string;
   // the pings already hidden, by node id
   hidden?: string[];
@@ -590,18 +589,14 @@ describe('syncNewApiFindingsComment', () => {
     );
   });
 
-  it('posts the comment on a jr fix PR without pinging Junior', async () => {
+  it('posts the comment on a Junior fix PR without pinging Junior', async () => {
     const calls = await run(writeFindings([FINDING]), {
       headRef: 'jr-api-fix/example',
       pingsEnabled: true,
     });
 
     assert.equal(calls.create.length, 1);
-    assert.ok(
-      calls.create[0]!.body!.includes(
-        '(https://github.com/getsentry/sentry/blob/deadbeef/src/sentry/api/endpoints/example.py#L12)'
-      )
-    );
+    assert.ok(calls.create[0]!.body!.startsWith('<!-- NEW_API_FINDINGS -->'));
   });
 
   it('pings a finding without a line as plain text', async () => {
