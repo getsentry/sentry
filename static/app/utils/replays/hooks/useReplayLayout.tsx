@@ -1,6 +1,6 @@
 import {useTheme} from '@emotion/react';
 import type {Theme} from '@emotion/react';
-import {parseAsStringLiteral, useQueryState} from 'nuqs';
+import {parseAsStringLiteral, throttle, useQueryState} from 'nuqs';
 
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import {useWindowSize} from 'sentry/utils/window/useWindowSize';
@@ -104,7 +104,7 @@ export function useDefaultReplayLayout(): LayoutKey {
 
 const parser = parseAsStringLiteral(Object.values(LayoutKey)).withOptions({
   history: 'push',
-  throttleMs: 0,
+  limitUrlUpdates: throttle(0),
 });
 
 export function useReplayLayout() {
