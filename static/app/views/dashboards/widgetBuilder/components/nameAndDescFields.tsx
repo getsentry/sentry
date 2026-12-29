@@ -1,9 +1,10 @@
 import {Fragment, useState} from 'react';
-import styled from '@emotion/styled';
 
 import {Button} from '@sentry/scraps/button';
+import {withForm} from '@sentry/scraps/form';
+import {Input} from '@sentry/scraps/input';
+import {Container} from '@sentry/scraps/layout';
 
-import {TextField} from 'sentry/components/forms/fields/textField';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
@@ -16,82 +17,80 @@ import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/hooks/us
 
 import {SectionHeader} from './common/sectionHeader';
 import {WidgetBuilderDescriptionField} from './descriptionField';
+import {widgetBuilderFormOptions} from './widgetBuilderForm';
 
-interface WidgetBuilderNameAndDescriptionProps {
-  error?: Record<string, any>;
-  setError?: (error: Record<string, any>) => void;
-}
+export const WidgetBuilderNameAndDescription = withForm({
+  ...widgetBuilderFormOptions,
+  render: function WidgetBuilderNameAndDescriptionRender({form}) {
+    const organization = useOrganization();
+    const {state, dispatch} = useWidgetBuilderContext();
+    const [isDescSelected, setIsDescSelected] = useState(
+      state.description ? true : false
+    );
+    const isEditing = useIsEditingWidget();
+    const source = useDashboardWidgetSource();
+    const isTextWidget = state.displayType === DisplayType.TEXT;
 
-export function WidgetBuilderNameAndDescription({
-  error,
-  setError,
-}: WidgetBuilderNameAndDescriptionProps) {
-  const organization = useOrganization();
-  const {state, dispatch} = useWidgetBuilderContext();
-  const [isDescSelected, setIsDescSelected] = useState(state.description ? true : false);
-  const isEditing = useIsEditingWidget();
-  const source = useDashboardWidgetSource();
-  const isTextWidget = state.displayType === DisplayType.TEXT;
-
-  return (
-    <Fragment>
-      <SectionHeader
-        title={t('Display Name')}
-        tooltipText={t('This will appear in the header of your widget.')}
-      />
-      <StyledTextField
-        autoComplete="off"
-        name="widget-name"
-        size="md"
-        placeholder={t('Name')}
-        title={t('Name')}
-        aria-label={t('Name')}
-        value={state.title}
-        onChange={(newTitle: any) => {
-          // clear error once user starts typing
-          if (error?.title) {
-            setError?.({...error, title: undefined});
-          }
-          dispatch(
-            {type: BuilderStateAction.SET_TITLE, payload: newTitle},
-            {debounceUrl: true}
-          );
-        }}
-        onBlur={value => {
-          dispatch({type: BuilderStateAction.SET_TITLE, payload: value});
-          trackAnalytics('dashboards_views.widget_builder.change', {
-            from: source,
-            widget_type: state.dataset ?? '',
-            builder_version: WidgetBuilderVersion.SLIDEOUT,
-            field: 'title',
-            value: '',
-            new_widget: !isEditing,
-            organization,
-          });
-        }}
-        required
-        error={error?.title}
-        inline={false}
-      />
-      {!isTextWidget && !isDescSelected && (
-        <Button
-          variant="link"
-          aria-label={t('Add Description')}
-          onClick={() => {
-            setIsDescSelected(true);
-          }}
-          data-test-id="add-description"
-        >
-          {t('+ Add Description')}
-        </Button>
-      )}
-      {!isTextWidget && isDescSelected && <WidgetBuilderDescriptionField />}
-    </Fragment>
-  );
-}
-
-const StyledTextField = styled(TextField)`
-  margin-bottom: ${p => p.theme.space.md};
-  padding: 0;
-  border: none;
-`;
+    return (
+      <Fragment>
+        <SectionHeader
+          title={t('Display Name')}
+          tooltipText={t('This will appear in the header of your widget.')}
+        />
+        <Container paddingBottom="md">
+          <form.AppField name="title">
+            {field => (
+              <field.Base<HTMLInputElement>>
+                {baseProps => (
+                  <Container flex={1}>
+                    <Input
+                      {...baseProps}
+                      autoComplete="off"
+                      placeholder={t('Name')}
+                      aria-label={t('Name')}
+                      value={state.title ?? ''}
+                      onChange={e => {
+                        dispatch(
+                          {type: BuilderStateAction.SET_TITLE, payload: e.target.value},
+                          {debounceUrl: true}
+                        );
+                      }}
+                      onBlur={e => {
+                        baseProps.onBlur();
+                        dispatch({
+                          type: BuilderStateAction.SET_TITLE,
+                          payload: e.target.value,
+                        });
+                        trackAnalytics('dashboards_views.widget_builder.change', {
+                          from: source,
+                          widget_type: state.dataset ?? '',
+                          builder_version: WidgetBuilderVersion.SLIDEOUT,
+                          field: 'title',
+                          value: '',
+                          new_widget: !isEditing,
+                          organization,
+                        });
+                      }}
+                    />
+                  </Container>
+                )}
+              </field.Base>
+            )}
+          </form.AppField>
+        </Container>
+        {!isTextWidget && !isDescSelected && (
+          <Button
+            variant="link"
+            aria-label={t('Add Description')}
+            onClick={() => {
+              setIsDescSelected(true);
+            }}
+          >
+            {t('+ Add Description')}
+          </Button>
+        )}
+        {!isTextWidget && isDescSelected && <WidgetBuilderDescriptionField />}
+      </Fragment>
+    );
+  },
+});

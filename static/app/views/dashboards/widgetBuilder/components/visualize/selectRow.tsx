@@ -74,8 +74,6 @@ interface SelectRowProps {
   traceItemColumnOptions: Array<SelectValue<string>>;
   autoSelectFirstColumn?: boolean;
   disabled?: boolean;
-  error?: Record<string, any>;
-  setError?: (error: Record<string, any>) => void;
   showAggregateSelector?: boolean;
   stringFields?: string[];
 }
@@ -148,8 +146,6 @@ export function SelectRow({
   traceItemColumnOptions,
   aggregateOptions,
   stringFields,
-  error,
-  setError,
   fields,
   source,
   isEditing,
@@ -457,9 +453,8 @@ export function SelectRow({
         field.alias
       );
       dispatch({type: updateAction, payload: newFields});
-      setError?.({...error, queries: []});
     },
-    [dispatch, error, field, fields, index, parsedFunction, setError, updateAction]
+    [dispatch, field, fields, index, parsedFunction, updateAction]
   );
 
   const showFilterSearchBar =
@@ -497,16 +492,13 @@ export function SelectRow({
     newFields[index] = {kind: FieldValueKind.FIELD, field: firstColumn.value};
     hasAutoSelectedFirstColumn.current = true;
     dispatch({type: updateAction, payload: newFields});
-    setError?.({...error, queries: []});
   }, [
     autoSelectFirstColumn,
     columnOptions,
     dispatch,
-    error,
     field,
     fields,
     index,
-    setError,
     updateAction,
   ]);
 
@@ -785,7 +777,6 @@ export function SelectRow({
                 }
               }
               dispatch({type: updateAction, payload: newFields});
-              setError?.({...error, queries: []});
             }}
             trigger={triggerProps => (
               <OverlayTrigger.Button
@@ -854,7 +845,6 @@ export function SelectRow({
                   currentField.field = newField.value as string;
                 }
                 dispatch({type: updateAction, payload: newFields});
-                setError?.({...error, queries: []});
                 trackAnalytics('dashboards_views.widget_builder.change', {
                   builder_version: WidgetBuilderVersion.SLIDEOUT,
                   field: 'visualize.updateColumn',

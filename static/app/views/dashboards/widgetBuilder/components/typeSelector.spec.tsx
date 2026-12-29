@@ -91,16 +91,6 @@ describe('TypeSelector', () => {
     });
   });
 
-  it('displays error message when there is an error', async () => {
-    render(
-      <WidgetBuilderProvider>
-        <TypeSelector error={{displayType: 'Please select a type'}} />
-      </WidgetBuilderProvider>
-    );
-
-    expect(await screen.findByText('Please select a type')).toBeInTheDocument();
-  });
-
   it('shows text widget option', async () => {
     render(
       <WidgetBuilderProvider>

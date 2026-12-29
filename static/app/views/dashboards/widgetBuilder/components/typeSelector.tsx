@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconGraph} from '@sentry/icons/graph';
 import {IconMarkdown} from '@sentry/icons/markdown';
 import {IconNumber} from '@sentry/icons/number';
@@ -7,8 +6,8 @@ import {IconSettings} from '@sentry/icons/settings';
 import {IconTable} from '@sentry/icons/table';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
+import {Stack} from '@sentry/scraps/layout';
 
-import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
@@ -27,6 +26,7 @@ import {
   canUseMetricsHeatMap,
 } from 'sentry/views/explore/metrics/metricsFlags';
 
+import {SectionError} from './common/sectionError';
 import {SectionHeader} from './common/sectionHeader';
 
 export const DISPLAY_TYPE_ICONS: Partial<Record<DisplayType, React.ReactNode>> = {
@@ -41,15 +41,7 @@ export const DISPLAY_TYPE_ICONS: Partial<Record<DisplayType, React.ReactNode>> =
   [DisplayType.TEXT]: <IconMarkdown key="text" />,
 };
 
-interface WidgetBuilderTypeSelectorProps {
-  error?: Record<string, any>;
-  setError?: (error: Record<string, any>) => void;
-}
-
-export function WidgetBuilderTypeSelector({
-  error,
-  setError,
-}: WidgetBuilderTypeSelectorProps) {
+export function WidgetBuilderTypeSelector({error}: {error?: string}) {
   const {state, dispatch} = useWidgetBuilderContext();
   const config = getDatasetConfig(state.dataset);
   const source = useDashboardWidgetSource();
@@ -168,11 +160,7 @@ export function WidgetBuilderTypeSelector({
         tooltipText={t('This is the type of visualization (ex. line chart)')}
         title={t('Type')}
       />
-      <StyledFieldGroup
-        error={error?.displayType}
-        inline={false}
-        flexibleControlStateSize
-      >
+      <Stack width="100%" gap="sm">
         <CompactSelect
           value={state.displayType}
           options={displayTypeOrder.map(({type, label, details}) => {
@@ -197,7 +185,6 @@ export function WidgetBuilderTypeSelector({
             if (newValue === state.displayType) {
               return;
             }
-            setError?.({...error, displayType: undefined});
 
             if (state.displayType === DisplayType.TEXT && newValue !== DisplayType.TEXT) {
               handleTextWidgetDisplayTypeChange(newValue);
@@ -217,7 +204,8 @@ export function WidgetBuilderTypeSelector({
             });
           }}
         />
-      </StyledFieldGroup>
+        <SectionError message={error} />
+      </Stack>
     </Fragment>
   );
 }
@@ -242,9 +230,3 @@ export function getVisualizationTypeDisabledReason(
   }
   return undefined;
 }
-
-const StyledFieldGroup = styled(FieldGroup)`
-  width: 100%;
-  padding: 0px;
-  border-bottom: none;
-`;

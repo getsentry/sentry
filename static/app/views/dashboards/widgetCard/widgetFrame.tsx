@@ -69,7 +69,7 @@ export function WidgetFrame(props: WidgetFrameProps) {
               aria-label={t('Widget warnings')}
               title={<WarningsList warnings={props.warnings} />}
             >
-              <TooltipIconTrigger aria-label={t('Widget warnings')}>
+              <TooltipIconTrigger type="button" aria-label={t('Widget warnings')}>
                 <IconWarning variant="warning" />
               </TooltipIconTrigger>
             </Tooltip>
