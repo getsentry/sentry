@@ -342,7 +342,7 @@ describe('GlobalCommandPaletteActions - search recall', () => {
     });
   });
 
-  function renderPalette() {
+  function renderPalette(org = organization) {
     render(
       <CommandPaletteProvider>
         <GlobalCommandPaletteActions />
@@ -350,7 +350,7 @@ describe('GlobalCommandPaletteActions - search recall', () => {
         <CommandPalette {...makeRenderProps(jest.fn())} />
       </CommandPaletteProvider>,
       {
-        organization,
+        organization: org,
         initialRouterConfig: {
           location: {pathname: `/organizations/${organization.slug}/issues/`},
         },
@@ -469,6 +469,24 @@ describe('GlobalCommandPaletteActions - search recall', () => {
       ).toBeInTheDocument();
     }
   );
+
+  it('finds classifiers when the feature is enabled', async () => {
+    renderPalette(OrganizationFixture({features: ['classifiers-ui']}));
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'classifier');
+
+    expect(
+      await screen.findByRole('option', {name: /Seer.*Classifiers/})
+    ).toBeInTheDocument();
+  });
+
+  it('hides classifiers when the feature is disabled', async () => {
+    renderPalette();
+
+    expect(await screen.findByRole('option', {name: 'Explore'})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'Seer'})).not.toBeInTheDocument();
+  });
 
   it('searches for projects and navigates to project page', async () => {
     const projectToFind = ProjectFixture({
