@@ -763,6 +763,9 @@ from sentry.telemetry_classifiers.endpoints.organization_telemetry_classifier_co
 from sentry.telemetry_classifiers.endpoints.organization_telemetry_classifier_details import (
     OrganizationTelemetryClassifierDetailsEndpoint,
 )
+from sentry.telemetry_classifiers.endpoints.organization_telemetry_classifier_preview import (
+    OrganizationTelemetryClassifierPreviewEndpoint,
+)
 from sentry.telemetry_classifiers.endpoints.organization_telemetry_classifiers import (
     OrganizationTelemetryClassifiersEndpoint,
 )
@@ -1960,6 +1963,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/classifiers/compile/$",
         OrganizationTelemetryClassifierCompileEndpoint.as_view(),
         name="sentry-api-0-organization-telemetry-classifier-compile",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/classifiers/preview/$",
+        OrganizationTelemetryClassifierPreviewEndpoint.as_view(),
+        name="sentry-api-0-organization-telemetry-classifier-preview",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/classifiers/(?P<classifier_id>[^/]+)/$",

@@ -115,6 +115,7 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/classifiers/$classifierId/'
   | '/organizations/$organizationIdOrSlug/classifiers/compile/'
   | '/organizations/$organizationIdOrSlug/classifiers/prebuilt/'
+  | '/organizations/$organizationIdOrSlug/classifiers/preview/'
   | '/organizations/$organizationIdOrSlug/code-mapping-prefixes/repo/'
   | '/organizations/$organizationIdOrSlug/code-mappings/'
   | '/organizations/$organizationIdOrSlug/code-mappings/$configId/'
