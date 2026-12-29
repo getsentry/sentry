@@ -1382,6 +1382,45 @@ class UserDetailsDeleteTest(UserDetailsTest, HybridCloudTestMixin):
             assert Organization.objects.get(id=org.id).status == OrganizationStatus.PENDING_DELETION
 
     @override_options({"staff.ga-rollout": True})
+    def test_close_account_allows_when_no_other_owner_has_sso(self) -> None:
+        from sentry.models.authprovider import AuthProvider
+
+        # A multi-owner SSO-required org where no other owner has linked SSO: this owner
+        # may override SSO (can_override_sso_as_owner) and can still close their account.
+        org = self.create_organization(name="sso-no-other-linked", owner=self.user)
+        AuthProvider.objects.create(organization_id=org.id, provider="dummy")
+        other_owner = self.create_user(email="other-owner@example.com")
+        self.create_member(user=other_owner, organization=org, role="owner")
+
+        self.login_as(self.user)
+
+        self.get_success_response(self.user.id, organizations=[org.slug], status_code=204)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert (
+                Organization.objects.get(id=org.id).status == OrganizationStatus.PENDING_DELETION
+            )
+
+    @override_options({"staff.ga-rollout": True})
+    def test_close_account_refuses_when_org_access_cannot_be_resolved(self) -> None:
+        # Fail closed: if an organization's access context cannot be resolved, the
+        # account-close path must refuse rather than delete it without an SSO check.
+        org = self.create_organization(name="unresolvable", owner=self.user)
+        other_owner = self.create_user(email="other-owner@example.com")
+        self.create_member(user=other_owner, organization=org, role="owner")
+
+        self.login_as(self.user)
+
+        with patch(
+            "sentry.users.api.endpoints.user_details.access.get_organization_access_context",
+            return_value=None,
+        ):
+            self.get_error_response(self.user.id, organizations=[org.slug], status_code=403)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Organization.objects.get(id=org.id).status == OrganizationStatus.ACTIVE
+
+    @override_options({"staff.ga-rollout": True})
     def test_close_account_allows_sso_org_when_sso_completed(self) -> None:
         from sentry.models.authidentity import AuthIdentity
         from sentry.models.authprovider import AuthProvider

@@ -532,7 +532,11 @@ class UserDetailsEndpoint(UserEndpoint):
                 request, organization_id=organization_id
             )
             if org_context is None:
-                continue
+                # Fail closed: if the organization's access context cannot be resolved
+                # we cannot confirm SSO was satisfied, so refuse rather than delete it.
+                raise PermissionDenied(
+                    "Unable to verify SSO for an organization being deleted."
+                )
             org_access = access.from_request_org_and_scopes(
                 request=request, rpc_user_org_context=org_context
             )
