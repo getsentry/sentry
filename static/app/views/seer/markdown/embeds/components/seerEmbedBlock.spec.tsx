@@ -6,8 +6,10 @@ import {Tag} from '@sentry/scraps/badge';
 
 import {SeerEmbedBlock} from './seerEmbedBlock';
 
-function renderBlock(props: Partial<Parameters<typeof SeerEmbedBlock>[0]> = {}) {
-  return render(
+function ExampleSeerEmbedBlock(
+  props: Partial<React.ComponentProps<typeof SeerEmbedBlock>>
+) {
+  return (
     <SeerEmbedBlock
       href="/organizations/org-slug/dashboard/123/"
       icon={IconDashboard}
@@ -23,7 +25,7 @@ function renderBlock(props: Partial<Parameters<typeof SeerEmbedBlock>[0]> = {}) 
 
 describe('SeerEmbedBlock', () => {
   it('names the block with a toggle and links out separately', () => {
-    renderBlock();
+    render(<ExampleSeerEmbedBlock />);
 
     // The resource's name is the collapse control, not a link -- aiming at the
     // title must not navigate away from the conversation.
@@ -39,7 +41,7 @@ describe('SeerEmbedBlock', () => {
   });
 
   it('collapses and expands the preview', async () => {
-    renderBlock();
+    render(<ExampleSeerEmbedBlock />);
 
     const toggle = screen.getByRole('button', {name: 'Cache Slowdown'});
     expect(screen.getByText('Preview body')).toBeVisible();
@@ -59,7 +61,7 @@ describe('SeerEmbedBlock', () => {
   });
 
   it('starts collapsed when the embed asks for it', () => {
-    renderBlock({defaultExpanded: false});
+    render(<ExampleSeerEmbedBlock defaultExpanded={false} />);
 
     expect(screen.getByRole('button', {name: 'Cache Slowdown'})).toHaveAttribute(
       'aria-expanded',
@@ -69,7 +71,7 @@ describe('SeerEmbedBlock', () => {
   });
 
   it('renders a badge between the title and the link', () => {
-    renderBlock({badge: <Tag variant="muted">Aggregate</Tag>});
+    render(<ExampleSeerEmbedBlock badge={<Tag variant="muted">Aggregate</Tag>} />);
 
     expect(screen.getByText('Aggregate')).toBeInTheDocument();
   });
@@ -90,7 +92,7 @@ describe('SeerEmbedBlock', () => {
 
   it('renders nothing for the link when the href is unsafe', () => {
     // eslint-disable-next-line no-script-url
-    renderBlock({href: 'javascript:alert(1)'});
+    render(<ExampleSeerEmbedBlock href="javascript:alert(1)" />);
 
     // `ResourceLink` refuses anything that is not an http(s) URL or an
     // app-relative path, so the header simply has no link.
