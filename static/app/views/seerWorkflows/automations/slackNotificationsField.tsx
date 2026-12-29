@@ -82,7 +82,7 @@ function SlackNotificationsControl({
   const [showIdInput, setShowIdInput] = useState(false);
   const errorId = useId();
   const workspacesQuery = useInfiniteQuery(
-    apiOptions.infinite('/organizations/$organizationIdOrSlug/integrations/', {
+    apiOptions.infiniteQuery('/organizations/$organizationIdOrSlug/integrations/', {
       path:
         !readOnly || savedDestination
           ? {organizationIdOrSlug: organization.slug}

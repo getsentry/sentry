@@ -29,7 +29,7 @@ export function useTraceLinkedIssues({
     statsPeriod: TRACE_ISSUES_STATS_PERIOD,
   };
   const {data, isError, isPending} = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/issues/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/issues/', {
       path: query && enabled ? {organizationIdOrSlug: organization.slug} : skipToken,
       query: queryParams,
       staleTime: TRACE_ISSUES_STALE_TIME,

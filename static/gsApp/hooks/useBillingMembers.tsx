@@ -10,7 +10,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 export function useBillingMembers() {
   const organization = useOrganization();
   return useQuery(
-    apiOptions('/organizations/$organizationIdOrSlug/members/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/members/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {query: 'scope:"org:billing" isInvited:false'},
       staleTime: 0,

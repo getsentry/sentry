@@ -11,7 +11,7 @@ export function useProjectLatestSemverRelease({enabled}: {enabled: boolean}) {
   const [{project, environment}] = useQueryStates(pageFilterParsers);
 
   const {data, isError, isPending} = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/releases/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/releases/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {
         per_page: 1,

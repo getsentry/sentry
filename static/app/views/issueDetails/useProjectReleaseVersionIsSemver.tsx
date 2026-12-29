@@ -14,7 +14,7 @@ export function useProjectReleaseVersionIsSemver({
   const organization = useOrganization();
 
   const {data, isError, isPending} = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/releases/$version/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/releases/$version/', {
       path:
         version && enabled
           ? {organizationIdOrSlug: organization.slug, version}

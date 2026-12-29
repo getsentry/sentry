@@ -58,10 +58,10 @@ function useLastEditedBy({
 }: Pick<GroupPriorityDropdownProps, 'groupId' | 'lastEditedBy'>) {
   const organization = useOrganization();
   const {data} = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/issues/$issueId/activities/', {
-      path: {organizationIdOrSlug: organization.slug, issueId: groupId},
-      staleTime: 0,
-    }),
+    ...apiOptions.query(
+      '/organizations/$organizationIdOrSlug/issues/$issueId/activities/',
+      {path: {organizationIdOrSlug: organization.slug, issueId: groupId}, staleTime: 0}
+    ),
     enabled: !defined(incomingLastEditedBy),
   });
 

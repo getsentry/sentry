@@ -48,7 +48,7 @@ export function IntegrationCrumb({
     )
   );
   const {data, isPending} = useQuery(
-    apiOptions('/organizations/$organizationIdOrSlug/config/integrations/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/config/integrations/', {
       path: {organizationIdOrSlug: organization.slug},
       staleTime: Infinity,
     })

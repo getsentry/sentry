@@ -60,7 +60,7 @@ const useCrashFreeRate = (props: Props) => {
   // https://github.com/getsentry/sentry/pull/22770#issuecomment-758595553
 
   const currentQuery = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/sessions/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/sessions/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {...commonQuery, ...normalizeDateTimeParams(datetime)},
       staleTime: Infinity,
@@ -75,7 +75,7 @@ const useCrashFreeRate = (props: Props) => {
   });
 
   const previousQuery = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/sessions/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/sessions/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {
         ...commonQuery,

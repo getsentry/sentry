@@ -159,7 +159,7 @@ export default function ConversationsQueryBlock({data}: {data: ConversationsQuer
   const selection = toPageFilters(data);
 
   const conversationsQuery = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/agents/conversations/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/agents/conversations/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {
         query: combineAgentQuery(data.query, data.agents),

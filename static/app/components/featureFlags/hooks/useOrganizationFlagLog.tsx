@@ -13,7 +13,7 @@ export function organizationFlagLogOptions({organization, query}: Params) {
   // Don't make the request if start = end. The backend returns 400 but we prefer an empty response.
   const enabled = !query.start || !query.end || query.start !== query.end;
 
-  return apiOptions('/organizations/$organizationIdOrSlug/flags/logs/', {
+  return apiOptions.query('/organizations/$organizationIdOrSlug/flags/logs/', {
     path: enabled ? {organizationIdOrSlug: organization.slug} : skipToken,
     query,
     staleTime: 0,
@@ -46,7 +46,7 @@ export function useOrganizationFlagLogInfinite({
     isError,
     error,
   } = useInfiniteQuery({
-    ...apiOptions.infinite('/organizations/$organizationIdOrSlug/flags/logs/', {
+    ...apiOptions.infiniteQuery('/organizations/$organizationIdOrSlug/flags/logs/', {
       path: enabled ? {organizationIdOrSlug: organization.slug} : skipToken,
       query,
       staleTime: 0,

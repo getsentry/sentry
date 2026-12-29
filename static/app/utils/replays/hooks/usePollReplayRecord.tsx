@@ -12,7 +12,7 @@ export function usePollReplayRecord({
   orgSlug,
   replayId,
 }: Props): ReplayRecord | undefined {
-  const queryOptions = apiOptions(
+  const queryOptions = apiOptions.query(
     '/organizations/$organizationIdOrSlug/replays/$replayId/',
     {
       path: {organizationIdOrSlug: orgSlug, replayId},

@@ -28,7 +28,7 @@ function toIsoTimestamp(timestamp: number | null | undefined): string | undefine
 export function ConversationEmbedStory() {
   const organization = useOrganization();
   const {data, isError, isPending} = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/agents/conversations/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/agents/conversations/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {
         project: [ALL_ACCESS_PROJECTS],
