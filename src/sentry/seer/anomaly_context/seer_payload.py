@@ -92,6 +92,8 @@ class NearbyDeploy(TypedDict):
     at: str
     minutesBeforeStart: float
     projects: list[str]
+    url: str | None
+    userAgent: str | None  # Name and version of the client that recorded it.
 
 
 class NearbyRelease(TypedDict):

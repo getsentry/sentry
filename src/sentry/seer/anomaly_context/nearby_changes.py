@@ -83,19 +83,19 @@ class NearbyChanges:
                 date_finished__gte=period.start,
                 date_finished__lt=period.end,
             )
-            .values_list("release__version", "environment_id", "date_finished")
+            .values_list("release__version", "environment_id", "date_finished", "url", "user_agent")
             .order_by("-date_finished", "-id")[:_PAGE]
         )
         environments = dict(
             Environment.objects.filter(
                 organization_id=self.scope.organization.id,
-                id__in={env_id for _, env_id, _ in deploys},
+                id__in={env_id for _, env_id, *_ in deploys},
             ).values_list("id", "name")
         )
         environment = self.scope.environment
         here = []
         elsewhere: dict[str | None, NearbyDeploy] = {}
-        for version, env_id, finished in sorted(
+        for version, env_id, finished, url, user_agent in sorted(
             deploys, key=lambda row: self._nearest_first(row[2])
         ):
             name = environments.get(env_id)
@@ -105,6 +105,8 @@ class NearbyChanges:
                 at=iso(finished),
                 minutesBeforeStart=self._minutes_before(finished),
                 projects=[project.slug],
+                url=url or None,
+                userAgent=_client_name(user_agent),
             )
             if name == environment:
                 here.append(nearby)
@@ -300,6 +302,11 @@ def _listed(items: Sequence[str]) -> str:
 def _when(minutes_before: float) -> str:
     side = "after" if minutes_before < 0 else "before"
     return f"{abs(minutes_before)} min {side} the start"
+
+
+def _client_name(user_agent: str | None) -> str | None:
+    """Keep the first product of a user agent, such as sentry-cli/2.40.0."""
+    return next(iter((user_agent or "").split()), None)
 
 
 def _describe_deploy(deploy: NearbyDeploy) -> str:
