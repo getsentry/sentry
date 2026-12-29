@@ -4,6 +4,7 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework.response import Response
 
+from sentry.auth.services.auth import AuthenticatedToken, AuthenticationContext
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
@@ -23,6 +24,7 @@ from sentry.testutils.silo import (
     control_silo_test,
 )
 from sentry.users.models.user import User
+from sentry.users.services.user import UserFilterArgs
 from sentry.users.services.user.serial import serialize_rpc_user
 from sentry.users.services.user.service import user_service
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
@@ -150,11 +152,23 @@ class UserIdentitiesTest(TokenOrganizationsTestCase):
 
         assert self.get_identity_organizations(token) == {self.granted.slug}
 
-    def test_user_service_leaves_out_identities(self) -> None:
+    def test_user_service_includes_identities_only_for_unlimited_access(self) -> None:
+        rpc_user = serialize_rpc_user(self.member)
+        limited = AuthenticatedToken.from_token(self.create_limited_token(self.granted))
+        query: UserFilterArgs = {"user_ids": [self.member.id]}
+
+        [user] = user_service.serialize_many(filter=query, as_user=rpc_user)
+        assert "identities" not in user
+
         [user] = user_service.serialize_many(
-            filter={"user_ids": [self.member.id]}, as_user=serialize_rpc_user(self.member)
+            filter=query, auth_context=AuthenticationContext(user=rpc_user, auth=limited)
         )
         assert "identities" not in user
+
+        [user] = user_service.serialize_many(
+            filter=query, auth_context=AuthenticationContext(user=rpc_user)
+        )
+        assert len(user["identities"]) == 2
 
     def test_unlimited_token_lists_every_identity(self) -> None:
         token = ApiToken.objects.create(user=self.member, scope_list=SCOPES)

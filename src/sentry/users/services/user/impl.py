@@ -12,6 +12,7 @@ from django.utils.text import slugify
 
 from sentry.api.serializers.base import Serializer, serialize
 from sentry.auth.email import ascii_casefold, filter_matching_emails, first_matching_email
+from sentry.auth.principal import get_token_organization_ids
 from sentry.auth.services.auth import AuthenticationContext
 from sentry.db.models.query import in_iexact
 from sentry.hybridcloud.rpc.filter_query import FilterQueryDatabaseImpl, OpaqueSerializedResponse
@@ -63,7 +64,12 @@ class DatabaseBackedUserService(UserService):
         auth_context: AuthenticationContext | None = None,
         serializer: UserSerializeType | None = None,
     ) -> list[OpaqueSerializedResponse]:
-        return self._FQ.serialize_many(
+        # SSO identities name the user's organizations, so leave them out unless the credential
+        # is known to have access to all of them.
+        include_identities = (
+            auth_context is not None and get_token_organization_ids(auth_context.auth) is None
+        )
+        return self._UserFilterQuery(include_identities=include_identities).serialize_many(
             filter, as_user, auth_context, serializer, select_related=False
         )
 
@@ -321,6 +327,9 @@ class DatabaseBackedUserService(UserService):
     class _UserFilterQuery(
         FilterQueryDatabaseImpl[User, UserFilterArgs, RpcUser, UserSerializeType],
     ):
+        def __init__(self, *, include_identities: bool = False) -> None:
+            self.include_identities = include_identities
+
         def apply_filters(self, query: QuerySet[User], filters: UserFilterArgs) -> QuerySet[User]:
             if "user_ids" in filters:
                 query = query.filter(id__in=filters["user_ids"])
@@ -375,9 +384,7 @@ class DatabaseBackedUserService(UserService):
                 serializer_class = DetailedUserSerializer
             if serializer_type == UserSerializeType.SELF_DETAILED:
                 serializer_class = DetailedSelfUserSerializer
-            # SSO identities name the user's organizations, and the caller's token may not have
-            # access to all of them. This service doesn't know the token.
-            return serializer_class(include_identities=False)
+            return serializer_class(include_identities=self.include_identities)
 
         def serialize_rpc(self, user: User) -> RpcUser:
             return serialize_rpc_user(user)
