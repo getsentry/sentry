@@ -1,8 +1,9 @@
 import {useEffect} from 'react';
+import {useNavigate} from 'react-router';
 
 import {useCurrentProjectFromRouteParam} from 'sentry/utils/profiling/hooks/useCurrentProjectFromRouteParam';
+import * as qs from 'sentry/utils/url/qs';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/utils';
 
@@ -20,7 +21,7 @@ export default function ProfileSummaryRedirect() {
     navigate(
       {
         pathname: `${getTransactionSummaryBaseUrl(organization)}/profiles/`,
-        query: {
+        search: qs.stringifySearch({
           transaction: location.query.transaction,
           project: project.id,
           environment: location.query.environment,
@@ -28,7 +29,7 @@ export default function ProfileSummaryRedirect() {
           start: location.query.start,
           end: location.query.end,
           query: location.query.query,
-        },
+        }),
       },
       {replace: true}
     );
