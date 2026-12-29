@@ -1397,9 +1397,7 @@ class UserDetailsDeleteTest(UserDetailsTest, HybridCloudTestMixin):
         self.get_success_response(self.user.id, organizations=[org.slug], status_code=204)
 
         with assume_test_silo_mode(SiloMode.CELL):
-            assert (
-                Organization.objects.get(id=org.id).status == OrganizationStatus.PENDING_DELETION
-            )
+            assert Organization.objects.get(id=org.id).status == OrganizationStatus.PENDING_DELETION
 
     @override_options({"staff.ga-rollout": True})
     def test_close_account_refuses_when_org_access_cannot_be_resolved(self) -> None:
