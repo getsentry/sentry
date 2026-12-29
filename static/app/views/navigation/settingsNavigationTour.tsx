@@ -37,7 +37,7 @@ function useCanShowSettingsNavigationTour() {
   const inSettings = useSettingsNavigation();
   const {layout} = usePrimaryNavigation();
   const navigationTour = useNavigationTour();
-  const {isOpen: isModalVisible} = useModal();
+  const {visible: isModalVisible} = useModal();
 
   // Only users who knew the old settings navigation need the tour.
   const isEligible =
