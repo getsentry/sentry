@@ -8,6 +8,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 import {UserFixture} from 'sentry-fixture/user';
 
+import {placeCaret} from 'sentry-test/contentEditable';
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   act,
@@ -80,10 +81,7 @@ async function prefetchSlackIntegrations(
 }
 
 async function getSeerExplorerInput() {
-  const editor = await screen.findByRole('combobox', {name: 'Ask Seer a question'});
-  // user-event does not yet recognize contenteditable="plaintext-only".
-  editor.setAttribute('contenteditable', 'true');
-  return editor;
+  return await screen.findByRole('combobox', {name: 'Ask Seer a question'});
 }
 
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
@@ -975,7 +973,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
 
       expect(sendMessage).toHaveBeenCalledWith('Test message');
-      expect(textarea).toBeEmptyDOMElement();
+      expect(textarea).toHaveTextContent(/^$/);
     });
 
     it('starts the pending restart with the message instead of replying', async () => {
@@ -1068,7 +1066,7 @@ describe('SeerExplorerContent', () => {
           'There was an error sending your message, wait and try again.'
         )
       ).toBeInTheDocument();
-      expect(screen.getByTestId('seer-explorer-input')).toBeEmptyDOMElement();
+      expect(screen.getByTestId('seer-explorer-input')).toHaveTextContent(/^$/);
     });
 
     it('calls sendMessage and clears input when Enter is pressed', async () => {
@@ -1094,7 +1092,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(sendMessage).toHaveBeenCalledWith('Test message');
-      expect(textarea).toBeEmptyDOMElement();
+      expect(textarea).toHaveTextContent(/^$/);
     });
 
     describe('a prompt from a link', () => {
@@ -1220,7 +1218,7 @@ describe('SeerExplorerContent', () => {
       expect(teamsRequest).not.toHaveBeenCalled();
       await userEvent.keyboard('{Enter}');
       expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team');
-      expect(input).toBeEmptyDOMElement();
+      expect(input).toHaveTextContent(/^$/);
     });
 
     it('preserves Shift+Enter newlines', async () => {
@@ -1305,7 +1303,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.keyboard('{Enter}');
       expect(defaultHookReturn.startNewSession).toHaveBeenCalled();
       expect(sendMessage).not.toHaveBeenCalled();
-      expect(await getSeerExplorerInput()).toBeEmptyDOMElement();
+      expect(await getSeerExplorerInput()).toHaveTextContent(/^$/);
     });
 
     it('[Integration] sends message to the API when Enter is pressed', async () => {
@@ -1845,7 +1843,8 @@ describe('SeerExplorerContent', () => {
       expect(editor).toHaveTextContent('Ask @Alice #team');
       expect(editor.querySelector('[data-mention]')).not.toBeInTheDocument();
       await userEvent.click(editor);
-      await userEvent.keyboard('{End} updated{Enter}');
+      placeCaret(editor);
+      await userEvent.keyboard(' updated{Enter}');
 
       expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team updated');
       expect(sessionStorage.getItem('seer-explorer-draft:7')).toBeNull();
@@ -1919,7 +1918,7 @@ describe('SeerExplorerContent', () => {
       );
 
       await waitFor(() =>
-        expect(screen.getByTestId('seer-explorer-input')).toBeEmptyDOMElement()
+        expect(screen.getByTestId('seer-explorer-input')).toHaveTextContent(/^$/)
       );
       expect(
         JSON.parse(sessionStorage.getItem(`${INPUT_STORAGE_KEY_PREFIX}:1`) ?? '')
@@ -1991,7 +1990,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(sendMessage).toHaveBeenCalledWith('hello');
-      expect(textarea).toBeEmptyDOMElement();
+      expect(textarea).toHaveTextContent(/^$/);
       expect(sessionStorage.getItem(`${INPUT_STORAGE_KEY_PREFIX}:42`)).toBeNull();
     });
   });
@@ -2853,7 +2852,10 @@ describe('SeerExplorerContent', () => {
           }
         );
 
-        await user.type(await getSeerExplorerInput(), '/investigate why?{Enter}');
+        await user.type(await getSeerExplorerInput(), '/investigate why?');
+        // The editor commits typing in a microtask, which fake timers hold back.
+        await act(() => jest.advanceTimersByTimeAsync(0));
+        await user.keyboard('{Enter}');
         expect(await screen.findByText('Seer is gathering context')).toBeInTheDocument();
 
         MockApiClient.addMockResponse({
@@ -2908,7 +2910,7 @@ describe('SeerExplorerContent', () => {
         )
       );
       expect(sendMessage).not.toHaveBeenCalled();
-      expect(await getSeerExplorerInput()).toBeEmptyDOMElement();
+      expect(await getSeerExplorerInput()).toHaveTextContent(/^$/);
     });
 
     it('takes a question typed after picking the command from the menu', async () => {

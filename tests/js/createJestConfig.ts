@@ -258,6 +258,9 @@ const ESM_NODE_MODULES = [
   '@sentry\\+sqlish',
   '@tanstack\\+(?:react-)?hotkeys@',
   'tsrs@',
+  'lexical@',
+  '@lexical\\+',
+  '@preact\\+signals-core',
 ];
 
 const sentryConfig = {
@@ -325,6 +328,7 @@ const config: Config.InitialOptions = {
   setupFiles: [
     '<rootDir>/tests/js/sentry-test/setupReact.ts',
     '<rootDir>/tests/js/sentry-test/setupNuqs.ts',
+    '<rootDir>/static/packages/scraps/test/env/setupContentEditable.ts',
     '<rootDir>/static/app/utils/silenceReactUnsafeWarnings.ts',
     fileURLToPath(import.meta.resolve('jest-canvas-mock')),
   ],
