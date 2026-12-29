@@ -98,7 +98,7 @@ class TokenOrganizationsTestCase(APITestCase):
 class ListTokenOrganizationsTest(TokenOrganizationsTestCase):
     endpoint = "sentry-api-0-organizations"
 
-    def test_sso_login_urls_do_not_widen_a_limited_token(self) -> None:
+    def test_sso_required_does_not_widen_a_limited_token(self) -> None:
         self.require_sso(self.second)
         with outbox_runner():
             token = self.create_token(self.first)
@@ -106,10 +106,12 @@ class ListTokenOrganizationsTest(TokenOrganizationsTestCase):
         self.client.logout()
 
         response = self.get_success_response(
-            qs_params={"expand": "ssoLoginUrl"},
+            qs_params={"expand": "ssoRequired"},
             extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
         )
-        assert {org["slug"]: org["ssoLoginUrl"] for org in response.data} == {self.first.slug: None}
+        assert {org["slug"]: org["ssoRequired"] for org in response.data} == {
+            self.first.slug: False
+        }
 
 
 @control_silo_test
@@ -262,6 +264,8 @@ class EditTokenOrganizationsTest(TokenOrganizationsTestCase):
             token.id, organizationIds=[self.first.id, self.second.id], status_code=401
         )
         assert response.data["detail"]["code"] == "sso-required"
+        login_url = response.data["detail"]["extra"]["loginUrl"]
+        assert login_url == f"/auth/login/{self.second.slug}/?link=1"
         self.assert_organizations(token, self.first)
 
         self.login_as(self.member, organization_id=self.second.id)

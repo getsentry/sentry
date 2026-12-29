@@ -917,7 +917,7 @@ class OrganizationIndexMemberLimitTest(APITestCase):
 
 
 @control_silo_test(include_monolith_run=True)
-class ExpandSsoLoginUrlTest(APITestCase):
+class ExpandSsoRequiredTest(APITestCase):
     endpoint = "sentry-api-0-organizations"
 
     def setUp(self) -> None:
@@ -946,39 +946,39 @@ class ExpandSsoLoginUrlTest(APITestCase):
             setattr(member.flags, "sso:linked", True)
             member.save()
 
-    def get_login_urls(self) -> dict[str, str | None]:
-        response = self.get_success_response(qs_params={"expand": "ssoLoginUrl"})
-        return {org["slug"]: org["ssoLoginUrl"] for org in response.data}
+    def get_sso_required(self) -> dict[str, bool]:
+        response = self.get_success_response(qs_params={"expand": "ssoRequired"})
+        return {org["slug"]: org["ssoRequired"] for org in response.data}
 
     def test_lists_the_same_organizations(self) -> None:
         self.create_organization(name="Not a member")
         self.require_sso(self.first)
 
-        assert set(self.get_login_urls()) == {self.first.slug, self.second.slug}
+        assert set(self.get_sso_required()) == {self.first.slug, self.second.slug}
         response = self.get_success_response()
         assert {org["slug"] for org in response.data} == {self.first.slug, self.second.slug}
-        assert all("ssoLoginUrl" not in org for org in response.data)
+        assert all("ssoRequired" not in org for org in response.data)
 
     def test_ignores_other_expand_values(self) -> None:
         for expand in ("", "unknown"):
             response = self.get_success_response(qs_params={"expand": expand})
             assert {org["slug"] for org in response.data} == {self.first.slug, self.second.slug}
-            assert all("ssoLoginUrl" not in org for org in response.data)
+            assert all("ssoRequired" not in org for org in response.data)
 
-        response = self.get_success_response(qs_params={"expand": ["unknown", "ssoLoginUrl"]})
-        assert all("ssoLoginUrl" in org for org in response.data)
+        response = self.get_success_response(qs_params={"expand": ["unknown", "ssoRequired"]})
+        assert all("ssoRequired" in org for org in response.data)
 
-    def test_links_to_sso_until_the_session_completed_it(self) -> None:
+    def test_requires_sso_until_the_session_completed_it(self) -> None:
         self.require_sso(self.first)
-        assert self.get_login_urls() == {
-            self.first.slug: f"/auth/login/{self.first.slug}/",
-            self.second.slug: None,
+        assert self.get_sso_required() == {
+            self.first.slug: True,
+            self.second.slug: False,
         }
 
         self.login_as(self.member, organization_id=self.first.id)
-        assert self.get_login_urls() == {self.first.slug: None, self.second.slug: None}
+        assert self.get_sso_required() == {self.first.slug: False, self.second.slug: False}
 
-    def test_links_to_sso_when_the_identity_is_no_longer_valid(self) -> None:
+    def test_requires_sso_when_the_identity_is_no_longer_valid(self) -> None:
         self.require_sso(self.first)
         with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
             member = OrganizationMember.objects.get(
@@ -988,7 +988,7 @@ class ExpandSsoLoginUrlTest(APITestCase):
             member.save()
         self.login_as(self.member, organization_id=self.first.id)
 
-        assert self.get_login_urls()[self.first.slug] == f"/auth/login/{self.first.slug}/"
+        assert self.get_sso_required()[self.first.slug] is True
 
     def test_calls_the_cell_only_when_the_session_completed_sso(self) -> None:
         for organization in (self.first, self.second):
@@ -999,15 +999,15 @@ class ExpandSsoLoginUrlTest(APITestCase):
             "sentry.api.helpers.organization_sso.organization_service",
             wraps=organization_service,
         ) as service:
-            assert self.get_login_urls() == {
-                self.first.slug: None,
-                self.second.slug: f"/auth/login/{self.second.slug}/",
+            assert self.get_sso_required() == {
+                self.first.slug: False,
+                self.second.slug: True,
             }
         service.get_access_context.assert_called_once_with(
             organization_id=self.first.id, user_id=self.member.id, include_resource_ids=False
         )
 
-    def test_links_an_owner_who_can_skip_sso_on_the_web(self) -> None:
+    def test_requires_sso_from_an_owner_who_can_skip_it_on_the_web(self) -> None:
         AuthProvider.objects.create(organization_id=self.first.id, provider="dummy")
 
-        assert self.get_login_urls()[self.first.slug] == f"/auth/login/{self.first.slug}/?link=1"
+        assert self.get_sso_required()[self.first.slug] is True

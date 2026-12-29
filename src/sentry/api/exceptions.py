@@ -96,23 +96,6 @@ class ParameterValidationError(SentryAPIException):
         super().__init__(message=message, context=".".join(context or []))
 
 
-def get_sso_login_url(
-    organization: Organization | RpcOrganizationSummary,
-    request: HttpRequest,
-    link_identity: bool = False,
-) -> str:
-    """
-    Pass `link_identity` for a user who can already access the organization without SSO.
-    Otherwise the login page sends them back without offering SSO.
-    """
-    login_url = reverse("sentry-auth-organization", args=[organization.slug])
-    if is_using_customer_domain(request):
-        login_url = organization.absolute_url(path=login_url)
-    if link_identity:
-        login_url = construct_link_with_query(path=login_url, query_params={"link": "1"})
-    return login_url
-
-
 class SsoRequired(SentryAPIException):
     status_code = status.HTTP_401_UNAUTHORIZED
     code = "sso-required"
@@ -127,9 +110,20 @@ class SsoRequired(SentryAPIException):
         after_login_redirect: str | None = None,
         link_identity: bool = False,
     ) -> None:
-        login_url = get_sso_login_url(organization, request, link_identity)
+        """
+        Pass `link_identity` when the user may be able to access the organization without SSO.
+        Otherwise the login page sends them back without offering it.
+        """
+        login_url = reverse("sentry-auth-organization", args=[organization.slug])
+        if is_using_customer_domain(request):
+            login_url = organization.absolute_url(path=login_url)
+
+        query_params = {}
+        if link_identity:
+            query_params["link"] = "1"
         if after_login_redirect:
-            query_params = {REDIRECT_FIELD_NAME: after_login_redirect}
+            query_params[REDIRECT_FIELD_NAME] = after_login_redirect
+        if query_params:
             login_url = construct_link_with_query(path=login_url, query_params=query_params)
 
         super().__init__(loginUrl=login_url, organizationSlug=organization.slug)
