@@ -83,9 +83,10 @@ build-rpc-schema:
 # The internal spec: the public operations plus every unpublished endpoint method that
 # declares a schema, each marked with x-sentry-publish-status. It is never published.
 # The test response check builds the same spec (src/sentry/testutils/pytest/openapi_responses.py).
+# Some choices come from sets, so a fixed hash seed keeps their order the same in every build.
 build-internal-api-docs: build-deprecated-docs
 	@mkdir -p .artifacts/internal-api-docs
-	@SENTRY_OPENAPI_INTERNAL=1 OPENAPIGENERATE=1 sentry django spectacular --file .artifacts/internal-api-docs/openapi.json --format openapi-json --validate
+	@PYTHONHASHSEED=0 SENTRY_OPENAPI_INTERNAL=1 OPENAPIGENERATE=1 sentry django spectacular --file .artifacts/internal-api-docs/openapi.json --format openapi-json --validate
 
 # Opt-in private schema for local review; never included in the public docs build.
 build-investigation-api-docs: build-deprecated-docs
