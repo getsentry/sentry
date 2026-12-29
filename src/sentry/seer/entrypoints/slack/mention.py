@@ -332,7 +332,7 @@ def build_slack_messages(messages: Sequence[Mapping[str, Any]]) -> list[SlackMes
     """Extract the readable messages from thread history, in the same order."""
     slack_messages: list[SlackMessage] = []
     for msg in messages:
-        user = msg.get("user", "unknown")
+        user = msg.get("user") or "unknown"
 
         text_parts: list[str] = []
         if blocks := msg.get("blocks"):

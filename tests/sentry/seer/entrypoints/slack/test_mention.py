@@ -297,14 +297,16 @@ class ExtractTextFromBlocksTest(TestCase):
 
 class BuildSlackMessagesTest(TestCase):
     def test_lists_readable_messages_in_order(self) -> None:
-        messages = [
+        messages: list[Mapping[str, Any]] = [
             {"user": "U123", "text": "first", "ts": "1234567890.000001"},
             {"user": "U456", "text": "", "ts": "1234567890.000002"},
             {"text": "no user or ts"},
+            {"user": None, "text": "null user", "ts": "1234567890.000003"},
         ]
         assert build_slack_messages(messages) == [
             {"ts": "1234567890.000001", "user": "U123", "text": "first"},
             {"ts": "", "user": "unknown", "text": "no user or ts"},
+            {"ts": "1234567890.000003", "user": "unknown", "text": "null user"},
         ]
 
 
