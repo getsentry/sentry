@@ -36,7 +36,7 @@ export default function WaitingForEvents({
   sampleIssueId: sampleIssueIdProp,
 }: Props) {
   const {data, error, isPending} = useQuery(
-    apiOptions('/projects/$organizationIdOrSlug/$projectIdOrSlug/issues/', {
+    apiOptions.query('/projects/$organizationIdOrSlug/$projectIdOrSlug/issues/', {
       staleTime: Infinity,
       data: {limit: 1},
       path:

@@ -14,7 +14,7 @@ import type {ViewerProps} from './utils';
 
 export function JsonViewer(props: ViewerProps) {
   const query = useQuery({
-    ...apiOptions(
+    ...apiOptions.query(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/events/$eventId/attachments/$attachmentId/',
       {
         path: {

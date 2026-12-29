@@ -72,7 +72,7 @@ export function validateEventParamsOptions({
 }: ValidateEventParamsOptions) {
   const projectIds = explicitProjectIds ?? selection.projects;
 
-  const baseOptions = apiOptions(
+  const baseOptions = apiOptions.query(
     '/organizations/$organizationIdOrSlug/events/validate/',
     {
       path: {organizationIdOrSlug: organization.slug},

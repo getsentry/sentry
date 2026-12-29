@@ -73,7 +73,7 @@ export function useInviteModal({
   useLogInviteModalOpened({organization, sessionId: sessionId.current, source});
 
   const memberResult = useQuery(
-    apiOptions('/organizations/$organizationIdOrSlug/members/$memberId/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/members/$memberId/', {
       path: {organizationIdOrSlug: organization.slug, memberId: 'me'},
       staleTime: 0,
     })

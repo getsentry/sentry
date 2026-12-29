@@ -61,7 +61,7 @@ export function useFeedbackListApiOptions(props: Props) {
   const {fixedQueryView, mailbox, orgSlug, prefetch} = useFeedbackListQuery(props);
 
   return useMemo(() => {
-    return apiOptions('/organizations/$organizationIdOrSlug/issues/', {
+    return apiOptions.query('/organizations/$organizationIdOrSlug/issues/', {
       path: fixedQueryView ? {organizationIdOrSlug: orgSlug} : skipToken,
       query: fixedQueryView ? buildQuery({fixedQueryView, mailbox, prefetch}) : undefined,
       staleTime: 0,

@@ -103,7 +103,7 @@ function EnvironmentField() {
 function useOrganizationEnvironments() {
   const organization = useOrganization();
   const {data: environments = [], isLoading} = useQuery(
-    apiOptions('/organizations/$organizationIdOrSlug/environments/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/environments/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {visibility: 'visible'},
       staleTime: 30_000,

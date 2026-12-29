@@ -98,7 +98,7 @@ export function CreateSampleEventButton({
       // duplicate sample event.
       return queryClient
         .fetchQuery({
-          ...apiOptions(
+          ...apiOptions.query(
             '/organizations/$organizationIdOrSlug/issues/$issueId/events/$eventId/',
             {
               path: {
