@@ -3,6 +3,8 @@ import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
 import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
+import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {ENRICHMENT_ATTRIBUTE_PREFIX} from 'sentry/views/classifiers/constants';
 import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
 import {getResultAttributeKey} from 'sentry/views/classifiers/utils';
 import {CONVERSATION_FIELDS} from 'sentry/views/explore/conversations/hooks/useConversations';
@@ -45,6 +47,19 @@ export const CONVERSATION_SEARCH_QUERY_BUILDER_PROPS = {
     {key: 'id', valuePattern: /^[0-9a-fA-F]{16}$/},
   ],
 };
+
+/**
+ * Whether the search uses fields that exist on conversations but not on spans.
+ */
+export function hasConversationOnlyFilter(query: string) {
+  return new MutableSearch(query)
+    .getFilterKeys()
+    .map(key => key.replace(/^!/, ''))
+    .some(
+      key =>
+        key.startsWith('conversation.') || key.startsWith(ENRICHMENT_ATTRIBUTE_PREFIX)
+    );
+}
 
 export function withConversationFields(
   providerProps: SpanSearchProviderProps,

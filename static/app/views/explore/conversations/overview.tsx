@@ -1,4 +1,4 @@
-import {Fragment, type ReactNode, useCallback, useEffect, useMemo} from 'react';
+import {Fragment, type ReactNode, useCallback, useEffect, useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsString, parseAsStringLiteral, useQueryState} from 'nuqs';
@@ -53,10 +53,13 @@ import {ErrorsOnlyToggle} from './components/errorsOnlyToggle';
 import {SaveConversationQueryButton} from './components/saveConversationQueryButton';
 import {useConversationDirectHitRedirect} from './hooks/useConversationDirectHitRedirect';
 import {useConversations, type Conversation} from './hooks/useConversations';
+import {useErrorsOnlyFilter} from './hooks/useErrorsOnlyFilter';
+import {useLlmCallsSearchFallback} from './hooks/useLlmCallsSearchFallback';
 import {useShowConversationOnboarding} from './hooks/useShowConversationOnboarding';
 import {
   CONVERSATION_SEARCH_PLACEHOLDER,
   CONVERSATION_SEARCH_QUERY_BUILDER_PROPS,
+  hasConversationOnlyFilter,
   withConversationFields,
 } from './utils/conversationSearch';
 import {Referrer} from './utils/referrers';
@@ -150,16 +153,34 @@ export default function ConversationsOverviewPage() {
   const [pageId] = useQueryState('id', parseAsString.withOptions({history: 'replace'}));
   useVisitQuery(pageId ?? undefined);
 
-  const {unsetCursor} = useTableCursor();
+  const {cursor, unsetCursor} = useTableCursor();
+  const {errorsOnly} = useErrorsOnlyFilter();
+  // Only a new search can switch tabs, so people can go back to Conversations.
+  const [submittedSearch, setSubmittedSearch] = useState<string | null>(null);
 
   const handleTabChange = useCallback(
     (tab: AgentsTableTab) => {
       setSelectedTab(tab);
+      setSubmittedSearch(null);
       unsetCursor();
       setSpansCursor(null);
     },
     [setSelectedTab, setSpansCursor, unsetCursor]
   );
+
+  const {isChecking: isCheckingLlmCalls} = useLlmCallsSearchFallback({
+    enabled:
+      isConversationsTab &&
+      !!submittedSearch &&
+      submittedSearch === searchQuery &&
+      !hasConversationOnlyFilter(submittedSearch) &&
+      !errorsOnly &&
+      !cursor &&
+      !isConversationsFetching &&
+      !conversationsError &&
+      conversations.length === 0,
+    onFallback: useCallback(() => handleTabChange('spans'), [handleTabChange]),
+  });
 
   useEffect(() => {
     trackAnalytics('conversations.page-view', {organization});
@@ -210,6 +231,7 @@ export default function ConversationsOverviewPage() {
           return;
         }
         setSearchQuery(newQuery);
+        setSubmittedSearch(newQuery);
         unsetCursor();
         setSpansCursor(null);
       },
@@ -265,7 +287,10 @@ export default function ConversationsOverviewPage() {
         )}
         <AgentsTable
           activeTab={activeTab}
-          conversations={conversationsResult}
+          conversations={{
+            ...conversationsResult,
+            isFetching: isConversationsFetching || isCheckingLlmCalls,
+          }}
           hasAgenticSpans={hasAgenticSpans || isOnboardingError}
           hasConversations={hasConversations || isOnboardingError}
           onConversationOnboardingDismiss={refetchOnboarding}
