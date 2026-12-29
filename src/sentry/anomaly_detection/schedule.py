@@ -9,7 +9,7 @@ from taskbroker_client.retry import Retry
 
 from sentry import features, options
 from sentry.anomaly_detection.checkpoint import codec
-from sentry.anomaly_detection.contracts import INGEST_DELAY, Minute, as_minute
+from sentry.anomaly_detection.contracts import Minute, as_minute
 from sentry.anomaly_detection.detector import AnomalyDetectionDetectorHandler
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
 from sentry.anomaly_detection.inputs.runs import collect_run_inputs
@@ -36,6 +36,7 @@ from sentry.workflow_engine.types import DetectorType
 
 FEATURE = "organizations:anomaly-detector"
 _MINUTE = timedelta(minutes=1)
+_INGEST_DELAY = timedelta(minutes=2)
 _MINUTE_WARMUP = timedelta(hours=5)
 _RESOLVED_STATE_RETENTION = timedelta(days=30)
 _CLEANUP_BATCH_SIZE = 1000
@@ -53,7 +54,7 @@ def _enabled_detectors() -> BaseQuerySet[Detector]:
 
 
 def _closed_end() -> Minute:
-    return as_minute((timezone.now() - INGEST_DELAY).replace(second=0, microsecond=0))
+    return as_minute((timezone.now() - _INGEST_DELAY).replace(second=0, microsecond=0))
 
 
 @instrumented_task(
