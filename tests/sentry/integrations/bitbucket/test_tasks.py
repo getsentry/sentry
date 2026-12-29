@@ -542,3 +542,42 @@ class BackfillRepositoryWebhooksTest(TestCase):
             backfill_repository_webhooks()
 
         assert not responses.calls
+
+    @responses.activate
+    def test_forge_repos_do_not_count_against_the_limit(self) -> None:
+        forge, _ = self.create_provider_integration_for(
+            self.organization,
+            self.user,
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            name="acme",
+            metadata={"uuid": WORKSPACE_UUID, "forge": {"installation_id": INSTALLATION_ID}},
+        )
+        self.first.update(integration_id=forge.id)
+        self.add_hook_response(self.second)
+
+        with override_options({"bitbucket.webhook-backfill.hourly-limit": 1}):
+            backfill_repository_webhooks()
+
+        assert "webhook_id" not in self.config(self.first)
+        assert self.config(self.second)["webhook_id"] == "{acme/second}"
+        assert self.cursor() == str(self.second.id)
+
+    @responses.activate
+    def test_repos_of_disabled_integrations_do_not_count_against_the_limit(self) -> None:
+        disabled, _ = self.create_provider_integration_for(
+            self.organization,
+            self.user,
+            provider="bitbucket",
+            external_id="connect:disabled",
+            name="acme",
+            status=ObjectStatus.DISABLED,
+        )
+        self.first.update(integration_id=disabled.id)
+        self.add_hook_response(self.second)
+
+        with override_options({"bitbucket.webhook-backfill.hourly-limit": 1}):
+            backfill_repository_webhooks()
+
+        assert "webhook_id" not in self.config(self.first)
+        assert self.config(self.second)["webhook_id"] == "{acme/second}"

@@ -20,6 +20,7 @@ from sentry.integrations.atlassian_forge.installation import (
 )
 from sentry.integrations.base import IntegrationDomain
 from sentry.integrations.bitbucket.client import BitbucketApiClient
+from sentry.integrations.bitbucket.forge.invocation import is_forge_integration
 from sentry.integrations.bitbucket.repository import bitbucket_scm
 from sentry.integrations.bitbucket.webhook import store_commits, update_repo_name
 from sentry.integrations.models.integration import Integration
@@ -301,25 +302,32 @@ def backfill_repository_webhooks() -> None:
     window = Repository.objects.filter(
         id__gt=start, id__lte=end, provider=REPOSITORY_PROVIDER, status=ObjectStatus.ACTIVE
     )
+    integrations: dict[int, RpcIntegration | None] = {}
     repos: list[Repository] = []
     for repo in RangeQuerySetWrapper(window, step=1000):
-        if _needs_webhook(repo):
-            repos.append(repo)
-            if len(repos) == limit:
-                break
+        integration_id = repo.integration_id
+        if integration_id is None or not _needs_webhook(repo):
+            continue
+        if integration_id not in integrations:
+            integrations[integration_id] = integration_service.get_integration(
+                integration_id=integration_id, status=ObjectStatus.ACTIVE
+            )
+        integration = integrations[integration_id]
+        # Forge sends pushes through its own events, so its repos never get a webhook.
+        # Skip them here, or they'd use up the limit on every pass.
+        if integration is None or is_forge_integration(integration):
+            continue
+        repos.append(repo)
+        if len(repos) == limit:
+            break
     cursor = repos[-1].id if len(repos) == limit else end
 
-    integrations: dict[int, RpcIntegration | None] = {}
     organizations: dict[int, RpcOrganization | None] = {}
     failed_integrations: set[int] = set()
     for repo in repos:
         integration_id = repo.integration_id
         if integration_id is None or integration_id in failed_integrations:
             continue
-        if integration_id not in integrations:
-            integrations[integration_id] = integration_service.get_integration(
-                integration_id=integration_id, status=ObjectStatus.ACTIVE
-            )
         if repo.organization_id not in organizations:
             organizations[repo.organization_id] = organization_service.get(id=repo.organization_id)
         integration = integrations[integration_id]
