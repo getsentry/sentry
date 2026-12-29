@@ -3,22 +3,25 @@ import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {useDrawer} from '@sentry/scraps/drawer';
 
 import {t} from 'sentry/locale';
+import type {SeerExplorerForwardedQuery} from 'sentry/types/seerExplorer';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {ChatPrompt} from 'sentry/views/seerExplorer/chatPrompt';
 import {useSeerExplorerChatDispatch} from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
-import type {
-  SeerExplorerChatReferrer,
-  SeerExplorerRunId,
-} from 'sentry/views/seerExplorer/types';
+import type {SeerExplorerRunId} from 'sentry/views/seerExplorer/types';
 import {usePageReferrer} from 'sentry/views/seerExplorer/utils';
 
 import {ExplorerDrawerContent} from './explorerDrawerContent';
 
 const SEER_EXPLORER_DRAWER_KEY = 'seer-explorer-drawer';
 
-export type OpenSeerExplorerDrawerOptions = {
+/**
+ * `initialQuery` is an optional query to auto-submit once the drawer opens. It
+ * takes effect on an empty session, or the open one with `appendToOpenRun`.
+ * `initialQueryReferrer` says where it came from, recorded on the run it starts.
+ */
+export type OpenSeerExplorerDrawerOptions = SeerExplorerForwardedQuery & {
   /**
    * Submit `initialQuery` into the run already open instead of replacing it
    * with a fresh session.
@@ -35,13 +38,6 @@ export type OpenSeerExplorerDrawerOptions = {
    * stores it in chat state; the drawer only opens.
    */
   draftQuery?: string;
-  /**
-   * Optional query string to auto-submit once the drawer opens. Takes effect on
-   * an empty session, or the open one with `appendToOpenRun`.
-   */
-  initialQuery?: string;
-  /** Where `initialQuery` came from, recorded on the run it starts. */
-  initialQueryReferrer?: SeerExplorerChatReferrer;
   /**
    * Optional run ID to open. If provided, opens an existing session.
    */

@@ -29,6 +29,7 @@ import {
 import {SEER_AGENTS_PROJECT_ID} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {
@@ -61,7 +62,6 @@ import type {
   Block,
   ChatSuggestion,
   PendingUserInput,
-  SeerExplorerChatReferrer,
   SeerExplorerRunId,
   SeerExplorerSidebarPosition,
 } from 'sentry/views/seerExplorer/types';
@@ -89,7 +89,12 @@ import {SeerSelectionToggle} from './seerSelectionToggle';
 
 export const INPUT_STORAGE_KEY_PREFIX = 'seer-explorer-draft';
 
-const EMPTY_INPUT: ComposerValue = {text: '', mentions: []};
+type ComposerDraft = ComposerValue & {
+  /** Where a forwarded query put back in the composer came from, until it's sent or cleared. */
+  referrer?: SeerExplorerChatReferrer;
+};
+
+const EMPTY_INPUT: ComposerDraft = {text: '', mentions: []};
 
 // Pressing only these, or Enter, doesn't show that the user is working in the composer.
 const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift']);
@@ -288,7 +293,7 @@ export function SeerExplorerContent({
     value: storedInputValue,
     setValue: setInputValue,
     reset: clearInput,
-  } = useDeferredSessionStorage<ComposerValue | string>(
+  } = useDeferredSessionStorage<ComposerDraft | string>(
     runId === null ? null : `${INPUT_STORAGE_KEY_PREFIX}:${runId}`,
     EMPTY_INPUT
   );
@@ -301,6 +306,8 @@ export function SeerExplorerContent({
     }),
     [storedInputValue]
   );
+  const draftReferrer =
+    typeof storedInputValue === 'string' ? undefined : storedInputValue.referrer;
 
   // Put a message that failed to send back in the composer, unless the user has
   // already started typing something else.
@@ -311,7 +318,7 @@ export function SeerExplorerContent({
         // Backwards compatibility for drafts saved as a string in sessionStorage.
         (typeof current === 'string' ? current : current.text).trim()
           ? current
-          : {text: failedQuery, mentions: []}
+          : {text: failedQuery, mentions: [], referrer: requestError.referrer}
       );
     }
   }, [requestError, setInputValue]);
@@ -550,7 +557,7 @@ export function SeerExplorerContent({
       setInputValue(current =>
         (typeof current === 'string' ? current : current.text).trim()
           ? current
-          : {text: query, mentions: []}
+          : {text: query, mentions: [], referrer: initialQueryReferrer}
       );
       return;
     }
@@ -756,13 +763,18 @@ export function SeerExplorerContent({
       }
       return;
     }
-    sendMessage(text);
+    if (draftReferrer) {
+      sendMessage(text, undefined, undefined, undefined, draftReferrer);
+    } else {
+      sendMessage(text);
+    }
     clearInput();
     userScrolledUpRef.current = false;
   }, [
     canSendMessage,
     isSendBlocked,
     inputValue,
+    draftReferrer,
     pendingRestart,
     startInvestigation,
     sendMessage,
@@ -800,7 +812,9 @@ export function SeerExplorerContent({
     if (value.text.trim()) {
       onUse?.();
     }
-    setInputValue(value);
+    // An edited query still came from where it was forwarded. Once the composer is
+    // emptied, what the user types next is their own.
+    setInputValue({...value, referrer: value.text.trim() ? draftReferrer : undefined});
     if (linkPromptChatId !== null && !value.text.trim()) {
       chatDispatch({type: 'clear link prompt'});
     }

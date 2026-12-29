@@ -14,6 +14,7 @@ import {
   AutofixChatProvider,
   type SendMessageOptions,
 } from 'sentry/components/seer/autofixChatContext';
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getDateFromTimestampAssumeUtc} from 'sentry/utils/dates';
 import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
@@ -37,11 +38,7 @@ import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
 } from './seerExplorerChatStateContext';
-import type {
-  SeerExplorerChatReferrer,
-  SeerExplorerRunId,
-  SeerExplorerSidebarPosition,
-} from './types';
+import type {SeerExplorerRunId, SeerExplorerSidebarPosition} from './types';
 import {
   SeerExplorerContext,
   type SeerExplorerContextValue,

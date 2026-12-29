@@ -3,10 +3,8 @@ import type {
   PullRequestReviewStatus,
 } from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
-import type {
-  SeerExplorerChatReferrer,
-  SeerExplorerRunId,
-} from 'sentry/views/seerExplorer/types';
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
+import type {SeerExplorerRunId} from 'sentry/views/seerExplorer/types';
 
 type InvestigationActionRequestEvent = {
   action_kind: string;

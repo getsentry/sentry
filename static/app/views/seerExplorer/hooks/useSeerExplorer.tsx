@@ -7,6 +7,7 @@ import {toast} from '@sentry/scraps/toast';
 
 import {getRefusedPRMessage} from 'sentry/components/seer/outOfCredits/messages';
 import {t} from 'sentry/locale';
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -35,7 +36,6 @@ import {
   type Block,
   type RepoPRState,
   type RespondToUserInputOptions,
-  type SeerExplorerChatReferrer,
   type SeerExplorerResponse,
   type SeerExplorerRunId,
 } from 'sentry/views/seerExplorer/types';
@@ -168,6 +168,7 @@ export const useSeerExplorer = () => {
     creditDenialReason?: SeerCreditDenialReason;
     isOutOfCredits?: boolean;
     query?: string;
+    referrer?: SeerExplorerChatReferrer;
   } | null>(null);
   const previousPRStatesRef = useRef<Record<string, RepoPRState>>({});
   // The most recent in-flight chat message or user-input response per conversation. Only its
@@ -332,6 +333,13 @@ export const useSeerExplorer = () => {
         setRequestError(null);
       }
       if (params.runId === null) {
+        // Tracked once the run exists, so a failed send and its resend count once.
+        trackAnalytics('seer.explorer.session_created', {
+          referrer: params.pageName,
+          entry_point: params.referrer,
+          surface: 'global_panel',
+          organization,
+        });
         // Prefer the UUID; fall back to the numeric run_id for legacy runs.
         const createdRunId = response.sentry_run_id ?? response.run_id;
         setCreatedChat({runId: createdRunId, selection: params.modelSelection});
@@ -389,6 +397,8 @@ export const useSeerExplorer = () => {
           chatKey: params.chatKey,
           query: params.query,
           chatPrompt: params.pendingChatPrompt ?? undefined,
+          // A question put back above the composer carries its own referrer.
+          referrer: params.pendingChatPrompt ? undefined : params.referrer,
           isOutOfCredits: error.status === 402,
           creditDenialReason:
             denialReason === 'not_enough_credits' || denialReason === 'daily_cap_exceeded'
@@ -482,12 +492,14 @@ export const useSeerExplorer = () => {
     creditDenialReason?: SeerCreditDenialReason;
     isOutOfCredits?: boolean;
     query?: string;
+    referrer?: SeerExplorerChatReferrer;
   } | null>(
     () =>
       requestError?.chatKey === chatKey
         ? {
             query: requestError.query,
             chatPrompt: requestError.chatPrompt,
+            referrer: requestError.referrer,
             creditDenialReason: requestError.creditDenialReason,
             isOutOfCredits: requestError.isOutOfCredits,
           }
@@ -600,15 +612,6 @@ export const useSeerExplorer = () => {
         surface: 'global_panel',
         organization,
       });
-
-      if (effectiveRunId === null) {
-        trackAnalytics('seer.explorer.session_created', {
-          referrer: pageName,
-          entry_point: entryPoint,
-          surface: 'global_panel',
-          organization,
-        });
-      }
 
       const blocks = apiData?.session?.blocks || [];
 

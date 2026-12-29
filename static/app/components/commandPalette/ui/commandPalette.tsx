@@ -37,10 +37,10 @@ import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
+import type {SeerExplorerForwardedQuery} from 'sentry/types/seerExplorer';
 import {fzf} from 'sentry/utils/search/fzf';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
-import type {SeerExplorerChatReferrer} from 'sentry/views/seerExplorer/types';
 
 import type {CMDKActionData} from './cmdk';
 import {CMDKCollection} from './cmdk';
@@ -88,10 +88,7 @@ interface CommandPaletteScore {
 }
 
 interface CommandPaletteProps extends ModalRenderProps {
-  openSeerExplorer?: (options?: {
-    initialQuery?: string;
-    initialQueryReferrer?: SeerExplorerChatReferrer;
-  }) => void;
+  openSeerExplorer?: (options?: SeerExplorerForwardedQuery) => void;
 }
 
 export function CommandPalette({

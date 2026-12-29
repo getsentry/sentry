@@ -26,6 +26,7 @@ import type {Event} from 'sentry/types/event';
 import type {IssueOwnership} from 'sentry/types/group';
 import type {MissingMember, Organization, OrgRole} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import type {SeerExplorerForwardedQuery} from 'sentry/types/seerExplorer';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import type {AddToDashboardModalProps} from 'sentry/views/dashboards/modals/addToDashboardModal';
@@ -140,7 +141,7 @@ export async function toggleCommandPalette(
   state: CommandPaletteState,
   dispatch: CommandPaletteDispatch,
   source: 'button' | 'keyboard',
-  openSeerExplorer?: (options?: {initialQuery?: string}) => void
+  openSeerExplorer?: (options?: SeerExplorerForwardedQuery) => void
 ) {
   const {CommandPalette: Modal, modalCss} =
     await import('sentry/components/commandPalette/ui/commandPalette');

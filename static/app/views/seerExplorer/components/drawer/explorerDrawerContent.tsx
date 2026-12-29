@@ -1,7 +1,7 @@
 import {DrawerHeader, useDrawerContentContext} from '@sentry/scraps/drawer';
 
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
 import {SeerExplorerContent} from 'sentry/views/seerExplorer/components/seerExplorerContent';
-import type {SeerExplorerChatReferrer} from 'sentry/views/seerExplorer/types';
 
 /**
  * Drawer surface for Seer Explorer: renders the shared content with the drawer's

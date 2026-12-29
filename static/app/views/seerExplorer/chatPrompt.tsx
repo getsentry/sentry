@@ -1,4 +1,6 @@
-import type {Block, SeerExplorerChatReferrer} from './types';
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
+
+import type {Block} from './types';
 
 /**
  * An "Ask Seer" question: shown in Explorer as Seer's, and sent with the user's reply.

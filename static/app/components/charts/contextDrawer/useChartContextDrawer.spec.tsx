@@ -1084,7 +1084,7 @@ describe('useChartContextDrawer', () => {
     mockDroppedData(10, '14d');
     const chatUrl = `/organizations/${seerOrganization.slug}/seer/explorer-chat/`;
     MockApiClient.addMockResponse({url: chatUrl, method: 'GET', body: {session: null}});
-    MockApiClient.addMockResponse({
+    const chatPost = MockApiClient.addMockResponse({
       url: chatUrl,
       method: 'POST',
       body: {run_id: 1, message: {role: 'user', content: ''}},
@@ -1131,6 +1131,14 @@ describe('useChartContextDrawer', () => {
     expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
     await waitFor(() => expect(router.location.query.droppedData).toBeUndefined());
     expect(screen.getByTestId('seer-explorer-input')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(chatPost).toHaveBeenCalledWith(
+        chatUrl,
+        expect.objectContaining({
+          data: expect.objectContaining({referrer: 'ask_seer.dropped_data'}),
+        })
+      )
+    );
     expect(trackAnalytics).toHaveBeenCalledWith(
       'explore.dropped_data.ask_seer_clicked',
       expect.objectContaining({

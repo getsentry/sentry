@@ -1,7 +1,9 @@
 import {createContext, useContext, type RefObject} from 'react';
 
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
+
 import type {OpenSeerExplorerDrawerOptions} from './components/drawer/useSeerExplorerDrawer';
-import type {SeerExplorerChatReferrer, SeerExplorerSidebarPosition} from './types';
+import type {SeerExplorerSidebarPosition} from './types';
 
 type SeerExplorerSessionState = 'inactive' | 'thinking' | 'done-thinking';
 

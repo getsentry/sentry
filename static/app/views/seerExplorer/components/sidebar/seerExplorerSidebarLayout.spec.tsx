@@ -488,7 +488,10 @@ describe('SeerExplorerSidebarLayout', () => {
 
   it('does not resubmit a command-palette query after close and reopen', async () => {
     mockWideScreen(true);
-    renderSidebar(orgWithSidebar, {initialQuery: 'find the bug'});
+    renderSidebar(orgWithSidebar, {
+      initialQuery: 'find the bug',
+      initialQueryReferrer: 'command_palette.tab',
+    });
 
     // First open auto-submits the forwarded query exactly once.
     await userEvent.click(screen.getByText('open-seer'));
@@ -509,7 +512,10 @@ describe('SeerExplorerSidebarLayout', () => {
 
   it('re-submits the same query when re-forwarded while open', async () => {
     mockWideScreen(true);
-    renderSidebar(orgWithSidebar, {initialQuery: 'find the bug'});
+    renderSidebar(orgWithSidebar, {
+      initialQuery: 'find the bug',
+      initialQueryReferrer: 'command_palette.tab',
+    });
 
     // First forward auto-submits once.
     await userEvent.click(screen.getByText('open-seer'));

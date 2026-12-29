@@ -4,6 +4,8 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {uniqueId} from 'sentry/utils/guid';
@@ -16,7 +18,7 @@ import {
   useSeerExplorerChatState,
 } from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
 import type {Block, SeerExplorerRunId, ToolResult} from 'sentry/views/seerExplorer/types';
-import {isHarnessConversationId} from 'sentry/views/seerExplorer/utils';
+import {isHarnessConversationId, usePageReferrer} from 'sentry/views/seerExplorer/utils';
 
 import type {useSeerExplorer} from './useSeerExplorer';
 
@@ -70,7 +72,11 @@ interface PendingMessage {
   id: string;
   /** The chat it was sent in, which stays the same when its conversation is created. */
   newChatId: string;
+  /** The page it was sent from, for analytics. */
+  pageName: string;
   query: string;
+  /** The UI entry point that started the chat. Only set on the message that creates it. */
+  referrer: SeerExplorerChatReferrer | undefined;
   sentAt: string;
 }
 
@@ -199,7 +205,8 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
   const orgSlug = organization?.slug ?? '';
 
   // Share Explorer's run id, so deep links and session switching reach the conversation.
-  const {runId, newChatId} = useSeerExplorerChatState();
+  const {runId, newChatId, chatPrompt} = useSeerExplorerChatState();
+  const {getPageReferrer} = usePageReferrer();
   const dispatch = useSeerExplorerChatDispatch();
   const conversationId = runId === null ? null : String(runId);
   const setConversationId = useCallback(
@@ -238,6 +245,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
     query: string;
     creditDenialReason?: SeerCreditDenialReason;
     isOutOfCredits?: boolean;
+    referrer?: SeerExplorerChatReferrer;
   } | null>(null);
   // A failed send belongs to the conversation it was for, and is forgotten on leaving it.
   const [requestErrorConversationId, setRequestErrorConversationId] =
@@ -251,6 +259,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
       requestError?.conversationId === conversationId
         ? {
             query: requestError.query,
+            referrer: requestError.referrer,
             creditDenialReason: requestError.creditDenialReason,
             isOutOfCredits: requestError.isOutOfCredits,
           }
@@ -290,9 +299,17 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
       });
     },
     // The pending message shows until this settles, so load the message it was sent in first.
-    onSuccess: async (response, {conversationId: targetId, newChatId: sentChatId}) => {
+    onSuccess: async (response, sent) => {
+      const {conversationId: targetId, newChatId: sentChatId} = sent;
       setRequestError(null);
       if (response.conversation) {
+        // The conversations API has no referrer field, so only analytics records it.
+        trackAnalytics('seer.explorer.session_created', {
+          referrer: sent.pageName,
+          entry_point: sent.referrer,
+          surface: 'global_panel',
+          organization,
+        });
         await queryClient.prefetchQuery(
           messagesApiOptions(orgSlug, response.conversation.id)
         );
@@ -309,6 +326,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
       setRequestError({
         conversationId: sent.conversationId,
         query: sent.query,
+        referrer: sent.referrer,
         isOutOfCredits: error.status === 402,
         creditDenialReason:
           denialReason === 'not_enough_credits' || denialReason === 'daily_cap_exceeded'
@@ -378,7 +396,13 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
 
   // TODO: Explorer's retry options (`_retry`) are ignored.
   const sendMessage = useCallback(
-    (query: string, _retry?: unknown, explicitRunId?: SeerExplorerRunId | null) => {
+    (
+      query: string,
+      _retry?: unknown,
+      explicitRunId?: SeerExplorerRunId | null,
+      _explicitChatPrompt?: unknown,
+      referrer?: SeerExplorerChatReferrer
+    ) => {
       if (!orgSlug) {
         return;
       }
@@ -400,14 +424,25 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
         id: uniqueId(),
         conversationId: targetId,
         newChatId: sentChatId,
+        pageName: getPageReferrer(),
         query,
+        // A reply to an "Ask Seer" question carries the question's entry point.
+        referrer: targetId === null ? (referrer ?? chatPrompt?.referrer) : undefined,
         sentAt: new Date().toISOString(),
       };
       setPending(current => [...current, message]);
       setHasSentInterrupt(false);
       mutate(message);
     },
-    [mutate, orgSlug, conversationId, newChatId, setConversationId]
+    [
+      mutate,
+      orgSlug,
+      conversationId,
+      newChatId,
+      setConversationId,
+      chatPrompt,
+      getPageReferrer,
+    ]
   );
 
   const switchToRun = useCallback(
