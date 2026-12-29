@@ -1565,15 +1565,6 @@ class OrganizationAIConversationsEndpointTest(
             assert response.status_code == 200, response.data
             assert run_table_query.call_args.kwargs["referrer"] == "api.ai-conversations"
 
-    def test_conversation_tree_is_null_without_tree(self) -> None:
-        now = before_now(days=3).replace(microsecond=0)
-        conversation_id = uuid4().hex
-        self._store_tree_conversation(conversation_id, None, now)
-
-        response = self.do_request(self._tree_query(now, ""))
-        assert response.status_code == 200, response.data
-        assert response.data[0]["conversationTree"] is None
-
     @patch("sentry.analytics.record")
     def test_records_returned_conversation_trees(self, record: MagicMock) -> None:
         now = before_now(days=3).replace(microsecond=0)
@@ -1616,12 +1607,13 @@ class OrganizationAIConversationsEndpointTest(
         )
 
     @patch("sentry.analytics.record")
-    def test_does_not_record_conversations_without_trees(self, record: MagicMock) -> None:
+    def test_conversation_without_tree(self, record: MagicMock) -> None:
         now = before_now(days=3).replace(microsecond=0)
         self._store_tree_conversation(uuid4().hex, None, now)
 
         response = self.do_request(self._tree_query(now, ""))
         assert response.status_code == 200, response.data
+        assert response.data[0]["conversationTree"] is None
         assert_not_analytics_event(record, AIConversationTreeReturnedEvent)
 
     def test_conversation_with_user_data(self) -> None:
