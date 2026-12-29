@@ -72,6 +72,99 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         assert summary.startswith("No deploy recorded. Nearest to other environments: ")
         assert deploy["environment"] == "production"
 
+    def test_deploys_without_an_environment_match_untagged_events_only(self) -> None:
+        release = self.create_release(self.project, version="v1")
+        untagged = self.create_environment(project=self.project, name="")
+        deleted = self.create_environment(project=self.project, name="deleted")
+        self._deploy(release, untagged, -30)
+        self._deploy(release, deleted, -5)
+        deleted.delete()
+
+        _, deploys = NearbyChanges(replace(self.changes.scope, environment="")).deploys()
+
+        assert [d["environment"] for d in deploys] == ["", None]
+
+    def test_deploys_shortly_after_the_start_come_after_earlier_ones(self) -> None:
+        start = self.start - timedelta(minutes=20)
+        windows = IncidentWindows.from_start(start, now=self.start)
+        for version, offset in (("before", -80), ("just after", -19.5), ("too late", -4)):
+            release = self.create_release(self.project, version=version)
+            self._deploy(release, self.production, offset)
+
+        summary, deploys = NearbyChanges(replace(self.changes.scope, windows=windows)).deploys()
+
+        assert [(d["release"], d["minutes_before_start"]) for d in deploys] == [
+            ("before", 60),
+            ("just after", -0.5),
+        ]
+        assert "(0.5 min after the start)" in summary
+
+    def test_only_the_nearest_deploys_are_listed(self) -> None:
+        for minutes in range(1, 13):
+            release = self.create_release(self.project, version=f"v{minutes}")
+            self._deploy(release, self.production, -minutes)
+        for minutes in range(1, 7):
+            environment = self.create_environment(project=self.project, name=f"other-{minutes}")
+            self._deploy(release, environment, -minutes)
+
+        summary, deploys = self.changes.deploys()
+
+        assert [d["release"] for d in deploys[:10]] == [f"v{n}" for n in range(1, 11)]
+        assert [d["environment"] for d in deploys[10:]] == [f"other-{n}" for n in range(1, 6)]
+        assert "; and 9 more. Nearest to other environments: " in summary
+
+    def test_a_full_page_of_deploys_says_that_older_ones_were_not_read(self) -> None:
+        release = self.create_release(self.project, version="v1")
+        self._deploy(release, self.production, -60)
+        for _ in range(100):
+            self._deploy(release, self.staging, -1)
+
+        summary, [deploy] = self.changes.deploys()
+
+        assert deploy["environment"] == "staging"
+        assert summary.startswith("No deploy recorded under the environment name production")
+        assert summary.endswith("(only the newest 100 were read)")
+
+    def test_releases_without_a_deploy_use_their_creation_time(self) -> None:
+        for version, offset in (("old", -300), ("new", -5)):
+            self.create_release(
+                self.project,
+                version=version,
+                environments=[self.production],
+                date_added=self.start + timedelta(minutes=offset),
+            )
+
+        _, deploys = self.changes.deploys()
+        _, releases = self.changes.releases()
+
+        assert deploys == []
+        [near] = releases["near"]
+        assert (near["version"], near["minutes_before_start"], near["deploys"]) == ("new", 5, 0)
+        assert releases["latest"] == "new"
+
+    def test_new_issues_count_events_and_users_in_this_environment(self) -> None:
+        for message, environment, user, offset in (
+            ("New", "production", "one", 0),
+            ("New", "production", "one", 1),
+            ("New", "production", "two", 1),
+            ("New", "staging", "three", 1),
+            ("Old", "production", "one", -60),
+            ("Old", "production", "one", 0),
+        ):
+            self.store_event(
+                data={
+                    "message": message,
+                    "environment": environment,
+                    "user": {"id": user},
+                    "timestamp": (self.start + timedelta(minutes=offset)).isoformat(),
+                },
+                project_id=self.project.id,
+            )
+
+        _, [issue] = self.changes.new_issues()
+
+        assert (issue["title"], issue["count"], issue["user_count"]) == ("New", "3", 2)
+
     def test_flags_are_ranked_by_incident_errors_here(self) -> None:
         self._log("beta", {"environments": "staging, production"})
         self._log("elsewhere", {"environment": "staging"})
@@ -104,7 +197,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         assert flag["flag"] == "beta"
         assert flag["incident_errors_with_flag"] is None
 
-    def _deploy(self, release: Release, environment: Environment, offset: int) -> None:
+    def _deploy(self, release: Release, environment: Environment, offset: float) -> None:
         Deploy.objects.create(
             organization_id=self.organization.id,
             release=release,

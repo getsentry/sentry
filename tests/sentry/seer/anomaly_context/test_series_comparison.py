@@ -1,9 +1,12 @@
+from datetime import timedelta
+
 import pytest
 
 from sentry.anomaly_detection.inputs.measurements import FiringSeries
+from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.series_comparison import MeasuredSeries
 from sentry.seer.anomaly_context.snuba_measurements import MinuteReading
-from tests.sentry.seer.anomaly_context.test_helpers import WINDOWS, minute, readings
+from tests.sentry.seer.anomaly_context.test_helpers import START, WINDOWS, minute, readings
 
 ERRORS = FiringSeries(dataset="errors", aggregate="count()", query="")
 SPANS = FiringSeries(dataset="spans", aggregate="count()", query="")
@@ -50,6 +53,26 @@ def test_rate_uses_pooled_traffic_and_only_minutes_with_usable_requests() -> Non
     significance = compared["significance"]
     assert significance["events"] == significance["expected"] == 40
     assert significance["passed"] is False
+
+
+def test_a_start_inside_a_minute_keeps_that_minute_in_the_incident() -> None:
+    windows = IncidentWindows.from_start(
+        START + timedelta(seconds=40), now=START + timedelta(minutes=10)
+    )
+    compared = MeasuredSeries(ERRORS, readings({-1: 1, 0: 5})).compare(windows)
+
+    assert compared["incident_peak"] == 5
+    assert compared["baseline_max"] == 1
+
+
+def test_an_incident_longer_than_a_day_is_not_compared_with_itself() -> None:
+    windows = IncidentWindows.from_start(START, now=START + timedelta(hours=30))
+    last_minute = 30 * 60 - 1
+    compared = MeasuredSeries(ERRORS, readings({-1: 1, 0: 50, last_minute: 20})).compare(windows)
+
+    assert compared["incident_peak"] == 50
+    assert compared["last_15m_mean"] == 20
+    assert compared["baseline_max"] == compared["preceding_24h_peak"] == 1
 
 
 @pytest.mark.parametrize(
