@@ -598,6 +598,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             code_mode_read_only=False,
             enable_investigation_tools=True,
             enable_inbox_tools=True,
+            enable_automation_tools=True,
             enable_scm_connect_prompt=False,
             reasoning_effort="medium",
         )
@@ -811,6 +812,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             code_mode_read_only=False,
             enable_investigation_tools=True,
             enable_inbox_tools=True,
+            enable_automation_tools=True,
             enable_scm_connect_prompt=False,
             reasoning_effort="medium",
         )

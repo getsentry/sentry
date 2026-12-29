@@ -27,6 +27,7 @@ import {
   useScmProjectDetails,
 } from 'sentry/components/onboarding/scm/useScmProjectDetails';
 import {useScmProviders} from 'sentry/components/onboarding/scm/useScmProviders';
+import {useScmSelectedFeatures} from 'sentry/components/onboarding/scm/useScmSelectedFeatures';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {Integration, Repository} from 'sentry/types/integrations';
@@ -170,6 +171,12 @@ function ScmCreateProjectWizard({
 
   useScmPlatformDetection(selectedRepository);
 
+  const {currentFeatures, isPending: isFeaturesPending} = useScmSelectedFeatures({
+    selectedFeatures,
+    selectedPlatform,
+    selectedRepository,
+  });
+
   const handleIntegrationChange = useCallback(
     (integration: Integration | undefined) => {
       setState(s => ({...s, selectedIntegration: integration}));
@@ -195,6 +202,7 @@ function ScmCreateProjectWizard({
         return {
           ...s,
           selectedPlatform: platform,
+          selectedFeatures: undefined,
           projectDetailsForm: shouldResetName ? {...form, projectName: undefined} : form,
         };
       });
@@ -203,7 +211,7 @@ function ScmCreateProjectWizard({
   );
 
   const handleFeaturesChange = useCallback(
-    (features: ProductSolution[] | undefined) => {
+    (features: ProductSolution[]) => {
       setState(s => ({...s, selectedFeatures: features}));
     },
     [setState]
@@ -242,6 +250,7 @@ function ScmCreateProjectWizard({
     ({project, projectDetailsForm: submittedForm}: ScmProjectDetailsCompletion) => {
       writeStorageValue(WIZARD_STORAGE_KEY, {
         ...wizardState,
+        selectedFeatures: currentFeatures,
         // An optimistic repo (empty id, see useScmRepoSelection) can never
         // fetch detection; restoring one would strand the platform section in
         // a permanent spinner, so it is not worth persisting.
@@ -263,13 +272,13 @@ function ScmCreateProjectWizard({
           // product query seeds the selected instructions.
           search: serializeGettingStarted({
             projectCreationVariant: 'scm',
-            product: wizardState.selectedFeatures,
+            product: currentFeatures,
           }),
         },
         {state: FROM_PROJECT_CREATION_STATE}
       );
     },
-    [wizardState, navigate, organization]
+    [wizardState, currentFeatures, navigate, organization]
   );
 
   const form = useScmProjectDetails({
@@ -281,12 +290,16 @@ function ScmCreateProjectWizard({
     onComplete: handleComplete,
   });
 
+  const canSubmit = form.canSubmit && !isFeaturesPending;
+
   // A real form so Enter in the project name field submits through the
-  // Create project button (implicit submission). form.submit() is a no-op
-  // while canSubmit is false.
+  // Create project button (implicit submission). It does nothing while
+  // canSubmit is false.
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    form.submit();
+    if (canSubmit) {
+      form.submit();
+    }
   };
 
   return (
@@ -358,7 +371,6 @@ function ScmCreateProjectWizard({
                     selectedRepository={selectedRepository}
                     selectedPlatform={selectedPlatform}
                     onPlatformChange={handlePlatformChange}
-                    onFeaturesChange={handleFeaturesChange}
                   />
                 </MotionContainer>
 
@@ -422,7 +434,7 @@ function ScmCreateProjectWizard({
                   <Button
                     type="submit"
                     variant="primary"
-                    aria-disabled={!form.canSubmit}
+                    aria-disabled={!canSubmit}
                     busy={form.isBusy}
                     icon={<IconProject />}
                     tooltipProps={{title: form.submitTooltipText}}

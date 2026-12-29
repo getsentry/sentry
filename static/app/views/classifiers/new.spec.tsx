@@ -6,6 +6,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 
@@ -39,7 +40,7 @@ describe('NewClassifier', () => {
     return render(<NewClassifier />, {
       organization,
       initialRouterConfig: {
-        location: {pathname: path, query: {dataset: 'conversation', ...query}},
+        location: {pathname: path, query},
         route: '/organizations/:orgId/seer/classifiers/new/',
       },
     });
@@ -73,13 +74,6 @@ describe('NewClassifier', () => {
       url: `/organizations/${organization.slug}/recent-searches/`,
       body: [],
     });
-  });
-
-  it('shows a coming soon message for the spans dataset', async () => {
-    renderPage({dataset: 'trace_spans'});
-
-    expect(await screen.findByText('Coming soon')).toBeInTheDocument();
-    expect(screen.queryByText('Filter classifier')).not.toBeInTheDocument();
   });
 
   it('keeps the project from the page filters', async () => {
@@ -226,7 +220,7 @@ describe('NewClassifier', () => {
     });
   });
 
-  it('creates a monitor and an email alert with the classifier', async () => {
+  it('creates a monitor and an alert that only notifies the chosen channel', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/classifiers/`,
       method: 'POST',
@@ -249,6 +243,10 @@ describe('NewClassifier', () => {
       method: 'POST',
       body: {},
     });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/15/channels/`,
+      body: {results: [{id: 'C1', name: 'alerts', display: '#alerts', type: 'public'}]},
+    });
 
     renderPage({project: '1', prebuilt: 'tool_failure'});
 
@@ -257,6 +255,12 @@ describe('NewClassifier', () => {
     const threshold = screen.getByRole('spinbutton', {name: 'Alert threshold'});
     await userEvent.clear(threshold);
     await userEvent.type(threshold, '25');
+    expect(screen.getByRole('button', {name: 'Create classifier'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await userEvent.click(screen.getByRole('checkbox', {name: /Integration/}));
+    await selectEvent.select(screen.getByRole('combobox', {name: 'channel'}), '#alerts');
     await userEvent.click(screen.getByRole('button', {name: 'Create classifier'}));
 
     await waitFor(() => expect(alertMock).toHaveBeenCalled());
@@ -265,7 +269,10 @@ describe('NewClassifier', () => {
       conditionGroup: {conditions: [{comparison: 25}, {comparison: 25}]},
       config: {classifierId: 42},
     });
-    expect(alertMock.mock.calls[0][1].data).toMatchObject({detectorIds: ['7']});
+    expect(alertMock.mock.calls[0][1].data).toMatchObject({
+      detectorIds: ['7'],
+      actionFilters: [{actions: [{type: 'slack', integrationId: '15'}]}],
+    });
   });
 
   it('shows the enrichment prefix next to the attribute name', async () => {
@@ -331,5 +338,309 @@ describe('NewClassifier', () => {
         'true'
       );
     });
+  });
+
+  describe('with custom classifiers', () => {
+    const customOrganization = OrganizationFixture({
+      access: ['alerts:write', 'org:read', 'project:read'],
+      features: ['classifiers-ui', 'classifiers-custom'],
+    });
+    const options = {
+      organization: customOrganization,
+      initialRouterConfig: {
+        location: {pathname: path, query: {dataset: 'conversation', project: '1'}},
+        route: '/organizations/:orgId/seer/classifiers/new/',
+      },
+    };
+    const compileUrl = `/organizations/${organization.slug}/classifiers/compile/`;
+    const compiled = {
+      compileId: 'compile-1',
+      outputType: 'binary',
+      name: 'Refund requested',
+      resultAttribute: 'refund_requested',
+    };
+
+    it('creates a classifier from a custom prompt', async () => {
+      const compileMock = MockApiClient.addMockResponse({
+        url: compileUrl,
+        method: 'POST',
+        body: compiled,
+      });
+      const createMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/classifiers/`,
+        method: 'POST',
+        body: TelemetryClassifierFixture({id: '42'}),
+      });
+
+      const {router} = render(<NewClassifier />, options);
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Custom prompt'}),
+        ' refund requests '
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+      expect(await screen.findByRole('textbox', {name: /Classifier title/})).toHaveValue(
+        'Refund requested'
+      );
+      expect(screen.getByRole('textbox', {name: /Attribute name/})).toHaveValue(
+        'refund_requested'
+      );
+      expect(compileMock).toHaveBeenCalledWith(
+        compileUrl,
+        expect.objectContaining({
+          data: {
+            dataset: 'conversation',
+            naturalLanguagePrompt: 'refund requests',
+            project: 1,
+          },
+        })
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Create classifier'}));
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(
+          `/organizations/${organization.slug}/seer/classifiers/42/`
+        );
+      });
+      expect(createMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: {
+            compileId: 'compile-1',
+            dataset: 'conversation',
+            filterQuery: '',
+            name: 'Refund requested',
+            project: 1,
+            resultAttribute: 'refund_requested',
+          },
+        })
+      );
+    });
+
+    it('only compiles again when the custom prompt changes', async () => {
+      const compileMock = MockApiClient.addMockResponse({
+        url: compileUrl,
+        method: 'POST',
+        body: compiled,
+      });
+
+      render(<NewClassifier />, options);
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Custom prompt'}),
+        'refunds'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+      await userEvent.type(
+        await screen.findByRole('textbox', {name: /Classifier title/}),
+        ' v2'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Back'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+
+      expect(await screen.findByRole('textbox', {name: /Classifier title/})).toHaveValue(
+        'Refund requested v2'
+      );
+      expect(compileMock).toHaveBeenCalledTimes(1);
+
+      await userEvent.click(screen.getByRole('button', {name: 'Back'}));
+      await userEvent.type(
+        await screen.findByRole('textbox', {name: 'Custom prompt'}),
+        ' or returns'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+      expect(await screen.findByRole('textbox', {name: /Classifier title/})).toHaveValue(
+        'Refund requested'
+      );
+      expect(compileMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('restores the suggestions after switching to a prebuilt classifier and back', async () => {
+      MockApiClient.addMockResponse({url: compileUrl, method: 'POST', body: compiled});
+
+      render(<NewClassifier />, options);
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Custom prompt'}),
+        'refunds'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Back'}));
+      await userEvent.click(await screen.findByRole('radio', {name: /Tool failure/}));
+      expect(screen.getByRole('radio', {name: /Custom classifier/})).not.toBeChecked();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+      expect(await screen.findByRole('textbox', {name: /Classifier title/})).toHaveValue(
+        'Tool failure'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Back'}));
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+      expect(await screen.findByRole('textbox', {name: /Classifier title/})).toHaveValue(
+        'Refund requested'
+      );
+    });
+
+    it('explains a rejected custom prompt until it is changed', async () => {
+      MockApiClient.addMockResponse({
+        url: compileUrl,
+        method: 'POST',
+        statusCode: 400,
+        body: {
+          naturalLanguagePrompt: ['This prompt is too vague.'],
+          code: 'too_vague',
+          explanation: 'It is not clear what counts as good.',
+        },
+      });
+
+      render(<NewClassifier />, options);
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      const prompt = screen.getByRole('textbox', {name: 'Custom prompt'});
+      await userEvent.type(prompt, 'good chats');
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+      expect(
+        await screen.findByText(
+          'This prompt is too vague. It is not clear what counts as good.'
+        )
+      ).toBeInTheDocument();
+      expect(prompt).toBeInvalid();
+
+      await userEvent.type(prompt, ' about refunds');
+      await waitFor(() => {
+        expect(screen.queryByText(/This prompt is too vague/)).not.toBeInTheDocument();
+      });
+      expect(prompt).toBeValid();
+    });
+
+    it('can retry the same custom prompt after a failure', async () => {
+      MockApiClient.addMockResponse({
+        url: compileUrl,
+        method: 'POST',
+        statusCode: 503,
+        body: {detail: 'Service temporarily unavailable. Please try again.'},
+      });
+
+      render(<NewClassifier />, options);
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Custom prompt'}),
+        'refunds'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+      expect(
+        await screen.findByText('Service temporarily unavailable. Please try again.')
+      ).toBeInTheDocument();
+
+      MockApiClient.addMockResponse({url: compileUrl, method: 'POST', body: compiled});
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+      expect(
+        await screen.findByRole('textbox', {name: /Classifier title/})
+      ).toBeInTheDocument();
+    });
+
+    it('offers a custom classifier when prebuilt classifiers fail to load', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/classifiers/prebuilt/`,
+        statusCode: 500,
+        body: {},
+      });
+
+      render(<NewClassifier />, options);
+
+      expect(
+        await screen.findByText('Error loading prebuilt classifiers')
+      ).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('radio', {name: /Custom classifier/}));
+      expect(screen.getByRole('textbox', {name: 'Custom prompt'})).toBeInTheDocument();
+    });
+
+    it('requires a custom prompt', async () => {
+      const compileMock = MockApiClient.addMockResponse({
+        url: compileUrl,
+        method: 'POST',
+        body: compiled,
+      });
+
+      render(<NewClassifier />, options);
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+      expect(
+        await screen.findByText('Describe what the classifier should match')
+      ).toBeInTheDocument();
+      expect(compileMock).not.toHaveBeenCalled();
+    });
+
+    it('returns to the custom prompt when it has expired', async () => {
+      const compileMock = MockApiClient.addMockResponse({
+        url: compileUrl,
+        method: 'POST',
+        body: compiled,
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/classifiers/`,
+        method: 'POST',
+        statusCode: 400,
+        body: {compileId: ["This compiled prompt doesn't exist or has expired."]},
+      });
+
+      render(<NewClassifier />, options);
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Custom prompt'}),
+        'refunds'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Create classifier'})
+      );
+
+      expect(await screen.findByRole('textbox', {name: 'Custom prompt'})).toHaveValue(
+        'refunds'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+      expect(
+        await screen.findByRole('textbox', {name: /Classifier title/})
+      ).toBeInTheDocument();
+      expect(compileMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('hides custom classifiers without the feature', async () => {
+    renderPage({project: '1'});
+
+    expect(await screen.findByRole('radio', {name: /Tool failure/})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('radio', {name: /Custom classifier/})
+    ).not.toBeInTheDocument();
   });
 });

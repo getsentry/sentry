@@ -42,8 +42,6 @@ const validationBody: EventValidationData = {
   valid: false,
 };
 
-const arrayFeatures = {features: ['trace-item-array-query-support']};
-
 describe('useLogsSearchQueryBuilderProps', () => {
   beforeEach(() => {
     PageFiltersStore.onInitializeUrlState(
@@ -121,7 +119,7 @@ describe('useLogsSearchQueryBuilderProps', () => {
           stringAttributes: {},
           stringSecondaryAliases: {},
         }),
-      {additionalWrapper: Wrapper, organization: arrayFeatures}
+      {additionalWrapper: Wrapper}
     );
 
     expect(
@@ -138,27 +136,7 @@ describe('useLogsSearchQueryBuilderProps', () => {
     ).toEqual(expect.objectContaining({kind: FieldKind.ARRAY}));
   });
 
-  it('merges validated array fields when the array flag is enabled', () => {
-    const {result} = renderHookWithProviders(
-      () =>
-        useLogsSearchQueryBuilderProps({
-          booleanAttributes: {},
-          booleanSecondaryAliases: {},
-          numberAttributes: {},
-          numberSecondaryAliases: {},
-          stringAttributes: {},
-          stringSecondaryAliases: {},
-          validatedSearchQueryData: validationBody,
-        }),
-      {additionalWrapper: Wrapper, organization: arrayFeatures}
-    );
-
-    expect(
-      result.current.tracesItemSearchQueryBuilderProps.arrayAttributes?.['error.messages']
-    ).toEqual(expect.objectContaining({kind: FieldKind.ARRAY, key: 'error.messages'}));
-  });
-
-  it('does not merge validated array fields when the array flag is disabled', () => {
+  it('merges validated array fields', () => {
     const {result} = renderHookWithProviders(
       () =>
         useLogsSearchQueryBuilderProps({
@@ -175,10 +153,7 @@ describe('useLogsSearchQueryBuilderProps', () => {
 
     expect(
       result.current.tracesItemSearchQueryBuilderProps.arrayAttributes?.['error.messages']
-    ).toBeUndefined();
-    expect(result.current.tracesItemSearchQueryBuilderProps.invalidFilterKeys).toEqual([
-      'missing.key',
-    ]);
+    ).toEqual(expect.objectContaining({kind: FieldKind.ARRAY, key: 'error.messages'}));
   });
 
   it('does not add * as an attribute when events/validate reports it', () => {

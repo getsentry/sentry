@@ -8,7 +8,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Input} from '@sentry/scraps/input';
-import {Flex, Container} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {toast} from '@sentry/scraps/toast';
@@ -399,7 +399,14 @@ export function GiftRecurringCredits() {
           }
         />
         {schedule && (
-          <PreviewBox data-test-id="schedule-preview">
+          <Stack
+            gap="sm"
+            padding="lg"
+            borderColor="primary"
+            radius="md"
+            background="secondary"
+            data-test-id="schedule-preview"
+          >
             <PreviewSummary>
               {amountText} every billing period, for {billingPeriods} monthly period
               {billingPeriods === 1 ? '' : 's'}.
@@ -439,7 +446,7 @@ export function GiftRecurringCredits() {
               Unused credits don't roll over — each billing period gets the full amount
               fresh, and whatever isn't used that period is lost.
             </PreviewNote>
-          </PreviewBox>
+          </Stack>
         )}
         <label htmlFor="orgs">
           Target organizations (ids and/or slugs, separated by commas or newlines —
@@ -590,16 +597,6 @@ const Warning = styled('p')`
 
 const NarrowInput = styled(Input)`
   width: 200px;
-`;
-
-const PreviewBox = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.sm};
-  padding: ${p => p.theme.space.lg};
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: ${p => p.theme.radius.md};
-  background: ${p => p.theme.tokens.background.secondary};
 `;
 
 const PreviewSummary = styled('div')`

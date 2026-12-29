@@ -7,7 +7,7 @@ import {
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {defined} from 'sentry/utils/defined';
-import {MultipleCheckboxOptions} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import type {MultipleCheckboxOptions} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useCreateAutomation} from 'sentry/views/automations/hooks';
 import {getMonitorFormData} from 'sentry/views/classifiers/getMonitorFormData';
 import type {
@@ -20,7 +20,6 @@ import {
 } from 'sentry/views/detectors/components/forms/metric/metricFormData';
 import {useCreateDetector} from 'sentry/views/detectors/hooks';
 import {useScmNotificationAction} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
-import {getRequestDataFragment} from 'sentry/views/projectInstall/issueAlertOptions';
 
 import {CONVERSATION_COUNT_FIELD, USER_COUNT_FIELD} from './useClassifiedCounts';
 
@@ -32,6 +31,9 @@ export const classifierMonitorSchema = z.object({
 });
 
 type ClassifierMonitorSettings = z.infer<typeof classifierMonitorSchema>;
+
+/** Metric alerts can't email issue owners, so the picker starts without email. */
+const DEFAULT_ACTIONS: MultipleCheckboxOptions[] = [];
 
 const USERS_OPTION = {value: USER_COUNT_FIELD, label: t('users')};
 
@@ -60,7 +62,9 @@ export function getDefaultMonitorSettings(
 export function useCreateClassifierMonitor() {
   const {mutateAsync: createDetector} = useCreateDetector();
   const {mutateAsync: createAutomation} = useCreateAutomation();
-  const {integrationAction, notificationProps} = useScmNotificationAction();
+  const {integrationAction, notificationProps} = useScmNotificationAction({
+    defaultActions: DEFAULT_ACTIONS,
+  });
 
   const createMonitor = async (
     classifier: TelemetryClassifier,
@@ -100,19 +104,15 @@ export function useCreateClassifierMonitor() {
         {
           logicType: DataConditionGroupLogicType.ALL,
           conditions: [],
-          actions: [...getRequestDataFragment().actions, integrationAction]
-            .filter(defined)
-            .map(translateAction),
+          actions: [integrationAction].filter(defined).map(translateAction),
         },
       ],
     }).catch(() => {});
   };
 
-  const missingChannelMessage =
-    notificationProps.actions.includes(MultipleCheckboxOptions.INTEGRATION) &&
-    !integrationAction
-      ? t('Please provide an integration channel for alert notifications')
-      : undefined;
+  const missingChannelMessage = integrationAction
+    ? undefined
+    : t('Please provide an integration channel for alert notifications');
 
   return {createMonitor, missingChannelMessage, notificationProps};
 }
