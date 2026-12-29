@@ -43,6 +43,10 @@ export const startsSchema = z.discriminatedUnion('on', [
   z.object({
     on: z.literal('trigger'),
     triggers: z.array(z.enum(ISSUE_TRIGGERS)).min(1, t('Choose at least one trigger.')),
+    /**
+     * Empty means all environments
+     */
+    environment: z.string(),
   }),
 ]);
 
@@ -75,7 +79,7 @@ export const START_DEFAULTS_TO_ALL_PROJECTS: Record<StartKind, boolean> = {
 export const DEFAULT_STARTS: {[Kind in StartKind]: Extract<Starts, {on: Kind}>} = {
   // Every day at midnight
   schedule: {on: 'schedule', crontabs: ['0 0 * * *'], timezone: 'UTC', environment: ''},
-  trigger: {on: 'trigger', triggers: ['issue.created']},
+  trigger: {on: 'trigger', triggers: ['issue.created'], environment: ''},
 };
 
 /**
@@ -83,12 +87,12 @@ export const DEFAULT_STARTS: {[Kind in StartKind]: Extract<Starts, {on: Kind}>} 
  * uses the first schedule's.
  */
 export function getSavedStarts(config: SeerWorkflowConfigResponse): Starts {
+  const environment = config.environments[0] ?? '';
   if (config.strategy === START_STRATEGIES.trigger) {
-    return {on: 'trigger', triggers: config.triggers ?? []};
+    return {on: 'trigger', triggers: config.triggers ?? [], environment};
   }
   const cronSchedules = config.cronSchedules ?? [];
   const [first] = cronSchedules;
-  const environment = config.environments[0] ?? '';
   if (!first) {
     return {...DEFAULT_STARTS.schedule, environment};
   }
@@ -108,7 +112,10 @@ export function getScheduleFields(starts: Extract<Starts, {on: 'schedule'}>) {
 }
 
 export function getTriggerFields(starts: Extract<Starts, {on: 'trigger'}>) {
-  return {triggers: starts.triggers};
+  return {
+    triggers: starts.triggers,
+    environments: starts.environment ? [starts.environment] : [],
+  };
 }
 
 /**

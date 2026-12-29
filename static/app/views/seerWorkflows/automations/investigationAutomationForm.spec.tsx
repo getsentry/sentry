@@ -192,6 +192,7 @@ describe('InvestigationAutomationForm', () => {
               strategy: 'triggered_investigation',
               triggers: ['issue.created'],
               projectIds: [1],
+              environments: [],
               actionSettings: {prompt: 'Triage it'},
             }),
           })
