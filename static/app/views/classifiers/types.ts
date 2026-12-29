@@ -29,6 +29,8 @@ type TelemetryClassifierBase = {
 
 export type TelemetryClassifier = TelemetryClassifierBase & ClassifierOutputConfig;
 
+export type ClassifierSource = {compileId: string} | {prebuiltClassifierKey: string};
+
 type PrebuiltClassifierBase = {
   dataset: ClassifierDataset;
   description: string;

@@ -13,12 +13,14 @@ import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorT
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
   ClassifierDataset,
+  ClassifierSource,
   CompiledClassifier,
   PrebuiltClassifier,
 } from 'sentry/views/classifiers/types';
 import {getClassifierDetailPath} from 'sentry/views/classifiers/utils';
 import {useCanEditDetector} from 'sentry/views/detectors/utils/useCanEditDetector';
 
+import {useClassifierPreview} from './useClassifierPreview';
 import {useCreateClassifier} from './useCreateClassifier';
 import {
   classifierMonitorSchema,
@@ -139,19 +141,52 @@ export function useClassifierForm({
     discardCompiled,
     form: customPromptForm,
     submit: submitCustomPrompt,
-  } = useCustomPromptForm({
-    dataset,
-    onCompiled: prefillDetails,
-    onNext: () => onStepChange(2),
-  });
+  } = useCustomPromptForm({dataset, onCompiled: prefillDetails});
+
+  const preview = useClassifierPreview();
+
+  const previewSource = (source: ClassifierSource) => {
+    const project = selection.projects[0];
+    if (project === undefined) {
+      return;
+    }
+    preview.mutate(
+      {dataset, filterQuery, project, ...source},
+      {
+        onError: error => {
+          if (error instanceof RequestError && error.responseJSON?.compileId) {
+            discardCompiled();
+          }
+        },
+      }
+    );
+  };
+
+  const runPreview = () => {
+    if (isCustom) {
+      submitCustomPrompt(({compileId}) => previewSource({compileId}));
+    } else if (prebuilt) {
+      previewSource({prebuiltClassifierKey: prebuilt.key});
+    }
+  };
+
+  const goToDetails = () => {
+    if (isCustom) {
+      submitCustomPrompt(() => onStepChange(2));
+    } else {
+      onStepChange(2);
+    }
+  };
 
   const selectPrebuilt = (nextPrebuilt: PrebuiltClassifier) => {
+    preview.reset();
     setIsCustom(false);
     setPrebuiltKey(nextPrebuilt.key);
     prefillDetails(nextPrebuilt);
   };
 
   const selectCustom = () => {
+    preview.reset();
     setIsCustom(true);
     setPrebuiltKey(null);
     if (compiled) {
@@ -163,11 +198,13 @@ export function useClassifierForm({
     canCreateMonitor,
     customPromptForm,
     form,
+    goToDetails,
     isCustom,
     prebuilt,
+    preview,
+    runPreview,
     selectCustom,
     selectPrebuilt,
-    submitCustomPrompt,
     ...monitorProps,
   };
 }

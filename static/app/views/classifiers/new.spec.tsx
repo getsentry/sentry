@@ -1,3 +1,4 @@
+import {ConversationFixture} from 'sentry-fixture/conversation';
 import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
@@ -337,6 +338,207 @@ describe('NewClassifier', () => {
         'aria-invalid',
         'true'
       );
+    });
+  });
+
+  describe('with previews', () => {
+    const previewOrganization = OrganizationFixture({
+      access: ['alerts:write', 'org:read', 'project:read'],
+      features: ['classifiers-ui', 'classifiers-custom'],
+    });
+    const previewUrl = `/organizations/${organization.slug}/classifiers/preview/`;
+    const compileUrl = `/organizations/${organization.slug}/classifiers/compile/`;
+    const compiled = {
+      compileId: 'compile-1',
+      outputType: 'binary',
+      name: 'Refund requested',
+      resultAttribute: 'refund_requested',
+    };
+
+    function renderPreviewPage(query: Record<string, string> = {}) {
+      return render(<NewClassifier />, {
+        organization: previewOrganization,
+        initialRouterConfig: {
+          location: {pathname: path, query: {project: '1', ...query}},
+          route: '/organizations/:orgId/seer/classifiers/new/',
+        },
+      });
+    }
+
+    function mockPreview() {
+      return MockApiClient.addMockResponse({
+        url: previewUrl,
+        method: 'POST',
+        body: {matches: [ConversationFixture({title: 'Where is my refund?'})], total: 25},
+      });
+    }
+
+    it('shows the conversations that a prebuilt classifier matches', async () => {
+      const previewMock = mockPreview();
+      renderPreviewPage({query: 'conversation.errors:>0'});
+
+      expect(await screen.findByRole('button', {name: 'Preview'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+
+      await userEvent.click(await screen.findByRole('radio', {name: /Tool failure/}));
+      await userEvent.click(screen.getByRole('button', {name: 'Preview'}));
+
+      expect(await screen.findByText('Where is my refund?')).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', {name: 'Matched Conversations'})
+      ).toBeInTheDocument();
+      expect(screen.getByText('1/25')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Re-run Preview'})).toBeEnabled();
+      expect(previewMock).toHaveBeenCalledWith(
+        previewUrl,
+        expect.objectContaining({
+          data: {
+            dataset: 'conversation',
+            filterQuery: 'conversation.errors:>0',
+            prebuiltClassifierKey: 'tool_failure',
+            project: 1,
+          },
+        })
+      );
+    });
+
+    it('keeps the results when coming back from the next step', async () => {
+      mockPreview();
+      renderPreviewPage({prebuilt: 'tool_failure'});
+
+      await screen.findByRole('radio', {name: /Tool failure/});
+      await userEvent.click(screen.getByRole('button', {name: 'Preview'}));
+      await screen.findByText('Where is my refund?');
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Back'}));
+
+      expect(await screen.findByText('Where is my refund?')).toBeInTheDocument();
+    });
+
+    it('clears the results when another classifier is selected', async () => {
+      mockPreview();
+      renderPreviewPage({prebuilt: 'tool_failure'});
+
+      await screen.findByRole('radio', {name: /Tool failure/});
+      await userEvent.click(screen.getByRole('button', {name: 'Preview'}));
+      await screen.findByText('Where is my refund?');
+      await userEvent.click(screen.getByRole('radio', {name: /User frustration/}));
+
+      expect(screen.queryByText('Where is my refund?')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {name: 'Matched Conversations'})
+      ).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Preview'}));
+      await screen.findByText('Where is my refund?');
+      await userEvent.click(screen.getByRole('radio', {name: /Custom classifier/}));
+
+      expect(screen.queryByText('Where is my refund?')).not.toBeInTheDocument();
+    });
+
+    it('compiles a custom prompt once to preview it and continue', async () => {
+      const compileMock = MockApiClient.addMockResponse({
+        url: compileUrl,
+        method: 'POST',
+        body: compiled,
+      });
+      const previewMock = mockPreview();
+      renderPreviewPage();
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Custom prompt'}),
+        'refunds'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Preview'}));
+
+      expect(await screen.findByText('Where is my refund?')).toBeInTheDocument();
+      expect(previewMock).toHaveBeenCalledWith(
+        previewUrl,
+        expect.objectContaining({
+          data: {
+            compileId: 'compile-1',
+            dataset: 'conversation',
+            filterQuery: '',
+            project: 1,
+          },
+        })
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+      expect(await screen.findByRole('textbox', {name: /Classifier title/})).toHaveValue(
+        'Refund requested'
+      );
+      expect(compileMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('explains a rejected custom prompt instead of previewing it', async () => {
+      MockApiClient.addMockResponse({
+        url: compileUrl,
+        method: 'POST',
+        statusCode: 400,
+        body: {
+          naturalLanguagePrompt: ['This prompt is too vague.'],
+          code: 'too_vague',
+          explanation: 'It is not clear what counts as good.',
+        },
+      });
+      const previewMock = mockPreview();
+      renderPreviewPage();
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Custom prompt'}),
+        'good chats'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Preview'}));
+
+      expect(
+        await screen.findByText(
+          'This prompt is too vague. It is not clear what counts as good.'
+        )
+      ).toBeInTheDocument();
+      expect(previewMock).not.toHaveBeenCalled();
+    });
+
+    it('compiles an expired custom prompt again on the next run', async () => {
+      const compileMock = MockApiClient.addMockResponse({
+        url: compileUrl,
+        method: 'POST',
+        body: compiled,
+      });
+      MockApiClient.addMockResponse({
+        url: previewUrl,
+        method: 'POST',
+        statusCode: 400,
+        body: {compileId: ["This compiled prompt doesn't exist or has expired."]},
+      });
+      renderPreviewPage();
+
+      await userEvent.click(
+        await screen.findByRole('radio', {name: /Custom classifier/})
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Custom prompt'}),
+        'refunds'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Preview'}));
+      await waitFor(() =>
+        expect(screen.getByRole('button', {name: 'Re-run Preview'})).toBeEnabled()
+      );
+
+      mockPreview();
+      await userEvent.click(screen.getByRole('button', {name: 'Re-run Preview'}));
+
+      expect(await screen.findByText('Where is my refund?')).toBeInTheDocument();
+      expect(compileMock).toHaveBeenCalledTimes(2);
     });
   });
 

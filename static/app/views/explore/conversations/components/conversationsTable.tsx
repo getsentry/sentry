@@ -214,26 +214,27 @@ type ConversationsResult = ReturnType<typeof useConversations>;
 
 type ConversationsTableSource = Pick<
   ConversationsResult,
-  | 'data'
-  | 'error'
-  | 'isFetching'
-  | 'pageLinks'
-  | 'setCursor'
-  | 'setSort'
-  | 'sort'
-  | 'unsetCursor'
->;
+  'data' | 'error' | 'isFetching'
+> &
+  Partial<
+    Pick<
+      ConversationsResult,
+      'pageLinks' | 'setCursor' | 'setSort' | 'sort' | 'unsetCursor'
+    >
+  >;
 
 interface ConversationsTableProps {
   conversations: ConversationsTableSource;
   columns?: ColumnKey[];
   hidePagination?: boolean;
+  readOnly?: boolean;
 }
 
 export function ConversationsTable({
   conversations,
   columns = COLUMN_ORDER,
   hidePagination = false,
+  readOnly = false,
 }: ConversationsTableProps) {
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -296,12 +297,12 @@ export function ConversationsTable({
     [classifiersEnabled, columnWidths.conversation]
   );
 
-  const handlePaginate: typeof setCursor = (cursor, pageDelta) => {
+  const handlePaginate: ConversationsResult['setCursor'] = (cursor, pageDelta) => {
     trackAnalytics('conversations.table.paginate', {
       organization,
       direction: pageDelta > 0 ? 'next' : 'previous',
     });
-    setCursor(cursor, pageDelta);
+    setCursor?.(cursor, pageDelta);
   };
 
   const handleCellAction = useCallback<CellActionHandler>(
@@ -312,7 +313,7 @@ export function ConversationsTable({
         return;
       }
       setSearchQuery(search.formatString() || null);
-      unsetCursor();
+      unsetCursor?.();
     },
     [searchQuery, setSearchQuery, unsetCursor]
   );
@@ -340,22 +341,22 @@ export function ConversationsTable({
         window.open(url, '_blank', 'noopener,noreferrer');
         return;
       }
-      if (isCtrlKeyPressed(event)) {
+      if (readOnly || isCtrlKeyPressed(event)) {
         window.open(url, '_blank');
         return;
       }
       navigate(url);
     },
-    [navigate, organization.slug, selection.projects]
+    [navigate, organization.slug, readOnly, selection.projects]
   );
 
   const getColumnSort = useCallback(
-    (column: GridColumnOrder<ColumnKey>): GridColumnSort | undefined => {
-      const field = SORT_FIELD_BY_COLUMN[column.key];
-      if (!field) {
-        return undefined;
-      }
+    (column: GridColumnOrder<ColumnKey>): GridColumnSort => {
       const align = RIGHT_ALIGNED_COLUMNS.has(column.key) ? 'right' : undefined;
+      const field = SORT_FIELD_BY_COLUMN[column.key];
+      if (!field || readOnly) {
+        return {align};
+      }
 
       let direction: 'asc' | 'desc' | undefined;
       if (sort === field) {
@@ -367,12 +368,12 @@ export function ConversationsTable({
         align,
         direction,
         onSort: () => {
-          setSort(direction === 'desc' ? field : `-${field}`);
-          unsetCursor();
+          setSort?.(direction === 'desc' ? field : `-${field}`);
+          unsetCursor?.();
         },
       };
     },
-    [setSort, sort, unsetCursor]
+    [readOnly, setSort, sort, unsetCursor]
   );
 
   const renderBodyCell = useCallback(
@@ -380,10 +381,10 @@ export function ConversationsTable({
       <BodyCell
         columnKey={column.key}
         conversation={dataRow}
-        onCellAction={handleCellAction}
+        onCellAction={readOnly ? undefined : handleCellAction}
       />
     ),
-    [handleCellAction]
+    [handleCellAction, readOnly]
   );
 
   return (
@@ -428,7 +429,7 @@ function BodyCell({
 }: {
   columnKey: ColumnKey;
   conversation: Conversation;
-  onCellAction: CellActionHandler;
+  onCellAction?: CellActionHandler;
 }) {
   switch (columnKey) {
     case 'conversation':
@@ -535,10 +536,14 @@ function FilterCellAction({
   children: React.ReactNode;
   conversationId: string;
   field: string;
-  onCellAction: CellActionHandler;
   type: ColumnValueType;
   value: number;
+  onCellAction?: CellActionHandler;
 }) {
+  if (!onCellAction) {
+    return children;
+  }
+
   const column: TableColumn<keyof TableDataRow> = {
     key: field,
     name: field,

@@ -30,8 +30,15 @@ const customPromptSchema = z.object({
     ),
 });
 
+interface CustomPromptSubmitMeta {
+  onReady: (compiled: CompiledClassifier) => void;
+}
+
+const DEFAULT_SUBMIT_META: CustomPromptSubmitMeta = {onReady: () => {}};
+
 export const customPromptFormOptions = formOptions({
   ...defaultFormOptions,
+  onSubmitMeta: DEFAULT_SUBMIT_META,
   defaultValues: {naturalLanguagePrompt: ''},
   validators: {onDynamic: customPromptSchema},
 });
@@ -56,14 +63,9 @@ function getCompileErrorMessage(error: unknown) {
 interface UseCustomPromptFormOptions {
   dataset: ClassifierDataset;
   onCompiled: (compiled: CompiledClassifier) => void;
-  onNext: () => void;
 }
 
-export function useCustomPromptForm({
-  dataset,
-  onCompiled,
-  onNext,
-}: UseCustomPromptFormOptions) {
+export function useCustomPromptForm({dataset, onCompiled}: UseCustomPromptFormOptions) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
   const {
@@ -84,7 +86,7 @@ export function useCustomPromptForm({
 
   const form = useScrapsForm({
     ...customPromptFormOptions,
-    onSubmit: async ({value, formApi}) => {
+    onSubmit: async ({value, formApi, meta}) => {
       const project = selection.projects[0];
       if (project === undefined) {
         return;
@@ -95,24 +97,28 @@ export function useCustomPromptForm({
         compiled &&
         compiledPayload.naturalLanguagePrompt === naturalLanguagePrompt &&
         compiledPayload.project === project;
-      if (!isCompiled) {
-        try {
-          onCompiled(await compile({dataset, naturalLanguagePrompt, project}));
-        } catch (error) {
-          setFieldErrors(formApi, {
-            naturalLanguagePrompt: {message: getCompileErrorMessage(error)},
-          });
-          return;
-        }
+      if (isCompiled) {
+        meta.onReady(compiled);
+        return;
       }
-      onNext();
+      let newlyCompiled: CompiledClassifier;
+      try {
+        newlyCompiled = await compile({dataset, naturalLanguagePrompt, project});
+      } catch (error) {
+        setFieldErrors(formApi, {
+          naturalLanguagePrompt: {message: getCompileErrorMessage(error)},
+        });
+        return;
+      }
+      onCompiled(newlyCompiled);
+      meta.onReady(newlyCompiled);
     },
   });
 
-  const submit = () => {
+  const submit = (onReady: CustomPromptSubmitMeta['onReady']) => {
     // TanStack Form blocks submitting an unchanged value while it still has a server error.
     form.setErrorMap({onSubmit: {fields: {}}});
-    form.handleSubmit();
+    form.handleSubmit({onReady});
   };
 
   return {compiled, discardCompiled, form, submit};
