@@ -19,6 +19,7 @@ import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import type {CustomerUsage, Subscription} from 'getsentry/types';
 import {ContactBillingMembers} from 'getsentry/views/contactBillingMembers';
 import {SubscriptionPageContainer} from 'getsentry/views/subscriptionPage/components/subscriptionPageContainer';
+import {SubscriptionOverview} from 'getsentry/views/subscriptionPage/redesign/subscriptionOverview';
 import {UsageOverview} from 'getsentry/views/subscriptionPage/usageOverview';
 
 import {TrialEnded} from './trial/trialEnded';
@@ -31,6 +32,16 @@ import {UsageAlert} from './usageAlert';
  * Subscription overview page.
  */
 export default function Overview() {
+  const organization = useOrganization();
+
+  if (organization.features.includes('subscription-page-redesign')) {
+    return <SubscriptionOverview />;
+  }
+
+  return <LegacyOverview />;
+}
+
+function LegacyOverview() {
   const organization = useOrganization();
   const subscription = useSubscription();
 
