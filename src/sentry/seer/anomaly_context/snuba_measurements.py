@@ -8,8 +8,7 @@ from typing import NamedTuple, assert_never
 
 from snuba_sdk import Condition, Op
 
-from sentry import features
-from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
+from sentry.anomaly_detection.contracts import INGEST_DELAY, Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import (
     AGGREGATES,
     InventoryDataset,
@@ -18,8 +17,7 @@ from sentry.anomaly_detection.inputs.measurements import (
 )
 from sentry.anomaly_detection.inputs.query import ScopedSpans, number, utc
 from sentry.api.bases.organization import OrganizationTelemetryPermission
-from sentry.api.endpoints.timeseries import INGESTION_DELAY, BucketBoundaries
-from sentry.api.helpers.ingestion_delay import get_ingestion_delay_status
+from sentry.api.endpoints.timeseries import BucketBoundaries
 from sentry.search.events.builder.errors import (
     ErrorsQueryBuilder,
     ErrorsTimeseriesQueryBuilder,
@@ -122,11 +120,7 @@ class SnubaMeasurements:
             now=period.end.timestamp(),
             query_start=period.start.timestamp(),
             query_end=period.end.timestamp(),
-            complete_through=(
-                self._spans_complete_through
-                if dataset == "spans"
-                else period.end.timestamp() - INGESTION_DELAY
-            ),
+            complete_through=(period.end - INGEST_DELAY).timestamp(),
         )
         points = {}
         for row in rows:
@@ -170,14 +164,6 @@ class SnubaMeasurements:
     @cached_property
     def _spans_params(self) -> SnubaParams:
         return replace(self._window.timeseries_params(), end=self.scope.windows.timeseries.end)
-
-    @cached_property
-    def _spans_complete_through(self) -> float:
-        if features.has("organizations:measured-ingestion-delay-metadata", self.scope.organization):
-            status = get_ingestion_delay_status(Spans, self._window.timeseries_params())
-            if status and status.complete_through:
-                return status.complete_through.timestamp()
-        return self.scope.windows.incident.end.timestamp() - INGESTION_DELAY
 
     def _span_filters(self, events: EventSet) -> ScopedSpans:
         filters = [("environment", (self.scope.environment,))]
