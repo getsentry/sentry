@@ -14,6 +14,7 @@ from urllib3.exceptions import HTTPError
 
 from sentry.api.utils import ServiceUnavailable
 from sentry.models.project import Project
+from sentry.ratelimits import backend as ratelimiter
 from sentry.seer.models.seer_api_models import SeerApiError
 from sentry.seer.oneshot import run_oneshot
 from sentry.telemetry_classifiers.compiled_prompt import PredicateQuestion, SeerDecisionPrompt
@@ -27,6 +28,8 @@ COMPILE_ONESHOT_ID = "telemetry_classifier_compile"
 # Longer than Seer's own timeout for the model call.
 COMPILE_TIMEOUT_SECONDS = 30
 COMPILED_CLASSIFIER_TTL = timedelta(hours=24)
+USER_COMPILES_PER_MINUTE = 25
+ORGANIZATION_COMPILES_PER_HOUR = 100
 
 RejectionReason = Literal[
     "unsafe", "too_vague", "multiple_questions", "not_answerable", "unsupported_output_type"
@@ -72,6 +75,9 @@ def compile_classifier(
     natural_language_prompt: str, dataset: str, project: Project, user_id: int | None
 ) -> CompiledClassifier:
     """Compile a prompt with Seer. Raises API exceptions that endpoints can return as they are."""
+    if _is_rate_limited(project.organization_id, user_id):
+        _count("rate_limited")
+        raise Throttled(detail="Too many prompts were compiled. Try again later.")
     result = _run_compile(natural_language_prompt, dataset, project, user_id)
     try:
         if result.get("status") == "rejected":
@@ -102,6 +108,18 @@ def compile_classifier(
             "code": rejection.reason,
             "explanation": rejection.explanation,
         }
+    )
+
+
+def _is_rate_limited(organization_id: int, user_id: int | None) -> bool:
+    if user_id is not None and ratelimiter.is_limited(
+        f"telemetry-classifiers:compile:user:{user_id}", limit=USER_COMPILES_PER_MINUTE, window=60
+    ):
+        return True
+    return ratelimiter.is_limited(
+        f"telemetry-classifiers:compile:org:{organization_id}",
+        limit=ORGANIZATION_COMPILES_PER_HOUR,
+        window=60 * 60,
     )
 
 
