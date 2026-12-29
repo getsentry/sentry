@@ -442,4 +442,21 @@ describe('ApiNewToken', () => {
       );
     });
   });
+
+  it('shows why creation was refused when a limit is reached', async () => {
+    const detail = 'Too many personal tokens were created today.';
+    MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+      statusCode: 429,
+      body: {detail},
+    });
+    jest.spyOn(toast, 'error');
+
+    render(<ApiNewToken />);
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Project'}), 'Read');
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(detail));
+  });
 });

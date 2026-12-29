@@ -427,7 +427,7 @@ class TriggeredScopeFields(RejectUnknownFieldsSerializer):
 
 class WorkflowConfigCreateSerializer(RejectUnknownFieldsSerializer):
     slackChannel = SlackChannelSerializer(required=False, allow_null=True)
-    enabled = serializers.BooleanField(default=False)
+    enabled = serializers.BooleanField(default=True)
     name = serializers.CharField(default=None, allow_null=True, max_length=64)
     serviceAccount = ServiceAccountGrantSerializer()
 
@@ -893,7 +893,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         ``strategy`` and ``serviceAccount`` are required, and ``strategy`` decides which
         other fields the body takes; a field the strategy doesn't take is rejected.
-        ``enabled`` defaults to false and ``environments`` to all. ``name`` is optional. Omitting ``projectIds`` selects
+        ``enabled`` defaults to true and ``environments`` to all. ``name`` is optional. Omitting ``projectIds`` selects
         no projects. Use ``[-1]`` for all projects.
 
         Metric automations (``breached_metric_investigation``) take ``monitorIds``

@@ -9,6 +9,7 @@ const BASE_CONVERSATION: Conversation = {
   endTimestamp: 2000,
   errors: 0,
   firstInput: null,
+  flow: [],
   generationDuration: 0,
   inputTokens: 0,
   lastOutput: null,

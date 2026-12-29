@@ -1,5 +1,6 @@
 import {Outlet} from 'react-router';
 import {MetricDetectorFixture} from 'sentry-fixture/detectors';
+import {MemberFixture} from 'sentry-fixture/member';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
@@ -32,6 +33,10 @@ describe('AutomationsList', () => {
     MockApiClient.clearMockResponses();
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/projects/`,
+      body: [],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/members/`,
       body: [],
     });
     ProjectsStore.loadInitialData([
@@ -121,12 +126,55 @@ describe('AutomationsList', () => {
     expect(await screen.findByRole('img', {name: 'Succeeded'})).toBeInTheDocument();
   });
 
+  it('sends the chosen filters to the API', async () => {
+    const request = mockConfigs([
+      SeerWorkflowConfigFixture({id: '1', name: 'Checkout digest', createdBy: '1'}),
+    ]);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/users/1/`,
+      body: UserFixture({id: '1'}),
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/members/`,
+      body: [MemberFixture({user: UserFixture({id: '1'})})],
+    });
+
+    render(<AutomationsList />, {organization});
+
+    await userEvent.type(
+      await screen.findByRole('searchbox', {name: 'Search automations'}),
+      'checkout'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Created by Anyone'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'Foo Bar'}));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', {name: 'Type All'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Breached Metrics'}));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', {name: 'Last run Any time'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Past 7 days'}));
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        configsUrl,
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: 'checkout',
+            createdBy: ['1'],
+            strategy: ['breached_metric_investigation'],
+            lastRun: '7d',
+          }),
+        })
+      )
+    );
+  });
+
   it('shows an empty state when there are no automations', async () => {
     mockConfigs([]);
 
     render(<AutomationsList />, {organization});
 
-    expect(await screen.findByText('No automations yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No automations found.')).toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
   });
 

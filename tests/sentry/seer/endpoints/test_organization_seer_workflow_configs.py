@@ -1889,16 +1889,23 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
             update.set_enabled(True)
 
     @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
-    def test_starts_a_manual_run_as_the_caller(self, top_issue: MagicMock, post: MagicMock) -> None:
-        issue = {
-            "group_id": 1,
-            "short_id": "P-1",
-            "title": "Error",
-            "culprit": None,
-            "project_id": 2,
-        }
-        top_issue.return_value = issue
+    @patch("sentry.seer.workflows.scheduled.fetch_issue_candidates")
+    def test_starts_a_manual_run_as_the_caller(
+        self, fetch_issues: MagicMock, post: MagicMock
+    ) -> None:
+        issues = [
+            {
+                "group_id": 1,
+                "short_id": "P-1",
+                "project_id": 2,
+                "title": "Error",
+                "culprit": None,
+                "times_seen": 1,
+                "first_seen": "2020-01-01T00:00:00+00:00",
+                "priority": None,
+            }
+        ]
+        fetch_issues.return_value = issues
         # Add sva for seer request
         with outbox_runner():
             account = self.create_service_account(
@@ -1926,7 +1933,7 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert run.extras["snapshot"]["inputs"] == {"source": "manual", "user_id": self.user.id}
         # The workflow starts as the automation's service account, not the caller.
         post.assert_called_once()
-        assert post.call_args.kwargs["data"]["input"] == issue
+        assert post.call_args.kwargs["data"]["input"] == {"issues": issues}
         assert post.call_args.kwargs["user"].service_account_id == account.id
         assert post.call_args.kwargs["auth"].entity_id == account.id
 
@@ -2116,6 +2123,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert swapped.data["monitorIds"] == [error_monitor.id]
         assert swapped.data["projects"] == [other_project.id]
 
+    @freeze_time("2024-03-08 12:00:00")
     def test_creates_config_with_defaults(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
@@ -2128,7 +2136,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data == {
             "id": str(config.id),
             "strategy": "scheduled_investigation",
-            "enabled": False,
+            "enabled": True,
             "version": 1,
             "projects": [],
             "projectIds": [],
@@ -2147,7 +2155,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "actionSettings": PROMPT,
             "cronSchedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}],
             "triggers": None,
-            "nextFireAt": None,
+            "nextFireAt": datetime(2024, 3, 9, 10, 0, tzinfo=UTC),
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
             "name": "Seer automation",
@@ -2362,14 +2370,14 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             self.organization.slug,
             strategy="scheduled_investigation",
             actionSettings=PROMPT,
-            enabled=True,
+            enabled=False,
             environments=["production"],
             projectIds=[self.project.id, other.id, other.id],
             status_code=201,
         )
 
         config = SeerWorkflowConfig.objects.get(id=response.data["id"])
-        assert AutomationDefinition.is_enabled(config) is True
+        assert AutomationDefinition.is_enabled(config) is False
         assert response.data["environments"] == ["production"]
         assert sorted(response.data["projects"]) == sorted([self.project.id, other.id])
         assert self.selected_project_ids(config) == sorted([self.project.id, other.id])

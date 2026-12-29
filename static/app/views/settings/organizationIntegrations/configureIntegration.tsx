@@ -218,6 +218,7 @@ function IntegrationMainTab({
     provider.key === 'vercel' &&
     integration.configOrganization?.some(field => field.name === 'project_mappings');
   const usesExplicitMappingRemovals = provider.key === 'jira';
+  const canEditSettings = canManageIntegrations(organization);
   const hasSettings =
     !hasVercelProjectMappings &&
     (externalUrl || (integration.configOrganization?.length ?? 0) > 0);
@@ -356,7 +357,17 @@ function IntegrationMainTab({
             integration.configOrganization?.map(fieldConfig => (
               <BackendJsonAutoSaveForm
                 key={fieldConfig.name}
-                field={fieldConfig}
+                field={
+                  canEditSettings
+                    ? fieldConfig
+                    : {
+                        ...fieldConfig,
+                        disabled: true,
+                        disabledReason: t(
+                          'You must be an organization owner, manager or admin to change these settings.'
+                        ),
+                      }
+                }
                 initialValue={
                   integration.configData?.[fieldConfig.name] as FieldValue<
                     typeof fieldConfig
