@@ -1,0 +1,211 @@
+#!/usr/bin/env python
+# Box check of environments on triggered automations: sets them through the API, then sends
+# real errors through ingest in two environments to see which start a run. Prints PASS/FAIL.
+
+from sentry.runner import configure
+
+configure()
+
+import atexit
+import random
+import subprocess
+import sys
+import time
+from urllib.parse import urlparse
+
+from django.db.models import Max, Min
+from rest_framework.test import APIClient
+
+from sentry import features, options
+from sentry.hybridcloud.models.outbox import CellOutbox
+from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shards
+from sentry.models.group import Group
+from sentry.models.organization import Organization
+from sentry.models.project import Project
+from sentry.models.projectkey import ProjectKey
+from sentry.models.team import Team
+from sentry.seer.models.workflow import SeerWorkflowRun
+from sentry.seer.workflows.base import REQUIRED_SERVICE_ACCOUNT_SCOPES
+from sentry.users.models.user import User
+
+SCOPES = sorted(
+    {
+        "event:read",
+        "member:read",
+        "org:read",
+        "project:read",
+        "team:read",
+        *REQUIRED_SERVICE_ACCOUNT_SCOPES,
+    }
+)
+# Grouping strips hex ids from messages, so name test errors with plain words.
+WORDS = "otter maple quartz violin sunrise pumpkin lantern jigsaw kitten yogurt plywood tulip rhythm nylon".split()
+SEND = """
+import sys, sentry_sdk
+sentry_sdk.init(dsn=sys.argv[1], default_integrations=False, environment=sys.argv[3])
+scope = sentry_sdk.get_isolation_scope()
+scope.fingerprint = [sys.argv[2]]
+try:
+    raise RuntimeError(sys.argv[2])
+except RuntimeError as e:
+    sentry_sdk.capture_exception(e)
+sentry_sdk.flush(10)
+"""
+results: list[bool] = []
+created: list[str] = []
+
+
+def write(message: str) -> None:
+    sys.stdout.write(f"> {message}\n")
+    sys.stdout.flush()
+
+
+def check(label: str, actual: object, expected: object) -> None:
+    ok = actual == expected
+    results.append(ok)
+    write(
+        f"{'PASS' if ok else 'FAIL'}  {label}"
+        + ("" if ok else f"\n      got {actual!r}\n      expected {expected!r}")
+    )
+
+
+def drain() -> None:
+    bounds = CellOutbox.objects.aggregate(Min("id"), Max("id"))
+    if bounds["id__min"] is not None:
+        drain_outbox_shards(
+            outbox_identifier_low=bounds["id__min"], outbox_identifier_hi=bounds["id__max"] + 1
+        )
+
+
+def main() -> None:
+    org = Organization.objects.get(slug="sentry")
+    if not features.has("organizations:seer-automations", org):
+        sys.exit("> organizations:seer-automations is off for this org")
+
+    prefix = options.get("system.url-prefix")
+    client = APIClient(HTTP_HOST=urlparse(prefix).netloc)
+    client.force_authenticate(User.objects.filter(is_superuser=True).order_by("id").first())
+    url = f"/api/0/organizations/{org.slug}/seer/workflows/configs/"
+
+    def body(response):
+        data = response.data
+        return data["workflow"] if isinstance(data, dict) and "workflow" in data else data
+
+    def create(name: str, **fields):
+        payload = {
+            "strategy": "triggered_investigation",
+            "name": name,
+            "enabled": True,
+            "triggers": ["issue.created"],
+            "actionSettings": {"prompt": "This is a test. Reply with the word done and stop."},
+            "serviceAccount": {"scopes": SCOPES, "allProjects": True},
+            **fields,
+        }
+        response = client.post(url, payload, format="json")
+        if response.status_code < 300:
+            created.append(body(response)["id"])
+        return response
+
+    def put(config_id: str, **fields):
+        return client.put(f"{url}{config_id}/", fields, format="json")
+
+    def turn_off() -> None:
+        failed = [
+            config_id for config_id in created if put(config_id, enabled=False).status_code >= 300
+        ]
+        write(f"Turned off the automations this script created. Still on: {failed}")
+
+    atexit.register(turn_off)
+
+    team = Team.objects.filter(organization=org, status=0).order_by("id").first()
+    slug = f"envs-{random.choice(WORDS)}-{random.randrange(1000)}"
+    response = client.post(
+        f"/api/0/teams/{org.slug}/{team.slug}/projects/",
+        {"name": slug, "platform": "python"},
+        format="json",
+    )
+    if response.status_code >= 300:
+        sys.exit(f"> could not create a project: {response.status_code} {response.data}")
+    project = Project.objects.get(id=response.data["id"])
+    drain()
+    write(f"Project {project.id} {project.slug}")
+
+    write("--- API")
+    production = create(
+        "envs: production only", projectIds=[project.id], environments=["production"]
+    )
+    check("environments accepted", production.status_code // 100, 2)
+    check("environments returned", body(production).get("environments"), ["production"])
+    everywhere = create("envs: all environments", projectIds=[project.id])
+    check("no environments means all", body(everywhere).get("environments"), [])
+    rejected = create(
+        "envs: rejected",
+        projectIds=[project.id],
+        triggers=["issue.resolved"],
+        environments=["production"],
+    )
+    check("rejects environments with the resolved trigger", rejected.status_code, 400)
+    write(f"      {str(rejected.data)[:220]}")
+    staging = create("envs: all, then staging", projectIds=[project.id])
+    updated = put(body(staging)["id"], environments=["staging"])
+    check("update sets environments", body(updated).get("environments"), ["staging"])
+
+    write("--- Real errors through ingest")
+    dsn = ProjectKey.objects.filter(project=project).first().dsn_public
+    sent = ["production", "staging", "development"]
+    messages = {
+        name: f"Environment check {random.choice(WORDS)} {random.choice(WORDS)} {index}: cannot unpack"
+        for index, name in enumerate(sent)
+    }
+    for name in sent:
+        subprocess.run([sys.executable, "-c", SEND, dsn, messages[name], name], check=True)
+        write(f"Sent a new error in {name}")
+
+    groups: dict[str, Group | None] = {}
+    everywhere_id = body(everywhere)["id"]
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        for name, message in messages.items():
+            groups[name] = (
+                groups.get(name)
+                or Group.objects.filter(project=project, message__contains=message).first()
+            )
+        if all(groups.values()) and all(
+            SeerWorkflowRun.objects.filter(
+                workflow_config_id=everywhere_id, trigger_key=f"issue.created:{group.id}"
+            ).exists()
+            for group in groups.values()
+        ):
+            break
+        time.sleep(2)
+    # Give the other automations the same chance to start a run before reporting.
+    time.sleep(20)
+    if not all(groups.values()):
+        sys.exit(f"> some errors never became issues: {groups}")
+
+    def ran(response, name: str) -> bool:
+        return SeerWorkflowRun.objects.filter(
+            workflow_config_id=body(response)["id"],
+            trigger_key=f"issue.created:{groups[name].id}",
+        ).exists()
+
+    expected = {
+        "production only": (production, [True, False, False]),
+        "staging only": (staging, [False, True, False]),
+        "all environments": (everywhere, [True, True, True]),
+    }
+    for label, (response, runs) in expected.items():
+        actual = [ran(response, name) for name in sent]
+        check(f"'{label}' ran for {[n for n, r in zip(sent, runs) if r]} only", actual, runs)
+
+    base = f"{prefix}/organizations/{org.slug}"
+    for response in (production, staging, everywhere):
+        config = body(response)
+        write(f"{config['name']}: {base}/seer/automations/{config['id']}/")
+    for name, group in groups.items():
+        write(f"issue in {name}: {base}/issues/{group.id}/")
+    write(f"{sum(results)}/{len(results)} checks passed")
+
+
+if __name__ == "__main__":
+    main()
