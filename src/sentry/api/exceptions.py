@@ -11,10 +11,7 @@ from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied
 
 from sentry.models.organization import Organization
-from sentry.organizations.services.organization.model import (
-    RpcOrganization,
-    RpcOrganizationSummary,
-)
+from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 
@@ -96,23 +93,6 @@ class ParameterValidationError(SentryAPIException):
         super().__init__(message=message, context=".".join(context or []))
 
 
-def get_sso_login_url(
-    organization: Organization | RpcOrganizationSummary,
-    request: HttpRequest,
-    link_identity: bool = False,
-) -> str:
-    """
-    Pass `link_identity` for a user who can already access the organization without SSO.
-    Otherwise the login page sends them back without offering SSO.
-    """
-    login_url = reverse("sentry-auth-organization", args=[organization.slug])
-    if is_using_customer_domain(request):
-        login_url = organization.absolute_url(path=login_url)
-    if link_identity:
-        login_url = construct_link_with_query(path=login_url, query_params={"link": "1"})
-    return login_url
-
-
 class SsoRequired(SentryAPIException):
     status_code = status.HTTP_401_UNAUTHORIZED
     code = "sso-required"
@@ -126,7 +106,10 @@ class SsoRequired(SentryAPIException):
         request: HttpRequest,
         after_login_redirect: str | None = None,
     ) -> None:
-        login_url = get_sso_login_url(organization, request)
+        login_url = reverse("sentry-auth-organization", args=[organization.slug])
+        if is_using_customer_domain(request):
+            login_url = organization.absolute_url(path=login_url)
+
         if after_login_redirect:
             query_params = {REDIRECT_FIELD_NAME: after_login_redirect}
             login_url = construct_link_with_query(path=login_url, query_params=query_params)
