@@ -62,7 +62,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         ]
         assert deploys[0]["projects"] == [self.project.slug]
         [near] = releases["near"]
-        assert (near["version"], near["minutesBeforeStart"]) == ("v1", 5)
+        assert (near["version"], near["minutes_before_start"]) == ("v1", 5)
 
     def test_untagged_events_do_not_claim_other_environments_deploys(self) -> None:
         release = self.create_release(self.project, version="v1", environments=[self.production])
@@ -91,7 +91,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
 
         _, changes = self.changes.feature_flags()
 
-        assert [(c["flag"], c["incidentErrorsWithFlag"]) for c in changes] == [
+        assert [(c["flag"], c["incident_errors_with_flag"]) for c in changes] == [
             ("beta", 1),
             ("unknown", None),
         ]
@@ -104,7 +104,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
             _, [flag] = self.changes.feature_flags()
 
         assert flag["flag"] == "beta"
-        assert flag["incidentErrorsWithFlag"] is None
+        assert flag["incident_errors_with_flag"] is None
 
     def test_lookups_cannot_restart_the_read_budget(self) -> None:
         with patch("sentry.seer.anomaly_context.investigation_scope.time") as clock:

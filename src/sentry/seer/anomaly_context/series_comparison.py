@@ -4,26 +4,57 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Literal, TypedDict
 
 from sentry.anomaly_detection.contracts import Metric
 from sentry.anomaly_detection.inputs.measurements import AGGREGATES, FiringSeries
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
-from sentry.seer.anomaly_context.seer_payload import (
-    FailedComparison,
-    SeriesComparison,
-    Significance,
-)
+from sentry.seer.anomaly_context.investigation_scope import ReadFailure
 from sentry.seer.anomaly_context.snuba_measurements import (
     MinuteReading,
     MinuteReadings,
     SnubaMeasurements,
 )
-from sentry.seer.anomaly_context.window_stats import WindowStats
+from sentry.seer.anomaly_context.window_stats import EarlierBursts, WindowStats
 
+# Fewer events or samples than this can't show a change either way.
 _MIN_EVENTS = 10
 _MIN_SAMPLES = 100
+# How many standard deviations away from the expected count is a real change.
 _SIGMAS = 3
 _METRICS = {aggregate: metric for metric, aggregate in AGGREGATES.items()}
+
+
+class Significance(TypedDict):
+    passed: bool | None  # None when the readings can't tell.
+    events: float | None
+    total: float | None  # A rate's denominator.
+    expected: float | None
+    samples: float | None
+    reason: str
+
+
+class SeriesComparison(TypedDict):
+    series: FiringSeries
+    ok: Literal[True]
+    error: None
+    incident_values: list[float | None]
+    incident_mean: float | None
+    incident_peak: float | None
+    last_15m_mean: float | None
+    last_15m_samples: float | None  # Stored events behind the mean.
+    baseline_mean: float | None
+    baseline_p95: float | None
+    baseline_max: float | None
+    preceding_24h_mean: float | None
+    preceding_24h_peak: float | None
+    earlier_bursts: EarlierBursts | None
+    ratio_to_baseline_mean: float | None
+    significance: Significance
+
+
+class FailedComparison(ReadFailure):
+    series: FiringSeries
 
 
 def compare_series(
@@ -47,13 +78,11 @@ class MeasuredSeries:
     per: MinuteReadings | None = None
 
     def compare(self, windows: IncidentWindows) -> SeriesComparison:
-        points = self._complete_minutes()
-        incident = WindowStats(points, windows.incident)
-        recent = WindowStats(points, windows.recent)
-        baseline = WindowStats(points, windows.hour_before)
-        history = WindowStats(points, windows.preceding_day)
-        significance = self._significance(incident, baseline)
-        bursts = history.bursts(incident.peak)
+        readings = self.readings if self.per is None else _divide(self.readings, self.per)
+        incident = WindowStats(readings, windows.incident)
+        recent = WindowStats(readings, windows.recent)
+        baseline = WindowStats(readings, windows.hour_before)
+        history = WindowStats(readings, windows.preceding_day)
         ratio = (
             incident.mean / baseline.mean if baseline.mean and incident.mean is not None else None
         )
@@ -71,120 +100,139 @@ class MeasuredSeries:
             baseline_max=baseline.peak,
             preceding_24h_mean=history.mean,
             preceding_24h_peak=history.peak,
-            earlier_bursts=bursts,
+            earlier_bursts=history.bursts(incident.peak),
             ratio_to_baseline_mean=ratio,
-            significance=significance,
-            summary=(
-                f"Per-minute mean during the incident {_shown(incident.mean)}, peak {_shown(incident.peak)}. "
-                f"Previous hour mean {_shown(baseline.mean)}, p95 {_shown(baseline.p95)}. "
-                f"Preceding 24h mean {_shown(history.mean)}, peak {_shown(history.peak)} "
-                f"across {len(history.known)} measured minutes."
-            ),
+            significance=self._significance(incident, baseline),
         )
 
-    def _complete_minutes(self) -> MinuteReadings:
-        """Use the same usable minutes for the displayed rate and its expected event count."""
-        points = {}
-        for at, reading in self.readings.items():
-            if reading.incomplete:
-                continue
-            if self.per is None:
-                points[at] = reading
-                continue
-            per = self.per.get(at)
-            if per is None or per.incomplete or not per.value or reading.value is None:
-                points[at] = MinuteReading(None, None)
-            else:
-                points[at] = MinuteReading(reading.value / per.value, per.samples)
-        return points
-
     def _significance(self, incident: WindowStats, baseline: WindowStats) -> Significance:
-        """Check the change against chance. For latency, only check the sample size."""
-        if not incident.known:
+        """Choose how to check whether the change could be random variation."""
+        if not incident.values:
             return _unknown("no complete incident buckets with usable data")
         metric = _METRICS[self.series["aggregate"]]
         if metric == Metric.FAILURE_RATE:
             return _unknown("failure_rate() does not report observed failure counts")
-        if not metric.is_count:
-            if self.per is not None:
-                return _unknown("the rate numerator is not a count")
-            if incident.samples is None:
-                return _unknown("the sample count was not reported")
-            passed = incident.samples >= _MIN_SAMPLES
-            too_few = "" if passed else f", under {_MIN_SAMPLES}: too few to tell"
-            return Significance(
-                passed=passed,
-                events=None,
-                total=None,
-                expected=None,
-                samples=incident.samples,
-                reason=f"{incident.samples:g} samples in the incident{too_few}",
-            )
-        if not baseline.known:
-            return _unknown("no complete previous-hour buckets to compare with")
+        if metric.is_count:
+            return self._count_significance(incident, baseline)
+        if self.per is not None:
+            return _unknown("the rate numerator is not a count")
+        return _latency_significance(incident)
 
-        # Scale to equal time, or to equal traffic for a rate.
-        events = sum(self.readings[at].value or 0 for at in incident.known)
-        before = sum(self.readings[at].value or 0 for at in baseline.known)
+    def _count_significance(self, incident: WindowStats, baseline: WindowStats) -> Significance:
+        """Compare the incident's events with the number the previous hour predicts.
+
+        60 errors in the previous hour predict 10 for a ten-minute incident. A rate goes by
+        traffic instead: 60 errors in 600 requests predict 10 for an incident with 100 requests.
+        """
+        if not baseline.values:
+            return _unknown("no complete previous-hour buckets to compare with")
+        events = _events(self.readings, incident)
+        events_before = _events(self.readings, baseline)
         total = None
         if self.per is None:
-            expected = before * len(incident.known) / len(baseline.known)
+            expected = events_before * len(incident.values) / len(baseline.values)
+        elif not _METRICS[self.series["per"]["aggregate"]].is_count:
+            return _unknown("the rate denominator is not a count")
         else:
-            if not _METRICS[self.series["per"]["aggregate"]].is_count:
-                return _unknown("the rate denominator is not a count")
-            total = sum(self.per[at].value or 0 for at in incident.known)
-            expected = before * total / sum(self.per[at].value or 0 for at in baseline.known)
+            total = _events(self.per, incident)
+            expected = events_before * total / _events(self.per, baseline)
 
         samples = None
         stored_share = 1.0
-        if self.series["dataset"] == "spans" and metric != Metric.COUNT_SAMPLE:
-            # Use the lower sampling fraction, so a sampling change can't look like a spike.
-            if any(
-                self.readings[at].value and self.readings[at].samples is None
-                for at in (*incident.known, *baseline.known)
-            ):
+        if self._is_extrapolated:
+            samples = _samples(self.readings, incident)
+            samples_before = _samples(self.readings, baseline)
+            if samples is None or samples_before is None:
                 return _unknown(
                     "the span count may be extrapolated and its sample count was not reported"
                 )
-            samples = sum(self.readings[at].samples or 0 for at in incident.known)
-            samples_before = sum(self.readings[at].samples or 0 for at in baseline.known)
+            # Use the lower share for both, so a sampling change can't look like a spike.
             stored_share = min(
-                1.0, samples / events if events else 1.0, samples_before / before if before else 1.0
+                1.0,
+                samples / events if events else 1.0,
+                samples_before / events_before if events_before else 1.0,
             )
-        return _count_significance(events, expected, total, samples, stored_share)
+
+        outcome, passed = _judge_change(events * stored_share, expected * stored_share)
+        of_total = "" if total is None else f" out of {total:g}"
+        stored = "" if samples is None else f" (estimated from {samples:g} stored spans)"
+        return Significance(
+            passed=passed,
+            events=events,
+            total=total,
+            expected=expected,
+            samples=samples,
+            reason=f"{events:g} events{of_total}{stored}, {expected:.1f} expected from the "
+            f"previous hour: {outcome}",
+        )
+
+    @property
+    def _is_extrapolated(self) -> bool:
+        """Whether Sentry stores a sample of the events and estimates the full count."""
+        return (
+            self.series["dataset"] == "spans"
+            and _METRICS[self.series["aggregate"]] != Metric.COUNT_SAMPLE
+        )
 
 
-def _count_significance(
-    events: float, expected: float, total: float | None, samples: float | None, stored_share: float
-) -> Significance:
-    stored_events = events * stored_share
-    stored_expected = expected * stored_share
-    chance = _SIGMAS * math.sqrt(stored_expected)
-    if events >= expected:
-        evidence = events if samples is None else min(events, samples)
-        unit = "events" if samples is None else "observed events"
-        moved = stored_events > stored_expected + chance
-        outcome = "more than chance"
-    else:
-        evidence, unit = stored_expected, "expected observations"
-        moved = stored_events < stored_expected - chance
-        outcome = "fewer than chance explains"
-    enough = evidence >= _MIN_EVENTS
-    if not enough:
-        outcome = f"under {_MIN_EVENTS} {unit}, too few to tell"
-    elif not moved:
-        outcome = "within what the previous hour explains"
+def _divide(readings: MinuteReadings, per: MinuteReadings) -> MinuteReadings:
+    """Turn counts into a rate for each minute.
 
-    of_total = "" if total is None else f" over a total of {total:g}"
-    observed = "" if samples is None else f" ({samples:g} observed samples in the incident)"
+    6 errors in a minute with 300 requests is 0.02. A minute without requests has no rate.
+    """
+    rates = {}
+    for at, reading in readings.items():
+        requests = per.get(at)
+        if requests is None or requests.incomplete or not requests.value or reading.value is None:
+            rates[at] = MinuteReading(None, None, reading.incomplete)
+        else:
+            rates[at] = MinuteReading(
+                reading.value / requests.value, requests.samples, reading.incomplete
+            )
+    return rates
+
+
+def _events(readings: MinuteReadings, window: WindowStats) -> float:
+    """Count events only in the minutes the window has a value for."""
+    return sum(readings[at].value or 0 for at in window.values)
+
+
+def _samples(readings: MinuteReadings, window: WindowStats) -> float | None:
+    total = 0.0
+    for at in window.values:
+        value, samples, _ = readings[at]
+        if value and samples is None:
+            return None
+        total += samples or 0
+    return total
+
+
+def _judge_change(events: float, expected: float) -> tuple[str, bool]:
+    """Counts vary by about the square root of what's expected, even when nothing changed.
+
+    With 25 expected, that's 5. A real change is more than three times that away: over 40 or
+    under 10.
+    """
+    if max(events, expected) < _MIN_EVENTS:
+        return f"fewer than {_MIN_EVENTS} stored events, too few to tell", False
+    if abs(events - expected) <= _SIGMAS * math.sqrt(expected):
+        return "within normal variation", False
+    return ("a real increase" if events > expected else "a real drop"), True
+
+
+def _latency_significance(incident: WindowStats) -> Significance:
+    """Only check that there are enough samples to trust the percentile."""
+    if incident.samples is None:
+        return _unknown("the sample count was not reported")
+    passed = incident.samples >= _MIN_SAMPLES
+    too_few = "" if passed else f", under {_MIN_SAMPLES}: too few to tell"
     return Significance(
-        passed=enough and moved,
-        events=events,
-        total=total,
-        expected=expected,
-        samples=samples,
-        reason=f"{events:g} events{of_total} against {expected:.1f} expected from the previous "
-        f"hour{observed}: {outcome}",
+        passed=passed,
+        events=None,
+        total=None,
+        expected=None,
+        samples=incident.samples,
+        reason=f"{incident.samples:g} samples in the incident{too_few}",
     )
 
 
@@ -192,7 +240,3 @@ def _unknown(reason: str) -> Significance:
     return Significance(
         passed=None, events=None, total=None, expected=None, samples=None, reason=reason
     )
-
-
-def _shown(value: float | None) -> str:
-    return f"{value:.3g}" if value is not None else "unknown"

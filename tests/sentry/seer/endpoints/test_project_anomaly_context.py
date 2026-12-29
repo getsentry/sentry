@@ -113,7 +113,7 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
         [row] = response.data["series"]
         assert row["incident_values"] == [0.5, None]
         [split] = response.data["breakdowns"]
-        assert {r["value"]: r["incidentShare"] for r in split["rows"]} == {
+        assert {r["value"]: r["incident_share"] for r in split["rows"]} == {
             endpoint: 0.5,
             "other": 0.5,
         }

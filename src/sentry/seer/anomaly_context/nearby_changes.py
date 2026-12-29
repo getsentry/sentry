@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal, TypedDict
 
 from django.db.models import Max, Q, prefetch_related_objects
 
@@ -22,19 +23,7 @@ from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
 from sentry.models.release import Release, ReleaseStatus
 from sentry.models.releases.release_project import ReleaseProject
-from sentry.seer.anomaly_context.incident_windows import iso
-from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
-from sentry.seer.anomaly_context.seer_payload import (
-    FailedLookup,
-    FlagChange,
-    Lookup,
-    LookupName,
-    LookupResult,
-    NearbyDeploy,
-    NearbyRelease,
-    NearbyReleases,
-    NewIssue,
-)
+from sentry.seer.anomaly_context.investigation_scope import InvestigationScope, ReadFailure
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.referrer import Referrer
 
@@ -45,6 +34,62 @@ _RELEASES_SHOWN = 10
 _FLAG_CHANGES_SHOWN = 20
 _NEW_ISSUES = 10
 _NAMED_IN_SUMMARY = 3
+
+
+class NearbyDeploy(TypedDict):
+    release: str
+    environment: str | None
+    at: datetime
+    minutes_before_start: float
+    projects: list[str]
+
+
+class NearbyRelease(TypedDict):
+    version: str
+    at: datetime
+    deploys: int
+    minutes_before_start: float
+
+
+class NearbyReleases(TypedDict):
+    near: list[NearbyRelease]
+    latest: str | None
+
+
+class FlagChange(TypedDict):
+    flag: str
+    action: str
+    at: datetime
+    by: str | None
+    incident_errors_with_flag: int | None
+
+
+class NewIssue(TypedDict):
+    id: str
+    short_id: str | None
+    title: str
+    culprit: str | None
+    first_seen: datetime | None
+    count: str
+    user_count: int
+
+
+type LookupName = Literal["deploys", "releases", "feature_flags", "new_issues"]
+type LookupResult = (
+    Sequence[NearbyDeploy] | NearbyReleases | Sequence[FlagChange] | Sequence[NewIssue]
+)
+
+
+class Lookup(TypedDict):
+    name: LookupName
+    ok: Literal[True]
+    summary: str
+    error: None
+    result: LookupResult
+
+
+class FailedLookup(ReadFailure):
+    name: LookupName
 
 
 @dataclass(frozen=True)
@@ -102,8 +147,8 @@ class NearbyChanges:
             nearby = NearbyDeploy(
                 release=version,
                 environment=name,
-                at=iso(finished),
-                minutesBeforeStart=self._minutes_before(finished),
+                at=finished,
+                minutes_before_start=self._minutes_before(finished),
                 projects=[project.slug],
             )
             if name == environment:
@@ -158,16 +203,16 @@ class NearbyChanges:
         near = [
             NearbyRelease(
                 version=release.version,
-                at=iso(when),
+                at=when,
                 deploys=release.total_deploys or 0,
-                minutesBeforeStart=self._minutes_before(when),
+                minutes_before_start=self._minutes_before(when),
             )
             for when, release in shipped
         ]
         latest = releases[0].version if releases else None
         summary = (
             _listed(
-                [f"{r['version']} at {r['at']} ({_when(r['minutesBeforeStart'])})" for r in near]
+                [f"{r['version']} at {r['at']} ({_when(r['minutes_before_start'])})" for r in near]
             )
             or f"No release from 3h before the start (latest: {latest})"
         )
@@ -191,13 +236,13 @@ class NearbyChanges:
             FlagChange(
                 flag=log.flag,
                 action=ActionEnum.to_string(log.action),
-                at=iso(log.created_at),
+                at=log.created_at,
                 by=log.created_by,
-                incidentErrorsWithFlag=counts.get(log.flag),
+                incident_errors_with_flag=counts.get(log.flag),
             )
             for log in matching
         ]
-        changes.sort(key=lambda change: -(change["incidentErrorsWithFlag"] or 0))
+        changes.sort(key=lambda change: -(change["incident_errors_with_flag"] or 0))
         summary = (
             _listed([_describe_flag_change(change) for change in changes])
             or "No matching feature flag changes from 3h before the start"
@@ -259,12 +304,12 @@ class NearbyChanges:
         issues = [
             NewIssue(
                 id=issue["id"],
-                shortId=group.qualified_short_id,
+                short_id=group.qualified_short_id,
                 title=group.title,
                 culprit=group.culprit or None,
-                firstSeen=iso(seen) if (seen := issue["firstSeen"]) is not None else None,
+                first_seen=issue["firstSeen"],
                 count=issue["count"],
-                userCount=issue["userCount"],
+                user_count=issue["userCount"],
             )
             for group, issue in zip(
                 groups, serialize(groups, user=None, serializer=stats), strict=True
@@ -272,8 +317,8 @@ class NearbyChanges:
         ]
         summary = _listed(
             [
-                f"{issue['shortId']} '{issue['title']}' first seen {issue['firstSeen']} "
-                f"({issue['count']} events, {issue['userCount']} users)"
+                f"{issue['short_id']} '{issue['title']}' first seen {issue['first_seen']} "
+                f"({issue['count']} events, {issue['user_count']} users)"
                 for issue in issues
             ]
         )
@@ -305,11 +350,11 @@ def _when(minutes_before: float) -> str:
 def _describe_deploy(deploy: NearbyDeploy) -> str:
     return (
         f"{deploy['release']} to {deploy['environment']} at {deploy['at']} "
-        f"({_when(deploy['minutesBeforeStart'])})"
+        f"({_when(deploy['minutes_before_start'])})"
     )
 
 
 def _describe_flag_change(change: FlagChange) -> str:
-    errors = change["incidentErrorsWithFlag"]
+    errors = change["incident_errors_with_flag"]
     where = "not known whether" if errors is None else str(errors)
     return f"{change['flag']} {change['action']} at {change['at']} ({where} incident errors evaluated it)"
