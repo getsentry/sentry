@@ -1044,6 +1044,51 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
         assert task.status == OnboardingTaskStatus.COMPLETE
         assert task.project_id is None
 
+    def test_create_with_all_projects_detector_records_no_project(self) -> None:
+        detectors = [
+            self.create_detector(project=self.project),
+            ensure_default_all_projects_detector(self.organization.id),
+        ]
+
+        self.get_success_response(
+            self.organization.slug,
+            raw_data={**self.valid_workflow, "detectorIds": [d.id for d in detectors]},
+        )
+
+        task = OrganizationOnboardingTask.objects.get(
+            organization=self.organization, task=OnboardingTask.ALERT_RULE
+        )
+        assert task.status == OnboardingTaskStatus.COMPLETE
+        assert task.project_id is None
+
+    def test_create_with_only_metric_detectors_skips_alert_onboarding_task(self) -> None:
+        metric_detector = self.create_detector(project=self.project, type=MetricIssue.slug)
+
+        self.get_success_response(
+            self.organization.slug,
+            raw_data={**self.valid_workflow, "detectorIds": [metric_detector.id]},
+        )
+
+        assert not OrganizationOnboardingTask.objects.filter(
+            organization=self.organization, task=OnboardingTask.ALERT_RULE
+        ).exists()
+
+    def test_create_with_metric_and_issue_detectors_completes_alert_onboarding_task(self) -> None:
+        detectors = [
+            self.create_detector(project=self.project, type=MetricIssue.slug),
+            self.create_detector(project=self.project, type=ErrorGroupType.slug),
+        ]
+
+        self.get_success_response(
+            self.organization.slug,
+            raw_data={**self.valid_workflow, "detectorIds": [d.id for d in detectors]},
+        )
+
+        task = OrganizationOnboardingTask.objects.get(
+            organization=self.organization, task=OnboardingTask.ALERT_RULE
+        )
+        assert task.status == OnboardingTaskStatus.COMPLETE
+
     def test_create_detached_completes_alert_onboarding_task(self) -> None:
         self.get_success_response(self.organization.slug, raw_data=self.valid_workflow)
 

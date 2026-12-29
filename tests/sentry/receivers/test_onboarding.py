@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
 from django.utils import timezone
 
 from sentry import onboarding_tasks
@@ -889,6 +890,38 @@ class OrganizationOnboardingTaskTest(TestCase):
         assert not OrganizationOnboardingTask.objects.filter(
             organization=second_organization, task=OnboardingTask.ALERT_RULE
         ).exists()
+
+    def test_default_alert_is_attributed_to_project_creator(self) -> None:
+        creator = self.create_user()
+        organization = self.create_organization(owner=self.user)
+        project = self.create_project(organization=organization)
+        project_created.send(project=project, user=creator, sender=None)
+
+        task = OrganizationOnboardingTask.objects.get(
+            organization=organization, task=OnboardingTask.ALERT_RULE
+        )
+        assert task.user_id == creator.id
+
+    def test_default_alert_is_attributed_to_project_creator_id(self) -> None:
+        creator = self.create_user()
+        organization = self.create_organization(owner=self.user)
+        project = self.create_project(organization=organization)
+        project_created.send(project=project, user_id=creator.id, sender=None)
+
+        task = OrganizationOnboardingTask.objects.get(
+            organization=organization, task=OnboardingTask.ALERT_RULE
+        )
+        assert task.user_id == creator.id
+
+    def test_default_alert_without_creator_is_attributed_to_owner(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        project = self.create_project(organization=organization)
+        project_created.send(project=project, user=AnonymousUser(), sender=None)
+
+        task = OrganizationOnboardingTask.objects.get(
+            organization=organization, task=OnboardingTask.ALERT_RULE
+        )
+        assert task.user_id == self.user.id
 
     @patch("sentry.analytics.record", wraps=record)
     def test_new_onboarding_complete(self, record_analytics: MagicMock) -> None:

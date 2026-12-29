@@ -82,10 +82,15 @@ from sentry.workflow_engine.endpoints.validators.utils import (
     should_include_all_projects_detector_workflows,
     should_include_all_projects_detector_workflows_or_raise,
 )
-from sentry.workflow_engine.models import DetectorWorkflow, Workflow
+from sentry.workflow_engine.models import Detector, DetectorWorkflow, Workflow
 from sentry.workflow_engine.models.workflow_fire_history import WorkflowFireHistory
 from sentry.workflow_engine.processors.detector import get_all_projects_detector
-from sentry.workflow_engine.types import DetectorId, WorkflowEngineAPIOperation, WorkflowType
+from sentry.workflow_engine.types import (
+    DetectorId,
+    DetectorType,
+    WorkflowEngineAPIOperation,
+    WorkflowType,
+)
 
 # Maps API field name to database field name, with synthetic aggregate fields keeping
 # to our field naming scheme for consistency.
@@ -457,17 +462,23 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
         workflow = validator.create(validator.validated_data)
 
         if workflow.type == WorkflowType.ALERT:
-            # An alert can be connected to any number of projects, but the signal takes at most one
-            projects = Project.objects.filter(
-                detector__detectorworkflow__workflow=workflow
-            ).distinct()[:2]
+            detectors = list(
+                Detector.objects.filter(detectorworkflow__workflow=workflow)
+                .values_list("type", "project_id")
+                .distinct()
+            )
+            detector_types = {detector_type for detector_type, _ in detectors}
+            # The signal takes at most one project. The all-projects monitor has a null project_id,
+            # so connecting it along with one project's monitor counts as more than one.
+            project_ids = {project_id for _, project_id in detectors}
+            project_id = project_ids.pop() if len(project_ids) == 1 else None
             alert_rule_created.send_robust(
                 sender=type(self),
                 user=acting_user(request.user),
                 organization=organization,
-                project=projects[0] if len(projects) == 1 else None,
+                project=Project.objects.get_from_cache(id=project_id) if project_id else None,
                 rule_id=workflow.id,
-                rule_type="issue",
+                rule_type="metric" if detector_types == {DetectorType.METRIC_ISSUE} else "issue",
                 is_api_token=request.auth is not None,
             )
 
