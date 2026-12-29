@@ -8,12 +8,6 @@ import {Tabs} from '@sentry/scraps/tabs';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {t} from 'sentry/locale';
-import {
-  EXPLORE_AGENTS_SUB_PATH,
-  CONVERSATIONS_DETAIL_SUB_PATH,
-} from 'sentry/utils/url/conversationPathnames';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   ConversationLeftPanel,
@@ -34,6 +28,7 @@ import {useConversationSelection} from 'sentry/views/explore/conversations/hooks
 import {getConversationDisplayId} from 'sentry/views/explore/conversations/utils/conversationDisplayId';
 import type {MessageBubble} from 'sentry/views/explore/conversations/utils/conversationMessages';
 import {getTimeBoundsFromNodes} from 'sentry/views/explore/conversations/utils/timeBounds';
+import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 import {getStringAttr} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 import {SpanFields} from 'sentry/views/insights/types';
@@ -77,14 +72,18 @@ function TraceAiConversationsContent({
   const activeConversationId = conversationIds.includes(selectedConversationId)
     ? selectedConversationId
     : (conversationIds[0] ?? '');
-  const activeTimelineConversationId =
-    !showAllAiSpans && conversationIds.includes(selectedConversationId)
-      ? activeConversationId
-      : null;
+  const isSingleConversationTrace =
+    conversationIds.length === 1 &&
+    allAiNodes.every(node => getStringAttr(node, SpanFields.GEN_AI_CONVERSATION_ID));
+  const isTimelineScoped =
+    isSingleConversationTrace ||
+    (!showAllAiSpans && conversationIds.includes(selectedConversationId));
+  const activeTimelineConversationId = isTimelineScoped ? activeConversationId : null;
   const isConversationScoped =
     activeSubTab === 'transcript'
       ? Boolean(activeConversationId)
       : Boolean(activeTimelineConversationId);
+  const isSelectDisabled = activeSubTab === 'transcript' && conversationIds.length === 1;
 
   const handleTabChange = (key: SubTab) => {
     setActiveSubTab(key);
@@ -154,19 +153,16 @@ function TraceAiConversationsContent({
   const timelineOptions = [{value: 0, label: t('All AI spans')}, ...conversationOptions];
 
   const conversationUrl = isConversationScoped
-    ? normalizeUrl(
-        `/organizations/${organization.slug}/explore/${EXPLORE_AGENTS_SUB_PATH}/${CONVERSATIONS_DETAIL_SUB_PATH}/${encodeURIComponent(activeConversationId)}/?${qs.stringify(
-          {
-            referrer: 'trace-view',
-            ...(selection && activeSubTab === 'transcript'
-              ? {
-                  ...selection,
-                  detailTab: selection.message && MESSAGE_DETAIL_TAB[selection.message],
-                }
-              : {}),
-          }
-        )}`
-      )
+    ? getConversationDetailUrl(organization.slug, {
+        conversationId: activeConversationId,
+        referrer: 'trace-view',
+        ...(selection && activeSubTab === 'transcript'
+          ? {
+              ...selection,
+              detailTab: selection.message && MESSAGE_DETAIL_TAB[selection.message],
+            }
+          : {}),
+      })
     : null;
 
   return (
@@ -191,11 +187,10 @@ function TraceAiConversationsContent({
                     borderBottomColor="primary"
                   >
                     <Flex align="center" gap="md" minWidth="0" flex="1">
-                      {(activeSubTab === 'timeline'
-                        ? conversationIds.length > 0
-                        : conversationIds.length > 1) && (
+                      {conversationIds.length > 0 && !isSingleConversationTrace && (
                         <CompactSelect<string | number>
                           size="xs"
+                          disabled={isSelectDisabled}
                           value={
                             activeSubTab === 'timeline'
                               ? (activeTimelineConversationId ?? 0)
@@ -226,6 +221,13 @@ function TraceAiConversationsContent({
                                   ? t('Scope')
                                   : t('Conversation')
                               }
+                              tooltipProps={{
+                                title: isSelectDisabled
+                                  ? t(
+                                      'This trace has only one conversation. AI spans outside it are shown in the Timeline.'
+                                    )
+                                  : undefined,
+                              }}
                             />
                           )}
                         />

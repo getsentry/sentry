@@ -21,6 +21,16 @@ export const setUpPlanButtonAnalytics = {
   analyticsEventName: 'Checkout Success: Set Up Plan Clicked',
 };
 
+export const editPlanButtonAnalytics = {
+  analyticsEventKey: 'checkout_success.edit_plan_clicked',
+  analyticsEventName: 'Checkout Success: Edit Plan Clicked',
+};
+
+export const giveFeedbackButtonAnalytics = {
+  analyticsEventKey: 'checkout_success.give_feedback_clicked',
+  analyticsEventName: 'Checkout Success: Give Feedback Clicked',
+};
+
 export const manageSubscriptionButtonAnalytics = {
   analyticsEventKey: 'post_payment_setup.manage_subscription_clicked',
   analyticsEventName: 'Post Payment Setup: Manage Subscription Clicked',

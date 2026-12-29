@@ -1,12 +1,12 @@
 import contextlib
-import hashlib
 import logging
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from django.db.models import Q
-from redis.exceptions import RedisError
+import sentry_sdk
+from django.conf import settings
+from django.db.models import F, Q, QuerySet
 from taskbroker_client.retry import Retry
 
 from sentry.ai_monitoring.conversation_titles import (
@@ -17,14 +17,24 @@ from sentry.ai_monitoring.conversation_titles import (
     first_user_message_from_span,
     generate_conversation_title,
 )
+from sentry.ai_monitoring.grouptype import DeprecatedAIModelGroupType
+from sentry.ai_monitoring.model_deprecation_detection import (
+    MAX_MODEL_CALL_ROWS,
+    find_ai_model_calls,
+    find_deprecated_model_usages,
+    send_deprecated_model_occurrence,
+)
+from sentry.ai_monitoring.model_deprecations import get_deprecations, refresh_deprecations
 from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.constants import ObjectStatus
+from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import ai_agent_monitoring_tasks
 from sentry.utils import metrics
-from sentry.utils.redis import redis_clusters
+from sentry.utils.cursored_scheduler import CursoredScheduler
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -34,31 +44,8 @@ from sentry.viewer_context import (
 )
 
 CONVERSATION_TITLE_ROLLOUT_RATE_OPTION = "ai-monitoring.conversation-title-generation.rollout-rate"
-FIRST_MESSAGE_REPEAT_WINDOW_SECONDS = 24 * 60 * 60
 
 logger = logging.getLogger(__name__)
-
-
-def _record_first_message_repeat(organization_id: int, first_user_message: str) -> None:
-    """Count how often an org's first user message repeats, to size a title cache keyed on it."""
-    digest = hashlib.sha256(first_user_message.encode()).hexdigest()
-    key = f"ai-monitoring:conversation-title:first-message:{organization_id}:{digest}"
-    try:
-        is_new = redis_clusters.get("default").set(
-            key, 1, ex=FIRST_MESSAGE_REPEAT_WINDOW_SECONDS, nx=True
-        )
-    except RedisError:
-        # A failure here must not fail the task, because a retry would call Seer again.
-        logger.warning(
-            "ai_monitoring.conversation_title.repeat_check_failed",
-            extra={"organization_id": organization_id},
-            exc_info=True,
-        )
-        return
-    metrics.incr(
-        "ai_monitoring.conversation_title.first_message",
-        tags={"repeat": "false" if is_new else "true"},
-    )
 
 
 def _is_earliest(source_ts: datetime) -> Q:
@@ -114,7 +101,6 @@ def generate_ai_conversation_title(
         metrics.incr("ai_monitoring.conversation_title.skip", tags={"reason": "later_or_equal_ts"})
         return
 
-    _record_first_message_repeat(organization.id, first_user_message)
     title = generate_conversation_title(first_user_message, organization)
 
     _, created = AIConversationMetadata.objects.get_or_create(
@@ -181,3 +167,94 @@ def spawn_conversation_title_generation(
                 source_timestamp=source_timestamp,
             )
             metrics.incr("ai_monitoring.conversation_title.enqueued")
+
+
+def _agent_projects() -> QuerySet[Project]:
+    return Project.objects.filter(
+        status=ObjectStatus.ACTIVE,
+        flags=F("flags").bitor(Project.flags.has_insights_agent_monitoring),
+    )
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
+    namespace=ai_agent_monitoring_tasks,
+    processing_deadline_duration=60,
+    retry=Retry(times=4, delay=10 * 60, on=(Exception,)),
+    silo_mode=SiloMode.CELL,
+)
+def fetch_deprecated_ai_models() -> None:
+    if settings.SENTRY_AIR_GAP:
+        return
+
+    count = refresh_deprecations(datetime.now(UTC).date())
+    if not count:
+        # Retrying soon rarely helps, and the cached list lasts until tomorrow's fetch.
+        sentry_sdk.capture_message("LiteLLM's deprecated models list is empty", level="warning")
+        return
+    logger.info("ai_model_deprecations.fetch", extra={"result": "success", "count": count})
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.schedule_deprecated_ai_model_detection",
+    namespace=ai_agent_monitoring_tasks,
+    expires=60,
+    processing_deadline_duration=60,
+    silo_mode=SiloMode.CELL,
+)
+def schedule_deprecated_ai_model_detection() -> None:
+    if not get_deprecations(datetime.now(UTC).date()):
+        return
+
+    CursoredScheduler(
+        name="deprecated_ai_model_detection",
+        schedule_key="deprecated-ai-model-detection-schedule",
+        queryset=Organization.objects.filter(
+            status=OrganizationStatus.ACTIVE,
+            id__in=_agent_projects().values("organization_id"),
+        ),
+        task=detect_deprecated_ai_models_for_organization,
+        cycle_duration=timedelta(days=1),
+    ).tick()
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.detect_deprecated_ai_models_for_organization",
+    namespace=ai_agent_monitoring_tasks,
+    processing_deadline_duration=120,
+    silo_mode=SiloMode.CELL,
+)
+def detect_deprecated_ai_models_for_organization(organization_id: int) -> None:
+    try:
+        organization = Organization.objects.get_from_cache(id=organization_id)
+    except Organization.DoesNotExist:
+        return
+    if organization.status != OrganizationStatus.ACTIVE:
+        return
+    if not DeprecatedAIModelGroupType.allow_ingest(organization):
+        return
+
+    now = datetime.now(UTC)
+    deprecations = get_deprecations(now.date())
+    if not deprecations:
+        return
+
+    projects = list(_agent_projects().filter(organization_id=organization.id))
+    if not projects:
+        return
+
+    rows = find_ai_model_calls(projects, now)
+    usages = find_deprecated_model_usages(rows, projects, deprecations)
+    for usage in usages:
+        send_deprecated_model_occurrence(usage, now)
+    if usages:
+        logger.info(
+            "ai_model_deprecations.detection",
+            extra={"organization_id": organization.id, "occurrences": len(usages)},
+        )
+
+    if len(rows) >= MAX_MODEL_CALL_ROWS:
+        logger.warning(
+            "ai_model_deprecations.detection.too_many_models",
+            extra={"organization_id": organization.id},
+        )

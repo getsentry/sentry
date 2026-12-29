@@ -384,25 +384,17 @@ function Chart({
     yAxisCount: visualizes.length,
   });
 
-  const {
-    droppedData,
-    annotationCounts,
-    pinnedAnnotations,
-    isAnnotationsLoading,
-    layerControl,
-    onAnnotationClick,
-    showAnomalies,
-    showConfidence,
-  } = useChartLayers({
-    anomalies: hasAnomalyDetection
-      ? {disabledReason: anomalyWindow.disabledReason}
-      : undefined,
-    dataset,
-    interval: chartInterval,
-    plottables,
-    source: 'explore',
-    enabled: !isHeatMap,
-  });
+  const {droppedData, annotations, layerControl, showAnomalies, showConfidence} =
+    useChartLayers({
+      anomalies: hasAnomalyDetection
+        ? {disabledReason: anomalyWindow.disabledReason}
+        : undefined,
+      dataset,
+      interval: chartInterval,
+      plottables,
+      source: 'explore',
+      enabled: !isHeatMap,
+    });
 
   const anomaliesResult = useAnomalies({
     // Wait for the final result, so a faster, less accurate one isn't sent to Seer
@@ -651,10 +643,7 @@ function Chart({
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}
-              annotationCounts={annotationCounts}
-              pinnedAnnotations={pinnedAnnotations}
-              isAnnotationsLoading={isAnnotationsLoading}
-              onAnnotationClick={onAnnotationClick}
+              annotations={annotations}
               showConfidence={showConfidence}
               chartXRangeSelection={
                 isAttributeBreakdown

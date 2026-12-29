@@ -3,13 +3,15 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import ClassVar
 
+from tools.api_guidelines.baseline import ApiEnforcementRepoFindings
 from tools.api_guidelines.findings import ApiEnforcementFinding, ApiEnforcementToolName
 from tools.api_guidelines.rules import ApiRule
 
 
 class ApiEnforcementTool(ABC):
     """The base class every checker whose findings the PR comment posts inherits from. Each tool
-    takes its inputs in its constructor, since what it can read depends on the job it runs in
+    takes its inputs in its constructor, since what it can read depends on the job it runs in. A
+    tool with baselined rules also records them in exceptions.json through repo_findings
     `name` the comment section it fills
     `rules` the rules its rows can have
     """
@@ -20,6 +22,12 @@ class ApiEnforcementTool(ABC):
     @abstractmethod
     def pr_findings(self) -> list[ApiEnforcementFinding]:
         """Returns the findings the PR adds"""
+
+    def repo_findings(self) -> ApiEnforcementRepoFindings:
+        """Returns its findings for exceptions.json, and what it looked at to find them. Only a tool
+        with baselined rules overrides it, which the registry tests check
+        """
+        raise NotImplementedError(f"{type(self).__name__} has no baselined rules to record")
 
     def print_findings(self, findings: list[ApiEnforcementFinding]) -> None:
         """Prints each finding to the job log, one line each

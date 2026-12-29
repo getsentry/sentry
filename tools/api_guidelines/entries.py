@@ -23,7 +23,7 @@ def merge_entries(
     """Merges the rescanned files' entries back into the rest of exceptions.json
     `new_entries` the entries built from rescanning, i.e the `--files` paths or every file with `--update`
     `old_entries` every entry in exceptions.json before this run
-    `kept_entries` the old entries for files that weren't rescanned, kept as is (empty with `--update`)
+    `kept_entries` the old entries kept as is: other sources' entries, plus with `--files` the files that weren't rescanned
     Returns every entry, sorted by path, scope, rule and key. A rescanned entry that was already
     in the file keeps its status, reason and first_seen, and takes the new count and owner. One
     that wasn't is new since the baseline, so it gets that as its reason instead of "legacy"

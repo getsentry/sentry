@@ -385,6 +385,7 @@ export function AppSizeTreemap(props: AppSizeTreemapProps) {
   };
 
   const tooltip: TooltipOption = {
+    appendToBody: true,
     trigger: 'item',
     borderWidth: 0,
     backgroundColor: theme.tokens.background.primary,

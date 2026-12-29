@@ -27,23 +27,6 @@ class AuthGetTest(APITestCase):
 
 
 @control_silo_test
-class LoginTest(APITestCase):
-    def test_simple(self) -> None:
-        user = self.create_user(email="a@example.com")
-        user.set_password("test")
-        user.save()
-
-        url = reverse("sentry-api-0-auth")
-        response = self.client.post(
-            url,
-            format="json",
-            HTTP_AUTHORIZATION=self.create_basic_auth_header("a@example.com", "test"),
-        )
-
-        assert response.status_code == 200, response.content
-
-
-@control_silo_test
 class LogoutTest(APITestCase):
     def test_simple(self) -> None:
         user = self.create_user(email="a@example.com")

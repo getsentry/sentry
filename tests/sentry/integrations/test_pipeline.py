@@ -7,12 +7,17 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.http.response import HttpResponse
 
+from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationData
 from sentry.integrations.example import AliasedIntegrationProvider, ExampleIntegrationProvider
 from sentry.integrations.gitlab.integration import GitlabIntegrationProvider
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
-from sentry.integrations.pipeline import IntegrationPipeline, ensure_integration
+from sentry.integrations.pipeline import (
+    IntegrationPipeline,
+    ensure_integration,
+    install_integration,
+)
 from sentry.integrations.types import EventLifecycleOutcome
 from sentry.models.organizationmember import OrganizationMember
 from sentry.organizations.absolute_url import generate_organization_url
@@ -21,7 +26,7 @@ from sentry.pipeline.types import PipelineStepAction
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_count_of_metric, assert_success_metric
-from sentry.testutils.cases import IntegrationTestCase
+from sentry.testutils.cases import IntegrationTestCase, TestCase
 from sentry.testutils.helpers import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of, control_silo_test
@@ -705,6 +710,61 @@ class ApiFinishPipelineTestCase(IntegrationTestCase):
 
         assert result.action == PipelineStepAction.ERROR
         assert result.data["detail"] == "Could not create the integration for this organization."
+
+
+@control_silo_test
+class InstallIntegrationTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.rpc_organization = serialize_rpc_organization(self.organization)
+
+    def test_installs_without_a_pipeline(self) -> None:
+        integration, org_integration = install_integration(
+            provider=AliasedIntegrationProvider(),
+            data={"external_id": "dummy_id-123", "name": "Name", "metadata": {"key": "value"}},
+            organization=self.rpc_organization,
+            user=self.user,
+        )
+
+        integration.refresh_from_db()
+        assert integration.provider == AliasedIntegrationProvider().integration_key
+        assert integration.name == "Name"
+        assert integration.metadata == {"key": "value"}
+        assert org_integration.organization_id == self.organization.id
+        assert org_integration.integration_id == integration.id
+
+    def test_rejects_pending_deletion(self) -> None:
+        integration = self.create_provider_integration(
+            provider="gitlab", external_id="dummy_id-123", name="Old name"
+        )
+        self.create_organization_integration(
+            organization_id=self.organization.id,
+            integration=integration,
+            status=ObjectStatus.PENDING_DELETION,
+        )
+
+        with pytest.raises(IntegrationError, match="already being removed"):
+            install_integration(
+                provider=GitlabIntegrationProvider(),
+                data={
+                    "external_id": "dummy_id-123",
+                    "name": "New name",
+                    "user_identity": {
+                        "type": "gitlab",
+                        "external_id": "AccountId",
+                        "scopes": [],
+                        "data": {},
+                    },
+                },
+                organization=self.rpc_organization,
+                user=self.user,
+            )
+
+        # The whole install is rolled back.
+        integration.refresh_from_db()
+        assert integration.name == "Old name"
+        assert not Identity.objects.filter(external_id="AccountId").exists()
 
 
 @control_silo_test

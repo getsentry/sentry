@@ -1,5 +1,6 @@
 from typing import Any, TypedDict
 
+from django.db import router, transaction
 from django.db.models import Count
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, status
@@ -9,7 +10,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectPermission
+from sentry.api.bases.project import ProjectEndpoint, ProjectPermission, ProjectSettingPermission
 from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
@@ -17,7 +18,14 @@ from sentry.api.serializers.models.project_repository import (
     ProjectRepositorySerializer,
     ProjectRepositorySerializerResponse,
 )
-from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_NOT_FOUND
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_CONFLICT,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NO_CONTENT,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.response_types import (
     DetailResponse,
@@ -26,9 +34,13 @@ from sentry.apidocs.response_types import (
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.constants import ObjectStatus
+from sentry.integrations.models.repository_project_path_config import (
+    RepositoryProjectPathConfig,
+)
 from sentry.models.project import Project
 from sentry.models.projectrepository import ProjectRepository, ProjectRepositorySource
 from sentry.models.repository import Repository
+from sentry.seer.models.project_repository import SeerProjectRepository
 from sentry.seer.scm_connect import mark_no_scm_integration
 
 
@@ -229,3 +241,73 @@ class ProjectRepoEndpoint(ProjectEndpoint):
             body,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+@extend_schema(tags=["Projects"])
+@cell_silo_endpoint
+class ProjectRepoDetailsEndpoint(ProjectEndpoint):
+    owner = ApiOwner.ISSUES
+    publish_status = {
+        "DELETE": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
+    }
+    idempotent_methods = frozenset()
+    # Whoever can link a repository (`project:write`) can also undo it.
+    permission_classes = (ProjectSettingPermission,)
+
+    @extend_schema(
+        operation_id="unlinkProjectRepository",
+        summary="Unlink a Repository from a Project",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            GlobalParams.PROJECT_ID_OR_SLUG,
+            OpenApiParameter(
+                name="repo_id",
+                location="path",
+                required=True,
+                type=int,
+                description="The ID of the linked repository.",
+            ),
+        ],
+        responses={
+            204: RESPONSE_NO_CONTENT,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+            409: RESPONSE_CONFLICT,
+        },
+    )
+    def delete(
+        self, request: Request, project: Project, repo_id: int
+    ) -> Response[None] | Response[DetailResponse]:
+        """
+        Remove the link between a project and a repository. The repository stays
+        in the organization.
+
+        Returns 409 when the link is in use: when it has code mappings or Seer
+        settings, which would be deleted with it.
+        """
+        with transaction.atomic(router.db_for_write(ProjectRepository)):
+            # The lock keeps a code mapping or Seer settings from being added
+            # between the checks and the delete, which would cascade to them.
+            try:
+                project_repo = ProjectRepository.objects.select_for_update().get(
+                    project_id=project.id, repository_id=repo_id
+                )
+            except ProjectRepository.DoesNotExist:
+                return Response(
+                    {"detail": "The repository is not linked to this project."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            if RepositoryProjectPathConfig.objects.filter(project_repository=project_repo).exists():
+                return Response(
+                    {"detail": "The link has code mappings. Delete them first."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if SeerProjectRepository.objects.filter(project_repository=project_repo).exists():
+                return Response(
+                    {"detail": "Seer has settings for this repository in the project."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            project_repo.delete()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)

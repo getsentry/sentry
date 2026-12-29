@@ -14,11 +14,13 @@ import {isEmptyTrace} from './utils';
 type UseTraceTreeParams = {
   replay: HydratedReplayRecord | null;
   trace: Pick<UseQueryResult<TraceTree.EAPTrace | undefined>, 'status' | 'data'>;
+  traceSlug: string | undefined;
   webVitalMetrics?: {data: WebVitalMetricRow[] | undefined; isPending: boolean};
 };
 
 export function useTraceTree({
   trace,
+  traceSlug,
   replay,
   webVitalMetrics,
 }: UseTraceTreeParams): TraceTree {
@@ -54,16 +56,21 @@ export function useTraceTree({
         webVitalMetrics: webVitalMetrics?.data,
       });
 
-      // Without the correction, a trace never has corrected spans, so it can't tell whether the
-      // trace needed it
-      if (
+      const clockDriftCorrectionEnabled =
         traceState.preferences.clock_drift_correction &&
-        hasClockDriftCorrectionFeature(organization)
-      ) {
-        Sentry.metrics.count('ui.trace.clock-drift-correction', 1, {
-          attributes: {corrected: newTree.clock_drift_correction_count > 0},
-        });
-      }
+        hasClockDriftCorrectionFeature(organization);
+
+      Sentry.metrics.count('ui.trace.load', 1, {
+        attributes: {
+          // The metric's own trace is the one of the Sentry UI, not the one being viewed
+          viewed_trace_id: traceSlug,
+          clock_drift_correction_enabled: clockDriftCorrectionEnabled,
+          // Drift is only detected while the correction is enabled, so leave this out otherwise
+          needs_clock_drift_correction: clockDriftCorrectionEnabled
+            ? newTree.clock_drift_correction_count > 0
+            : undefined,
+        },
+      });
 
       setTree(newTree);
       newTree.build();
@@ -75,6 +82,7 @@ export function useTraceTree({
     replay,
     trace.status,
     trace.data,
+    traceSlug,
     webVitalMetrics?.isPending,
     webVitalMetrics?.data,
   ]);

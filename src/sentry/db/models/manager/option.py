@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
+from django.core.cache import DEFAULT_CACHE_ALIAS, caches
 from django.core.signals import request_finished
 from django.db.models import Model
 
+from sentry.cache.backends.reconnectingmemcache import ReconnectingMemcache
 from sentry.db.models.manager.base import BaseManager, _local_cache
 from sentry.db.models.manager.types import M
+from sentry.utils import metrics
 from sentry.utils.cache import cache
 
 
@@ -20,6 +23,25 @@ class OptionManager(BaseManager[M]):
 
     def clear_local_cache(self, **kwargs: Any) -> None:
         self._option_cache.clear()
+
+    @staticmethod
+    def _evict_shared_cache(cache_key: str, *, scope: Literal["project", "organization"]) -> None:
+        backend = caches[DEFAULT_CACHE_ALIAS]
+        if not isinstance(backend, ReconnectingMemcache):
+            backend.delete(cache_key)
+            return
+
+        # A timeout can leave the outcome unknown even if the server deleted
+        # the key. Count raised errors too, preserving the caller's handling.
+        confirmed = False
+        try:
+            confirmed = backend.delete_confirmed(cache_key)
+        finally:
+            metrics.incr(
+                "cache.memcache.option_eviction",
+                tags={"scope": scope, "outcome": "confirmed" if confirmed else "unconfirmed"},
+                sample_rate=1.0,
+            )
 
     def reload_task_local_cache(self, instance_id: int) -> None:
         """

@@ -11,7 +11,6 @@ export interface ClassifierVisualizationProps {
 }
 
 export interface ClassifierOutput {
-  ResultCell: React.ComponentType<{classifier: TelemetryClassifier; value: number}>;
   Visualization: React.ComponentType<ClassifierVisualizationProps>;
   defaultFilter: string;
   filterOptions: Array<{label: string; value: string}>;

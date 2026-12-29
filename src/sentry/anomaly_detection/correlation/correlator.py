@@ -17,6 +17,7 @@ from sentry.anomaly_detection.contracts import (
     EpisodeKey,
     Metric,
     Minute,
+    Promotion,
     SeriesKey,
     Service,
     Signal,
@@ -46,7 +47,9 @@ AnomalyActionKind = Literal["open", "join", "localize", "urgency", "update", "re
 
 
 class FootprintSource(Protocol):
-    def footprint(self, episode: Episode, observation_end: Minute, /) -> FootprintResult: ...
+    def footprint(
+        self, episode: Episode, detected_at: Minute, observation_end: Minute, /
+    ) -> FootprintResult: ...
 
 
 @dataclass
@@ -82,6 +85,10 @@ class CorrelatorConfig:
 class MemberState:
     episode: Episode
     ratio: float
+    # When the episode became unusual: the escalation admission promoted it on, else its start.
+    onset: Minute
+    # When the episode was found unusual, by its detector or by admission's promotion.
+    detected_at: Minute
     escalated: bool = False
     closed_at: Minute | None = None
     footprint: TraceFootprint | None = None
@@ -144,6 +151,28 @@ class AnomalyAction:
     independent_count: int = 1
 
 
+def _member(
+    episode: Episode, promotion: Promotion | None = None, *, routine: bool = False
+) -> MemberState:
+    """`episode` as it opens: as its detector reported it, or as admission promoted it."""
+    if promotion is None:
+        return MemberState(
+            episode,
+            episode.open_ratio,
+            episode.start,
+            episode.detected_at or episode.start,
+            routine=routine,
+        )
+    return MemberState(
+        episode,
+        promotion.ratio,
+        promotion.unusual_since or episode.start,
+        promotion.at,
+        escalated=promotion.unusual_since is not None,
+        routine=routine,
+    )
+
+
 class Correlator:
     def __init__(
         self,
@@ -177,8 +206,18 @@ class Correlator:
     def shared(self, value: SharedDependencies) -> None:
         self.state.shared = value
 
-    def step(self, t: Minute, actions: Sequence[EpisodeAction]) -> list[AnomalyAction]:
-        """Consume detector actions in event time, including empty ticks for quiet close."""
+    def step(
+        self,
+        t: Minute,
+        actions: Sequence[EpisodeAction],
+        promotions: Mapping[EpisodeKey, Promotion] | None = None,
+    ) -> list[AnomalyAction]:
+        """Consume detector actions in event time, including empty ticks for quiet close.
+
+        `promotions` are admission's promotions of routine episodes, keyed like the "open"
+        actions that report them.
+        """
+        promotions = promotions or {}
         self._emitted, self._independent_counts = [], {}
         opened: list[MemberState] = []
         new_routine: list[Episode] = []
@@ -193,11 +232,7 @@ class Correlator:
                 new_routine.append(episode)
             elif action == "open" and owner is None:
                 self.state.routine.pop(key, None)
-                opened.append(
-                    MemberState(
-                        episode, episode.open_ratio, escalated=episode.unusual_since is not None
-                    )
-                )
+                opened.append(_member(episode, promotions.get(key)))
             elif owner is not None and action in ("open", "escalate") and owner.closed_at is None:
                 member = owner.members[key]
                 if member.closed_at is not None:
@@ -211,8 +246,9 @@ class Correlator:
                         member.ratio = episode.escalations[-1][1]
                     member.escalated = True
                 else:
-                    member.ratio = episode.open_ratio
-                    member.escalated = episode.unusual_since is not None
+                    promoted = _member(episode, promotions.get(key))
+                    member.ratio, member.escalated = promoted.ratio, promoted.escalated
+                    member.onset, member.detected_at = promoted.onset, promoted.detected_at
                 owner.last_activity = t
                 self._emit(t, owner, "update", episode)
                 self._update_anomaly(t, owner)
@@ -439,7 +475,7 @@ class Correlator:
             self._record_aliases(anomaly, member, links)
             self._emit(t, anomaly, "join", episode, best.detail)
             for other, link, other_links in candidates[1:]:
-                if linking.also_merges(episode, best, link, self.cfg.timing_only_onset_gap) or any(
+                if linking.also_merges(member, best, link, self.cfg.timing_only_onset_gap) or any(
                     identity.bridges_anomalies for identity in other_links
                 ):
                     self._merge(t, anomaly, other)
@@ -527,7 +563,7 @@ class Correlator:
                 service_of(member.episode.series_key) == service
                 and (
                     abs(member.episode.start - episode.start) <= self.cfg.tolerance
-                    or linking.worsened_near(member.episode, episode.start, self.cfg.tolerance, t)
+                    or linking.worsened_near(member, episode.start, self.cfg.tolerance, t)
                 )
                 for member in self._live_members(t, anomaly)
             ):
@@ -593,7 +629,7 @@ class Correlator:
     ) -> MemberState | None:
         if self.shared.evidence_for(routine.series_key, source.episode.series_key) is None:
             return None
-        support = MemberState(routine, routine.open_ratio, routine=True)
+        support = _member(routine, routine=True)
         link = linking.link(self, t, support, source)
         if link is None or link.kind != "shared":
             return None
@@ -617,7 +653,7 @@ class Correlator:
         *,
         alias_of: MemberState | None = None,
     ) -> MemberState:
-        member = MemberState(episode, episode.open_ratio, routine=True)
+        member = _member(episode, routine=True)
         self._add_member(anomaly, member)
         if alias_of is not None:
             self._union(anomaly, member, alias_of)
@@ -787,7 +823,7 @@ class Correlator:
         """The member's trace footprint, loaded once; also learns the call map from it."""
         if self.footprints is not None and not member.footprint_loaded:
             footprint = self.footprints.footprint(
-                member.episode, observation_minute + timedelta(minutes=1)
+                member.episode, member.detected_at, observation_minute + timedelta(minutes=1)
             )
             if footprint is FOOTPRINT_DEFERRED:
                 return None

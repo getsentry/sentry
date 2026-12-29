@@ -108,7 +108,12 @@ function NewTraceViewImpl({replay}: {replay: undefined | HydratedReplayRecord}) 
     },
     traceSlug: firstTrace?.traceSlug ?? '',
   });
-  const tree = useTraceTree({trace, replay: replay ?? null, webVitalMetrics});
+  const tree = useTraceTree({
+    trace,
+    traceSlug: firstTrace?.traceSlug,
+    replay: replay ?? null,
+    webVitalMetrics,
+  });
 
   useTraceStateAnalytics({
     trace,

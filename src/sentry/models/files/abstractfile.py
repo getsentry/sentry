@@ -379,8 +379,6 @@ class AbstractFile(Model, _Parent[BlobIndexType, BlobType]):
         This creates a file, from file blobs and returns a temp file with the
         contents.
         """
-        tf = tempfile.NamedTemporaryFile()
-
         try:
             file_blobs_qs = self._get_blobs_by_id(blob_ids=file_blob_ids)
 
@@ -393,45 +391,49 @@ class AbstractFile(Model, _Parent[BlobIndexType, BlobType]):
             logger.exception("`FileBlob` disappeared during `assemble_file`")
             raise
 
-        # Download outside of the transaction below. Large files take long
-        # enough to download that the database closes a transaction held open
-        # for the whole download (SENTRY-42W9).
-        blobs_with_offsets = []
-        offset = 0
-        new_checksum = sha1(b"")
-        for blob in file_blobs:
-            blobs_with_offsets.append((blob, offset))
-            offset += blob.size
-            with blob.getfile() as blobfile:
-                for chunk in blobfile.chunks():
-                    new_checksum.update(chunk)
-                    tf.write(chunk)
+        tf = tempfile.NamedTemporaryFile()
+        try:
+            # Download outside of the transaction below. Large files take long
+            # enough to download that the database closes a transaction held open
+            # for the whole download (SENTRY-42W9).
+            blobs_with_offsets = []
+            offset = 0
+            new_checksum = sha1(b"")
+            for blob in file_blobs:
+                blobs_with_offsets.append((blob, offset))
+                offset += blob.size
+                with blob.getfile() as blobfile:
+                    for chunk in blobfile.chunks():
+                        new_checksum.update(chunk)
+                        tf.write(chunk)
 
-        assembled_checksum = new_checksum.hexdigest()
-        if checksum != assembled_checksum:
+            assembled_checksum = new_checksum.hexdigest()
+            if checksum != assembled_checksum:
+                raise AssembleChecksumMismatch("Checksum mismatch")
+
+            # All file tables are on the same connection and this lets us
+            # bypass generics
+            with transaction.atomic(using=router.db_for_write(type(self))):
+                try:
+                    self._bulk_create_blob_indexes(blobs_with_offsets)
+                except IntegrityError:
+                    # Most likely a `ForeignKeyViolation` like `SENTRY-11P5`, because
+                    # the blob we want to link does not exist anymore
+                    logger.exception("`FileBlob` disappeared trying to link `FileBlobIndex`")
+                    raise
+
+                self.size = offset
+                self.checksum = assembled_checksum
+                self.save()
+
+            metrics.distribution("filestore.file-size", offset, unit="byte")
+
+            tf.flush()
+            tf.seek(0)
+            return tf
+        except Exception:
             tf.close()
-            raise AssembleChecksumMismatch("Checksum mismatch")
-
-        # All file tables are on the same connection and this lets us
-        # bypass generics
-        with transaction.atomic(using=router.db_for_write(type(self))):
-            try:
-                self._bulk_create_blob_indexes(blobs_with_offsets)
-            except IntegrityError:
-                # Most likely a `ForeignKeyViolation` like `SENTRY-11P5`, because
-                # the blob we want to link does not exist anymore
-                logger.exception("`FileBlob` disappeared trying to link `FileBlobIndex`")
-                raise
-
-            self.size = offset
-            self.checksum = assembled_checksum
-            self.save()
-
-        metrics.distribution("filestore.file-size", offset, unit="byte")
-
-        tf.flush()
-        tf.seek(0)
-        return tf
+            raise
 
     @traces.trace
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:

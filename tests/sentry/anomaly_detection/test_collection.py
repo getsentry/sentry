@@ -663,9 +663,9 @@ class TestTraceLookup(TestCase):
             ) as bulk,
         ):
             lookup = trace_lookup.TraceLookup(self.organization, [self.project])
-            footprint = lookup.footprint(episode, observation_end)
+            footprint = lookup.footprint(episode, START, observation_end)
             assert isinstance(footprint, TraceFootprint)
-            assert lookup.footprint(episode, observation_end) is footprint
+            assert lookup.footprint(episode, START, observation_end) is footprint
         (sample,), footprint_queries = (call.args[0] for call in bulk.call_args_list)
         queries = [sample, *footprint_queries]
         assert all(
@@ -708,7 +708,7 @@ class TestTraceLookup(TestCase):
             mock.patch.object(Spans, "run_bulk_table_queries", _bulk()) as spans,
         ):
             lookup = trace_lookup.TraceLookup(self.organization, [self.project])
-            assert lookup.footprint(episode, detected + MINUTE) is None
+            assert lookup.footprint(episode, detected, detected + MINUTE) is None
 
         errors.assert_called_once()
         snql = errors.call_args.args[1]
@@ -738,7 +738,7 @@ class TestTraceLookup(TestCase):
             mock.patch.object(Spans, "run_bulk_table_queries") as spans,
         ):
             lookup = trace_lookup.TraceLookup(self.organization, [self.project])
-            assert lookup.footprint(episode, START + MINUTE) is None
+            assert lookup.footprint(episode, START, START + MINUTE) is None
         errors.assert_called_once()
         _, snql, referrer = errors.call_args.args
         assert Condition(Column("contexts[trace.trace_id]"), Op.IS_NOT_NULL) in snql.where
@@ -755,18 +755,17 @@ class TestTraceLookup(TestCase):
             0.9,
         )
         rescored = episode.replace(confidence=0.5, actual=20)
-        detected_later = episode.replace(detected_at=START + 6 * MINUTE)
         observation_end = START + 10 * MINUTE
 
-        key = trace_lookup.footprint_key(episode, observation_end)
+        key = trace_lookup.footprint_key(episode, START, observation_end)
         assert key is not None
-        assert trace_lookup.footprint_key(rescored, observation_end) == key
+        assert trace_lookup.footprint_key(rescored, START, observation_end) == key
         # A later detection samples a longer window, so it is another lookup.
-        assert trace_lookup.footprint_key(detected_later, observation_end) != key
-        assert trace_lookup.footprint_key(episode, START - MINUTE) is None
+        assert trace_lookup.footprint_key(episode, START + 6 * MINUTE, observation_end) != key
+        assert trace_lookup.footprint_key(episode, START, START - MINUTE) is None
         # Lookups TraceLookup never runs have no key.
         dropped = episode.replace(change_type=ChangeType.DROP)
-        assert trace_lookup.footprint_key(dropped, observation_end) is None
+        assert trace_lookup.footprint_key(dropped, START, observation_end) is None
         issue = Episode(
             SeriesKey(self.project.id, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER),
             ChangeType.SPIKE,
@@ -776,15 +775,17 @@ class TestTraceLookup(TestCase):
             0.9,
             detected_at=START + MINUTE,
         )
-        assert trace_lookup.footprint_key(issue, observation_end) is None
-        assert trace_lookup.footprint_key(issue.replace(issue_ids=(1,)), observation_end)
+        assert trace_lookup.footprint_key(issue, START + MINUTE, observation_end) is None
+        assert trace_lookup.footprint_key(
+            issue.replace(issue_ids=(1,)), START + MINUTE, observation_end
+        )
         with (
             mock.patch.object(Spans, "filter_project", return_value=True),
             mock.patch.object(Spans, "run_bulk_table_queries", _bulk()) as spans,
         ):
             lookup = trace_lookup.TraceLookup(self.organization, [self.project])
-            assert lookup.footprint(episode, observation_end) is None
-            assert lookup.footprint(rescored, observation_end) is None
+            assert lookup.footprint(episode, START, observation_end) is None
+            assert lookup.footprint(rescored, START, observation_end) is None
         spans.assert_called_once()
 
     def test_exhausted_footprint_budget_does_not_cache_misses(self) -> None:
@@ -802,9 +803,9 @@ class TestTraceLookup(TestCase):
             mock.patch.object(trace_lookup, "_MAX_LOOKUPS", 1),
         ):
             lookup = trace_lookup.TraceLookup(self.organization, [self.project])
-            assert lookup.footprint(episode, START + MINUTE) is None
-            assert lookup.footprint(episode, START + 2 * MINUTE) is FOOTPRINT_DEFERRED
-            assert lookup.footprint(episode, START + MINUTE) is None
+            assert lookup.footprint(episode, START, START + MINUTE) is None
+            assert lookup.footprint(episode, START, START + 2 * MINUTE) is FOOTPRINT_DEFERRED
+            assert lookup.footprint(episode, START, START + MINUTE) is None
         spans.assert_called_once()
 
 

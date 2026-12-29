@@ -3,6 +3,7 @@ import socket
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor  # noqa: S016
 from threading import Barrier
+from unittest.mock import patch
 
 import pytest
 
@@ -115,6 +116,28 @@ def test_backends_share_a_client_only_for_same_servers_and_options() -> None:
     assert _make_cache(client_class, ignore_exc=False)._cache is not client
     assert _make_cache(client_class, "localhost:11212", ignore_exc=True)._cache is not client
     assert len(client_class.created) == 3
+
+
+@pytest.mark.parametrize("deleted", [True, False], ids=["deleted", "not_found"])
+def test_delete_confirmed_accepts_both_server_replies(deleted: bool) -> None:
+    cache = ReconnectingMemcache(
+        "localhost:11211",
+        {"KEY_PREFIX": "test", "VERSION": 7, "OPTIONS": {"default_noreply": True}},
+    )
+    (client,) = cache._cache.clients.values()
+    with patch.object(client, "delete", return_value=deleted) as delete:
+        assert cache.delete_confirmed("key") is True
+    delete.assert_called_once_with("test:7:key", noreply=False)
+
+
+def test_delete_confirmed_detects_suppressed_timeout_and_backoff() -> None:
+    cache = ReconnectingMemcache("localhost:11211", {"OPTIONS": {"ignore_exc": True}})
+    (client,) = cache._cache.clients.values()
+    with freeze_time(), patch.object(client, "delete", side_effect=TimeoutError) as delete:
+        assert cache.delete_confirmed("key") is False
+        # HashClient skips the next command until the retry timeout elapses.
+        assert cache.delete_confirmed("key") is False
+    delete.assert_called_once()
 
 
 def test_reconnects_after_age() -> None:

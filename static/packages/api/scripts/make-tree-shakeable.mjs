@@ -12,57 +12,74 @@
  *
  * Each step fails closed so generator upgrades cannot silently undo it.
  */
-import ts from "typescript";
-import { replaceOnce, update } from "../lib/generated-source.mjs";
+import {
+  isCallExpression,
+  isElementAccessExpression,
+  isFunctionLike,
+  isIdentifier,
+  isImportDeclaration,
+  isNewExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isVariableStatement,
+} from "tsrs/ast";
+import { edit, parseSource, replaceOnce, update, variables } from "../lib/generated-source.mjs";
+import { describeValibotSchemas } from "../lib/valibot-descriptions.mjs";
 
 const PURE = "/* @__PURE__ */ ";
 
 function rootIdentifier(expression) {
   while (
-    ts.isCallExpression(expression)
-    || ts.isPropertyAccessExpression(expression)
-    || ts.isElementAccessExpression(expression)
-    || ts.isParenthesizedExpression(expression)
+    isCallExpression(expression)
+    || isPropertyAccessExpression(expression)
+    || isElementAccessExpression(expression)
+    || isParenthesizedExpression(expression)
   ) {
     expression = expression.expression;
   }
-  return ts.isIdentifier(expression) ? expression.text : undefined;
+  return isIdentifier(expression) ? expression.text : undefined;
 }
 
-function annotateSchemaCalls(namespace) {
+/**
+ * Annotate the calls on `namespace`, the validator's import. `patch` returns
+ * other `edits` to make to the parsed file, and the nodes they have `replaced`.
+ */
+function annotateSchemaCalls(namespace, patch = () => ({ edits: [], replaced: new Map() })) {
   return (source, name) => {
-    const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
+    const file = parseSource(name, source);
+    const { edits, replaced } = patch(file);
     const positions = new Set();
-    const schemas = new Set(file.statements.flatMap(statement =>
-      ts.isVariableStatement(statement)
-        ? statement.declarationList.declarations.flatMap(declaration =>
-            ts.isIdentifier(declaration.name) ? [declaration.name.text] : [])
-        : []));
+    const schemas = new Set(variables(file).flatMap(({ name }) => isIdentifier(name) ? [name.text] : []));
 
     const visit = node => {
+      if (replaced.has(node)) {
+        const replacement = replaced.get(node);
+        if (replacement) visit(replacement);
+        return;
+      }
       // Calls inside callbacks do not run at import time; leave them alone.
-      if (ts.isFunctionLike(node)) return;
-      if (ts.isNewExpression(node)) {
+      if (isFunctionLike(node)) return;
+      if (isNewExpression(node)) {
         throw new Error(`${name}: unexpected top-level \`new\` expression: ${node.getText(file).slice(0, 80)}`);
       }
-      if (ts.isCallExpression(node)) {
+      if (isCallExpression(node)) {
         const root = rootIdentifier(node.expression);
         // Composite Zod request schemas reference extracted layers with
         // zOperationPath.optional() instead of repeating z.object(...).
         const optionalSchema = root && schemas.has(root)
-          && ts.isPropertyAccessExpression(node.expression)
+          && isPropertyAccessExpression(node.expression)
           && node.expression.name.text === "optional";
         if (root !== namespace && !optionalSchema) {
           throw new Error(`${name}: unexpected top-level call outside \`${namespace}.*\`: ${node.getText(file).slice(0, 80)}`);
         }
         positions.add(node.getStart(file));
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
 
     for (const statement of file.statements) {
-      if (ts.isImportDeclaration(statement)) continue;
-      if (!ts.isVariableStatement(statement)) {
+      if (isImportDeclaration(statement)) continue;
+      if (!isVariableStatement(statement)) {
         throw new Error(`${name}: unexpected top-level statement: ${statement.getText(file).slice(0, 80)}`);
       }
       visit(statement);
@@ -71,24 +88,19 @@ function annotateSchemaCalls(namespace) {
       throw new Error(`${name}: found no \`${namespace}.*\` schema calls to annotate`);
     }
 
-    let output = "";
-    let last = 0;
-    for (const position of [...positions].sort((a, b) => a - b)) {
-      output += source.slice(last, position) + PURE;
-      last = position;
-    }
-    return output + source.slice(last);
+    // An annotation goes before a replacement that starts at the same position.
+    return edit(source, [...edits, ...[...positions].map(position => ({ start: position, end: position, text: PURE }))]);
   };
 }
 
 export function emit() {
-  update("valibot.gen.ts", annotateSchemaCalls("v"));
+  update("valibot.gen.ts", annotateSchemaCalls("v", describeValibotSchemas));
   update("zod.gen.ts", annotateSchemaCalls("z"));
 
   update("client.gen.ts", source => {
     source = replaceOnce(source,
-      "import { type Client, type ClientOptions, type Config, createClient, createConfig } from './client';",
-      "import { type ClientOptions, type Config, createClient, createConfig, type PreparedClient } from './client';");
+      "import { type Client, type ClientOptions, type Config, createClient, createConfig } from './client/index.ts';",
+      "import { type ClientOptions, type Config, createClient, createConfig, type PreparedClient } from './client/index.ts';");
     return replaceOnce(source,
       "export const client: Client = createClient(createConfig<ClientOptions2>());",
       `let defaultClient: PreparedClient | undefined;

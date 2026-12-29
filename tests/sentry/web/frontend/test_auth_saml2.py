@@ -118,6 +118,32 @@ class AuthSAML2Test(AuthProviderTestCase):
                 self.acs_path, {"SAMLResponse": saml_response}, follow=follow, **kwargs
             )
 
+    def assert_unsupported_algorithm(self, old: str, new: str) -> None:
+        xml = self.load_fixture("saml2_auth_response.xml").decode()
+        assert old in xml
+        saml_response = base64.b64encode(xml.replace(old, new).encode()).decode()
+
+        resp = self.client.post(self.acs_path, {"SAMLResponse": saml_response}, follow=True)
+
+        assert [str(m) for m in resp.context["messages"]] == [
+            "Authentication error: SAML SSO failed, Unsupported signature algorithm"
+        ]
+
+    def test_unsupported_signature_algorithm(self) -> None:
+        self.assert_unsupported_algorithm(
+            "http://www.w3.org/2000/09/xmldsig#enveloped-signature", "unknown"
+        )
+
+    def test_unsupported_signature_reference(self) -> None:
+        self.assert_unsupported_algorithm('<ds:Reference URI="#', '<ds:Reference URI="unknown#')
+
+    def test_unsupported_encrypted_assertion(self) -> None:
+        self.assert_unsupported_algorithm(
+            "</samlp:Response>",
+            '<saml:EncryptedAssertion xmlns:ds="http://www.w3.org/2000/09/xmldsig#">'
+            '<ds:Transform Algorithm="unknown"/></saml:EncryptedAssertion></samlp:Response>',
+        )
+
     def test_auth_sp_initiated(self) -> None:
         # Start auth process from SP side
         self.client.post(self.login_path, {"init": True})

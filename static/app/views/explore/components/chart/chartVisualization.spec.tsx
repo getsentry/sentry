@@ -111,7 +111,7 @@ describe('ChartVisualization', () => {
     const {rerender} = render(
       <ChartVisualization
         chartInfo={chartInfo(false)}
-        annotationCounts={countsAt(first!.timestamp)}
+        annotations={{counts: countsAt(first!.timestamp)}}
       />
     );
     expect(annotatedStarts()).toEqual([first!.timestamp]);
@@ -119,7 +119,7 @@ describe('ChartVisualization', () => {
     rerender(
       <ChartVisualization
         chartInfo={chartInfo(true)}
-        annotationCounts={countsAt(second!.timestamp)}
+        annotations={{counts: countsAt(second!.timestamp)}}
       />
     );
     expect(annotatedStarts()).toEqual([first!.timestamp]);
@@ -127,7 +127,7 @@ describe('ChartVisualization', () => {
     rerender(
       <ChartVisualization
         chartInfo={chartInfo(false)}
-        annotationCounts={countsAt(second!.timestamp)}
+        annotations={{counts: countsAt(second!.timestamp)}}
       />
     );
     expect(annotatedStarts()).toEqual([second!.timestamp]);

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypedDict, cast, overl
 import meteorjson as orjson
 from django.contrib.postgres.fields.array import ArrayField
 from django.db import IntegrityError, models, router
-from django.db.models import Case, Exists, F, Func, OuterRef, Q, QuerySet, Sum, When
+from django.db.models import Case, Exists, F, Func, OuterRef, Q, Sum, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -1086,43 +1086,4 @@ def get_previous_release(release: Release) -> Release | None:
         .exclude(version=release.version)
         .order_by("-sort")
         .first()
-    )
-
-
-def filter_releases_by_projects(
-    queryset: QuerySet[Release], project_ids: Sequence[int]
-) -> QuerySet[Release]:
-    """Return releases belonging to a project."""
-    if not project_ids:
-        return queryset
-
-    return queryset.filter(
-        Exists(
-            ReleaseProject.objects.filter(
-                release=OuterRef("pk"),
-                project_id__in=project_ids,
-            )
-        )
-    )
-
-
-def filter_releases_by_environments(
-    queryset: QuerySet[Release],
-    project_ids: Sequence[int],
-    environment_ids: Sequence[int],
-) -> QuerySet[Release]:
-    """Return a release queryset filtered by environments."""
-    from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
-
-    if not environment_ids:
-        return queryset
-
-    return queryset.filter(
-        Exists(
-            ReleaseProjectEnvironment.objects.filter(
-                release=OuterRef("pk"),
-                environment_id__in=environment_ids,
-                project_id__in=project_ids,
-            )
-        )
     )

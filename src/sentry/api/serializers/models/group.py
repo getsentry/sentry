@@ -393,9 +393,7 @@ GroupStatusStr = Literal[
 ]
 
 
-def _get_status_label(group: Group) -> GroupStatusStr:
-    status = group.get_status()
-
+def get_group_status_label(status: int) -> GroupStatusStr:
     if status == GroupStatus.RESOLVED:
         return "resolved"
     elif status == GroupStatus.IGNORED:
@@ -1506,7 +1504,7 @@ class SimpleGroupSerializer(Serializer[SimpleGroupSerializerResponse]):
             culprit=obj.culprit,
             shortId=qualified_short_id,
             level=_get_level_label(obj),
-            status=_get_status_label(obj),
+            status=get_group_status_label(obj.get_status()),
             substatus=_get_substatus_label(obj),
             platform=obj.platform,
             project=_make_group_project_response(obj.project),

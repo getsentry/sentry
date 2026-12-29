@@ -1,12 +1,15 @@
 import {
   AutofixRepoPRStateFixture,
+  AutofixSolutionArtifactFixture,
+  ExplorerAutofixBlockFixture,
   ExplorerAutofixStateFixture,
 } from 'sentry-fixture/autofix';
 import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {DiffFileType} from 'sentry/components/events/autofix/types';
 import {
   useExplorerAutofix,
   type ExplorerAutofixState,
@@ -40,8 +43,12 @@ jest.mock('sentry/views/seerExplorer/seerExplorerChatStateContext', () => ({
 function makeAutofix(
   overrides: Partial<ReturnType<typeof useExplorerAutofix>> = {}
 ): ReturnType<typeof useExplorerAutofix> {
+  const runState = overrides.runState;
+  const normalizedRunState =
+    runState && runState.billing_feature === undefined
+      ? {...runState, billing_feature: 1}
+      : runState;
   return {
-    runState: null,
     autofixFormatted: null,
     startStep: jest.fn(),
     createPR: jest.fn(),
@@ -55,6 +62,7 @@ function makeAutofix(
     isPolling: false,
     isProcessing: false,
     ...overrides,
+    runState: normalizedRunState ?? null,
   };
 }
 
@@ -96,6 +104,142 @@ describe('SeerDrawerContent', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Start Analysis'}));
 
     expect(startStep).toHaveBeenCalledWith('root_cause', {userContext: ''});
+  });
+
+  it('starts a new root cause run from a legacy run', async () => {
+    const startStep = jest.fn().mockResolvedValue({runId: 43, isSingleRun: false});
+    render(
+      <SeerDrawerContent
+        aiConfig={makeAiConfig()}
+        autofix={makeAutofix({
+          runState: ExplorerAutofixStateFixture({billing_feature: null}),
+          startStep,
+        })}
+        group={GroupFixture()}
+      />
+    );
+
+    expect(
+      screen.getByText(
+        'This Autofix run can no longer be continued. Start a new run to keep working with Seer.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Are you happy with this root cause?')
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Start new run'}));
+    expect(startStep).toHaveBeenCalledWith('root_cause');
+  });
+
+  it('prevents starting multiple replacement runs while one is in flight', async () => {
+    let resolveStart!: (run: {isSingleRun: false; runId: number}) => void;
+    const startStep = jest.fn(
+      () =>
+        new Promise<{isSingleRun: false; runId: number}>(resolve => {
+          resolveStart = resolve;
+        })
+    );
+    render(
+      <SeerDrawerContent
+        aiConfig={makeAiConfig()}
+        autofix={makeAutofix({
+          runState: ExplorerAutofixStateFixture({billing_feature: null}),
+          startStep,
+        })}
+        group={GroupFixture()}
+      />
+    );
+
+    const button = screen.getByRole('button', {name: 'Start new run'});
+    await userEvent.click(button);
+
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toBeDisabled();
+    await userEvent.click(button);
+    expect(startStep).toHaveBeenCalledTimes(1);
+
+    act(() => resolveStart({runId: 43, isSingleRun: false}));
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy', 'true'));
+    expect(button).toBeEnabled();
+  });
+
+  it('starts a new root cause run when the legacy run reached a solution', async () => {
+    const startStep = jest.fn().mockResolvedValue({runId: 43, isSingleRun: false});
+    const solution = ExplorerAutofixBlockFixture({
+      id: 'solution',
+      artifacts: [AutofixSolutionArtifactFixture()],
+      message: {
+        content: 'Solution complete',
+        metadata: {step: 'solution'},
+        role: 'assistant',
+      },
+    });
+
+    render(
+      <SeerDrawerContent
+        aiConfig={makeAiConfig()}
+        autofix={makeAutofix({
+          runState: ExplorerAutofixStateFixture({
+            billing_feature: 0,
+            blocks: [ExplorerAutofixBlockFixture(), solution],
+          }),
+          startStep,
+        })}
+        group={GroupFixture()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Start new run'}));
+    expect(startStep).toHaveBeenCalledWith('root_cause');
+  });
+
+  it('restarts a legacy single run with patches as a new single run', async () => {
+    const newRunId = 'f00dcafe-0000-0000-0000-000000000001';
+    const startStep = jest.fn().mockResolvedValue({runId: newRunId, isSingleRun: true});
+    const singleRunBlock = ExplorerAutofixBlockFixture({
+      artifacts: [],
+      message: {content: 'Fixed', metadata: {step: 'single_run'}, role: 'assistant'},
+      merged_file_patches: [
+        {
+          repo_name: 'org/repo',
+          diff: 'diff',
+          patch: {
+            added: 1,
+            removed: 0,
+            path: 'src/fix.py',
+            source_file: 'src/fix.py',
+            target_file: 'src/fix.py',
+            type: DiffFileType.MODIFIED,
+            hunks: [],
+          },
+        },
+      ],
+    });
+
+    render(
+      <SeerDrawerContent
+        aiConfig={makeAiConfig()}
+        autofix={makeAutofix({
+          runState: ExplorerAutofixStateFixture({
+            billing_feature: null,
+            blocks: [singleRunBlock],
+            feature_id: 'autofix_single_run',
+          }),
+          startStep,
+        })}
+        group={GroupFixture()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Start new run'}));
+
+    expect(startStep).toHaveBeenCalledWith('root_cause');
+    expect(mockChatDispatch).toHaveBeenCalledWith({
+      type: 'set run id',
+      payload: newRunId,
+    });
+    expect(mockOpenSeerExplorer).toHaveBeenCalledWith({runId: newRunId});
   });
 
   describe('single runs', () => {
@@ -538,11 +682,8 @@ describe('SeerDrawerContent', () => {
       expect(creditCheck).toHaveBeenCalledTimes(1);
     });
 
-    it.each([
-      {label: 'a free agentic-triage run', billingFeature: 4},
-      {label: 'an older unattributed run', billingFeature: null},
-      {label: 'a run with unspecified attribution', billingFeature: 0},
-    ])('can continue $label with an empty wallet', async ({billingFeature}) => {
+    it('can continue a free agentic-triage run with an empty wallet', async () => {
+      const billingFeature = 4;
       const group = GroupFixture();
       const url = `/organizations/${organization.slug}/issues/${group.id}/autofix/`;
       MockApiClient.addMockResponse({
@@ -569,7 +710,7 @@ describe('SeerDrawerContent', () => {
       await waitFor(() => expect(continueButton).toBeEnabled());
       expect(screen.queryByTestId('seer-out-of-credits-cta')).not.toBeInTheDocument();
       expect(paidCheck).not.toHaveBeenCalled();
-      expect(triageCheck).toHaveBeenCalledTimes(billingFeature === 4 ? 1 : 0);
+      expect(triageCheck).toHaveBeenCalledTimes(1);
 
       await userEvent.click(continueButton);
       expect(continueRun).toHaveBeenCalledTimes(1);

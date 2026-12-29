@@ -1,7 +1,6 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useMemo, useRef, useState, type ReactNode} from 'react';
 import {parseAsInteger, useQueryStates} from 'nuqs';
 
-import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {
@@ -13,7 +12,6 @@ import type {
   AnnotationCount,
 } from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
-import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
@@ -129,6 +127,7 @@ interface AnnotationsChartProps {
   colors: AnnotationCategoryColors;
   counts: readonly AnnotationCount[];
   dataset: DiscoverDatasets;
+  empty: ReactNode;
   interval: string;
   source: DroppedDataAnalyticsSource;
   timeRange: TimeRange;
@@ -138,6 +137,7 @@ export function AnnotationsChart({
   counts,
   colors,
   dataset,
+  empty,
   interval,
   source,
   timeRange,
@@ -267,10 +267,7 @@ export function AnnotationsChart({
           />
         ) : (
           <Flex height="100%" align="center">
-            <EmptyState
-              title={t('No annotation types selected.')}
-              description={t('Select a type in the legend to see its annotations.')}
-            />
+            {empty}
           </Flex>
         )}
       </Container>

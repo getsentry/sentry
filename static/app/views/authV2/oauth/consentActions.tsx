@@ -1,5 +1,3 @@
-import {useEffect, useState} from 'react';
-
 import {Button} from '@sentry/scraps/button';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
@@ -8,6 +6,7 @@ import {t} from 'sentry/locale';
 
 import {ConsentFooter} from './consentNotice';
 import type {OAuthApplication} from './types';
+import {useClickThroughDelay} from './useClickThroughDelay';
 
 interface ConsentActionsProps {
   application: OAuthApplication;
@@ -24,37 +23,7 @@ export function ConsentActions({
   disabled,
   onDeny,
 }: ConsentActionsProps) {
-  const [deadline, setDeadline] = useState<number | null>(null);
-  const [remainingMs, setRemainingMs] = useState(1000);
-  const canInteract = remainingMs === 0;
-
-  useEffect(() => {
-    if (deadline === null || canInteract) {
-      return;
-    }
-
-    const interval = window.setInterval(() => {
-      setRemainingMs(Math.max(0, deadline - performance.now()));
-    }, 100);
-
-    return () => window.clearInterval(interval);
-  }, [deadline, canInteract]);
-
-  // Delay approval after the first interaction to prevent click-through consent.
-  useEffect(() => {
-    const events = ['pointermove', 'pointerdown', 'keydown'] as const;
-    const removeListeners = () => {
-      events.forEach(event => document.removeEventListener(event, onFirstInteraction));
-    };
-    const onFirstInteraction = () => {
-      removeListeners();
-      setDeadline(performance.now() + 1000);
-    };
-
-    events.forEach(event => document.addEventListener(event, onFirstInteraction));
-
-    return removeListeners;
-  }, []);
+  const {canInteract, remainingSeconds} = useClickThroughDelay();
 
   return (
     <Stack gap="lg">
@@ -67,8 +36,8 @@ export function ConsentActions({
           disabled={disabled || !canApprove || !canInteract}
         >
           <Text tabular variant="inherit">
-            {deadline !== null && !canInteract
-              ? t('Authorize (wait %ss)', (Math.ceil(remainingMs / 100) / 10).toFixed(1))
+            {remainingSeconds
+              ? t('Authorize (wait %ss)', remainingSeconds)
               : t('Authorize')}
           </Text>
         </Button>
