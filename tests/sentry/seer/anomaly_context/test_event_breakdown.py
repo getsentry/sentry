@@ -3,7 +3,7 @@ from sentry.seer.anomaly_context.seer_payload import BreakdownRow
 from sentry.seer.anomaly_context.snuba_measurements import FieldValue
 from tests.sentry.seer.anomaly_context.test_helpers import WINDOWS, readings
 
-_TOTALS = {-600: 100, -1: 120, 0: 50}
+_TOTALS: dict[int, float] = {-600: 100, -1: 120, 0: 50}
 
 
 def test_shares_include_events_outside_the_top_values() -> None:

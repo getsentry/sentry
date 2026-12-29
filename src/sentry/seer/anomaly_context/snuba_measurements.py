@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
@@ -293,7 +294,8 @@ class SnubaMeasurements:
         # Read long incidents in parts, so the row limit never cuts off minutes.
         step = _MAX_ROWS // max(1, len(values)) * ONE_MINUTE
         rows: list[SnubaRow] = []
-        start, end = window.start, self.scope.windows.timeseries.end
+        start: datetime = window.start
+        end = self.scope.windows.timeseries.end
         while start < end:
             period = Period(start, min(start + step, end))
             rows += run_errors(
