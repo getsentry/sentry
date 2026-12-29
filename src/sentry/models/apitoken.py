@@ -218,7 +218,7 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
         app_label = "sentry"
         db_table = "sentry_apitoken"
 
-    __repr__ = sane_repr("user_id", "token", "application_id")
+    __repr__ = sane_repr("user_id", "application_id")
 
     def __str__(self) -> str:
         return f"token_id={force_str(self.id)}"

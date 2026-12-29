@@ -16,9 +16,10 @@ from sentry.auth.helper import AuthHelper
 from sentry.auth.provider import Provider
 from sentry.auth.providers.saml2.generic.provider import GenericSAML2Provider
 from sentry.auth.services.auth import RpcAuthProvider, auth_service
+from sentry.auth.sso_trust import can_manage_sso_trust
 from sentry.auth.store import FLOW_SETUP_PROVIDER
 from sentry.auth.superuser import is_active_superuser
-from sentry.models.authprovider import AuthProvider
+from sentry.models.authprovider import AuthProvider, ScimTokenDisplay
 from sentry.models.organization import Organization
 from sentry.organizations.services.organization import RpcOrganization, organization_service
 from sentry.plugins.base.response import DeferredResponse
@@ -67,12 +68,14 @@ def auth_provider_settings_form(
             disabled=disabled,
         )
 
+        # SCIM settings require org:admin. A disabled field ignores submitted values and
+        # keeps its initial value.
         enable_scim = (
             forms.BooleanField(
                 label=_("Enable SCIM"),
                 help_text=_("Enable SCIM to manage Memberships and Teams via your Provider"),
                 required=False,
-                disabled=disabled,
+                disabled=disabled or not can_manage_sso_trust(request),
             )
             if provider.can_use_scim(organization.id, request.user)
             else None
@@ -89,13 +92,15 @@ def auth_provider_settings_form(
 
         # Generic SAML2 providers (including Active Directory / Azure Entra and
         # Jumpcloud) already render the certificate in their configure view.
+        # Changing the certificate requires org:admin. A disabled field ignores submitted
+        # values and keeps its initial value.
         if provider.is_saml and not isinstance(provider, GenericSAML2Provider):
             x509cert = forms.CharField(
                 label="x509 public certificate",
                 widget=forms.Textarea,
                 help_text=_("The SAML certificate for your Identity Provider"),
                 required=False,
-                disabled=disabled,
+                disabled=disabled or not can_manage_sso_trust(request),
             )
 
     initial = {
@@ -119,8 +124,9 @@ def auth_provider_settings_form(
 
 @control_silo_view
 class OrganizationAuthSettingsView(ControlSiloOrganizationView):
-    # We restrict auth settings to org:write as it allows a non-owner to
-    # escalate members to own by disabling the default role.
+    # org:write members use this page for the default role, Require SSO, reminders and
+    # disabling SSO. Provider setup, identity provider settings and SCIM settings
+    # require org:admin; see sentry.auth.sso_trust.
     required_scope = "org:write"
 
     def _disable_provider(
@@ -234,6 +240,17 @@ class OrganizationAuthSettingsView(ControlSiloOrganizationView):
             organization_id=organization.id
         )
         scim_token_display = auth_provider.get_scim_token_for_display()
+        if (
+            scim_token_display is not None
+            and scim_token_display.is_visible
+            and not can_manage_sso_trust(request)
+        ):
+            # Only org:admin sees a newly created SCIM token in full.
+            scim_token_display = ScimTokenDisplay(
+                token=None,
+                token_last_characters=scim_token_display.token_last_characters,
+                is_visible=False,
+            )
 
         context = {
             "form": form,
@@ -268,6 +285,10 @@ class OrganizationAuthSettingsView(ControlSiloOrganizationView):
             )
 
         if request.method == "POST":
+            # Setting up a provider requires org:admin.
+            if not can_manage_sso_trust(request):
+                return HttpResponse("Only owners can set up SSO", status=403)
+
             provider_key = request.POST.get("provider")
             if provider_key is None or not manager.exists(provider_key):
                 return HttpResponseBadRequest()

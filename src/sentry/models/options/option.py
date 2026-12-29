@@ -37,7 +37,7 @@ class BaseOption(OverwritableConfigMixin, Model):
 
     value = models.JSONField(null=True)
 
-    __repr__ = sane_repr("key", "value")
+    __repr__ = sane_repr("key")
 
     @classmethod
     def query_for_relocation_export(cls, q: models.Q, pk_map: PrimaryKeyMap) -> models.Q:
@@ -61,7 +61,7 @@ class Option(BaseOption):
         app_label = "sentry"
         db_table = "sentry_option"
 
-    __repr__ = sane_repr("key", "value")
+    __repr__ = sane_repr("key")
 
 
 @control_silo_model
@@ -72,4 +72,4 @@ class ControlOption(BaseOption):
         app_label = "sentry"
         db_table = "sentry_controloption"
 
-    __repr__ = sane_repr("key", "value")
+    __repr__ = sane_repr("key")
