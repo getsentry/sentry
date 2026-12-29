@@ -1,12 +1,10 @@
 import uuid
-from collections import defaultdict
-from typing import TypedDict
 
-import sentry_sdk
 from django.db import router
 from django.db.models import Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -65,10 +63,6 @@ class ArtifactBundlesMixin:
             return True
         except ValueError:
             return False
-
-
-class _ArtifactBundleErrorResponse(TypedDict):
-    error: str
 
 
 class ArtifactBundlesListQuerySerializer(serializers.Serializer[dict[str, object]]):
@@ -142,12 +136,13 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
         Return the artifact bundles uploaded to a project, such as source maps and their
         minified files. Each bundle lists the releases and dists it is associated with.
 
-        Returns 400 when `sortBy` isn't one of the allowed values.
+        Returns 400 when `sortBy` isn't one of the allowed values or `query` isn't valid text.
         """
         params = ArtifactBundlesListQuerySerializer(data=request.GET)
-        # sortBy is the only field that can fail validation.
         if not params.is_valid():
-            raise InvalidSortByParameter
+            if "sortBy" in params.errors:
+                raise InvalidSortByParameter
+            raise ValidationError(params.errors)
         query = params.validated_data.get("query")
         sort_by = params.validated_data["sortBy"]
         assert isinstance(sort_by, str)
@@ -214,94 +209,50 @@ class ArtifactBundlesEndpoint(ProjectEndpoint, ArtifactBundlesMixin):
         ],
         responses={
             204: RESPONSE_NO_CONTENT,
+            400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
         },
     )
-    def delete(
-        self, request: Request, project: Project
-    ) -> Response[None] | Response[_ArtifactBundleErrorResponse]:
+    def delete(self, request: Request, project: Project) -> Response[None]:
         """
         Delete an artifact bundle from a project. A bundle that other projects also use
         stays for those projects; only its link to this project is removed.
 
-        Returns 404 when `bundleId` is missing or isn't a UUID, or when no bundle with that
-        ID is connected to this project.
+        Returns 400 when `bundleId` is missing or isn't a UUID, and 404 when no bundle with
+        that ID is connected to this project.
         """
-
-        project_id = project.id
         params = ArtifactBundleDeleteQuerySerializer(data=request.GET)
-        bundle_id = params.validated_data["bundleId"] if params.is_valid() else None
+        params.is_valid(raise_exception=True)
+        bundle_id = params.validated_data["bundleId"]
 
-        if bundle_id is not None:
-            error = None
-
-            project_artifact_bundles_qs = ProjectArtifactBundle.objects.filter(
+        # There can be multiple bundles with the same bundle_id due to a problem that was fixed in
+        # https://github.com/getsentry/sentry/pull/49836. Only the ones linked to this project count.
+        artifact_bundles = list(
+            ArtifactBundle.objects.filter(
                 organization_id=project.organization_id,
-                artifact_bundle__bundle_id=bundle_id,
-            ).select_related("artifact_bundle")
-            # We group the bundles by their id, since we might have multiple bundles with the same bundle_id due to a
-            # problem that was fixed in https://github.com/getsentry/sentry/pull/49836.
-            grouped_bundles = defaultdict(list)
-            for project_artifact_bundle in project_artifact_bundles_qs:
-                grouped_bundles[project_artifact_bundle.artifact_bundle].append(
-                    project_artifact_bundle
-                )
-
-            # We loop for each group of bundles with the same id, in order to check how many projects are connected to
-            # the same bundle.
-            for artifact_bundle, project_artifact_bundles in grouped_bundles.items():
-                # Technically for each bundle we will have always different project ids bound to it but to make the
-                # system more robust we compute the set of project ids to work avoid considering duplicates in the
-                # next code.
-                found_project_ids = set()
-                for project_artifact_bundle in project_artifact_bundles:
-                    found_project_ids.add(project_artifact_bundle.project_id)
-
-                # In case there are no project ids, which shouldn't happen, there is a db problem, thus we want to track
-                # it.
-                if len(found_project_ids) == 0:
-                    with sentry_sdk.isolation_scope() as scope:
-                        scope.set_tag("bundle_id", str(bundle_id))
-                        scope.set_tag("org_id", project.organization.id)
-                        sentry_sdk.capture_message(
-                            "An artifact bundle without project(s) has been detected."
-                        )
-
-                    break
-
-                has_one_project_left = len(found_project_ids) == 1
-                if project_id in found_project_ids:
-                    # We delete the ProjectArtifactBundle entries that are bound to project requesting the deletion.
-                    with atomic_transaction(
-                        using=(
-                            router.db_for_write(ArtifactBundle),
-                            router.db_for_write(ProjectArtifactBundle),
-                        )
-                    ):
-                        if has_one_project_left:
-                            # If there is one project id we know that artifact_bundles must contain at least one
-                            # element, so we just take it out and delete it. This deletion will cascade delete every
-                            # connected entity.
-                            artifact_bundle.delete()
-                        else:
-                            # If there is more than one project, we will just delete the ProjectArtifactBundle entry
-                            # corresponding to project id of the requesting project.
-                            for project_artifact_bundle in project_artifact_bundles:
-                                if project_id == project_artifact_bundle.project_id:
-                                    project_artifact_bundle.delete()
-                else:
-                    error = f"Artifact bundle with {bundle_id} found but it is not connected to project {project_id}"
-
-            # TODO: here we might end up having artifact bundles without a project connected, thus it would be better
-            #  to also perform deletion of a bundle without any projects.
-            if error is None:
-                return Response(status=204)
-            else:
-                return Response({"error": error}, status=404)
-
-        return Response(
-            {"error": f"Supplied an invalid bundle_id {params.initial_data.get('bundleId')}"},
-            status=404,
+                bundle_id=bundle_id,
+                projectartifactbundle__project_id=project.id,
+            ).distinct()
         )
+        if not artifact_bundles:
+            raise NotFound(f"No artifact bundle {bundle_id} is connected to this project.")
+
+        for artifact_bundle in artifact_bundles:
+            with atomic_transaction(
+                using=(
+                    router.db_for_write(ArtifactBundle),
+                    router.db_for_write(ProjectArtifactBundle),
+                )
+            ):
+                project_links = ProjectArtifactBundle.objects.filter(
+                    artifact_bundle=artifact_bundle
+                )
+                if project_links.exclude(project_id=project.id).exists():
+                    project_links.filter(project_id=project.id).delete()
+                else:
+                    # This deletion cascades to every connected entity.
+                    artifact_bundle.delete()
+
+        return Response(status=204)

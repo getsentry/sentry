@@ -606,6 +606,21 @@ class ArtifactBundlesEndpointTest(APITestCase):
             project_id=project_a.id, artifact_bundle_id=artifact_bundle_b.id
         ).exists()
 
+    def test_get_artifact_bundles_with_invalid_query(self) -> None:
+        url = reverse(
+            "sentry-api-0-artifact-bundles",
+            kwargs={
+                "organization_id_or_slug": self.project.organization.slug,
+                "project_id_or_slug": self.project.slug,
+            },
+        )
+
+        self.login_as(user=self.user)
+        response = self.client.get(url + "?query=%00")
+
+        assert response.status_code == 400
+        assert set(response.data) == {"query"}
+
     def test_delete_artifact_bundle_with_invalid_bundle_id(self) -> None:
         url = reverse(
             "sentry-api-0-artifact-bundles",
@@ -616,7 +631,113 @@ class ArtifactBundlesEndpointTest(APITestCase):
         )
 
         self.login_as(user=self.user)
-        response = self.client.delete(url + "?bundleId=not-a-uuid")
+        for query in ("", "?bundleId=", "?bundleId=not-a-uuid"):
+            response = self.client.delete(url + query)
+
+            assert response.status_code == 400, query
+            assert set(response.data) == {"bundleId"}
+
+    def test_delete_artifact_bundle_that_does_not_exist(self) -> None:
+        bundle_id = "42fa3539-63a2-468e-b4e8-81afdd4fdc9e"
+        url = reverse(
+            "sentry-api-0-artifact-bundles",
+            kwargs={
+                "organization_id_or_slug": self.project.organization.slug,
+                "project_id_or_slug": self.project.slug,
+            },
+        )
+
+        self.login_as(user=self.user)
+        response = self.client.delete(url + f"?bundleId={bundle_id}")
 
         assert response.status_code == 404
-        assert response.data == {"error": "Supplied an invalid bundle_id not-a-uuid"}
+        assert response.data == {
+            "detail": f"No artifact bundle {bundle_id} is connected to this project."
+        }
+
+    def test_delete_artifact_bundle_twice(self) -> None:
+        artifact_bundle = self.create_artifact_bundle(self.organization, artifact_count=2)
+        ProjectArtifactBundle.objects.create(
+            organization_id=self.organization.id,
+            project_id=self.project.id,
+            artifact_bundle=artifact_bundle,
+        )
+
+        url = reverse(
+            "sentry-api-0-artifact-bundles",
+            kwargs={
+                "organization_id_or_slug": self.project.organization.slug,
+                "project_id_or_slug": self.project.slug,
+            },
+        )
+
+        self.login_as(user=self.user)
+        response = self.client.delete(url + f"?bundleId={artifact_bundle.bundle_id}")
+        assert response.status_code == 204
+
+        response = self.client.delete(url + f"?bundleId={artifact_bundle.bundle_id}")
+        assert response.status_code == 404
+
+    def test_delete_artifact_bundle_only_connected_to_another_project(self) -> None:
+        artifact_bundle = self.create_artifact_bundle(self.organization, artifact_count=2)
+        other_project = self.create_project(name="other")
+        ProjectArtifactBundle.objects.create(
+            organization_id=self.organization.id,
+            project_id=other_project.id,
+            artifact_bundle=artifact_bundle,
+        )
+
+        url = reverse(
+            "sentry-api-0-artifact-bundles",
+            kwargs={
+                "organization_id_or_slug": self.project.organization.slug,
+                "project_id_or_slug": self.project.slug,
+            },
+        )
+
+        self.login_as(user=self.user)
+        response = self.client.delete(url + f"?bundleId={artifact_bundle.bundle_id}")
+
+        assert response.status_code == 404
+        assert ArtifactBundle.objects.filter(id=artifact_bundle.id).exists()
+        assert ProjectArtifactBundle.objects.filter(
+            project_id=other_project.id, artifact_bundle=artifact_bundle
+        ).exists()
+
+    def test_delete_artifact_bundle_ignores_same_bundle_id_in_another_project(self) -> None:
+        bundle_id = "42fa3539-63a2-468e-b4e8-81afdd4fdc9e"
+        artifact_bundle = self.create_artifact_bundle(
+            self.organization, bundle_id=bundle_id, artifact_count=2
+        )
+        other_artifact_bundle = self.create_artifact_bundle(
+            self.organization, bundle_id=bundle_id, artifact_count=2
+        )
+        other_project = self.create_project(name="other")
+        ProjectArtifactBundle.objects.create(
+            organization_id=self.organization.id,
+            project_id=self.project.id,
+            artifact_bundle=artifact_bundle,
+        )
+        ProjectArtifactBundle.objects.create(
+            organization_id=self.organization.id,
+            project_id=other_project.id,
+            artifact_bundle=other_artifact_bundle,
+        )
+
+        url = reverse(
+            "sentry-api-0-artifact-bundles",
+            kwargs={
+                "organization_id_or_slug": self.project.organization.slug,
+                "project_id_or_slug": self.project.slug,
+            },
+        )
+
+        self.login_as(user=self.user)
+        response = self.client.delete(url + f"?bundleId={bundle_id}")
+
+        assert response.status_code == 204
+        assert not ArtifactBundle.objects.filter(id=artifact_bundle.id).exists()
+        assert ArtifactBundle.objects.filter(id=other_artifact_bundle.id).exists()
+        assert ProjectArtifactBundle.objects.filter(
+            project_id=other_project.id, artifact_bundle=other_artifact_bundle
+        ).exists()
