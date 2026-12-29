@@ -74,16 +74,21 @@ class NewIssue(TypedDict):
     user_count: int
 
 
-type ChangeKind = Literal["deploys", "releases", "feature_flags", "new_issues"]
-type Changes = Sequence[NearbyDeploy] | NearbyReleases | Sequence[FlagChange] | Sequence[NewIssue]
-
-
-class ChangeGroup(TypedDict):
-    kind: ChangeKind
+class ChangeGroup[Kind, Found](TypedDict):
+    kind: Kind
     ok: Literal[True]
     summary: str
     error: None
-    changes: Changes
+    changes: Found
+
+
+type NearbyChangeGroup = (
+    ChangeGroup[Literal["deploys"], list[NearbyDeploy]]
+    | ChangeGroup[Literal["releases"], NearbyReleases]
+    | ChangeGroup[Literal["feature_flags"], list[FlagChange]]
+    | ChangeGroup[Literal["new_issues"], list[NewIssue]]
+)
+type ChangeKind = Literal["deploys", "releases", "feature_flags", "new_issues"]
 
 
 class FailedChangeGroup(ReadFailure):
@@ -94,7 +99,7 @@ class FailedChangeGroup(ReadFailure):
 class NearbyChanges:
     scope: InvestigationScope
 
-    def read_all(self) -> list[ChangeGroup | FailedChangeGroup]:
+    def read_all(self) -> list[NearbyChangeGroup | FailedChangeGroup]:
         return [
             self._read("deploys", OrganizationReleasePermission, self.deploys),
             self._read("releases", OrganizationReleasePermission, self.releases),
@@ -102,12 +107,12 @@ class NearbyChanges:
             self._read("new_issues", OrganizationEventPermission, self.new_issues),
         ]
 
-    def _read(
+    def _read[Kind: ChangeKind, Found](
         self,
-        kind: ChangeKind,
+        kind: Kind,
         permission: type[OrganizationPermission],
-        read: Callable[[], tuple[str, Changes]],
-    ) -> ChangeGroup | FailedChangeGroup:
+        read: Callable[[], tuple[str, Found]],
+    ) -> ChangeGroup[Kind, Found] | FailedChangeGroup:
         try:
             self.scope.require(permission)
             summary, changes = read()

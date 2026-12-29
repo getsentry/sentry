@@ -46,13 +46,34 @@ class EarlierBursts(TypedDict):
     minutes_with_data: int
 
 
-class Significance(TypedDict):
-    passed: bool | None  # None when the readings can't tell.
-    events: float | None
+class CountSignificance(TypedDict):
+    passed: bool
+    events: float
     total: float | None  # A rate's denominator.
-    expected: float | None
-    samples: float | None
+    expected: float
+    samples: float | None  # Stored events, when the count may be extrapolated.
     reason: str
+
+
+class LatencySignificance(TypedDict):
+    passed: bool
+    events: None
+    total: None
+    expected: None
+    samples: float
+    reason: str
+
+
+class UnknownSignificance(TypedDict):
+    passed: None
+    events: None
+    total: None
+    expected: None
+    samples: None
+    reason: str
+
+
+type Significance = CountSignificance | LatencySignificance | UnknownSignificance
 
 
 class SeriesComparison(TypedDict):
@@ -139,7 +160,9 @@ class MeasuredSeries:
             return _unknown("the rate numerator is not a count")
         return _latency_significance(incident)
 
-    def _count_significance(self, incident: WindowStats, baseline: WindowStats) -> Significance:
+    def _count_significance(
+        self, incident: WindowStats, baseline: WindowStats
+    ) -> CountSignificance | UnknownSignificance:
         """Compare the incident's events with the number the previous hour predicts.
 
         60 errors in the previous hour predict 10 for a ten-minute incident. A rate goes by
@@ -177,7 +200,7 @@ class MeasuredSeries:
         outcome, passed = _judge_change(events * stored_share, expected * stored_share)
         of_total = "" if total is None else f" out of {total:g}"
         stored = "" if samples is None else f" (estimated from {samples:g} stored spans)"
-        return Significance(
+        return CountSignificance(
             passed=passed,
             events=events,
             total=total,
@@ -204,12 +227,10 @@ def _divide(readings: MinuteReadings, per: MinuteReadings) -> MinuteReadings:
     rates = {}
     for at, reading in readings.items():
         requests = per.get(at)
-        if requests is None or requests.incomplete or not requests.value or reading.value is None:
-            rates[at] = MinuteReading(None, None, reading.incomplete)
+        if requests is None or not requests.value or reading.value is None:
+            rates[at] = MinuteReading(None, None)
         else:
-            rates[at] = MinuteReading(
-                reading.value / requests.value, requests.samples, reading.incomplete
-            )
+            rates[at] = MinuteReading(reading.value / requests.value, requests.samples)
     return rates
 
 
@@ -221,7 +242,7 @@ def _events(readings: MinuteReadings, window: WindowStats) -> float:
 def _samples(readings: MinuteReadings, window: WindowStats) -> float | None:
     total = 0.0
     for at in window.values:
-        value, samples, _ = readings[at]
+        value, samples = readings[at]
         if value and samples is None:
             return None
         total += samples or 0
@@ -241,13 +262,13 @@ def _judge_change(events: float, expected: float) -> tuple[str, bool]:
     return ("a real increase" if events > expected else "a real drop"), True
 
 
-def _latency_significance(incident: WindowStats) -> Significance:
+def _latency_significance(incident: WindowStats) -> LatencySignificance | UnknownSignificance:
     """Only check that there are enough samples to trust the percentile."""
     if incident.samples is None:
         return _unknown("the sample count was not reported")
     passed = incident.samples >= _MIN_SAMPLES
     too_few = "" if passed else f", under {_MIN_SAMPLES}: too few to tell"
-    return Significance(
+    return LatencySignificance(
         passed=passed,
         events=None,
         total=None,
@@ -257,25 +278,21 @@ def _latency_significance(incident: WindowStats) -> Significance:
     )
 
 
-def _unknown(reason: str) -> Significance:
-    return Significance(
+def _unknown(reason: str) -> UnknownSignificance:
+    return UnknownSignificance(
         passed=None, events=None, total=None, expected=None, samples=None, reason=reason
     )
 
 
 class WindowStats:
-    """One window of a series, without the minutes that are still being ingested.
+    """One window of a series.
 
-    `values` also leaves out finished minutes that have no value, like a p95 without requests.
+    `values` leaves out minutes that have no value, like a p95 without requests.
     """
 
     def __init__(self, readings: MinuteReadings, period: Period) -> None:
         self.start = period.start
-        self.readings = {
-            at: reading
-            for at, reading in readings.items()
-            if at in period and not reading.incomplete
-        }
+        self.readings = {at: reading for at, reading in readings.items() if at in period}
         self.values = {
             at: reading.value for at, reading in self.readings.items() if reading.value is not None
         }

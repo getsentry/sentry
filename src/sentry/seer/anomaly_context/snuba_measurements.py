@@ -46,9 +46,9 @@ _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 class MinuteReading(NamedTuple):
     value: float | None  # None when there is nothing to measure, like a p95 without requests.
     samples: float | None  # How many stored events the value comes from.
-    incomplete: bool = False  # The minute hasn't ended, or its last events may still arrive.
 
 
+# Leaves out minutes that haven't ended, or whose last events may still arrive.
 type MinuteReadings = dict[Minute, MinuteReading]
 type FieldValue = str | int | float | None
 
@@ -139,9 +139,8 @@ class SnubaMeasurements:
         series: dict[str, MinuteReadings] = {axis: {} for axis in axes}
         selected = axes | {_SAMPLES} if dataset == "spans" else axes
         for at in window.buckets():
-            incomplete = (
-                boundaries.incomplete_reason(at.timestamp(), window.granularity_secs) is not None
-            )
+            if boundaries.incomplete_reason(at.timestamp(), window.granularity_secs) is not None:
+                continue
             row = points.get(at, {})
             # Only a fully empty bucket means zero traffic. A missing metric stays unknown.
             empty = not row or all(axis in row and row[axis] is None for axis in selected)
@@ -152,7 +151,7 @@ class SnubaMeasurements:
                 value = 0.0 if empty else number(row.get(axis))
                 if axis in _SAMPLED and not samples:
                     value = None
-                series[axis][at] = MinuteReading(value, samples, incomplete)
+                series[axis][at] = MinuteReading(value, samples)
         return series
 
     @cached_property
