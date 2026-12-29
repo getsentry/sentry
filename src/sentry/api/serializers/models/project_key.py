@@ -36,7 +36,10 @@ class RateLimit(TypedDict):
 class DSN(TypedDict):
     secret: Annotated[
         Url,
-        ApiDescription("Deprecated. DSN that includes the secret key. Use the public DSN instead"),
+        ApiDescription(
+            "Deprecated. DSN that includes the secret key, which only old SDK versions need. "
+            "Otherwise use the public DSN"
+        ),
     ]
     public: Annotated[Url, ApiDescription("Public DSN to configure SDKs with")]
     csp: Annotated[Url, ApiDescription("Endpoint for Content Security Policy reports")]
@@ -90,7 +93,10 @@ class ProjectKeySerializerResponse(TypedDict):
     label: Annotated[str, ApiDescription("Name of the client key, same as name")]
     public: Annotated[str | None, ApiDescription("Public key")]
     secret: Annotated[
-        str | None, ApiDescription("Deprecated. Secret key. Use the public key instead")
+        str | None,
+        ApiDescription(
+            "Deprecated. Secret key, which only old SDK versions need. Otherwise use the public key"
+        ),
     ]
     projectId: Annotated[int, ApiDescription("ID of the project the key belongs to")]
     isActive: Annotated[bool, ApiDescription("Whether the client key accepts events")]
