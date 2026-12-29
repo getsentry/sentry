@@ -104,6 +104,18 @@ class OrganizationIntegrationHealthTest(APITestCase):
 
         assert [row["integrationId"] for row in response.data] == [str(self.github.id)]
 
+    def test_excludes_integrations_uninstalled_on_the_provider(self) -> None:
+        for integration in (self.github, self.gitlab):
+            record_access(
+                organization_id=self.organization.id, integration_id=integration.id, reason=None
+            )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.github.update(status=ObjectStatus.DISABLED)
+
+        response = self.get_success_response(self.organization.slug)
+
+        assert [row["integrationId"] for row in response.data] == [str(self.gitlab.id)]
+
     def test_excludes_other_organizations(self) -> None:
         other_org = self.create_organization()
         record_access(organization_id=other_org.id, integration_id=self.github.id, reason=None)

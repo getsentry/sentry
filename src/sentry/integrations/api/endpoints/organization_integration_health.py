@@ -54,11 +54,14 @@ class OrganizationIntegrationHealthEndpoint(OrganizationEndpoint):
         and if not, why and since when. Pass `integrationId` to get one integration.
         """
         # Rows stay until they expire after an integration is uninstalled, so list only those the
-        # organization still has.
+        # organization still has. Uninstalling in Sentry changes the organization's link to the
+        # integration. Uninstalling on the provider's side changes the integration itself.
         integration_ids = {
-            org_integration.integration_id
-            for org_integration in integration_service.get_organization_integrations(
-                organization_id=organization.id, status=ObjectStatus.ACTIVE
+            integration.id
+            for integration in integration_service.get_integrations(
+                organization_id=organization.id,
+                status=ObjectStatus.ACTIVE,
+                org_integration_status=ObjectStatus.ACTIVE,
             )
         }
         integration_id = request.GET.get("integrationId")
