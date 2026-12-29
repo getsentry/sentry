@@ -32,6 +32,19 @@ class ApiApplicationUpdateTest(APITestCase):
         app = ApiApplication.objects.get(id=app.id)
         assert app.name == "foobaz"
 
+    def test_refuses_token(self) -> None:
+        app = ApiApplication.objects.create(owner=self.user, name="a")
+        token = self.create_user_auth_token(user=self.user, scope_list=["org:admin"])
+
+        url = reverse("sentry-api-0-api-application-details", args=[app.client_id])
+        response = self.client.put(
+            url, data={"name": "foobaz"}, HTTP_AUTHORIZATION=f"Bearer {token.token}"
+        )
+        assert response.status_code == 403
+
+        app.refresh_from_db()
+        assert app.name == "a"
+
 
 @control_silo_test
 class ApiApplicationDeleteTest(APITestCase):

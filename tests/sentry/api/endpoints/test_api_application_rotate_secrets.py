@@ -15,6 +15,15 @@ class ApiApplicationRotateSecretTest(APITestCase):
         response = self.client.post(self.path)
         assert response.status_code == 403
 
+    def test_refuses_token(self) -> None:
+        old_secret = self.app.client_secret
+        token = self.create_user_auth_token(user=self.user, scope_list=["org:admin"])
+        response = self.client.post(self.path, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+        assert response.status_code == 403
+
+        self.app.refresh_from_db()
+        assert self.app.client_secret == old_secret
+
     def test_non_owner_call(self) -> None:
         """
         Tests that an authenticated user cannot rotate the secret for an ApiApplication they don't own.
