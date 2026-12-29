@@ -48,6 +48,8 @@ export type PromoCode = {
   amount: string;
   campaign: string;
   code: string;
+  creditExpiresAfterMonths: number | null;
+  creditExpiresAt: string | null;
   dateCreated: string;
   dateExpires: string | null;
   duration: string;

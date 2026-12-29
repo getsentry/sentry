@@ -30,6 +30,9 @@ const promoCodeSchema = z.object({
   isTrialPromo: z.boolean(),
   duration: z.string(),
   amount: z.number().nullable(),
+  creditExpiry: z.enum(['never', 'date', 'months']),
+  creditExpiresAt: z.string(),
+  creditExpiresAfterMonths: z.number().nullable(),
   trialDays: z.number().nullable(),
   maxClaims: z
     .number()
@@ -58,6 +61,24 @@ const apiDurationValues = [
 ];
 
 const MAX_BATCH_COUNT = 5000;
+const MAX_CREDIT_EXPIRY_MONTHS = 60;
+const ONE_TIME_DURATION = '1';
+
+const creditExpiryOptions: Array<{
+  label: string;
+  value: z.infer<typeof promoCodeSchema>['creditExpiry'];
+}> = [
+  {value: 'never', label: 'Never'},
+  {value: 'date', label: 'On a date'},
+  {value: 'months', label: 'A number of months after it is redeemed'},
+];
+
+function getSavedCreditExpiry(promoCode?: PromoCode) {
+  if (promoCode?.creditExpiresAt) {
+    return 'date';
+  }
+  return promoCode?.creditExpiresAfterMonths ? 'months' : 'never';
+}
 
 const codePattern = /^[\w-]+$/;
 
@@ -99,8 +120,12 @@ export function AddPromoCodeModal({
         code,
         codePrefix,
         count,
+        creditExpiry,
+        creditExpiresAt,
+        creditExpiresAfterMonths,
         ...otherValues
       } = values;
+      const isOneTimeCredit = !isTrialPromo && duration === ONE_TIME_DURATION;
       return fetchMutation<PromoCode | PromoCode[]>({
         url: promoCode
           ? getApiUrl('/promocodes/$code/', {path: {code: promoCode.code}})
@@ -112,6 +137,12 @@ export function AddPromoCodeModal({
           ...(promoCode ? (isTrialPromo ? {amount: null} : {trialDays: null}) : {}),
           ...(isTrialPromo ? {trialDays: String(trialDays)} : {amount: String(amount)}),
           ...(!isTrialPromo && {duration}),
+          creditExpiresAt:
+            isOneTimeCredit && creditExpiry === 'date' ? creditExpiresAt : null,
+          creditExpiresAfterMonths:
+            isOneTimeCredit && creditExpiry === 'months'
+              ? String(creditExpiresAfterMonths)
+              : null,
           maxClaims: String(values.maxClaims),
           dateExpires: setExpiration && values.dateExpires ? values.dateExpires : null,
         },
@@ -168,6 +199,11 @@ export function AddPromoCodeModal({
           ? (promoCode?.duration ?? '1')
           : String(savedDurationIndex + 1),
       amount: promoCode?.amount ? Number(promoCode.amount) : null,
+      creditExpiry: getSavedCreditExpiry(promoCode) as z.infer<
+        typeof promoCodeSchema
+      >['creditExpiry'],
+      creditExpiresAt: promoCode?.creditExpiresAt ?? '',
+      creditExpiresAfterMonths: promoCode?.creditExpiresAfterMonths ?? null,
       trialDays: promoCode?.trialDays || null,
       maxClaims: promoCode?.maxClaims ?? null,
       newOnly: promoCode?.newOnly ?? false,
@@ -330,21 +366,6 @@ export function AddPromoCodeModal({
                 </form.AppField>
               ) : (
                 <Fragment>
-                  <form.AppField name="duration">
-                    {field => (
-                      <field.Layout.Stack
-                        label="Duration"
-                        hintText="How many times will this promo be applied to their account?"
-                        required
-                      >
-                        <field.Select
-                          value={field.state.value}
-                          onChange={field.handleChange}
-                          options={durationOptions}
-                        />
-                      </field.Layout.Stack>
-                    )}
-                  </form.AppField>
                   <form.AppField
                     name="amount"
                     validators={{
@@ -366,6 +387,103 @@ export function AddPromoCodeModal({
                       </field.Layout.Stack>
                     )}
                   </form.AppField>
+                  <form.AppField name="duration">
+                    {field => (
+                      <field.Layout.Stack
+                        label="How many times will this repeat?"
+                        required
+                      >
+                        <field.Select
+                          value={field.state.value}
+                          onChange={field.handleChange}
+                          options={durationOptions}
+                        />
+                      </field.Layout.Stack>
+                    )}
+                  </form.AppField>
+                  <form.Subscribe selector={state => state.values.duration}>
+                    {duration =>
+                      duration === ONE_TIME_DURATION && (
+                        <form.AppField name="creditExpiry">
+                          {field => (
+                            <field.Layout.Stack label="When will this expire?" required>
+                              <field.Select
+                                value={field.state.value}
+                                onChange={field.handleChange}
+                                options={creditExpiryOptions}
+                              />
+                            </field.Layout.Stack>
+                          )}
+                        </form.AppField>
+                      )
+                    }
+                  </form.Subscribe>
+                  <form.Subscribe
+                    selector={state =>
+                      state.values.duration === ONE_TIME_DURATION
+                        ? state.values.creditExpiry
+                        : 'never'
+                    }
+                  >
+                    {creditExpiry => {
+                      if (creditExpiry === 'date') {
+                        return (
+                          <form.AppField
+                            name="creditExpiresAt"
+                            validators={{
+                              onDynamic: z.string().min(1, 'Expiration date is required'),
+                            }}
+                          >
+                            {field => (
+                              <field.Layout.Stack
+                                label="Expiration date"
+                                hintText="The credit can be used until the end of the day before (UTC)."
+                                required
+                              >
+                                <field.Input
+                                  type="date"
+                                  value={field.state.value}
+                                  onChange={field.handleChange}
+                                />
+                              </field.Layout.Stack>
+                            )}
+                          </form.AppField>
+                        );
+                      }
+                      if (creditExpiry === 'months') {
+                        return (
+                          <form.AppField
+                            name="creditExpiresAfterMonths"
+                            validators={{
+                              onDynamic: z
+                                .number()
+                                .int('Months must be a whole number')
+                                .min(1, 'Months must be at least 1')
+                                .max(
+                                  MAX_CREDIT_EXPIRY_MONTHS,
+                                  `Months must be at most ${MAX_CREDIT_EXPIRY_MONTHS}`
+                                )
+                                .nullable()
+                                .refine(value => value !== null, 'Months is required'),
+                            }}
+                          >
+                            {field => (
+                              <field.Layout.Stack label="Months" required>
+                                <field.Number
+                                  min={1}
+                                  max={MAX_CREDIT_EXPIRY_MONTHS}
+                                  step={1}
+                                  value={field.state.value}
+                                  onChange={field.handleChange}
+                                />
+                              </field.Layout.Stack>
+                            )}
+                          </form.AppField>
+                        );
+                      }
+                      return null;
+                    }}
+                  </form.Subscribe>
                 </Fragment>
               )
             }

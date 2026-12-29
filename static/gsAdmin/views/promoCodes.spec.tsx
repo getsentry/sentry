@@ -6,6 +6,7 @@ import {
   userEvent,
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
+import {selectEvent} from 'sentry-test/selectEvent';
 
 import type {PromoCode as PromoCodeType} from 'admin/types';
 import {PromoCodeDetails} from 'admin/views/promoCodeDetails';
@@ -16,6 +17,8 @@ function PromoCodeFixture(params: Partial<PromoCodeType>): PromoCodeType {
     amount: '29.00',
     campaign: '',
     code: 'cool_code',
+    creditExpiresAfterMonths: null,
+    creditExpiresAt: null,
     dateCreated: '2018-07-11T19:23:19.128Z',
     dateExpires: '2019-07-11T19:23:19.128Z',
     duration: 'once',
@@ -228,6 +231,91 @@ describe('PromoCodes', () => {
       })
     );
     expect(create.mock.calls[0]?.[1]?.data).not.toHaveProperty('trialDays');
+  });
+
+  describe('credit expiry', () => {
+    async function openCreateModal() {
+      MockApiClient.addMockResponse({url: '/promocodes/', method: 'GET', body: []});
+      const create = MockApiClient.addMockResponse({
+        url: '/promocodes/',
+        method: 'POST',
+        body: PromoCodeFixture({code: 'test-code'}),
+      });
+      render(<PromoCodes />);
+      await userEvent.click(screen.getByRole('button', {name: 'Create Promo Code'}));
+      renderGlobalModal();
+      await userEvent.type(
+        screen.getByRole('textbox', {name: /Code \(ID\)/}),
+        'test-code'
+      );
+      await userEvent.type(screen.getByRole('spinbutton', {name: 'Max claims'}), '10');
+      await userEvent.type(screen.getByRole('spinbutton', {name: 'Amount'}), '29');
+      return create;
+    }
+
+    it('submits a number of months', async () => {
+      const create = await openCreateModal();
+      await selectEvent.select(
+        screen.getByLabelText('When will this expire?'),
+        'A number of months after it is redeemed'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Create'}));
+      expect(await screen.findByText('Months is required')).toBeInTheDocument();
+      expect(create).not.toHaveBeenCalled();
+
+      await userEvent.type(screen.getByRole('spinbutton', {name: 'Months'}), '3');
+      await userEvent.click(screen.getByRole('button', {name: 'Create'}));
+
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      expect(create.mock.calls[0]?.[1]?.data).toEqual(
+        expect.objectContaining({creditExpiresAfterMonths: '3', creditExpiresAt: null})
+      );
+    });
+
+    it('submits a date', async () => {
+      const create = await openCreateModal();
+      await selectEvent.select(
+        screen.getByLabelText('When will this expire?'),
+        'On a date'
+      );
+      fireEvent.change(screen.getByLabelText('Expiration date'), {
+        target: {value: '2099-03-01'},
+      });
+      await userEvent.click(screen.getByRole('button', {name: 'Create'}));
+
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      expect(create.mock.calls[0]?.[1]?.data).toEqual(
+        expect.objectContaining({
+          creditExpiresAfterMonths: null,
+          creditExpiresAt: '2099-03-01',
+        })
+      );
+    });
+
+    it('only applies to credit that does not repeat', async () => {
+      const create = await openCreateModal();
+      await selectEvent.select(
+        screen.getByLabelText('When will this expire?'),
+        'A number of months after it is redeemed'
+      );
+      await userEvent.type(screen.getByRole('spinbutton', {name: 'Months'}), '3');
+      await selectEvent.select(
+        screen.getByLabelText('How many times will this repeat?'),
+        '2 Months'
+      );
+      expect(screen.queryByText('When will this expire?')).not.toBeInTheDocument();
+      expect(screen.queryByRole('spinbutton', {name: 'Months'})).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Create'}));
+
+      await waitFor(() => expect(create).toHaveBeenCalled());
+      expect(create.mock.calls[0]?.[1]?.data).toEqual(
+        expect.objectContaining({
+          duration: '2',
+          creditExpiresAfterMonths: null,
+          creditExpiresAt: null,
+        })
+      );
+    });
   });
 
   it('creates a batch of promo codes and downloads them as a CSV', async () => {

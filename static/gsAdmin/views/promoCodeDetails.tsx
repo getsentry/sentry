@@ -20,6 +20,17 @@ import {AddPromoCodeModal as PromoCodeModal} from 'admin/components/promoCodes/p
 import type {PromoCode} from 'admin/types';
 import {titleCase} from 'getsentry/utils/titleCase';
 
+function getCreditExpiry(promoCode: PromoCode) {
+  if (promoCode.creditExpiresAt) {
+    return moment(promoCode.creditExpiresAt).format('ll');
+  }
+  const months = promoCode.creditExpiresAfterMonths;
+  if (months) {
+    return `${months} ${months === 1 ? 'month' : 'months'} after redemption`;
+  }
+  return 'never';
+}
+
 export function PromoCodeDetails() {
   const {openModal} = useModal();
 
@@ -87,6 +98,7 @@ export function PromoCodeDetails() {
         <DetailLabel title="Expires">
           {promoCode.dateExpires ? moment(promoCode.dateExpires).fromNow() : 'never'}
         </DetailLabel>
+        <DetailLabel title="Credit Expires">{getCreditExpiry(promoCode)}</DetailLabel>
         <DetailLabel title="Trial Duration">
           {promoCode.trialDays ? promoCode.trialDays + ' days' : 'N/A'}
         </DetailLabel>
