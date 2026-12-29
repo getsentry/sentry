@@ -49,6 +49,19 @@ class OrganizationApiKeyDetails(OrganizationApiKeyDetailsBase):
 class OrganizationApiKeyDetailsPut(OrganizationApiKeyDetailsBase):
     method = "put"
 
+    def test_user_token_cannot_update_key(self) -> None:
+        # Managing an org API key is limited to a browser session, so a bearer token (even one
+        # holding org:admin) cannot change a key's scopes.
+        token = ApiToken.objects.create(user=self.user, scope_list=["org:admin", "org:read"])
+        self.get_error_response(
+            self.organization.slug,
+            self.api_key.id,
+            status_code=403,
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+            scope_list=["org:admin"],
+        )
+        assert ApiKey.objects.get(id=self.api_key.id).get_scopes() == sorted(DEFAULT_SCOPES)
+
     def test_update_api_key_details(self) -> None:
         data = {
             "label": "New Label",
@@ -132,6 +145,18 @@ class OrganizationApiKeyDetailsPut(OrganizationApiKeyDetailsBase):
 @control_silo_test
 class OrganizationApiKeyDetailsDelete(OrganizationApiKeyDetailsBase):
     method = "delete"
+
+    def test_user_token_cannot_delete_key(self) -> None:
+        # Managing an org API key is limited to a browser session, so a bearer token (even one
+        # holding org:admin) cannot revoke a key.
+        token = ApiToken.objects.create(user=self.user, scope_list=["org:admin", "org:read"])
+        self.get_error_response(
+            self.organization.slug,
+            self.api_key.id,
+            status_code=403,
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+        )
+        assert ApiKey.objects.filter(id=self.api_key.id).exists()
 
     def test_can_delete_api_key(self) -> None:
         self.get_success_response(self.organization.slug, self.api_key.id)
