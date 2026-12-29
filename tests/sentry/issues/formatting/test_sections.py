@@ -30,7 +30,6 @@ from sentry.issues.formatting.sections import (
     breadcrumbs_section,
     contexts_section,
     csp_section,
-    detection_context_section,
     evidence_section,
     exceptions_section,
     format_issue,
@@ -41,7 +40,6 @@ from sentry.issues.formatting.sections import (
     tags_section,
     threads_section,
     title_section,
-    troubleshooting_hint_section,
     user_section,
 )
 
@@ -445,30 +443,6 @@ def test_format_issue_xml() -> None:
     assert "<title>" in out
     assert "<exception>" in out
     assert "<breadcrumbs>" in out
-
-
-def test_detector_sections_render_when_present() -> None:
-    # detector-backed issue types are the only ones that carry these two fields
-    event = EventObject(
-        title="t",
-        detection_context="Opened by a Sentry detector, not an exception.",
-        troubleshooting_hint="Remove the manually instrumented span.",
-    )
-    assert "Opened by a Sentry detector" in _render(
-        detection_context_section, event, MD, LIMITS_DEFAULT
-    )
-    assert "Remove the manually instrumented" in _render(
-        troubleshooting_hint_section, event, MD, LIMITS_DEFAULT
-    )
-    out = format_issue({"title": "t", "detectionContext": "why", "troubleshootingHint": "how"})
-    assert "why" in out and "how" in out
-
-
-@pytest.mark.parametrize("section", [detection_context_section, troubleshooting_hint_section])
-@pytest.mark.parametrize("value", [None, ""])
-def test_detector_sections_skipped_when_blank(section: Any, value: str | None) -> None:
-    event = EventObject(title="t", detection_context=value, troubleshooting_hint=value)
-    assert _render(section, event, MD, LIMITS_DEFAULT) == ""
 
 
 def test_invalid_format_raises() -> None:

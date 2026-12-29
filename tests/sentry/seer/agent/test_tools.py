@@ -25,7 +25,6 @@ from sentry.models.grouprelease import GroupRelease
 from sentry.models.organization import Organization
 from sentry.models.projectownership import ProjectOwnership
 from sentry.models.repository import Repository
-from sentry.processing_errors.grouptype import LowValueSpanConfigurationType
 from sentry.replays.testutils import mock_replay
 from sentry.search.utils import parse_iso_timestamp
 from sentry.seer.agent.tools import (
@@ -2605,47 +2604,6 @@ class TestGetEventDetails(
         )
 
         assert result is None
-
-    # --- troubleshooting context on the serialized event ---
-
-    def test_low_value_span_event_context(self) -> None:
-        """Low-value-span events surface detector context on the serialized event."""
-        occurrence, _ = self.process_occurrence(
-            event_data={
-                "timestamp": before_now(minutes=5).isoformat(),
-                "project_id": self.project.id,
-                "platform": "python",
-            },
-            project_id=self.project.id,
-            type=LowValueSpanConfigurationType.type_id,
-            evidence_data={"span_origin": "manual"},
-        )
-
-        result = get_event_details(
-            organization_id=self.organization.id,
-            event_id=occurrence.event_id,
-            project_slug=self.project.slug,
-        )
-
-        assert result is not None
-        event_dict = result["event"]
-        assert "Sentry detector" in event_dict["detectionContext"]
-        assert "Remove the manually instrumented span" in event_dict["troubleshootingHint"]
-
-    def test_non_detector_event_has_null_context(self) -> None:
-        """Non-detector events expose the keys with null values."""
-        event = self._make_error_event()
-
-        result = get_event_details(
-            organization_id=self.organization.id,
-            event_id=event.event_id,
-            project_slug=self.project.slug,
-        )
-
-        assert result is not None
-        event_dict = result["event"]
-        assert event_dict["detectionContext"] is None
-        assert event_dict["troubleshootingHint"] is None
 
 
 class TestGetIssueEventTimeseries(APITransactionTestCase, SnubaTestCase):

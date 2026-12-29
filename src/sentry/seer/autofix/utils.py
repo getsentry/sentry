@@ -1321,7 +1321,6 @@ SEER_ELIGIBLE_ISSUE_CATEGORIES = frozenset(
         GroupCategory.FRONTEND,
         GroupCategory.DB_QUERY,
         GroupCategory.HTTP_CLIENT,
-        GroupCategory.CONFIGURATION,
     }
 )
 

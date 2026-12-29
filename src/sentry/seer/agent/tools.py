@@ -4,7 +4,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta, timezone
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, Literal, cast
 
 from django.core.exceptions import BadRequest
 from django.db import models
@@ -52,7 +52,6 @@ from sentry.models.projectownership import ProjectOwnership
 from sentry.models.release import Release
 from sentry.models.repository import RepoResolution, Repository
 from sentry.models.team import Team, TeamStatus
-from sentry.processing_errors.grouptype import LowValueSpanConfigurationType
 from sentry.replays.post_process import process_raw_response
 from sentry.replays.query import (
     query_replay_id_by_prefix,
@@ -1475,54 +1474,6 @@ _SEER_EXPLORER_ACTION_FILTER = models.Q(
 )
 
 
-class _EventTroubleshootingContext(TypedDict):
-    # These fields are added to the serialized event, which uses camelCase keys.
-    detectionContext: str | None
-    troubleshootingHint: str | None
-
-
-def _get_event_troubleshooting_context(
-    event: Event | GroupEvent,
-) -> _EventTroubleshootingContext:
-    group = event.group
-    if group is None:
-        return {"detectionContext": None, "troubleshootingHint": None}
-
-    if group.type == LowValueSpanConfigurationType.type_id:
-        occurrence = getattr(event, "occurrence", None)
-        evidence_data = occurrence.evidence_data if occurrence else {}
-        span_origin = evidence_data.get("span_origin")
-
-        troubleshooting_hint = (
-            "If the span is manually instrumented, remove the instrumentation that creates "
-            "it. Otherwise, filter the automatically created span before sending, typically "
-            "in Sentry SDK initialization."
-        )
-        if span_origin == "manual":
-            troubleshooting_hint = (
-                "Remove the manually instrumented span code that creates this span."
-            )
-        elif span_origin:
-            troubleshooting_hint = (
-                "Filter this automatically created span before sending, typically in Sentry SDK "
-                "initialization."
-            )
-
-        return {
-            "detectionContext": (
-                "This issue was created by a Sentry detector, not by an exception in the "
-                "application. It reports a high-volume span with low telemetry value so the "
-                "project can reduce noisy telemetry."
-            ),
-            "troubleshootingHint": troubleshooting_hint,
-        }
-
-    return {
-        "detectionContext": None,
-        "troubleshootingHint": None,
-    }
-
-
 def _resolve_seer_group(
     *,
     organization_id: int,
@@ -2375,7 +2326,6 @@ def get_event_details(
         return None
 
     serialized_event = dict(serialize(event, user=None, serializer=EventSerializer()))
-    serialized_event.update(_get_event_troubleshooting_context(event))
 
     # Opt-in shared-formatter output for Seer
     formatted: str | None = None
