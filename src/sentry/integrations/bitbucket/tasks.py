@@ -195,6 +195,8 @@ def finish_move_to_forge_task(org_integration_id: int) -> None:
     name="sentry.integrations.bitbucket.tasks.retire_connect_integration",
     namespace=integrations_control_tasks,
     retry=Retry(times=5, delay=60, on=(ApiError,)),
+    # A Bitbucket request can take up to 30 seconds.
+    processing_deadline_duration=2 * 60,
     silo_mode=SiloMode.CONTROL,
 )
 def retire_connect_integration_task(integration_id: int, forge_integration_id: int) -> None:

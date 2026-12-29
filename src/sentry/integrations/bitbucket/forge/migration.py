@@ -498,9 +498,11 @@ def retire_connect_integration(connect_integration_id: int, forge_integration_id
     # So does a link that moved off it but whose move isn't finished: finishing it
     # deletes the organization's repository webhooks with the Connect credentials. A
     # move repoints the link and records this in one update, so the link is always
-    # matched by one of the two.
+    # matched by one of the two. Every such link points at the workspace's Forge
+    # integration.
     unfinished = OrganizationIntegration.objects.filter(
-        **{f"config__{MOVED_FROM_INTEGRATION_KEY}": integration.id}
+        integration_id=forge_integration_id,
+        **{f"config__{MOVED_FROM_INTEGRATION_KEY}": integration.id},
     )
     disabled = (
         Integration.objects.filter(id=integration.id, status=ObjectStatus.ACTIVE)

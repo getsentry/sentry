@@ -521,6 +521,23 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
         assert self.pending_retire() == []
 
     @responses.activate
+    def test_another_workspaces_links_do_not_keep_connect(self) -> None:
+        responses.delete(WEBHOOK_URL, status=204)
+        responses.delete(ADDON_URL, status=204)
+        finish_move_to_forge(self.org_integration.id)
+        other_forge = self.create_provider_integration(
+            provider="bitbucket",
+            external_id=OTHER_WORKSPACE_UUID,
+            name="other",
+            metadata={"uuid": OTHER_WORKSPACE_UUID, "forge": {"installation_id": "def"}},
+        )
+        other_link = other_forge.add_organization(self.create_organization(), self.user)
+        assert other_link is not None
+        other_link.update(config={MOVED_FROM_INTEGRATION_KEY: self.connect.id})
+
+        assert retire_connect_integration(self.connect.id, self.forge.id)
+
+    @responses.activate
     def test_never_uninstalls_a_forge_integration(self) -> None:
         assert not retire_connect_integration(self.forge.id, self.forge.id)
         assert not responses.calls
