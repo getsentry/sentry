@@ -26,9 +26,9 @@ from sentry.search.events.builder.errors import (
     ErrorsTopEventsQueryBuilder,
 )
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams, SnubaRow
+from sentry.seer.anomaly_context.context_queries import EventSet
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
-from sentry.seer.anomaly_context.measurement_plan import EventSet
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.errors import PARSER_CONFIG_OVERRIDES
 from sentry.snuba.referrer import Referrer
@@ -64,8 +64,8 @@ class SnubaMeasurements:
         events = EventSet.from_series(query)
         if events not in self._series:
             try:
-                with self.scope.read(OrganizationTelemetryPermission):
-                    self._series[events] = self._timeseries(events)
+                self.scope.require(OrganizationTelemetryPermission)
+                self._series[events] = self._timeseries(events)
             except Exception as error:
                 self._series[events] = error
         series = self._series[events]
@@ -79,18 +79,18 @@ class SnubaMeasurements:
         """The full time series of the field's most common values during the incident."""
         events = EventSet.from_series(query)
         aggregate = query["aggregate"]
-        with self.scope.read(OrganizationTelemetryPermission):
-            match events.dataset:
-                case "errors":
-                    rows = self._top_error_minutes(events, field, aggregate, limit)
-                case "spans":
-                    rows = self._top_span_minutes(events, field, aggregate, limit)
-                case _:
-                    assert_never(events.dataset)
-            return {
-                value: self._readings(events.dataset, {aggregate}, minutes)[aggregate]
-                for value, minutes in rows.items()
-            }
+        self.scope.require(OrganizationTelemetryPermission)
+        match events.dataset:
+            case "errors":
+                rows = self._top_error_minutes(events, field, aggregate, limit)
+            case "spans":
+                rows = self._top_span_minutes(events, field, aggregate, limit)
+            case _:
+                assert_never(events.dataset)
+        return {
+            value: self._readings(events.dataset, {aggregate}, minutes)[aggregate]
+            for value, minutes in rows.items()
+        }
 
     def _timeseries(self, events: EventSet) -> dict[str, MinuteReadings]:
         axes = self.aggregates[events]

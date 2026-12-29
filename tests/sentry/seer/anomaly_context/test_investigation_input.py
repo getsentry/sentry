@@ -189,17 +189,17 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         event = self._error(environment="production")
         self.create_release(project=self.project, environments=[self.production], version="v1")
         first = self._start()["anomalyContext"]
-        lookups = {part["name"]: part for part in first["lookups"]}
-        [issue] = lookups["new_issues"]["result"]
+        changes = {part["kind"]: part for part in first["nearby_changes"]}
+        [issue] = changes["new_issues"]["changes"]
         assert issue["id"] == str(event.group_id)
-        assert lookups["releases"]["result"]["latest"] == "v1"
+        assert changes["releases"]["changes"]["latest"] == "v1"
 
         with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
             self.account.update(scope_list=["org:read", "seer:write"])
         narrowed = self._start()["anomalyContext"]
 
         assert narrowed["series"][0]["incident_peak"] == 1
-        assert {part["name"]: part["error"] for part in narrowed["lookups"]} == {
+        assert {part["kind"]: part["error"] for part in narrowed["nearby_changes"]} == {
             "deploys": "PermissionDenied",
             "releases": "PermissionDenied",
             "new_issues": "PermissionDenied",
@@ -217,7 +217,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         assert failed["series"][0]["error"] == "TimeoutError"
         assert all(not part["ok"] for part in failed["breakdowns"])
-        assert all(part["ok"] for part in failed["lookups"]), failed["lookups"]
+        assert all(part["ok"] for part in failed["nearby_changes"]), failed["nearby_changes"]
         assert self._start()["anomalyContext"]["series"][0]["ok"]
 
     def test_history_outside_retention_is_not_reported_as_a_day_of_zero_traffic(self) -> None:

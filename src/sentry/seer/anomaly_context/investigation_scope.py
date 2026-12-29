@@ -1,15 +1,10 @@
-"""Enforce the service account's permissions and a shared deadline for context reads."""
+"""Limit the context to what the investigation's service account can read."""
 
 from __future__ import annotations
 
 import logging
-import time
-from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cached_property
-from threading import current_thread, main_thread
-from types import FrameType
 from typing import Literal, TypedDict
 
 from rest_framework.exceptions import PermissionDenied
@@ -20,13 +15,9 @@ from sentry.models.environment import Environment
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
-from sentry.taskworker.timeout import timeout_alarm
 from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
-
-# Leave half of the task's 60s deadline for starting the workflow.
-_READ_TIMEOUT = 30
 
 
 class ReadFailure(TypedDict):
@@ -40,7 +31,6 @@ class InvestigationScope:
     environment: str
     access: ServiceAccountAccess
     windows: IncidentWindows
-    _deadline: float = field(default_factory=lambda: time.monotonic() + _READ_TIMEOUT, init=False)
 
     def __post_init__(self) -> None:
         if not self.access.has_project_access(self.project):
@@ -55,25 +45,13 @@ class InvestigationScope:
         # An unknown environment must never become an unfiltered list of environments.
         return Environment.get_for_organization_id(self.organization.id, self.environment)
 
-    @contextmanager
-    def read(self, permission: type[OrganizationPermission]) -> Iterator[None]:
+    def require(self, permission: type[OrganizationPermission]) -> None:
         """Apply the same read scopes as the corresponding Sentry endpoint."""
         if self.access.scopes.isdisjoint(permission.scope_map["GET"]):
             raise PermissionDenied
-        remaining = self._deadline - time.monotonic()
-        if remaining <= 0:
-            raise TimeoutError("Anomaly context read budget exhausted")
-        # Only the task worker's main thread can interrupt an in-flight read.
-        alarm = (
-            timeout_alarm(remaining, _read_timeout)
-            if current_thread() is main_thread()
-            else nullcontext()
-        )
-        with alarm:
-            yield
 
     def report_failure(self, part: str, error: Exception) -> str:
-        """Record why a part is missing and return the error type, which is all Seer sees."""
+        """Log why a part is missing. Seer gets the error type, so a gap can't look like a zero."""
         name = type(error).__name__
         metrics.incr(
             "seer.anomaly_context.part_failed", tags={"part": part, "error": name}, sample_rate=1
@@ -90,7 +68,3 @@ class InvestigationScope:
                 exc_info=error,
             )
         return name
-
-
-def _read_timeout(signum: int, frame: FrameType | None) -> None:
-    raise TimeoutError("Anomaly context read budget exhausted")

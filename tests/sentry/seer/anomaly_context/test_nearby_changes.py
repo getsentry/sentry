@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import time
 from dataclasses import replace
 from datetime import timedelta
 from unittest.mock import patch
@@ -105,13 +104,6 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
 
         assert flag["flag"] == "beta"
         assert flag["incident_errors_with_flag"] is None
-
-    def test_lookups_cannot_restart_the_read_budget(self) -> None:
-        with patch("sentry.seer.anomaly_context.investigation_scope.time") as clock:
-            clock.monotonic.return_value = time.monotonic() + 60
-            lookups = self.changes.lookups()
-
-        assert {part["error"] for part in lookups} == {"TimeoutError"}
 
     def _deploy(self, release: Release, environment: Environment, offset: int) -> None:
         Deploy.objects.create(
