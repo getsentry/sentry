@@ -210,10 +210,7 @@ function SimulatedPanel() {
 
   return (
     <OrganizationContext.Provider
-      value={{
-        ...organization,
-        features: [...organization.features, 'ask-seer-create-pr'],
-      }}
+      value={{...organization, features: [...organization.features, 'scm-git-endpoint']}}
     >
       <QueryClientProvider client={queryClient}>
         <SeerExplorerChatStateProvider>

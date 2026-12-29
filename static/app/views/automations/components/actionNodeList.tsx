@@ -243,8 +243,8 @@ const AddActionSelect = memo(function AddActionSelect({
     <StyledSelectControl
       aria-label={t('Add action')}
       options={options}
-      onChange={(obj: any) => {
-        onAddRow(obj.value);
+      onChange={({value}) => {
+        onAddRow(value);
         removeError(conditionGroupId);
       }}
       placeholder={placeholder}

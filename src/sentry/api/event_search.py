@@ -492,15 +492,16 @@ def validate_regex_pattern(key: str, pattern: str) -> None:
     # ClickHouse matches with RE2, which rejects syntax Python's `re` accepts (lookaround,
     # backreferences) and accepts syntax it rejects (`\pL`, `\z`), so only RE2 can vouch for a
     # pattern before it reaches ClickHouse
-    try:
-        re2.compile(pattern, _re2_options)
-    except re2.error as exc:
-        detail = exc.args[0].decode() if isinstance(exc.args[0], bytes) else str(exc.args[0])
-        if detail == RE2_PATTERN_TOO_LARGE:
-            raise InvalidSearchQuery(
-                f"{key}: Regex is too complex. Try fewer repetitions or narrower character classes."
-            )
-        raise InvalidSearchQuery(f"{key}: Invalid regex (RE2 syntax): {detail}")
+    for candidate in (pattern, f"(?i){pattern}"):
+        try:
+            re2.compile(candidate, _re2_options)
+        except re2.error as exc:
+            detail = exc.args[0].decode() if isinstance(exc.args[0], bytes) else str(exc.args[0])
+            if detail == RE2_PATTERN_TOO_LARGE:
+                raise InvalidSearchQuery(
+                    f"{key}: Regex is too complex. Try fewer repetitions or narrower character classes."
+                )
+            raise InvalidSearchQuery(f"{key}: Invalid regex (RE2 syntax): {detail}")
 
 
 def add_leading_wildcard(value: str) -> str:
@@ -1870,14 +1871,17 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
     ) -> str:
         return children[0].name
 
-    def visit_search_key(self, node: Node, children: tuple[str | SearchKey]) -> SearchKey:
-        key = children[0]
+    def _raise_if_key_is_not_allowed(self, key: str | SearchKey) -> None:
         if (
             self.config.allowed_keys
             and key not in self.config.allowed_keys
             or key in self.config.blocked_keys
         ):
             raise InvalidSearchQuery(f"Invalid key for this search: {key}")
+
+    def visit_search_key(self, node: Node, children: tuple[str | SearchKey]) -> SearchKey:
+        key = children[0]
+        self._raise_if_key_is_not_allowed(key)
         if isinstance(key, SearchKey):
             return key
         return SearchKey(self.key_mappings_lookup.get(key, key))
@@ -2110,6 +2114,7 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
         inner, _ = children
         if isinstance(inner, list):
             inner = inner[0]
+        self._raise_if_key_is_not_allowed(inner)
         return SearchKey(f"{inner}")
 
     def visit_array_includes_key(self, node: Node, children: tuple[SearchKey]) -> SearchKey:

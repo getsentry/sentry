@@ -62,7 +62,7 @@ export default Storybook.story('Confirm', story => {
         <Button
           onClick={() =>
             openConfirmModal({
-              header: 'Are you sure?',
+              title: 'Are you sure?',
               message: 'You are about to delete everything.',
               cancelText: 'No thanks',
               confirmText: 'Just do it!',
@@ -115,7 +115,7 @@ export default Storybook.story('Confirm', story => {
         </p>
         <Confirm
           onConfirm={() => new Promise(resolve => setTimeout(resolve, 1000))}
-          header="Are you sure?"
+          title="Are you sure?"
           message="This confirmation takes 1 second to complete"
         >
           <Button>This confirmation takes 1 second to complete</Button>
@@ -126,7 +126,7 @@ export default Storybook.story('Confirm', story => {
         </p>
         <Confirm
           onConfirm={() => new Promise((_, reject) => setTimeout(reject, 1000))}
-          header="Are you sure?"
+          title="Are you sure?"
           message="This confirmation will error"
           errorMessage="Custom error message"
         >

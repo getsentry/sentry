@@ -22,11 +22,14 @@ import {fieldAlignment} from 'sentry/utils/discover/fields';
 import {getQueryErrorMessage} from 'sentry/utils/discover/genericDiscoverQuery';
 import {FieldValueType, getFieldDefinition, prettifyTagKey} from 'sentry/utils/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {encodeSort} from 'sentry/utils/queryString';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import type {SpansTableResult} from 'sentry/views/explore/hooks/useExploreSpansTable';
 import {usePaginationAnalytics} from 'sentry/views/explore/hooks/usePaginationAnalytics';
+import {serializeAggregateFields} from 'sentry/views/explore/queryParams/aggregateField';
 import {
+  useQueryParamsAggregateFields,
   useQueryParamsCursor,
   useQueryParamsFields,
   useQueryParamsQuery,
@@ -35,6 +38,7 @@ import {
   useSetQueryParamsSortBys,
 } from 'sentry/views/explore/queryParams/context';
 
+import type {SimilarEventsQueryParams} from './tracesTable/utils';
 import {FieldRenderer} from './fieldRenderer';
 import {SpanItemDetails} from './spanItemDetails';
 
@@ -70,12 +74,23 @@ export function SpansTable({
   const query = useQueryParamsQuery();
   const cursor = useQueryParamsCursor();
   const sortBys = useQueryParamsSortBys();
+  const aggregateFields = useQueryParamsAggregateFields();
   const setFields = useSetQueryParamsFields();
   const setSortBys = useSetQueryParamsSortBys();
 
   const visibleFields = useMemo(
     () => (fields.includes('id') ? [...fields] : ['id', ...fields]),
     [fields]
+  );
+
+  const similarEventsQueryParams = useMemo<SimilarEventsQueryParams>(
+    () => ({
+      query,
+      field: [...fields],
+      sort: sortBys.map(encodeSort),
+      aggregateField: serializeAggregateFields(aggregateFields),
+    }),
+    [query, fields, sortBys, aggregateFields]
   );
 
   const {eventView, requestIdentityKey, result} = spansTableResult;
@@ -259,6 +274,7 @@ export function SpansTable({
               pendingFields={pendingFields}
               meta={meta}
               routingHint={routingHint}
+              similarEventsQueryParams={similarEventsQueryParams}
             />
           ))
         ) : (
@@ -290,12 +306,14 @@ function SpanSampleRow({
   pendingFields,
   meta,
   routingHint,
+  similarEventsQueryParams,
 }: {
   columns: Array<TableColumn<string>>;
   data: EventData;
   fields: readonly string[];
   meta: MetaType;
   pendingFields: ReadonlySet<string>;
+  similarEventsQueryParams: SimilarEventsQueryParams;
   routingHint?: string;
 }) {
   const organization = useOrganization();
@@ -330,6 +348,7 @@ function SpanSampleRow({
                 data={data}
                 unit={meta.units?.[field]}
                 meta={meta}
+                similarEventsQueryParams={similarEventsQueryParams}
               />
             )}
           </Table.RowCell>

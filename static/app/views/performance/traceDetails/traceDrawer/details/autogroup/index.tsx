@@ -1,4 +1,4 @@
-import styled from '@emotion/styled';
+import {Container} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
@@ -35,10 +35,10 @@ export function AutogroupNodeDetails(
         {t(
           'This block represents autogrouped spans. We do this to reduce noise whenever it fits one of the following criteria:'
         )}
-        <BulletList>
+        <Container as="ul" margin="md 0">
           <li>{t('5 or more siblings with the same operation and description')}</li>
           <li>{t('2 or more descendants with the same operation')}</li>
-        </BulletList>
+        </Container>
         {t(
           'You can either open this autogroup using the chevron on the span or turn this functionality off using the settings dropdown above.'
         )}
@@ -46,7 +46,3 @@ export function AutogroupNodeDetails(
     </TraceDrawerComponents.DetailContainer>
   );
 }
-
-const BulletList = styled('ul')`
-  margin: ${p => p.theme.space.md} 0;
-`;

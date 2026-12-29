@@ -38,6 +38,13 @@ class PipelineProvider[P](abc.ABC):
         >>> return [OAuthInitView(), OAuthCallbackView()]
         """
 
+    def get_icon_url(self) -> str | None:
+        """
+        Return the URL of the provider's logo. UIs use it in place of the logo
+        they bundle for `key`. None keeps the bundled logo.
+        """
+        return None
+
     def get_pipeline_api_steps(self) -> ApiPipelineSteps[P] | None:
         """
         Return API step objects for this provider's pipeline, or None if API

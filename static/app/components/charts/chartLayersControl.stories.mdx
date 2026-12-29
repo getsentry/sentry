@@ -27,7 +27,11 @@ selected and updates them from `onChange`, which reports the one layer that chan
 />
 ```
 
-export function LayersDemo({triggerLabel}) {
+export function LayersDemo(
+  /** @type {Pick<import('react').ComponentProps<typeof ChartLayersControl>, 'triggerLabel'>} */ {
+    triggerLabel,
+  }
+) {
   const [selected, setSelected] = useState({releases: true});
   return (
     <ChartLayersControl

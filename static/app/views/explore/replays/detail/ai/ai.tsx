@@ -14,12 +14,12 @@ import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {Placeholder} from 'sentry/components/placeholder';
+import {TabItemContainer} from 'sentry/components/replays/layout/tabItemContainer';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
-import {TabItemContainer} from 'sentry/views/explore/replays/detail/tabItemContainer';
 
 import {ChapterList} from './chapterList';
 import {useReplaySummaryContext} from './replaySummaryContext';

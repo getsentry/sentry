@@ -96,7 +96,14 @@ export function createItem(
 
   return {
     key: getEscapedKey(key),
-    label: highlightQuery ? <HighlightText text={label} query={highlightQuery} /> : label,
+    // Only the visible options need highlighted React elements.
+    get label() {
+      return highlightQuery ? (
+        <HighlightText text={label} query={highlightQuery} />
+      ) : (
+        label
+      );
+    },
     description: description ?? '',
     value: tag.key,
     textValue: tag.key,

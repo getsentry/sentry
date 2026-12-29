@@ -1,6 +1,10 @@
 from sentry.constants import ObjectStatus
+from sentry.integrations.models.repository_project_path_config import (
+    RepositoryProjectPathConfig,
+)
 from sentry.models.projectrepository import ProjectRepository, ProjectRepositorySource
 from sentry.models.repository import Repository
+from sentry.seer.models.project_repository import SeerProjectRepository
 from sentry.seer.scm_connect import SCM_CONNECT_HEADER
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
@@ -53,6 +57,60 @@ class ProjectRepoPostTest(APITestCase):
         assert (
             ProjectRepository.objects.filter(project=self.project, repository=self.repo).count()
             == 1
+        )
+
+    def test_creates_link_from_cli(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            repositoryId=self.repo.id,
+            source="cli",
+            status_code=201,
+        )
+        assert response.data["source"] == "cli"
+
+        pr = ProjectRepository.objects.get(project=self.project, repository=self.repo)
+        assert pr.source == ProjectRepositorySource.CLI
+
+    def test_cli_upgrades_weaker_link(self) -> None:
+        ProjectRepository.objects.create(
+            project=self.project,
+            repository=self.repo,
+            source=ProjectRepositorySource.AUTO_EVENT,
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            repositoryId=self.repo.id,
+            source="cli",
+            status_code=200,
+        )
+        assert response.data["source"] == "cli"
+
+    def test_cli_keeps_stronger_link(self) -> None:
+        ProjectRepository.objects.create(
+            project=self.project,
+            repository=self.repo,
+            source=ProjectRepositorySource.MANUAL,
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            repositoryId=self.repo.id,
+            source="cli",
+            status_code=200,
+        )
+        assert response.data["source"] == "manual"
+
+    def test_rejects_other_sources(self) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            self.project.slug,
+            repositoryId=self.repo.id,
+            source="manual",
+            status_code=400,
         )
 
     def test_repo_not_found(self) -> None:
@@ -262,3 +320,75 @@ class ProjectRepoGetTest(APITestCase):
         response = self.get_success_response(self.organization.slug, self.project.slug)
 
         assert [row["repoName"] for row in response.data] == ["getsentry/orphaned"]
+
+
+class ProjectRepoDeleteTest(APITestCase):
+    endpoint = "sentry-api-0-project-repo-details"
+    method = "delete"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.login_as(self.user)
+        self.repo = self.create_repo(name="getsentry/sentry", provider="integrations:github")
+        self.link = self.create_project_repository(
+            repository=self.repo, source=ProjectRepositorySource.CLI
+        )
+
+    def test_removes_only_the_link(self) -> None:
+        other_link = self.create_project_repository(
+            project=self.create_project(organization=self.organization), repository=self.repo
+        )
+
+        self.get_success_response(
+            self.organization.slug, self.project.slug, self.repo.id, status_code=204
+        )
+
+        assert not ProjectRepository.objects.filter(id=self.link.id).exists()
+        assert ProjectRepository.objects.filter(id=other_link.id).exists()
+        assert Repository.objects.filter(id=self.repo.id).exists()
+
+    def test_not_linked(self) -> None:
+        other_project = self.create_project(organization=self.organization)
+
+        self.get_error_response(
+            self.organization.slug, other_project.slug, self.repo.id, status_code=404
+        )
+
+        assert ProjectRepository.objects.filter(id=self.link.id).exists()
+
+    def test_keeps_link_with_code_mappings(self) -> None:
+        mapping = self.create_code_mapping(repo=self.repo)
+
+        response = self.get_error_response(
+            self.organization.slug, self.project.slug, self.repo.id, status_code=409
+        )
+
+        assert response.data["detail"] == "The link has code mappings. Delete them first."
+        assert RepositoryProjectPathConfig.objects.filter(id=mapping.id).exists()
+
+    def test_keeps_link_with_seer_settings(self) -> None:
+        settings = self.create_seer_project_repository(repository=self.repo)
+
+        self.get_error_response(
+            self.organization.slug, self.project.slug, self.repo.id, status_code=409
+        )
+
+        assert SeerProjectRepository.objects.filter(id=settings.id).exists()
+
+    def _delete_with_scope(self, scope: str) -> int:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+            self.client.logout()
+        return self.get_response(
+            self.organization.slug,
+            self.project.slug,
+            self.repo.id,
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+        ).status_code
+
+    def test_project_write_can_unlink(self) -> None:
+        assert self._delete_with_scope("project:write") == 204
+
+    def test_project_read_cannot_unlink(self) -> None:
+        assert self._delete_with_scope("project:read") == 403
+        assert ProjectRepository.objects.filter(id=self.link.id).exists()

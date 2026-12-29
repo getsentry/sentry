@@ -6,7 +6,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {DataCategory} from 'sentry/types/core';
@@ -14,6 +14,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
 import {getPlanCategoryName} from 'getsentry/utils/dataCategory';
 
@@ -28,7 +29,7 @@ type ModalProps = Props & ModalRenderProps;
 const schema = z.object({
   selectedBudgetId: z.string().min(1, 'Select a reserved budget'),
   giftAmount: z.number().positive().max(10000),
-  ticketUrl: z.union([z.literal(''), z.url()]),
+  ticketUrl: ticketUrlSchema,
   notes: z.string().min(1).max(500),
 });
 
@@ -87,9 +88,7 @@ function AddGiftBudgetModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h2">Add Gift Budget</Heading>
-      </Header>
+      <Header title="Add Gift Budget" />
       <Body>
         <form.AppField name="selectedBudgetId">
           {budgetField => (
@@ -201,10 +200,8 @@ function AddGiftBudgetModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Confirm</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Confirm</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

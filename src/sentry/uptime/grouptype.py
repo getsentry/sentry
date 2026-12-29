@@ -278,6 +278,7 @@ class UptimeDomainCheckFailure(GroupType):
     default_priority = PriorityLevel.HIGH
     enable_auto_resolve = False
     enable_escalation_detection = False
+    enable_user_resolution = False
 
 
 @detector_settings_registry.register(DetectorType.UPTIME_DOMAIN_FAILURE)

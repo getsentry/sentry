@@ -449,7 +449,6 @@ class GroupNoteCreateTest(APITestCase):
         webhook.assert_not_called()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account(self) -> None:
         group = self.group
         service_account = self.create_service_account(

@@ -17,8 +17,10 @@ const config = {
       },
     ],
   },
-  // TanStack Hotkeys publishes ESM only; compile it for the CommonJS test runtime.
-  transformIgnorePatterns: ['/node_modules/.pnpm/(?!@tanstack\\+(?:react-)?hotkeys@)'],
+  // TanStack Hotkeys and marked publish ESM only; compile them for the CommonJS test runtime.
+  transformIgnorePatterns: [
+    '/node_modules/.pnpm/(?!@tanstack\\+(?:react-)?hotkeys@|marked@)',
+  ],
   clearMocks: true,
 };
 

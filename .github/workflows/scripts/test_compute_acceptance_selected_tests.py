@@ -121,6 +121,7 @@ class TestFullSuite:
             [".github/workflows/scripts/compute-acceptance-selected-tests.py"],
             [".github/workflows/scripts/acceptance_coverage_warmup.py"],
             [".github/workflows/scripts/selected_tests_common.py"],
+            ["tools/chrome_for_testing.json"],
             ["pnpm-lock.yaml"],
             ["tests/acceptance/conftest.py"],
             ["src/sentry/testutils/pytest/selenium.py"],

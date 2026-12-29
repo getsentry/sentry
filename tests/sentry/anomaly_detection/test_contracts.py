@@ -38,7 +38,7 @@ def test_episode_replace_returns_a_changed_copy() -> None:
     assert closed is not episode
     assert (closed.ended_at, closed.peak_ratio) == (START, 3.0)
     assert (episode.ended_at, episode.peak_ratio) == (None, 1.0)
-    assert (closed.key, closed.start, closed.actual) == (KEY, START, 900.0)
+    assert (closed.series_key, closed.start, closed.actual) == (KEY, START, 900.0)
 
     closed.escalations.append((START, 2.0))
     assert episode.escalations == []

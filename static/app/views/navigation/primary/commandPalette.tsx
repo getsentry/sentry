@@ -23,6 +23,7 @@ export function PrimaryNavigationCommandPalette() {
       aria-keyshortcuts={isMac() ? 'Meta+K' : 'Control+K'}
       tooltipProps={{
         position: 'right',
+        'aria-label': t('Command palette shortcut'),
         title: (
           <Flex align="center" gap="sm">
             {t('Command Palette')}

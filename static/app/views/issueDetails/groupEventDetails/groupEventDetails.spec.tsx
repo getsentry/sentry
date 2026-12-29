@@ -912,7 +912,7 @@ describe('groupEventDetails', () => {
         ...props.event,
         tags: [
           {key: 'environment', value: 'dev'},
-          {key: 'mechanism', value: 'NonFatalANR'},
+          {key: 'mechanism', value: 'NonFatalAnr'},
         ],
       };
       mockGroupApis(

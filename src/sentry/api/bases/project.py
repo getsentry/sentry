@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import sentry_sdk
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -19,10 +19,11 @@ from sentry.constants import ObjectStatus
 from sentry.exceptions import InvalidParams
 from sentry.models.project import Project
 from sentry.models.projectredirect import ProjectRedirect
+from sentry.service_accounts.auth import is_service_account_auth
 from sentry.utils.sdk import Scope, bind_organization_context
 from sentry.viewer_context import set_viewer_context_project
 
-from .organization import OrganizationPermission
+from .organization import OrganizationPermission, TraceItemTypePermission
 
 
 class ProjectDoesNotExist(ResourceDoesNotExist):
@@ -61,6 +62,52 @@ class ProjectPermission(OrganizationPermission):
         return request.access.has_any_project_scope(project, allowed_scopes)
 
 
+class ProjectAttachmentPermission(ProjectPermission):
+    """
+    Attachments can contain sensitive data, so reading them requires attachment:read and
+    deleting them requires attachment:write. Callers hold these scopes only where they
+    meet the organization's attachments role: see OrganizationMember.get_scopes for
+    members and _roleless_scopes in sentry.auth.access for callers with no role.
+    """
+
+    scope_map = {
+        "GET": ["attachment:read"],
+        "DELETE": ["attachment:write"],
+    }
+
+
+class PublicProjectAttachmentPermission(ProjectAttachmentPermission):
+    """
+    For public attachment endpoints, which keep accepting the project scopes that read
+    attachments before attachment:read existed, until rejects_deprecated_scopes retires them.
+    """
+
+    scope_map = {
+        "GET": ["project:read", "project:write", "project:admin", "attachment:read"],
+        "DELETE": ["attachment:write"],
+    }
+    rejects_deprecated_scopes = True
+
+    def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
+        if not super().has_object_permission(request, view, project):
+            return False
+        if request.method not in SAFE_METHODS or request.access.has_scope("attachment:read"):
+            return True
+        return self.can_read_with_deprecated_scopes(request, project)
+
+    def can_read_with_deprecated_scopes(self, request: Request, project: Project) -> bool:
+        organization = project.organization
+        if self._deprecated_scopes_retired(organization):
+            return False
+        # The project scopes say nothing about the attachments role, so compare it directly.
+        role = request.access.role
+        if role is None:
+            return is_service_account_auth(request.auth) and organization.can_role_read_attachments(
+                None
+            )
+        return organization.can_role_read_attachments(role)
+
+
 class ProjectAndStaffPermission(StaffPermissionMixin, ProjectPermission):
     """Allows staff to access project endpoints."""
 
@@ -78,10 +125,35 @@ class StrictProjectPermission(ProjectPermission):
 
 class ProjectReleasePermission(ProjectPermission):
     """
+    For release, commit and deploy endpoints. release:read reads them, and release:write
+    creates, updates and deletes them. Build artifacts, such as release files and source
+    maps, use the artifact permissions instead.
+
     Includes org:ci so CI org-auth-tokens (e.g. sentry-cli) can manage releases.
     Use only for release endpoints. Do not reuse an org:ci permission for endpoints
     exposing data a CI token should not read.
     """
+
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "project:releases",
+            "org:ci",
+            "release:read",
+        ],
+        "POST": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "PUT": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "DELETE": ["project:admin", "project:releases", "release:write"],
+    }
+
+
+class ProjectArtifactPermission(ProjectPermission):
+    """For build artifact endpoints: release files, source maps, debug files, artifact
+    bundles and preprod builds. They hold source code and builds, so release scopes don't
+    reach them. Downloads and debug file deletes keep their own checks. Includes org:ci so
+    CI org auth tokens (e.g. sentry-cli) can upload artifacts."""
 
     scope_map = {
         "GET": ["project:read", "project:write", "project:admin", "project:releases", "org:ci"],
@@ -113,6 +185,38 @@ class ProjectEventPermission(ProjectPermission):
         "PUT": ["event:write", "event:admin"],
         "DELETE": ["event:admin"],
     }
+
+
+class ProjectTelemetryPermission(ProjectPermission):
+    """For project endpoints that only read telemetry, such as profiles."""
+
+    scope_map = {
+        "GET": ["project:read", "project:write", "project:admin", "telemetry:read"],
+    }
+
+
+class ProjectTraceItemPermission(TraceItemTypePermission, ProjectPermission):
+    item_type_params = ("item_type",)
+    broad_scopes = frozenset({"project:read", "project:write", "project:admin"})
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "attachment:read",
+            "replay:read",
+            "telemetry:read",
+        ],
+    }
+
+    def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
+        if not super().has_object_permission(request, view, project):
+            return False
+        return self.reads_item_types(
+            request,
+            project.organization,
+            lambda scope: request.access.has_project_scope(project, scope),
+        )
 
 
 class ProjectSettingPermission(ProjectPermission):

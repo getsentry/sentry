@@ -9,10 +9,11 @@ import pytest
 
 from sentry.integrations.github.multi_platform_detection import (
     MAX_CONTENT_READS,
+    MAX_DETECTED_PATHS,
     MAX_LANGUAGES,
     _build_tree_index,
     _collect_needed_paths,
-    _framework_matches_scoped,
+    _framework_match_scopes,
     _get_repo_file_content,
     _get_tree,
     _parse_gemfile,
@@ -256,9 +257,7 @@ class TestFrameworkMatchesScoped:
             "base_platform": "godot",
             "some": [{"path": "project.godot"}],
         }
-        assert (
-            _framework_matches_scoped(fw, {"project.godot": {"project.godot"}}, {}, {}, {}) is True
-        )
+        assert _framework_match_scopes(fw, {"project.godot": {"project.godot"}}, {}, {}, {}) == {""}
 
     def test_some_only_path_absent(self) -> None:
         fw: FrameworkDef = {
@@ -267,7 +266,7 @@ class TestFrameworkMatchesScoped:
             "base_platform": "godot",
             "some": [{"path": "project.godot"}],
         }
-        assert _framework_matches_scoped(fw, {}, {}, {}, {}) is False
+        assert _framework_match_scopes(fw, {}, {}, {}, {}) == set()
 
     def test_some_only_match_package_false_in_existence_pass(self) -> None:
         # empty manifest maps → package rule doesn't fire in existence pass
@@ -278,9 +277,7 @@ class TestFrameworkMatchesScoped:
             "some": [{"match_package": "next"}],
             "supersedes": ["javascript-react"],
         }
-        assert (
-            _framework_matches_scoped(fw, {"package.json": {"package.json"}}, {}, {}, {}) is False
-        )
+        assert _framework_match_scopes(fw, {"package.json": {"package.json"}}, {}, {}, {}) == set()
 
     def test_some_only_match_package_matches_with_manifest(self) -> None:
         # populated manifest → package rule fires in content pass
@@ -291,7 +288,7 @@ class TestFrameworkMatchesScoped:
             "some": [{"match_package": "next"}],
         }
         manifest = _PackageManifest(dependencies={"next"}, dev_dependencies=set())
-        assert _framework_matches_scoped(fw, {}, {}, {}, {"package.json": manifest}) is True
+        assert _framework_match_scopes(fw, {}, {}, {}, {"package.json": manifest}) == {""}
 
     def test_every_only_files_in_same_parent_scope(self) -> None:
         # dotnet-aspnetcore: .csproj + appsettings.json co-located → match
@@ -305,7 +302,7 @@ class TestFrameworkMatchesScoped:
             "myapp.csproj": {"apps/web/myapp.csproj"},
             "appsettings.json": {"apps/web/appsettings.json"},
         }
-        assert _framework_matches_scoped(fw, files, {}, {}, {}) is True
+        assert _framework_match_scopes(fw, files, {}, {}, {}) == {"apps/web"}
 
     def test_every_only_stray_files_in_different_scopes_no_match(self) -> None:
         # The blind spot fixed by co-location: deploy.csproj + unrelated appsettings.json
@@ -319,7 +316,7 @@ class TestFrameworkMatchesScoped:
             "deploy.csproj": {"tools/deploy/deploy.csproj"},
             "appsettings.json": {"backend/appsettings.json"},
         }
-        assert _framework_matches_scoped(fw, files, {}, {}, {}) is False
+        assert _framework_match_scopes(fw, files, {}, {}, {}) == set()
 
     def test_every_match_dir_same_scope(self) -> None:
         # unity: Assets/ + ProjectSettings/ at the same level → match
@@ -330,7 +327,7 @@ class TestFrameworkMatchesScoped:
             "every": [{"match_dir": "Assets"}, {"match_dir": "ProjectSettings"}],
         }
         dirs = {"Assets": {"Assets"}, "ProjectSettings": {"ProjectSettings"}}
-        assert _framework_matches_scoped(fw, {}, dirs, {}, {}) is True
+        assert _framework_match_scopes(fw, {}, dirs, {}, {}) == {""}
 
     def test_every_match_dir_different_scopes_no_match(self) -> None:
         # Assets at root, ProjectSettings inside backend/ — not a Unity project
@@ -341,7 +338,7 @@ class TestFrameworkMatchesScoped:
             "every": [{"match_dir": "Assets"}, {"match_dir": "ProjectSettings"}],
         }
         dirs = {"Assets": {"Assets"}, "ProjectSettings": {"backend/ProjectSettings"}}
-        assert _framework_matches_scoped(fw, {}, dirs, {}, {}) is False
+        assert _framework_match_scopes(fw, {}, dirs, {}, {}) == set()
 
     def test_every_with_match_content_false_in_existence_pass(self) -> None:
         # empty content maps → content rule doesn't fire; framework doesn't match yet
@@ -351,9 +348,7 @@ class TestFrameworkMatchesScoped:
             "base_platform": "dotnet",
             "every": [{"match_ext": ".csproj", "match_content": r"Microsoft\.Maui"}],
         }
-        assert (
-            _framework_matches_scoped(fw, {"myapp.csproj": {"myapp.csproj"}}, {}, {}, {}) is False
-        )
+        assert _framework_match_scopes(fw, {"myapp.csproj": {"myapp.csproj"}}, {}, {}, {}) == set()
 
     def test_every_with_match_content_matches_with_content(self) -> None:
         # populated content → content rule fires; framework matches
@@ -364,7 +359,7 @@ class TestFrameworkMatchesScoped:
             "every": [{"match_ext": ".csproj", "match_content": r"Microsoft\.Maui"}],
         }
         content = {"apps/myapp.csproj": "<Project><Microsoft.Maui/></Project>"}
-        assert _framework_matches_scoped(fw, {}, {}, content, {}) is True
+        assert _framework_match_scopes(fw, {}, {}, content, {}) == {"apps"}
 
     def test_every_and_some_both_fire_in_same_scope(self) -> None:
         # every: match_dir "app" at root; some: path "build.gradle" at root → match
@@ -377,7 +372,7 @@ class TestFrameworkMatchesScoped:
         }
         files = {"build.gradle": {"build.gradle"}}  # parent ""
         dirs = {"app": {"app"}}  # parent ""
-        assert _framework_matches_scoped(fw, files, dirs, {}, {}) is True
+        assert _framework_match_scopes(fw, files, dirs, {}, {}) == {""}
 
     def test_every_and_some_some_only_outside_every_scope(self) -> None:
         # every scope is "" (app/ at root), some rule only fires in "other/" — no match
@@ -390,7 +385,7 @@ class TestFrameworkMatchesScoped:
         }
         files = {"build.gradle": {"other/build.gradle"}}  # parent "other"
         dirs = {"app": {"app"}}  # parent ""
-        assert _framework_matches_scoped(fw, files, dirs, {}, {}) is False
+        assert _framework_match_scopes(fw, files, dirs, {}, {}) == set()
 
     def test_every_and_some_some_is_content_rule_matches_in_scope(self) -> None:
         # every: match_dir "src" at root; some: match_content in requirements.txt at root
@@ -403,11 +398,23 @@ class TestFrameworkMatchesScoped:
         }
         dirs = {"src": {"src"}}
         content = {"requirements.txt": "Django==4.2\n"}
-        assert _framework_matches_scoped(fw, {}, dirs, content, {}) is True
+        assert _framework_match_scopes(fw, {}, dirs, content, {}) == {""}
 
-    def test_empty_every_and_some_returns_false(self) -> None:
+    def test_every_and_some_returns_only_scopes_where_both_fire(self) -> None:
+        fw: FrameworkDef = {
+            "platform": "hypothetical",
+            "sort": 10,
+            "base_platform": "java",
+            "every": [{"match_dir": "app"}],
+            "some": [{"path": "build.gradle"}],
+        }
+        files = {"build.gradle": {"mobile/build.gradle", "tools/build.gradle"}}
+        dirs = {"app": {"mobile/app", "web/app"}}
+        assert _framework_match_scopes(fw, files, dirs, {}, {}) == {"mobile"}
+
+    def test_empty_every_and_some_returns_empty(self) -> None:
         fw: FrameworkDef = {"platform": "empty", "sort": 10, "base_platform": "python"}
-        assert _framework_matches_scoped(fw, {}, {}, {}, {}) is False
+        assert _framework_match_scopes(fw, {}, {}, {}, {}) == set()
 
 
 class TestCollectNeededPaths:
@@ -606,6 +613,99 @@ class TestDetectPlatformsMulti:
         # First entry must be the high-confidence framework, not the medium fallback.
         assert result["platforms"][0]["confidence"] == "high"
         assert result["platforms"][0]["platform"] == "python-django"
+
+
+class TestDetectPlatformsMultiPaths:
+    def test_root_match_reports_root_path(self) -> None:
+        client = _make_client(
+            languages={"Python": 80000}, tree=[_make_tree_entry("manage.py")], contents={}
+        )
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        assert platforms["python-django"]["paths"] == [""]
+
+    def test_nested_monorepo_match_reports_workspace_dir(self) -> None:
+        tree = [
+            _make_tree_entry("services", "tree"),
+            _make_tree_entry("services/api", "tree"),
+            _make_tree_entry("services/api/manage.py"),
+        ]
+        client = _make_client(languages={"Python": 80000}, tree=tree, contents={})
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        assert platforms["python-django"]["paths"] == ["services/api"]
+
+    def test_framework_in_two_folders_is_one_entry_with_both_paths(self) -> None:
+        tree = [
+            _make_tree_entry("apps/web/next.config.js"),
+            _make_tree_entry("apps/docs/next.config.mjs"),
+        ]
+        client = _make_client(languages={"JavaScript": 60000}, tree=tree, contents={})
+        nextjs = [
+            p
+            for p in detect_platforms_multi(client, "o/r")["platforms"]
+            if p["platform"] == "javascript-nextjs"
+        ]
+        assert len(nextjs) == 1
+        assert nextjs[0]["paths"] == ["apps/docs", "apps/web"]
+
+    def test_paths_union_existence_and_content_matches(self) -> None:
+        # Found by a config file in one workspace (pass 1) and by a dependency
+        # in another (pass 2); both directories are reported.
+        tree = [
+            _make_tree_entry("apps/web/next.config.js"),
+            _make_tree_entry("apps/marketing/package.json"),
+        ]
+        client = _make_client(
+            languages={"JavaScript": 60000},
+            tree=tree,
+            contents={
+                "apps/marketing/package.json": json.dumps({"dependencies": {"next": "14.0.0"}})
+            },
+        )
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        assert platforms["javascript-nextjs"]["paths"] == ["apps/marketing", "apps/web"]
+
+    def test_dependency_only_root_is_dropped_when_app_is_nested(self) -> None:
+        client = _make_client(
+            languages={"Python": 80000},
+            tree=[_make_tree_entry("backend/manage.py"), _make_tree_entry("requirements.txt")],
+            contents={"requirements.txt": "Django==4.2\n"},
+        )
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        assert platforms["python-django"]["paths"] == ["backend"]
+
+    def test_workspace_root_manifest_is_dropped_when_workspace_also_matches(self) -> None:
+        react = json.dumps({"dependencies": {"react": "18.0.0"}})
+        client = _make_client(
+            languages={"JavaScript": 80000},
+            tree=[_make_tree_entry("package.json"), _make_tree_entry("apps/web/package.json")],
+            contents={"package.json": react, "apps/web/package.json": react},
+        )
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        assert platforms["javascript-react"]["paths"] == ["apps/web"]
+
+    def test_root_with_its_own_config_file_is_kept_beside_nested_app(self) -> None:
+        tree = [_make_tree_entry("next.config.js"), _make_tree_entry("docs/next.config.mjs")]
+        client = _make_client(languages={"JavaScript": 60000}, tree=tree, contents={})
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        assert platforms["javascript-nextjs"]["paths"] == ["", "docs"]
+
+    def test_paths_are_capped_shallowest_first(self) -> None:
+        deep = [f"packages/app{i:02d}/next.config.js" for i in range(MAX_DETECTED_PATHS)]
+        tree = [_make_tree_entry(p) for p in ["next.config.js", *deep]]
+        client = _make_client(languages={"JavaScript": 60000}, tree=tree, contents={})
+        platforms = {p["platform"]: p for p in detect_platforms_multi(client, "o/r")["platforms"]}
+        paths = platforms["javascript-nextjs"]["paths"]
+        assert len(paths) == MAX_DETECTED_PATHS
+        assert paths[0] == ""
+        assert paths[1:] == [f"packages/app{i:02d}" for i in range(MAX_DETECTED_PATHS - 1)]
+
+    def test_language_fallback_has_no_paths(self) -> None:
+        tree = [_make_tree_entry("src/app.py")]
+        client = _make_client(languages={"Python": 40000}, tree=tree, contents={})
+        platforms = detect_platforms_multi(client, "o/r")["platforms"]
+        assert [(p["platform"], p["confidence"], p["paths"]) for p in platforms] == [
+            ("python", "medium", [])
+        ]
 
 
 class TestSelectActivePlatforms:

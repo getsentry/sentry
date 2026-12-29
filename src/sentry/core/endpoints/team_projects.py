@@ -129,7 +129,7 @@ their own alerts to be notified of new issues.
 
 class TeamProjectPermission(TeamPermission):
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin"],
+        "GET": ["project:read", "project:write", "project:admin", "project_meta:read"],
         "POST": ["project:write", "project:admin"],
         "PUT": ["project:write", "project:admin"],
         "DELETE": ["project:admin"],

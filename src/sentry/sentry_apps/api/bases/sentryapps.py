@@ -14,6 +14,7 @@ from sentry_sdk import Scope
 from sentry import options
 from sentry.api.authentication import ClientIdSecretAuthentication, JWTClientSecretAuthentication
 from sentry.api.base import Endpoint
+from sentry.api.exceptions import SsoRequired
 from sentry.api.permissions import SentryPermission, StaffPermissionMixin
 from sentry.auth import access
 from sentry.auth.principal import acting_user_id, is_acting_user, require_user
@@ -71,10 +72,26 @@ def ensure_scoped_permission(request: Request, allowed_scopes: Sequence[str] | N
     return any(request.access.has_scope(s) for s in set(allowed_scopes))
 
 
+def meets_sso_requirement(request: Request, organization: RpcUserOrganizationContext) -> bool:
+    """
+    Whether the request may act as a member of the organization under its SSO rules.
+    Leaves ``request.access`` unchanged, so it can check organizations other than the
+    one the request is for.
+    """
+    original_access = request.access
+    try:
+        SentryPermission().determine_access(request, organization)
+    except SsoRequired:
+        return False
+    finally:
+        request.access = original_access
+    return True
+
+
 class SentryAppsPermission(SentryPermission):
     scope_map = {
-        "GET": PARANOID_GET,
-        "POST": ("org:write", "org:admin"),
+        "GET": (*PARANOID_GET, "sentry_app:read"),
+        "POST": ("org:write", "org:admin", "sentry_app:write"),
     }
 
     def has_object_permission(
@@ -256,17 +273,17 @@ class SentryAppsBaseEndpoint(IntegrationPlatformEndpoint):
 
 class SentryAppPermission(SentryPermission):
     unpublished_scope_map = {
-        "GET": ("org:read", "org:integrations", "org:write", "org:admin"),
-        "PUT": ("org:write", "org:admin"),
-        "POST": ("org:admin",),  # used for publishing an app
-        "DELETE": ("org:admin",),
+        "GET": ("org:read", "org:integrations", "org:write", "org:admin", "sentry_app:read"),
+        "PUT": ("org:write", "org:admin", "sentry_app:write"),
+        "POST": ("org:admin", "sentry_app:publish"),  # used for publishing an app
+        "DELETE": ("org:admin", "sentry_app:admin"),
     }
 
     published_scope_map = scope_map = {
-        "GET": PARANOID_GET,
-        "PUT": ("org:write", "org:admin"),
-        "POST": ("org:admin",),
-        "DELETE": ("org:admin",),
+        "GET": (*PARANOID_GET, "sentry_app:read"),
+        "PUT": ("org:write", "org:admin", "sentry_app:write"),
+        "POST": ("org:admin", "sentry_app:publish"),
+        "DELETE": ("org:admin", "sentry_app:admin"),
     }
 
     def has_object_permission(
@@ -282,7 +299,16 @@ class SentryAppPermission(SentryPermission):
         )
         if owner_app is None:
             raise SentryAppError(message="Organization not found", status_code=404)
-        self.determine_access(request, owner_app)
+
+        is_public_read = sentry_app.is_published and request.method == "GET"
+        try:
+            self.determine_access(request, owner_app)
+        except SsoRequired:
+            if not is_public_read:
+                raise
+            # Anyone can read a published app, so a member who has not completed SSO
+            # reads it the way a non-member does.
+            request.access = access.DEFAULT
 
         if superuser_has_permission(request):
             return True
@@ -309,7 +335,7 @@ class SentryAppPermission(SentryPermission):
         # TODO(meredith): make a better way to allow for public
         # endpoints. we can't use ensure_scoped_permission now
         # that the public endpoint isn't denoted by '()'
-        if sentry_app.is_published and request.method == "GET":
+        if is_public_read:
             return True
 
         return ensure_scoped_permission(request, scope_map.get(cast(str, request.method)))
@@ -555,9 +581,9 @@ class SentryAppAuthorizationsBaseEndpoint(SentryAppInstallationBaseEndpoint):
 
 class SentryInternalAppTokenPermission(SentryPermission):
     scope_map = {
-        "GET": ("org:write", "org:admin"),
-        "POST": ("org:write", "org:admin"),
-        "DELETE": ("org:write", "org:admin"),
+        "GET": ("org:write", "org:admin", "sentry_app:write"),
+        "POST": ("org:write", "org:admin", "sentry_app:write"),
+        "DELETE": ("org:write", "org:admin", "sentry_app:write"),
     }
 
     def has_object_permission(
@@ -583,7 +609,7 @@ class SentryInternalAppTokenPermission(SentryPermission):
 
 class SentryAppStatsPermission(SentryPermission):
     scope_map = {
-        "GET": ("org:read", "org:integrations", "org:write", "org:admin"),
+        "GET": ("org:read", "org:integrations", "org:write", "org:admin", "sentry_app:read"),
     }
 
     def has_object_permission(
@@ -616,7 +642,7 @@ class SentryAppStatsPermission(SentryPermission):
 
 class SentryAppWebhookRequestsPermission(SentryPermission):
     scope_map = {
-        "GET": ("org:write", "org:admin"),
+        "GET": ("org:write", "org:admin", "sentry_app:write"),
     }
 
     def has_object_permission(

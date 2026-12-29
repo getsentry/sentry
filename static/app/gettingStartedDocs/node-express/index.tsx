@@ -1,10 +1,8 @@
 import type {Docs} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import {
-  feedbackOnboardingJsLoader,
-  replayOnboardingJsLoader,
-} from 'sentry/gettingStartedDocs/javascript/jsLoader';
+import {replayOnboardingJsLoader} from 'sentry/gettingStartedDocs/javascript/jsLoader';
 import {agentMonitoring} from 'sentry/gettingStartedDocs/node/agentMonitoring';
 import {featureFlag} from 'sentry/gettingStartedDocs/node/featureFlag';
+import {getNodeFeedbackOnboarding} from 'sentry/gettingStartedDocs/node/feedback';
 
 import {crashReport} from './crashReport';
 import {logs} from './logs';
@@ -17,7 +15,7 @@ export const docs: Docs = {
   onboarding,
   replayOnboardingJsLoader,
   crashReportOnboarding: crashReport,
-  feedbackOnboardingJsLoader,
+  feedbackOnboardingCrashApi: getNodeFeedbackOnboarding(),
   featureFlagOnboarding: featureFlag(),
   logsOnboarding: logs,
   metricsOnboarding: metrics,

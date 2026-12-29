@@ -9,7 +9,7 @@ import {ListCollection} from '@react-stately/list';
 import type {RadioGroupProps, RadioGroupState} from '@react-stately/radio';
 import {useRadioGroupState} from '@react-stately/radio';
 import type {CollectionChildren, Node} from '@react-types/shared';
-import {LayoutGroup} from 'framer-motion';
+import {LayoutGroup} from 'motion/react';
 
 import {getButtonStyles} from '@sentry/scraps/button/styles';
 import type {FormSize, Theme} from '@sentry/scraps/theme';
@@ -73,7 +73,7 @@ interface SegmentedControlItemProps<Value extends string> {
    * Optional tooltip that appears when the use hovers over the segment. Avoid using
    * tooltips if there are other, more visible ways to display the same information.
    */
-  tooltip?: React.ReactNode;
+  tooltip?: string;
   /**
    * Additional props to be passed into <Tooltip />.
    */

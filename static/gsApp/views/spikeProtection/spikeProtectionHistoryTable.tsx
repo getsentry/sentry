@@ -2,6 +2,7 @@ import styled from '@emotion/styled';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconTelescope} from '@sentry/icons/telescope';
 import {useMutation} from '@tanstack/react-query';
+import {createSerializer, parseAsString} from 'nuqs';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
@@ -23,7 +24,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {
@@ -52,6 +52,12 @@ type Props = {
   spikes: SpikeDetails[];
   isLoading?: boolean;
 };
+
+const serializeSpike = createSerializer({
+  project: parseAsString,
+  start: parseAsString,
+  end: parseAsString,
+});
 
 const SPIKE_COLUMNS: TableColumnConfig[] = [
   {key: 'time', width: 'auto'},
@@ -187,11 +193,11 @@ function SpikeRow({
           }
           to={{
             pathname: makeDiscoverPathname({organization, path: '/'}),
-            query: {
-              project: [project.id],
-              start: decodeScalar(spike.start),
-              end: decodeScalar(spike.end),
-            },
+            search: serializeSpike({
+              project: project.id,
+              start: spike.start,
+              end: spike.end,
+            }),
           }}
         >
           {t('Open in Explore')}
@@ -284,6 +290,7 @@ export function SpikeProtectionHistoryTable(props: Props) {
             {t('Spike Protection')}
           </Text>
           <InfoTip
+            aria-label={t('Spike protection')}
             title={
               <DocumentationHint docsUrl={SPIKE_PROTECTION_DOCS_LINK}>
                 {t(

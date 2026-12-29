@@ -16,7 +16,7 @@ export interface SpanChartNode {
   text: string;
 }
 
-class SpanChart {
+export class SpanChart {
   spans: SpanChartNode[];
   root: SpanChartNode = {
     parent: null,
@@ -223,5 +223,3 @@ class SpanChart {
     return nodes;
   }
 }
-
-export {SpanChart};

@@ -185,11 +185,5 @@ def resolve_many_weak(
     Resolve multiple values at once, omitting missing ones. This is useful in
     the same way as `resolve_weak` is, e.g. `WHERE x in values`.
     """
-    use_case_id = to_use_case_id(use_case_id)
-    rv = []
-    for string in strings:
-        resolved = resolve_weak(use_case_id, org_id, string)
-        if resolved != STRING_NOT_FOUND:
-            rv.append(resolved)
-
-    return rv
+    resolved = indexer.bulk_resolve(to_use_case_id(use_case_id), org_id, strings)
+    return [resolved[string] for string in strings if string in resolved]

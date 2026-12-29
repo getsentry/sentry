@@ -6,7 +6,6 @@ from sentry.hybridcloud.models import ApiKeyReplica
 from sentry.models.apikey import ApiKey
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
@@ -53,7 +52,6 @@ class OrganizationApiKeyDetailsPut(OrganizationApiKeyDetailsBase):
         assert api_key.get_scopes() == ["org:read", "project:read", "project:write", "team:read"]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_update_key(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["org:admin"]

@@ -6,11 +6,13 @@ from typing import Any
 
 from django.db import router, transaction
 from django.db.models.functions import Now
+from snuba_sdk import Column, Condition, Op
 
 from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
 from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
+    OperationFailureReason,
     OperationStatus,
 )
 from sentry.killswitches import killswitch_matches_context
@@ -37,8 +39,8 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     """Rebuild the source issue's summary, environment records, and release records after an unmerge.
 
     The legacy worker updates the source as it scans all its events. The resumable worker
-    only reads events being moved. Run this refresh after Snuba confirms the move, when
-    querying the source returns the events that stayed behind.
+    only reads events being moved. Snuba can still return those events on the source
+    for days after they appear on the destination, so exclude the selected hashes.
     """
     operation = IssueUnmergeOperation.objects.get_or_none(id=operation_id, project_id=project_id)
     if operation is None:
@@ -69,6 +71,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     if source_group is None:
         if owned.update(
             status=OperationStatus.NEEDS_ATTENTION,
+            failure_reason=OperationFailureReason.SOURCE_ISSUE_MISSING_DURING_REFRESH,
             worker_token=None,
             lease_expires_at=None,
             date_updated=Now(),
@@ -77,7 +80,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
                 operation,
                 "issue_unmerge.needs_attention",
                 level=logging.WARNING,
-                reason="refresh_source_missing",
+                reason=OperationFailureReason.SOURCE_ISSUE_MISSING_DURING_REFRESH,
             )
         return
     org_id = source_group.project.organization_id
@@ -101,6 +104,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     while True:
         page = raw_query(
             filter_keys={"project_id": [project_id], "group_id": [source_id]},
+            conditions=[["primary_hash", "NOT IN", operation.group_hashes]],
             groupby=["environment", "release"],
             orderby=["environment", "release"],
             aggregations=[
@@ -137,7 +141,13 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     )
 
     # Only the newest remaining event supplies the issue's title, message and culprit.
-    latest_event = source_group.get_latest_event() if rows else None
+    latest_event = (
+        source_group.get_latest_event(
+            conditions=[Condition(Column("primary_hash"), Op.NOT_IN, operation.group_hashes)]
+        )
+        if rows
+        else None
+    )
     fields = {}
     if latest_event is not None and latest_event.data:
         fields = get_group_event_fields(latest_event)

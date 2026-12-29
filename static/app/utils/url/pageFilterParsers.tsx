@@ -1,4 +1,4 @@
-import {parseAsString} from 'nuqs';
+import {createLoader, parseAsString} from 'nuqs';
 
 import {parseAsStringArray} from './parseAsStringArray';
 
@@ -10,3 +10,5 @@ export const pageFilterParsers = {
   statsPeriod: parseAsString.withDefault(''),
   utc: parseAsString.withDefault(''),
 };
+
+export const loadProjectQuery = createLoader({project: pageFilterParsers.project});

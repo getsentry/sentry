@@ -1,13 +1,13 @@
+from datetime import date
 from typing import Any
-import pytest
 
 from django.db.migrations.state import StateApps
 from sentry.testutils.cases import TestMigrations
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class BackfillCustomInboundFilterLegacyListsTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 10, 15)
     migrate_from = "1198_prepare_incidentactivity_retirement"
     migrate_to = "1199_backfill_custominboundfilter_legacy_lists"
 

@@ -41,7 +41,7 @@ const ALERT_RULE_INTEGRATION_FEATURES = [
  * renders the messaging rule stacked (`ScmMessagingIntegrationAlertRule`)
  * instead of the classic inline card.
  */
-type Props = IssueAlertNotificationProps & {analyticsFlow: ScmAnalyticsFlow};
+type Props = IssueAlertNotificationProps & {analyticsFlow?: ScmAnalyticsFlow};
 
 export function ScmIssueAlertNotificationOptions({analyticsFlow, ...props}: Props) {
   const {actions, setActions} = props;
@@ -64,10 +64,12 @@ export function ScmIssueAlertNotificationOptions({analyticsFlow, ...props}: Prop
       </Text>
       <Stack gap="md" width="100%" role="group" aria-labelledby={labelId}>
         <Stack gap="md">
-          <Flex as="label" align="start" gap="md">
-            <Checkbox checked disabled readOnly />
-            <Text bold={false}>{t('Email')}</Text>
-          </Flex>
+          {actions.includes(MultipleCheckboxOptions.EMAIL) && (
+            <Flex as="label" align="start" gap="md">
+              <Checkbox checked disabled readOnly />
+              <Text bold={false}>{t('Email')}</Text>
+            </Flex>
+          )}
           {shouldRenderSetupButton ? null : (
             <IntegrationFeatures
               organization={organization}
@@ -124,7 +126,9 @@ export function ScmIssueAlertNotificationOptions({analyticsFlow, ...props}: Prop
           analyticsView={
             analyticsFlow === 'project-creation'
               ? MessagingIntegrationAnalyticsView.PROJECT_CREATION
-              : MessagingIntegrationAnalyticsView.ONBOARDING
+              : analyticsFlow === 'onboarding'
+                ? MessagingIntegrationAnalyticsView.ONBOARDING
+                : MessagingIntegrationAnalyticsView.ALERT_RULE_CREATION
           }
           variant="scm"
         />

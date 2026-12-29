@@ -10,7 +10,7 @@ from sentry.integrations.source_code_management.repository import RepositoryInte
 from sentry.models.organization import Organization
 
 from .code_mapping import CodeMapping, CodeMappingTreesHelper
-from .frame_info import FrameInfo, create_frame_info
+from .frame_info import FrameInfo, create_frame_info_for_setup
 from .integration_utils import get_installation
 
 logger = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ def get_frame_info_from_request(request: Request) -> FrameInfo:
         "filename": request.GET["stacktraceFilename"],
         "module": request.GET.get("module"),
     }
-    return create_frame_info(frame, request.GET.get("platform"))
+    return create_frame_info_for_setup(frame, request.GET.get("platform"))
 
 
 def get_code_mapping_from_request(

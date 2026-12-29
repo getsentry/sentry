@@ -37,7 +37,6 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.factories import EventType
 from sentry.testutils.helpers.datetime import before_now
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.integrations import get_installation_of_type
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of, control_silo_test
 from sentry.testutils.skips import requires_snuba
@@ -1966,11 +1965,6 @@ class JiraIntegrationTest(APITestCase):
             "https://example.atlassian.net/rest/api/2/project",
             json=[{"id": "10000", "name": "Project A"}],
         )
-        responses.add(
-            responses.GET,
-            "https://example.atlassian.net/rest/api/2/statuses/search",
-            json={"values": []},
-        )
 
         installation = integration.get_installation(self.organization.id)
         config = installation.get_organization_config()
@@ -2008,11 +2002,6 @@ class JiraIntegrationTest(APITestCase):
                 "maxResults": 50,
                 "total": 2,
             },
-        )
-        responses.add(
-            responses.GET,
-            "https://example.atlassian.net/rest/api/2/statuses/search",
-            json={"values": []},
         )
 
         installation = integration.get_installation(self.organization.id)
@@ -2133,11 +2122,6 @@ class JiraIntegrationTest(APITestCase):
                 "maxResults": 50,
                 "total": 2,
             },
-        )
-        responses.add(
-            responses.GET,
-            "https://example.atlassian.net/rest/api/2/statuses/search",
-            json={"values": []},
         )
 
         installation = integration.get_installation(self.organization.id)
@@ -2284,7 +2268,6 @@ class JiraIntegrationTest(APITestCase):
         return integration, installation
 
     @responses.activate
-    @with_feature("organizations:jira-lazy-status-sync")
     def test_get_organization_config_lazy_status_with_configured_projects(self) -> None:
         integration, installation = self._setup_jira_with_status_responses(
             projects=[
@@ -2319,7 +2302,6 @@ class JiraIntegrationTest(APITestCase):
         assert "10001" not in config[0]["mappedSelectors"]
 
     @responses.activate
-    @with_feature("organizations:jira-lazy-status-sync")
     def test_get_organization_config_lazy_status_no_configured_projects(self) -> None:
         _integration, installation = self._setup_jira_with_status_responses()
 
@@ -2328,24 +2310,6 @@ class JiraIntegrationTest(APITestCase):
         assert config[0]["perItemMapping"] is True
         assert "statusUrl" in config[0]
         assert config[0]["mappedSelectors"] == {}
-
-    @responses.activate
-    def test_get_organization_config_flag_off_uses_existing_behavior(self) -> None:
-        _integration, installation = self._setup_jira_with_status_responses(
-            statuses=[
-                {"id": "1", "name": "Open"},
-                {"id": "6", "name": "Closed"},
-            ],
-        )
-
-        config = installation.get_organization_config()
-
-        assert config[0]["perItemMapping"] is True
-        assert "statusUrl" not in config[0]
-        assert config[0]["mappedSelectors"]["10000"] == {
-            "on_resolve": {"choices": [("1", "Open"), ("6", "Closed")]},
-            "on_unresolve": {"choices": [("1", "Open"), ("6", "Closed")]},
-        }
 
     def test_error_fields_from_json_issue_not_found(self) -> None:
         integration = self.create_provider_integration(provider="jira", name="Example Jira")

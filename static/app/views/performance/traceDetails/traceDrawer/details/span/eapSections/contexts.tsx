@@ -4,9 +4,8 @@ import {KeyValueTableCardGrid} from 'sentry/components/tables/keyValueTable';
 import {t} from 'sentry/locale';
 import type {EventTransaction} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import {
   AdditionalData,
   hasAdditionalData,
@@ -34,8 +33,8 @@ export function Contexts({
   ));
 
   return (
-    <FoldSection
-      sectionKey={SectionKey.CONTEXTS}
+    <TraceDrawerSection
+      sectionKey="contexts"
       title={
         <TraceDrawerComponents.SectionTitleWithQuestionTooltip
           title={t('Contexts')}
@@ -44,12 +43,11 @@ export function Contexts({
           )}
         />
       }
-      disableCollapsePersistence
     >
       {eventHasAdditionalData ? <AdditionalData extra={extra} /> : null}
       {eventHasExtraContexts ? (
         <KeyValueTableCardGrid>{extraContextCards}</KeyValueTableCardGrid>
       ) : null}
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }

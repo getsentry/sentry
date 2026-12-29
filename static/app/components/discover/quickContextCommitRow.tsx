@@ -12,7 +12,7 @@ import {TextOverflow} from 'sentry/components/textOverflow';
 import {t, tct} from 'sentry/locale';
 import {useUser} from 'sentry/utils/useUser';
 
-function QuickContextCommitRow({commit}: CommitRowProps) {
+export function QuickContextCommitRow({commit}: CommitRowProps) {
   const user = useUser();
   const isUser = user?.id === commit.author?.id;
   const hasPullRequestURL = commit.pullRequest?.externalUrl;
@@ -82,5 +82,3 @@ const LinkToCommit = styled(TextOverflow)<{hasPrTitle: string | null | undefined
   line-height: 1.5;
   margin: 0;
 `;
-
-export {QuickContextCommitRow};

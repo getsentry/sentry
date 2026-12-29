@@ -98,11 +98,9 @@ export function ReleaseListInner({
       display={[activeDisplay]}
       releasesReloading={reloading}
       healthStatsPeriod={
-        healthStatsPeriod === null
-          ? undefined
-          : healthStatsPeriod === HealthStatsPeriodOption.TWENTY_FOUR_HOURS
-            ? HealthStatsPeriodOption.TWENTY_FOUR_HOURS
-            : HealthStatsPeriodOption.AUTO
+        healthStatsPeriod === HealthStatsPeriodOption.TWENTY_FOUR_HOURS
+          ? HealthStatsPeriodOption.TWENTY_FOUR_HOURS
+          : HealthStatsPeriodOption.AUTO
       }
     >
       {({isHealthLoading, getHealthData}) => {

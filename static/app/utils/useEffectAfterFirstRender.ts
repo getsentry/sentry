@@ -1,6 +1,6 @@
 import {useEffect, useRef} from 'react';
 
-const useEffectAfterFirstRender = (
+export const useEffectAfterFirstRender = (
   cb: React.EffectCallback,
   deps: React.DependencyList
 ): void => {
@@ -17,5 +17,3 @@ const useEffectAfterFirstRender = (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 };
-
-export {useEffectAfterFirstRender};

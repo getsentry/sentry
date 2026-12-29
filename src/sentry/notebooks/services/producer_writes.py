@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from typing import Any
@@ -13,7 +13,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from sentry.models.project import Project
-from sentry.notebooks.contracts import MAX_MARKDOWN_CHARS, validate_text_result
+from sentry.notebooks.contracts import validate_text_result
 from sentry.notebooks.models import (
     Notebook,
     NotebookBlock,
@@ -453,89 +453,6 @@ def _make_room_at(notebook: Notebook, index: int, *, moving: NotebookBlock | Non
         block.position = position if position < index else position + 1
     NotebookBlock.objects.bulk_update(others, ["position"])
     return index
-
-
-def append_block_content(
-    writes: NotebookWrites, *, key: str, revision: int, text: str, reset: bool = False
-) -> bool:
-    """Stream text into a started text block. Returns whether the block changed."""
-
-    block = _live_block(writes.notebook, key)
-    if block is None or block.kind != NotebookBlockKind.TEXT:
-        raise serializers.ValidationError({"payload": "Text block was not started."})
-    _check_revision(block, revision)
-    if block.producer_revision != revision:
-        raise serializers.ValidationError({"payload": "Text block was not started."})
-    # A rewrite keeps showing the previous output until it completes.
-    if block.content_execution_id != block.current_execution_id:
-        return False
-    if (0 if reset else len(block.content)) + len(text) > MAX_MARKDOWN_CHARS:
-        raise serializers.ValidationError({"payload": "Text block exceeds its size limit."})
-    block.content = text if reset else block.content + text
-    block.generated_content = text if reset else block.generated_content + text
-    block.version += 1
-    block.save(update_fields=["content", "generated_content", "version", "date_updated"])
-    writes.mark_changed()
-    return True
-
-
-def move_block(writes: NotebookWrites, *, key: str, revision: int, position: int) -> None:
-    block = _live_block(writes.notebook, key)
-    if block is None:
-        raise serializers.ValidationError({"payload": "Report block was not found."})
-    _check_revision(block, revision)
-    block.position = position
-    block.version += 1
-    block.save(update_fields=["position", "version", "date_updated"])
-    writes.mark_changed()
-
-
-def remove_blocks(
-    writes: NotebookWrites,
-    *,
-    revision: int | None = None,
-    key: str | None = None,
-    block_ids: Iterable[int] | None = None,
-    revision_below: int | None = None,
-    all_blocks: bool = False,
-) -> list[str]:
-    """Soft-delete the notebook's live producer blocks that match the filters, and return
-    their keys.
-
-    Pass all_blocks=True to remove every live producer block.
-    """
-
-    if (
-        revision is None
-        and key is None
-        and block_ids is None
-        and revision_below is None
-        and not all_blocks
-    ):
-        raise ValueError("remove_blocks needs a filter or all_blocks=True.")
-
-    blocks = NotebookBlock.objects.filter(
-        notebook=writes.notebook,
-        producer_revision__isnull=False,
-        producer_key__isnull=False,
-        deleted_at__isnull=True,
-    )
-    if revision is not None:
-        blocks = blocks.filter(producer_revision=revision)
-    if key is not None:
-        blocks = blocks.filter(producer_key=key)
-    if block_ids is not None:
-        blocks = blocks.filter(id__in=block_ids)
-    if revision_below is not None:
-        blocks = blocks.filter(producer_revision__lt=revision_below)
-    removed = list(blocks.values_list("id", "producer_key"))
-    now = timezone.now()
-    NotebookBlock.objects.filter(id__in=[block_id for block_id, _ in removed]).update(
-        deleted_at=now, date_updated=now
-    )
-    if removed:
-        writes.mark_changed()
-    return [block_key for _, block_key in removed if block_key is not None]
 
 
 def _live_block(notebook: Notebook, key: str) -> NotebookBlock | None:

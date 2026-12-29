@@ -128,18 +128,36 @@ function findConsensus(
   ranges: Array<[number, number]>,
   tolerance: number
 ): number | null {
-  // The best shift is either 0 or at the edge of a range, so these are the only candidates to check
-  const candidates = [0];
-  for (const [min, max] of ranges) {
-    candidates.push(min - tolerance, max + tolerance);
+  // Each range votes for every shift it contains. Visit the endpoints in sorted order
+  // to count the votes without rescanning all ranges for every candidate.
+  const candidates = new Map<number, {count: number; ends: number; starts: number}>();
+  function boundary(shift: number) {
+    let entry = candidates.get(shift);
+    if (!entry) {
+      entry = {starts: 0, ends: 0, count: 0};
+      candidates.set(shift, entry);
+    }
+    return entry;
   }
 
+  boundary(0);
+  for (const [min, max] of ranges) {
+    boundary(min - tolerance).starts++;
+    boundary(max + tolerance).ends++;
+  }
+
+  let active = 0;
+  for (const [, entry] of Array.from(candidates).sort(([a], [b]) => a - b)) {
+    // Both endpoints are inclusive, including when two ranges just touch.
+    active += entry.starts;
+    entry.count = active;
+    active -= entry.ends;
+  }
+
+  // Use input order to break ties between equally close shifts on opposite sides of zero.
   let consensus = 0;
   let consensusCount = 0;
-  for (const candidate of candidates) {
-    const count = ranges.filter(range =>
-      isWithinRange(range, candidate, tolerance)
-    ).length;
+  for (const [candidate, {count}] of candidates) {
     if (
       count > consensusCount ||
       (count === consensusCount && Math.abs(candidate) < Math.abs(consensus))

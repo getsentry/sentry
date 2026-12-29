@@ -6,17 +6,26 @@
  */
 
 import { readFileSync } from "node:fs";
-import ts from "typescript";
-import { parse, srcPath, writeSource } from "../lib/generated-source.mjs";
+import { isTypeAliasDeclaration } from "tsrs/ast";
+import * as factory from "tsrs/ast/factory";
+import {
+  documented,
+  exportModifier,
+  importNamed,
+  importSpecifier,
+  parse,
+  srcPath,
+  string,
+  typeReference,
+  writeSource,
+} from "../lib/generated-source.mjs";
 import { parseSdkOperations } from "../lib/sdk-operations.mjs";
-
-const { factory } = ts;
 
 /** A property named `name`, quoted only when it isn't an identifier. */
 const property = (name, type) =>
-  factory.createPropertySignature(
+  factory.createPropertySignatureDeclaration(
     undefined,
-    /^[A-Za-z_$][\w$]*$/.test(name) ? factory.createIdentifier(name) : factory.createStringLiteral(name),
+    /^[A-Za-z_$][\w$]*$/.test(name) ? factory.createIdentifier(name) : string(name),
     undefined,
     type,
   );
@@ -27,15 +36,14 @@ const property = (name, type) =>
  * @param {{functionName: string, dataType: string, method: string, path: string}[]} operations
  * @param {Set<string>} declared The type aliases types.gen.ts declares.
  * @param {string} name The interface's name.
- * @param {string[]} docs The lines of its doc comment.
- * @returns {{declaration: ts.InterfaceDeclaration, typeNames: string[], paths: number}}
+ * @param {...string[]} comments The lines of each doc comment above it, in order.
  */
-export function routeMapInterface(operations, declared, name, docs) {
+export function routeMapInterface(operations, declared, name, ...comments) {
   const typeNames = new Set();
   const use = (typeName) => {
     if (!declared.has(typeName)) return undefined;
     typeNames.add(typeName);
-    return factory.createTypeReferenceNode(typeName);
+    return typeReference(typeName);
   };
 
   /** Each path's methods, in SDK order. */
@@ -48,7 +56,7 @@ export function routeMapInterface(operations, declared, name, docs) {
       throw new Error(`generate-api-routes: ${functionName} has no ${data ? "Responses" : "Data"} type`);
     }
     const entry = factory.createTypeLiteralNode([
-      property("operation", factory.createLiteralTypeNode(factory.createStringLiteral(functionName))),
+      property("operation", factory.createLiteralTypeNode(string(functionName))),
       property("data", data),
       property("responses", responses),
       // Operations that document no error responses get an empty map.
@@ -58,18 +66,14 @@ export function routeMapInterface(operations, declared, name, docs) {
     routes.get(path).push(property(method, entry));
   }
 
-  const declaration = ts.addSyntheticLeadingComment(
-    factory.createInterfaceDeclaration(
-      [factory.createModifier(ts.SyntaxKind.ExportKeyword)],
-      name,
-      undefined,
-      undefined,
-      [...routes].map(([path, methods]) => property(path, factory.createTypeLiteralNode(methods))),
-    ),
-    ts.SyntaxKind.MultiLineCommentTrivia,
-    ["*", ...docs.map((line) => ` * ${line}`), " "].join("\n"),
-    true,
+  const declaration = factory.createInterfaceDeclaration(
+    [exportModifier()],
+    factory.createIdentifier(name),
+    undefined,
+    undefined,
+    [...routes].map(([path, methods]) => property(path, factory.createTypeLiteralNode(methods))),
   );
+  for (const lines of comments) documented(declaration, lines);
   return { declaration, typeNames: [...typeNames].sort(), paths: routes.size };
 }
 
@@ -77,7 +81,7 @@ export function routeMapInterface(operations, declared, name, docs) {
 export const declaredTypes = (source) =>
   new Set(
     source.statements
-      .filter((statement) => ts.isTypeAliasDeclaration(statement))
+      .filter((statement) => isTypeAliasDeclaration(statement))
       .map((statement) => statement.name.text),
   );
 
@@ -95,18 +99,7 @@ export function emit() {
   );
 
   writeSource("api-routes.gen.ts", [
-    factory.createImportDeclaration(
-      undefined,
-      factory.createImportClause(
-        true,
-        undefined,
-        factory.createNamedImports(
-          typeNames.map((name) =>
-            factory.createImportSpecifier(false, undefined, factory.createIdentifier(name))),
-        ),
-      ),
-      factory.createStringLiteral("./types.gen.ts"),
-    ),
+    importNamed(typeNames.map((name) => importSpecifier(name)), "./types.gen.ts", { typeOnly: true }),
     declaration,
   ]);
   console.log(`generate-api-routes: ${operations.length} operations on ${paths} paths`);

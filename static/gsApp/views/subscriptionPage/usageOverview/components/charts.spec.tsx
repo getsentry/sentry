@@ -60,56 +60,6 @@ describe('UsageCharts', () => {
     expect(screen.getByRole('row', {name: 'Other 3 5%'})).toBeInTheDocument();
   });
 
-  it('renders event breakdown', async () => {
-    const subscription = SubscriptionFixture({organization, plan: 'am2_team'});
-    organization.features.push('profiling-billing');
-    subscription.categories.transactions = {
-      ...subscription.categories.transactions!,
-      usage: 50,
-    };
-    SubscriptionStore.set(organization.slug, subscription);
-    const usageData = CustomerUsageFixture({
-      totals: {[DataCategory.TRANSACTIONS]: totals, [DataCategory.PROFILES]: totals},
-      stats: {[DataCategory.TRANSACTIONS]: stats, [DataCategory.PROFILES]: stats},
-      eventTotals: {
-        [DataCategory.TRANSACTIONS]: {
-          [DataCategory.TRANSACTIONS]: totals,
-          [DataCategory.PROFILES]: totals,
-        },
-      },
-    });
-    await act(async () => {
-      renderComponent({
-        subscription,
-        selectedProduct: DataCategory.TRANSACTIONS,
-        usageData,
-      });
-      await tick();
-    });
-
-    // only event breakdown tables should have a header for the first column
-    expect(
-      screen.queryByRole('columnheader', {name: 'Performance Units'})
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('columnheader', {name: 'Performance Unit Events'})
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('columnheader', {name: 'Transaction Events'})
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('columnheader', {name: 'Profile Events'})
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByRole('columnheader', {name: '% of Performance Units'})
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('columnheader', {name: '% of Transactions'})
-    ).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', {name: '% of Profiles'})).toBeInTheDocument();
-  });
-
   it('pushes the selected chart type to the URL', async () => {
     const subscription = SubscriptionFixture({organization});
     subscription.categories.errors = {...subscription.categories.errors!, usage: 50};

@@ -9,12 +9,15 @@ from sentry.issues.issue_occurrence import IssueEvidence
 
 from ..base import DetectorType, PerformanceDetector
 from ..detectors.utils import (
+    RESPONSE_BODY_SIZE_KEYS,
     fingerprint_http_spans,
     get_notification_attachment_body,
     get_numeric_value_from_span,
     get_span_description,
     get_span_duration,
     get_span_evidence_value,
+    get_url_from_span,
+    safer_urlparse,
 )
 from ..performance_problem import PerformanceProblem
 from ..types import Span
@@ -49,7 +52,7 @@ class LargeHTTPPayloadDetector(PerformanceDetector):
 
         encoded_body_size = get_numeric_value_from_span(
             span,
-            keys=["http.response_content_length"],
+            keys=RESPONSE_BODY_SIZE_KEYS,
             detector="large_http_payload",
             number_type=int,
         )
@@ -129,8 +132,17 @@ class LargeHTTPPayloadDetector(PerformanceDetector):
         if span_data and span_data.get("http.request.prefetch"):
             return False
 
-        if any(path in description for path in self.filtered_paths):
-            return False
+        if self.filtered_paths:
+            url = get_url_from_span(span) or description
+            try:
+                # Give the final segment the same trailing slash as the configured paths.
+                url_path = safer_urlparse(url).path.rstrip("/") + "/"
+            except ValueError:
+                # We can't fingerprint a malformed URL either.
+                return False
+
+            if any(path in url_path for path in self.filtered_paths):
+                return False
 
         return True
 

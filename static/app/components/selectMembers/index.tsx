@@ -162,7 +162,7 @@ export function SelectMembers({
       options={currentOptions}
       components={{Value: MemberValue}}
       filterOption={filterMemberOption}
-      isLoading={searchLoading}
+      loading={searchLoading}
       onInputChange={setSearch}
       onChange={option => onChange(option)}
       value={selectedValue ?? null}

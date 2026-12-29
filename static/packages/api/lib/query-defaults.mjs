@@ -7,7 +7,16 @@
  * parameters are supported, so that `[]` is always an explicit, type-safe
  * opt-out.
  */
-import ts from "typescript";
+import {
+  isArrowFunction,
+  isCallExpression,
+  isObjectLiteralExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isSpreadAssignment,
+  isStringLiteral,
+} from "tsrs/ast";
+import { edit, parseSource, variables } from "./generated-source.mjs";
 
 // Skips the next/previous-event Snuba queries. No known SDK consumer reads the
 // adjacent IDs; pass `collapse: []` to get them.
@@ -55,52 +64,46 @@ function validate(spec, route, query) {
 export function applyQueryDefaults(spec, text, defaults = QUERY_DEFAULTS) {
   for (const [route, { query }] of defaults) validate(spec, route, query);
 
-  const source = ts.createSourceFile("sdk.gen.ts", text, ts.ScriptTarget.Latest, true);
+  const source = parseSource("sdk.gen.ts", text);
   const edits = [];
   const applied = new Set();
-  for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      const fn = declaration.initializer;
-      const call = fn && ts.isArrowFunction(fn) && ts.isCallExpression(fn.body) && fn.body;
-      const request = call && ts.isPropertyAccessExpression(call.expression) && call.arguments[0];
-      if (!request || !ts.isObjectLiteralExpression(request)) continue;
-      const url = request.properties.find(property =>
-        ts.isPropertyAssignment(property) && property.name.getText(source) === "url");
-      if (!url || !ts.isStringLiteralLike(url.initializer)) continue;
-      const route = `${call.expression.name.text.toUpperCase()} ${url.initializer.text}`;
-      const entry = defaults.get(route);
-      if (!entry) continue;
+  for (const declaration of variables(source)) {
+    const fn = declaration.initializer;
+    const call = fn && isArrowFunction(fn) && isCallExpression(fn.body) && fn.body;
+    const request = call && isPropertyAccessExpression(call.expression) && call.arguments[0];
+    if (!request || !isObjectLiteralExpression(request)) continue;
+    const url = request.properties.find(property =>
+      isPropertyAssignment(property) && property.name.getText(source) === "url");
+    if (!url || !isStringLiteral(url.initializer)) continue;
+    const route = `${call.expression.name.text.toUpperCase()} ${url.initializer.text}`;
+    const entry = defaults.get(route);
+    if (!entry) continue;
 
-      const spread = request.properties.at(-1);
-      if (!spread || !ts.isSpreadAssignment(spread) || spread.expression.getText(source) !== "options") {
-        throw new Error(`Expected options to be spread last for ${route}`);
-      }
-      // `??` keeps caller values, including `[]`, which serializes to nothing.
-      const fields = Object.entries(entry.query).map(([name, values]) =>
-        `${JSON.stringify(name)}: options?.query?.[${JSON.stringify(name)}] ?? ${JSON.stringify(values)}`);
-      edits.push({ start: spread.end, end: spread.end, text: `,\n    query: { ...options?.query, ${fields.join(", ")} }` });
-
-      const doc = statement.jsDoc?.at(-1);
-      if (doc) {
-        const sends = Object.entries(entry.query).map(([name, values]) => `\`${name}: ${JSON.stringify(values)}\``).join(", ");
-        const optOut = Object.keys(entry.query).map(name => `\`${name}: []\``).join(", ");
-        const close = doc.end - 2;
-        edits.push({
-          start: close,
-          end: close,
-          text: `*\n * By default, the SDK sends ${sends}, which ${entry.effect}.` +
-            ` Passing the parameter replaces the default; ${optOut} sends none.\n `,
-        });
-      }
-      applied.add(route);
+    const spread = request.properties.at(-1);
+    if (!spread || !isSpreadAssignment(spread) || spread.expression.getText(source) !== "options") {
+      throw new Error(`Expected options to be spread last for ${route}`);
     }
+    // `??` keeps caller values, including `[]`, which serializes to nothing.
+    const fields = Object.entries(entry.query).map(([name, values]) =>
+      `${JSON.stringify(name)}: options?.query?.[${JSON.stringify(name)}] ?? ${JSON.stringify(values)}`);
+    edits.push({ start: spread.end, end: spread.end, text: `,\n    query: { ...options?.query, ${fields.join(", ")} }` });
+
+    const doc = declaration.parent.parent.jsDoc?.at(-1);
+    if (doc) {
+      const sends = Object.entries(entry.query).map(([name, values]) => `\`${name}: ${JSON.stringify(values)}\``).join(", ");
+      const optOut = Object.keys(entry.query).map(name => `\`${name}: []\``).join(", ");
+      const close = doc.end - 2;
+      edits.push({
+        start: close,
+        end: close,
+        text: `*\n * By default, the SDK sends ${sends}, which ${entry.effect}.` +
+          ` Passing the parameter replaces the default; ${optOut} sends none.\n `,
+      });
+    }
+    applied.add(route);
   }
   const missing = [...defaults.keys()].filter(route => !applied.has(route));
   if (missing.length > 0) throw new Error(`Query defaults for missing SDK operations: ${missing.join(", ")}`);
 
-  for (const { start, end, text: insert } of edits.sort((a, b) => b.start - a.start)) {
-    text = text.slice(0, start) + insert + text.slice(end);
-  }
-  return text;
+  return edit(text, edits);
 }

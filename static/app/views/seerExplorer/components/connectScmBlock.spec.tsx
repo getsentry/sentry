@@ -124,9 +124,9 @@ describe('ConnectScmBlock', () => {
           providers: [
             GitHubIntegrationProviderFixture(),
             GitHubIntegrationProviderFixture({
-              key: 'bitbucket',
-              slug: 'bitbucket',
-              name: 'Bitbucket',
+              key: 'vsts',
+              slug: 'vsts',
+              name: 'Azure DevOps',
             }),
           ],
         },
@@ -150,7 +150,7 @@ describe('ConnectScmBlock', () => {
       );
       expect(await screen.findByRole('button', {name: 'Add GitHub'})).toBeInTheDocument();
       expect(
-        screen.queryByRole('button', {name: 'Add Bitbucket'})
+        screen.queryByRole('button', {name: 'Add Azure DevOps'})
       ).not.toBeInTheDocument();
       expect(trackAnalytics).toHaveBeenCalledWith(
         'seer.explorer.connect_scm_modal.opened',

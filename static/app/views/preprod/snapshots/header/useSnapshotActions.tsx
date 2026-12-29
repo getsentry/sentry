@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconDownload} from '@sentry/icons/download';
 import {IconOpen} from '@sentry/icons/open';
@@ -23,7 +24,6 @@ import {downloadFromHref} from 'sentry/utils/downloadFromHref';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {useSnapShotApiOptions} from 'sentry/views/preprod/snapshots/snapshotApiOptions';
@@ -121,7 +121,7 @@ export function useSnapshotActions({
 
   const handleForceApprove = () => {
     openConfirmModal({
-      header: t('Force approve snapshots'),
+      title: t('Force approve snapshots'),
       message: t(
         'This build has no successful comparison. Approving marks the snapshot status check as passing without reviewing any changes.'
       ),
@@ -247,7 +247,7 @@ export function useSnapshotActions({
         return;
       }
       openConfirmModal({
-        header: t('Export all snapshots to a zip file'),
+        title: t('Export all snapshots to a zip file'),
         message: t(
           "Exporting can take a bit, so we'll email you when the .zip is ready and available for download here."
         ),

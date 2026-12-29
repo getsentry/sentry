@@ -1,22 +1,21 @@
-import type {Location} from 'history';
+import type {NavigateOptions, Path} from 'react-router';
+import {createLoader} from 'nuqs';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {
-  applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
-} from 'sentry/utils/url/queryParamsFromLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import {widgetCanUseTimeSeriesVisualization} from './utils/widgetCanUseTimeSeriesVisualization';
 import {DisplayType, type DashboardDetails, type Widget} from './types';
 import {WidgetLegendNameEncoderDecoder} from './widgetLegendNameEncoderDecoder';
 
+type Navigate = (to: Path, options: NavigateOptions) => void;
+
 type Props = {
   dashboard: DashboardDetails | null;
-  location: Location;
-  navigate: ReactRouter3Navigate;
+  location: Path;
+  navigate: Navigate;
   organization: Organization;
 };
 
@@ -27,13 +26,13 @@ const WIDGET_ID_DELIMITER = ':';
 
 const SERIES_NAME_DELIMITER = '|~|';
 
-const legendQueryParsers = {unselectedSeries: parseAsStringArray};
+const loadLegend = createLoader({unselectedSeries: parseAsStringArray});
 
 export class WidgetLegendSelectionState {
   dashboard: DashboardDetails | null;
-  location: Location;
+  location: Path;
   organization: Organization;
-  navigate: ReactRouter3Navigate;
+  navigate: Navigate;
 
   constructor(props: Props) {
     this.dashboard = props.dashboard;
@@ -44,16 +43,19 @@ export class WidgetLegendSelectionState {
 
   // Updates legend param when a legend selection has been changed
   setWidgetSelectionState(selected: LegendSelection, widget: Widget) {
-    const [dashboard, location, navigate] = [
-      this.dashboard,
-      this.location,
-      this.navigate,
-    ];
+    const {dashboard, location, navigate} = this;
     const widgets = dashboard ? dashboard.widgets : [];
     const currentUnselectedSeries = this.getUnselectedSeries();
     const navigateWithUnselectedSeries = (unselectedSeries: string[]) =>
       navigate(
-        applyQueryParamsUpdates(legendQueryParsers, location, {unselectedSeries}),
+        {
+          pathname: location.pathname,
+          hash: location.hash,
+          search: qs.stringifySearch({
+            ...qs.parse(location.search),
+            unselectedSeries: parseAsStringArray.serialize(unselectedSeries),
+          }),
+        },
         {replace: true, preventScrollReset: true}
       );
 
@@ -211,7 +213,6 @@ export class WidgetLegendSelectionState {
   }
 
   getUnselectedSeries() {
-    return loadQueryParamsFromLocation(legendQueryParsers, this.location)
-      .unselectedSeries;
+    return loadLegend(this.location.search).unselectedSeries;
   }
 }

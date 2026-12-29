@@ -32,6 +32,8 @@
     "p99",
     "max",
     "min",
-    "sum"
+    "sum",
+    "epm",
+    "eps"
   ]
 }

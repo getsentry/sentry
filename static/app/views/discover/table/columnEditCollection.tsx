@@ -64,7 +64,7 @@ enum PlaceholderPosition {
   BOTTOM = 1,
 }
 
-function ColumnEditCollection({
+export function ColumnEditCollection({
   columns,
   fieldOptions,
   filterAggregateParameters,
@@ -608,5 +608,3 @@ const RemoveButton = styled(Button)`
 const StyledDragReorderButton = styled(DragReorderButton)`
   height: ${p => p.theme.form.md.height};
 `;
-
-export {ColumnEditCollection};

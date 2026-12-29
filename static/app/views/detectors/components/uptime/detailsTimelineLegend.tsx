@@ -2,7 +2,7 @@ import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {statusToText} from 'sentry/views/insights/uptime/timelineConfig';
 
 import {CheckIndicator} from './checkIndicator';
@@ -17,6 +17,7 @@ export function DetailsTimelineLegend({showMissedLegend}: {showMissedLegend: boo
           {statusToText[CheckStatus.SUCCESS]}
           <InfoTip
             size="sm"
+            aria-label={t('Uptime')}
             title={tct(
               'A check status is considered uptime when it meets the uptime check criteria. [link:Learn more].',
               {
@@ -34,6 +35,7 @@ export function DetailsTimelineLegend({showMissedLegend}: {showMissedLegend: boo
           {statusToText[CheckStatus.FAILURE]}
           <InfoTip
             size="sm"
+            aria-label={t('Failed check')}
             title={tct(
               'A check status is considered as a failure when a check fails but hasn’t recorded three consecutive failures needed for Downtime. [link:Learn more].',
               {
@@ -51,6 +53,7 @@ export function DetailsTimelineLegend({showMissedLegend}: {showMissedLegend: boo
           {statusToText[CheckStatus.FAILURE_INCIDENT]}
           <InfoTip
             size="sm"
+            aria-label={t('Downtime')}
             title={tct(
               'A check status is considered downtime when it fails 3 consecutive times, meeting the Downtime threshold. [link:Learn more].',
               {
@@ -69,6 +72,7 @@ export function DetailsTimelineLegend({showMissedLegend}: {showMissedLegend: boo
             {statusToText[CheckStatus.MISSED_WINDOW]}
             <InfoTip
               size="sm"
+              aria-label={t('Unknown check status')}
               title={tct(
                 'A check status is unknown when Sentry is unable to execute an uptime check at the scheduled time. [link:Learn more].',
                 {

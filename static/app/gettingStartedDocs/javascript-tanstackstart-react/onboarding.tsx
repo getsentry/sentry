@@ -5,6 +5,8 @@ import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getDataCollectionStep} from 'sentry/components/onboarding/gettingStartedDoc/utils';
 import {t, tct} from 'sentry/locale';
 
+export const CLIENT_CONFIG_FILE = 'src/instrument.client.ts';
+
 export const onboarding: OnboardingConfig = {
   introduction: () =>
     t("In this guide you'll set up the Sentry TanStack Start React SDK"),
@@ -65,7 +67,7 @@ export const onboarding: OnboardingConfig = {
             {
               label: 'TypeScript',
               language: 'typescript',
-              filename: 'src/instrument.client.ts',
+              filename: CLIENT_CONFIG_FILE,
               code: `import * as Sentry from "@sentry/tanstackstart-react";
 
 Sentry.init({

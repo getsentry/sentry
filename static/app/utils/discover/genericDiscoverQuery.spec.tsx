@@ -1,7 +1,8 @@
-import omit from 'lodash/omit';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 
 import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+
+import {omit} from 'sentry/utils/object/omit';
 
 import {EventView} from './eventView';
 import {

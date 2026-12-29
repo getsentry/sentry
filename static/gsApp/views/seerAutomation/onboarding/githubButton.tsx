@@ -1,7 +1,9 @@
+import {Fragment} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {IconSettings} from '@sentry/icons/settings';
 
 import {Access} from 'sentry/components/acl/access';
+import {IntegrationSetupCtaViewTracker} from 'sentry/components/integrations/integrationSetupCtaViewTracker';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -45,18 +47,27 @@ export function GithubButton({onAddIntegration}: GithubButtonProps) {
     >
       <Access access={['org:integrations']} organization={organization}>
         {({hasAccess}) => (
-          <IntegrationButton
-            userHasAccess={hasAccess}
-            onAddIntegration={onAddIntegration}
-            onExternalClick={() => {}}
-            buttonProps={{
-              icon: githubInstallation ? <IconSettings /> : <IconAdd />,
-              buttonText: githubInstallation
-                ? t('Manage GitHub Integration')
-                : t('Connect GitHub'),
-              variant: 'primary',
-            }}
-          />
+          <Fragment>
+            {/* Without access the button only requests the install, so it isn't counted. */}
+            {hasAccess && !githubInstallation && (
+              <IntegrationSetupCtaViewTracker
+                integration="github"
+                view="seer_onboarding_github"
+              />
+            )}
+            <IntegrationButton
+              userHasAccess={hasAccess}
+              onAddIntegration={onAddIntegration}
+              onExternalClick={() => {}}
+              buttonProps={{
+                icon: githubInstallation ? <IconSettings /> : <IconAdd />,
+                buttonText: githubInstallation
+                  ? t('Manage GitHub Integration')
+                  : t('Connect GitHub'),
+                variant: 'primary',
+              }}
+            />
+          </Fragment>
         )}
       </Access>
     </IntegrationContext>

@@ -75,8 +75,7 @@ export function useLogsTableColumnWidths({
     const flexIndex = flexColumnIndex(fields);
     const widths: ColumnWidths = {};
 
-    for (let i = 0; i < fields.length; i++) {
-      const field = fields[i]!;
+    for (const [i, field] of fields.entries()) {
       if (i === flexIndex) {
         widths[field] = FLEX_COLUMN_WIDTH;
         continue;

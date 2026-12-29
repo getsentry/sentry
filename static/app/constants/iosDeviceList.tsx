@@ -7,7 +7,7 @@
 // Therefore, we manually update the device mapping list below.
 // You can check https://gist.github.com/adamawolf/3048717 or https://theapplewiki.com/wiki/models for a comprehensive list of Apple devices.
 
-const iOSDeviceMapping: Record<string, string> = {
+export const iOSDeviceMapping: Record<string, string> = {
   // iPod touch
   'iPod1,1': 'iPod touch',
   'iPod2,1': 'iPod touch (2nd generation)',
@@ -275,5 +275,3 @@ const iOSDeviceMapping: Record<string, string> = {
   'HomeAccessory17,1': 'Apple HomeView',
   'HomeAccessory17,2': 'Apple HomeView (Wall Mounted)',
 };
-
-export {iOSDeviceMapping};

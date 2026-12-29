@@ -46,12 +46,17 @@ Set `app`, `migrate_from` (the migration just before yours), and `migrate_to` (y
 
 **Write exactly one `test_*` method.** `setUp` runs the full migrate-down → seed → migrate-up cycle on _every_ test method, so each extra method pays for another round trip with no added coverage. Cover multiple cases by seeding all of them in `setup_before_migration` and asserting each in the single test body, with `self.subTest()` per case. `TestMigrations` raises on a second test method unless the class sets `allow_multiple_tests = True`; set it only when the cases can't share one migration run. Don't use `SnubaTestCase` unless the migration reads from Snuba.
 
+**Set `run_until` two weeks out.** A migration test only matters until the migration has run in production, so `TestMigrations` requires `run_until`, the last day the test runs, and skips the test after it. The error for a missing `run_until` prints the date to use. Leave old tests and their dates alone; they skip themselves.
+
 ```python
+from datetime import date
+
 from sentry.testutils.cases import TestMigrations
 
 
 class BackfillFooTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 12, 30)
     migrate_from = "0123_before"
     migrate_to = "0124_backfill_foo"
 

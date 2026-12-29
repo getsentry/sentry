@@ -199,7 +199,7 @@ def test_tracking_is_scoped_by_project() -> None:
     assert detector.refresh(project_id=1) == 0
     assert detector.refresh(project_id=2) == 1
     opened = [
-        episode.key
+        episode.series_key
         for t in series[ERROR_RATE]
         for action, episode in detector.step(t, project_id=2)
         if action == "open"

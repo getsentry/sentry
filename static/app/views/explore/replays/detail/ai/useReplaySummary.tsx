@@ -184,7 +184,6 @@ export function useReplaySummary(
           replayRecord?.id ?? ''
         ).queryKey,
       });
-      // oxlint-disable-next-line react/purity
       startSummaryRequestTime.current = Date.now();
     },
   });

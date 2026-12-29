@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from taskbroker_client.retry import Retry
+from taskbroker_client.state import current_task
 
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
@@ -39,5 +40,8 @@ def process_delayed_workflows(
     log_context.add_extras(project_id=project_id)
     batch_client = DelayedWorkflowClient()
 
-    with quiet_retriable_timeouts(), quiet_redis_noise():
+    with (
+        quiet_retriable_timeouts(),
+        quiet_redis_noise(report_cluster_exceptions_to_sentry=current_task() is None),
+    ):
         _process_delayed_workflows(batch_client, project_id, batch_key)

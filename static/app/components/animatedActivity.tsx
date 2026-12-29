@@ -4,7 +4,7 @@ import {
   type TargetAndTransition,
   type Transition,
   useAnimationControls,
-} from 'framer-motion';
+} from 'motion/react';
 
 import {Container} from '@sentry/scraps/layout';
 

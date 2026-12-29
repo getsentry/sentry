@@ -1,15 +1,11 @@
-import {Fragment, memo, useContext, useMemo} from 'react';
+import {memo, useContext, useMemo} from 'react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 
 import type {Client} from 'sentry/api';
-import type {
-  AnnotationCount,
-  AnnotationItem,
-} from 'sentry/components/charts/annotations/types';
+import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {BarChart} from 'sentry/components/charts/barChart';
 import {EventsChart} from 'sentry/components/charts/eventsChart';
 import {useChartLayers} from 'sentry/components/charts/useChartLayers';
@@ -17,7 +13,6 @@ import {getInterval, getPreviousSeriesName} from 'sentry/components/charts/utils
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Panel} from 'sentry/components/panels/panel';
-import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
@@ -32,7 +27,6 @@ import {
   TOP_EVENT_MODES,
   TOP_N,
 } from 'sentry/utils/discover/types';
-import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {useApi} from 'sentry/utils/useApi';
 import {usePrevious} from 'sentry/utils/usePrevious';
@@ -49,12 +43,10 @@ type ResultsChartProps = {
   location: Location;
   organization: Organization;
   yAxisValue: string[];
-  annotationCounts?: AnnotationCount[];
+  annotations?: ChartAnnotations;
   customMeasurements?: CustomMeasurementCollection | undefined;
   droppedData?: DroppedDataProps;
   loadingDroppedData?: boolean;
-  onAnnotationClick?: (range: BandBucket) => void;
-  pinnedAnnotations?: AnnotationItem[];
   reloadingDroppedData?: boolean;
 };
 
@@ -99,9 +91,7 @@ const ResultsChart = memo(
     droppedData,
     loadingDroppedData,
     reloadingDroppedData,
-    annotationCounts,
-    pinnedAnnotations,
-    onAnnotationClick,
+    annotations,
   }: ResultsChartProps) {
     const globalSelection = eventView.getPageFilters();
     const {start, end} = getChartDateRange(eventView);
@@ -138,46 +128,37 @@ const ResultsChart = memo(
     ];
 
     return (
-      <Fragment>
-        {getDynamicText({
-          value: (
-            <EventsChart
-              api={api}
-              location={location}
-              query={apiPayload.query}
-              dataset={apiPayload.dataset}
-              organization={organization}
-              showLegend
-              yAxis={yAxisValue}
-              projects={globalSelection.projects}
-              environments={globalSelection.environments}
-              start={start}
-              end={end}
-              period={globalSelection.datetime.period}
-              disablePrevious={!isPrevious}
-              disableReleases={!isPeriod}
-              field={isTopEvents ? apiPayload.field : undefined}
-              interval={interval}
-              showDaily={isDaily}
-              topEvents={isTopEvents ? topEvents : undefined}
-              orderby={isTopEvents ? decodeScalar(apiPayload.sort) : undefined}
-              utc={utc === 'true'}
-              confirmedQuery={confirmedQuery}
-              chartComponent={chartComponent}
-              referrer={referrer}
-              fromDiscover
-              disableableSeries={disableableSeries}
-              droppedData={droppedData}
-              annotationCounts={annotationCounts}
-              pinnedAnnotations={pinnedAnnotations}
-              onAnnotationClick={onAnnotationClick}
-              loadingAdditionalSeries={loadingDroppedData}
-              reloadingAdditionalSeries={reloadingDroppedData}
-            />
-          ),
-          fixed: <Placeholder height="200px" testId="skeleton-ui" />,
-        })}
-      </Fragment>
+      <EventsChart
+        api={api}
+        location={location}
+        query={apiPayload.query}
+        dataset={apiPayload.dataset}
+        organization={organization}
+        showLegend
+        yAxis={yAxisValue}
+        projects={globalSelection.projects}
+        environments={globalSelection.environments}
+        start={start}
+        end={end}
+        period={globalSelection.datetime.period}
+        disablePrevious={!isPrevious}
+        disableReleases={!isPeriod}
+        field={isTopEvents ? apiPayload.field : undefined}
+        interval={interval}
+        showDaily={isDaily}
+        topEvents={isTopEvents ? topEvents : undefined}
+        orderby={isTopEvents ? decodeScalar(apiPayload.sort) : undefined}
+        utc={utc === 'true'}
+        confirmedQuery={confirmedQuery}
+        chartComponent={chartComponent}
+        referrer={referrer}
+        fromDiscover
+        disableableSeries={disableableSeries}
+        droppedData={droppedData}
+        annotations={annotations}
+        loadingAdditionalSeries={loadingDroppedData}
+        reloadingAdditionalSeries={reloadingDroppedData}
+      />
     );
   },
   function areEqual(prev: ResultsChartProps, next: ResultsChartProps) {
@@ -226,14 +207,13 @@ export const ResultsChartContainer = memo(
 
     const isErrorsDataset = eventView.dataset === DiscoverDatasets.ERRORS;
     const chartInterval = getResultsChartInterval(eventView, location);
-    const {droppedData, annotationCounts, pinnedAnnotations, onAnnotationClick} =
-      useChartLayers({
-        dataset: DiscoverDatasets.ERRORS,
-        interval: chartInterval,
-        plottables: NO_PLOTTABLES,
-        source: 'discover',
-        enabled: isErrorsDataset,
-      });
+    const {droppedData, annotations} = useChartLayers({
+      dataset: DiscoverDatasets.ERRORS,
+      interval: chartInterval,
+      plottables: NO_PLOTTABLES,
+      source: 'discover',
+      enabled: isErrorsDataset,
+    });
     const hasLoadedDroppedData = usePrevious(droppedData.isLoaded, !droppedData.isLoaded);
 
     const yAxisOptions = useMemo(() => eventView.getYAxisOptions(), [eventView]);
@@ -285,9 +265,7 @@ export const ResultsChartContainer = memo(
             droppedData={droppedData.band}
             loadingDroppedData={droppedData.isLoading && !hasLoadedDroppedData}
             reloadingDroppedData={droppedData.isLoading && hasLoadedDroppedData}
-            annotationCounts={annotationCounts}
-            pinnedAnnotations={pinnedAnnotations}
-            onAnnotationClick={onAnnotationClick}
+            annotations={annotations}
           />
         )) || <NoChartContainer>{t('No Y-Axis selected.')}</NoChartContainer>}
         <ChartFooter

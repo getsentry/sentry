@@ -1,6 +1,5 @@
 import type React from 'react';
 import styled from '@emotion/styled';
-import classNames from 'classnames';
 
 import {Tooltip, type TooltipProps} from '@sentry/scraps/tooltip';
 
@@ -72,11 +71,17 @@ export function Avatar({
   });
 
   return (
-    <Tooltip title={tooltip} disabled={!hasTooltip} {...tooltipOptions} skipWrapper>
+    <Tooltip
+      aria-label={name}
+      title={tooltip}
+      disabled={!hasTooltip}
+      {...tooltipOptions}
+      skipWrapper
+    >
       <AvatarContainer
         ref={ref}
         data-test-id={testId ?? `${type}-avatar`}
-        className={classNames('avatar', className)}
+        className={['avatar', className].filter(Boolean).join(' ')}
         round={round}
         suggested={!!suggested}
         style={{...(size ? {height: size, width: size} : {}), ...style}}

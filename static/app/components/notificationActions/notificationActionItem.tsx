@@ -182,7 +182,7 @@ function NotificationActionEditButton({
             data-test-id="edit-dropdown"
           />
         )}
-        isDisabled={disabled}
+        disabled={disabled}
       />
     </Tooltip>
   );

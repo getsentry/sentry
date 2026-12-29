@@ -8,7 +8,6 @@ import {
 } from 'react';
 import * as Sentry from '@sentry/react';
 import {queryOptions, useMutation, useQueryClient} from '@tanstack/react-query';
-import omitBy from 'lodash/omitBy';
 
 import {Flex} from '@sentry/scraps/layout';
 import type {SelectValue} from '@sentry/scraps/select';
@@ -992,7 +991,9 @@ export function SentryAppExternalForm({
           ...normalizedExtraFields,
           // The adapter seeds untouched fields (selects become null); the legacy
           // FormModel sent only filled values, so reuse hasValue to drop empties.
-          ...omitBy(values, value => !hasValue(value)),
+          ...Object.fromEntries(
+            Object.entries(values).filter(([, value]) => hasValue(value))
+          ),
           action,
           uri: config.uri,
         },

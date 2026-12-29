@@ -1244,6 +1244,16 @@ class ActionsTest(TestCase):
             },
         )
 
+    def test_no_resolve_button_for_cron_issue(self) -> None:
+        group = self.create_group(project=self.project, type=MonitorIncidentType.type_id)
+
+        res = build_actions(group, self.project, "test txt", [MessageAction(name="TEST")], None)
+        assert [action.label for action in res[0]] == ["Archive", "Select Assignee..."]
+
+        group.status = GroupStatus.RESOLVED
+        res = build_actions(group, self.project, "test txt", [MessageAction(name="TEST")], None)
+        assert [action.label for action in res[0]] == ["Select Assignee..."]
+
     def test_resolve_unresolved_has_releases(self) -> None:
         group = self.create_group(project=self.project)
         group.status = GroupStatus.UNRESOLVED

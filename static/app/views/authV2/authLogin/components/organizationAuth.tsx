@@ -8,14 +8,21 @@ interface OrganizationAuthProps {
   authOrganization: AuthOrganization;
   hideClearButton?: boolean;
   onClear?: () => void;
+  submitSsoWithKeyboard?: boolean;
 }
 
 export function OrganizationAuth({
   authOrganization,
   hideClearButton = false,
   onClear,
+  submitSsoWithKeyboard = false,
 }: OrganizationAuthProps) {
-  const action = <OrganizationSsoButton authOrganization={authOrganization} />;
+  const action = (
+    <OrganizationSsoButton
+      authOrganization={authOrganization}
+      submitWithKeyboard={submitSsoWithKeyboard}
+    />
+  );
   const footer = authOrganization.joinRequestUrl ? (
     <OrganizationJoinRequest organizationSlug={authOrganization.organization.slug} />
   ) : undefined;

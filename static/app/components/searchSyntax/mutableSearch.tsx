@@ -507,11 +507,11 @@ export class MutableSearch {
       return this;
     }
     this.addOp('(');
-    for (let i = 0; i < values.length; i++) {
+    for (const [i, value] of values.entries()) {
       if (i > 0) {
         this.addOp('OR');
       }
-      this[addFilterValue](key, values[i]!, shouldEscape);
+      this[addFilterValue](key, value, shouldEscape);
     }
     this.addOp(')');
     return this;

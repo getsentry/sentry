@@ -76,7 +76,7 @@ interface BoundTooltipProps {
 
 const DEFAULT_BOUNDS = Rect.empty();
 
-function BoundTooltip({
+export function BoundTooltip({
   canvas,
   cursor,
   canvasView,
@@ -165,5 +165,3 @@ const Tooltip = styled('div')`
   font-size: ${p => p.theme.font.size.sm};
   line-height: 24px;
 `;
-
-export {BoundTooltip};

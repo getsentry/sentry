@@ -97,17 +97,25 @@ function getFieldDefinitionType(
  * before custom attributes, with each group sorted alphabetically by label.
  */
 export function sortKnownAttributes<Value extends SelectOption<string>>(
-  a: Value,
-  b: Value,
+  options: readonly Value[],
   traceItemType: TraceItemDataset
-) {
-  const aKnown =
-    getFieldDefinition(a.value, getFieldDefinitionType(traceItemType)) !== null;
-  const bKnown =
-    getFieldDefinition(b.value, getFieldDefinitionType(traceItemType)) !== null;
-  if (aKnown !== bKnown) {
-    return aKnown ? -1 : 1;
+): Value[] {
+  // Resolve each field once, instead of looking it up on every sort comparison.
+  const type = getFieldDefinitionType(traceItemType);
+  const known: Value[] = [];
+  const custom: Value[] = [];
+  for (const option of options) {
+    if (getFieldDefinition(option.value, type) === null) {
+      custom.push(option);
+    } else {
+      known.push(option);
+    }
   }
+
+  return known.sort(compareLabels).concat(custom.sort(compareLabels));
+}
+
+function compareLabels(a: SelectOption<string>, b: SelectOption<string>) {
   const aLabel = typeof a.label === 'string' ? a.label : (a.textValue ?? '');
   const bLabel = typeof b.label === 'string' ? b.label : (b.textValue ?? '');
   return aLabel.localeCompare(bLabel);

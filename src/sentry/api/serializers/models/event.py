@@ -14,7 +14,10 @@ from sentry_sdk import traces
 
 from sentry import options
 from sentry.api.serializers import Serializer, register, serialize
-from sentry.api.serializers.models.event_metadata import EventMetadataResponse
+from sentry.api.serializers.models.event_metadata import (
+    EventMetadataResponse,
+    serialize_event_metadata,
+)
 from sentry.api.serializers.models.eventattachment import EventAttachmentSerializerResponse
 from sentry.api.serializers.models.release import GroupEventReleaseSerializer
 from sentry.api.serializers.models.userreport import UserReportSerializerResponse
@@ -66,7 +69,10 @@ class EventTagOptional(TypedDict, total=False):
 
 class EventTag(EventTagOptional):
     key: Annotated[str, ApiDescription("Tag key")]
-    value: Annotated[str, ApiDescription("Tag value")]
+    value: Annotated[
+        str | None,
+        ApiDescription("Tag value, or null when ingestion rejected it (`_meta.tags` holds why)"),
+    ]
 
 
 class MeasurementValue(TypedDict):
@@ -487,7 +493,7 @@ class EventSerializer(Serializer):
             "context": context,
             "packages": packages,
             "type": obj.get_event_type(),
-            "metadata": cast(EventMetadataResponse, obj.get_event_metadata()),
+            "metadata": serialize_event_metadata(obj.get_event_metadata()),
             "tags": tags,
             "platform": obj.platform,
             "dateReceived": received,
@@ -878,7 +884,7 @@ class SimpleEventSerializer(EventSerializer):
             "dateCreated": obj.datetime,
             # Needed to generate minidump links in UI
             "crashFile": attrs["crash_file"],
-            "metadata": cast(EventMetadataResponse, obj.get_event_metadata()),
+            "metadata": serialize_event_metadata(obj.get_event_metadata()),
         }
 
 
@@ -944,7 +950,7 @@ def map_device_class_tags(tags: list[EventTag]) -> list[EventTag]:
     If device.class tag exists, set the value to high, medium, low
     """
     for tag in tags:
-        if tag["key"] == "device.class":
+        if tag["key"] == "device.class" and tag["value"] is not None:
             if device_class := map_device_class_level(tag["value"]):
                 tag["value"] = device_class
     return tags

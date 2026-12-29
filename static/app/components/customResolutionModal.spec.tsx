@@ -5,8 +5,6 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {CustomResolutionModal} from './customResolutionModal';
@@ -38,7 +36,6 @@ describe('CustomResolutionModal', () => {
         project={project}
         onSelected={onSelected}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
     expect(releasesMock).toHaveBeenCalledWith(
@@ -69,7 +66,6 @@ describe('CustomResolutionModal', () => {
         project={undefined}
         onSelected={jest.fn()}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -92,7 +88,6 @@ describe('CustomResolutionModal', () => {
         project={project}
         onSelected={jest.fn()}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
     expect(releasesMock).toHaveBeenCalled();
@@ -143,7 +138,6 @@ describe('CustomResolutionModal', () => {
         project={project}
         onSelected={jest.fn()}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -169,7 +163,6 @@ describe('CustomResolutionModal', () => {
         project={project}
         onSelected={jest.fn()}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -194,7 +187,6 @@ describe('CustomResolutionModal', () => {
         project={project}
         onSelected={jest.fn()}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -218,7 +210,6 @@ describe('CustomResolutionModal', () => {
         project={project}
         onSelected={onSelected}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -253,7 +244,6 @@ describe('CustomResolutionModal', () => {
         project={project}
         onSelected={jest.fn()}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -296,7 +286,6 @@ describe('CustomResolutionModal', () => {
         project={project}
         onSelected={jest.fn()}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 

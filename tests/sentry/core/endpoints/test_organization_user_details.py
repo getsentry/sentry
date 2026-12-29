@@ -56,7 +56,11 @@ class OrganizationUserDetailsTest(APITestCase):
         self.get_error_response(self.org.slug, user.id, status_code=404)
 
     def test_bad_user_id(self) -> None:
-        self.get_error_response(self.org.slug, 123, status_code=404)
+        # A hardcoded ID can match a user created in setUp, since user IDs come from a
+        # sequence shared by every test. setUp creates the newest users, so the next ID
+        # is unused.
+        missing_user_id = max(self.owner_user.id, self.user.id) + 1
+        self.get_error_response(self.org.slug, missing_user_id, status_code=404)
         self.get_error_response(self.org.slug, "not_valid", status_code=400)
 
     def test_does_not_expose_secondary_emails(self) -> None:

@@ -854,9 +854,9 @@ function renderTextNodes(
             }
           } else if (lineClampActive) {
             let remaining = raw;
-            for (let idx = 0; idx < rects.length; idx++) {
+            for (const [idx, rect] of rects.entries()) {
               const isLast = idx === rects.length - 1;
-              remaining = renderRect(rects[idx]!, remaining, isLast);
+              remaining = renderRect(rect, remaining, isLast);
               if (!remaining) {
                 break;
               }

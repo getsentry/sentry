@@ -21,14 +21,15 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import ts from "typescript";
+import { SyntaxKind, isIdentifier, isTypeAliasDeclaration, isTypeReferenceNode } from "tsrs/ast";
+import * as factory from "tsrs/ast/factory";
+import { parseSource, printSource } from "./lib/generated-source.mjs";
 import { generateTypes } from "./lib/hey-api.mjs";
 import { HTTP_METHODS } from "./lib/http-methods.mjs";
 import { normalizeSpec } from "./lib/normalize-spec.mjs";
 import { parseSdkOperations } from "./lib/sdk-operations.mjs";
 import { declaredTypes, routeMapInterface } from "./scripts/generate-api-routes.mjs";
 
-const { factory } = ts;
 const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 
 /** The `METHOD /path` of every operation in the @sentry/api that `consumer` depends on. */
@@ -75,13 +76,13 @@ export function withoutOperations(spec, exclude) {
 /** The type aliases of `source` that `names` refer to, directly or through each other. */
 function reachableTypes(source, names) {
   const aliases = new Map(
-    source.statements.filter(ts.isTypeAliasDeclaration).map(statement => [statement.name.text, statement]),
+    source.statements.filter(statement => isTypeAliasDeclaration(statement)).map(statement => [statement.name.text, statement]),
   );
   const reached = new Set();
   const queue = [...names];
   const collect = node => {
-    if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) queue.push(node.typeName.text);
-    ts.forEachChild(node, collect);
+    if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) queue.push(node.typeName.text);
+    node.forEachChild(collect);
   };
   while (queue.length > 0) {
     const name = queue.pop();
@@ -92,19 +93,18 @@ function reachableTypes(source, names) {
   return reached;
 }
 
+/** The file header, which goes above the route map's doc comment. */
 const HEADER = [
-  "*",
-  " * GENERATED FILE. Do not edit manually.",
-  " * To update it run `make build-internal-api-contracts`.",
-  " *",
-  " * The request and response types of the API operations that the app's",
-  " * version of @sentry/api doesn't have, from Sentry's internal API spec:",
-  " * unpublished endpoints that declare a schema, and published ones newer than",
-  " * that release. `apiContracts.ts` merges them with @sentry/api's `ApiRoutes`.",
-  " *",
-  " * DEPLOYMENT: This is safe to deploy alongside backend changes.",
-  " ",
-].join("\n");
+  "GENERATED FILE. Do not edit manually.",
+  "To update it run `make build-internal-api-contracts`.",
+  "",
+  "The request and response types of the API operations that the app's",
+  "version of @sentry/api doesn't have, from Sentry's internal API spec:",
+  "unpublished endpoints that declare a schema, and published ones newer than",
+  "that release. `apiContracts.ts` merges them with @sentry/api's `ApiRoutes`.",
+  "",
+  "DEPLOYMENT: This is safe to deploy alongside backend changes.",
+];
 
 /**
  * Print `routes`, followed by the types it needs from types.gen.ts in
@@ -113,24 +113,17 @@ const HEADER = [
  */
 function printModule(source, routes, typeNames) {
   const reached = reachableTypes(source, typeNames);
-  const statements = source.statements
-    .filter(statement => ts.isTypeAliasDeclaration(statement) && reached.has(statement.name.text))
+  const types = source.statements
+    .filter(statement => isTypeAliasDeclaration(statement) && reached.has(statement.name.text))
     .map(statement =>
       factory.updateTypeAliasDeclaration(
         statement,
-        statement.modifiers?.filter(modifier => modifier.kind !== ts.SyntaxKind.ExportKeyword),
+        statement.modifiers?.filter(modifier => modifier.kind !== SyntaxKind.ExportKeyword),
         statement.name,
         statement.typeParameters,
         statement.type,
       ));
-  // The file header goes above the route map's doc comment, so the map comes first.
-  ts.setSyntheticLeadingComments(routes, [
-    { kind: ts.SyntaxKind.MultiLineCommentTrivia, text: HEADER, hasTrailingNewLine: true, pos: -1, end: -1 },
-    ...(ts.getSyntheticLeadingComments(routes) ?? []),
-  ]);
-  return ts.createPrinter({ newLine: ts.NewLineKind.LineFeed }).printFile(
-    factory.updateSourceFile(source, [routes, ...statements]),
-  );
+  return printSource(source, [routes, ...types]);
 }
 
 export async function generateInternalRoutes({ spec, output, consumer }) {
@@ -145,8 +138,8 @@ export async function generateInternalRoutes({ spec, output, consumer }) {
 
     const operations = parseSdkOperations(readFileSync(join(scratch, "src/sdk.gen.ts"), "utf8"));
     const typesPath = join(scratch, "src/types.gen.ts");
-    const types = ts.createSourceFile(typesPath, readFileSync(typesPath, "utf8"), ts.ScriptTarget.Latest, true);
-    const { declaration, typeNames, paths } = routeMapInterface(operations, declaredTypes(types), "InternalApiRoutes", [
+    const types = parseSource(typesPath, readFileSync(typesPath, "utf8"));
+    const { declaration, typeNames, paths } = routeMapInterface(operations, declaredTypes(types), "InternalApiRoutes", HEADER, [
       "The operations @sentry/api doesn't have yet, by canonical path (relative to",
       "`API_BASE_PATH`) and HTTP method, in the shape of its `ApiRoutes`.",
     ]);

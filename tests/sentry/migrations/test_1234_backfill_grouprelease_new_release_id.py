@@ -1,8 +1,8 @@
+from datetime import date
 from typing import Any
 import importlib
 from unittest import mock
 
-import pytest
 
 from django.db.migrations.state import StateApps
 from sentry.testutils.cases import TestMigrations
@@ -13,9 +13,9 @@ from sentry.utils.redis import redis_clusters
 migration = importlib.import_module("sentry.migrations.1233_backfill_grouprelease_new_release_id")
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class BackfillGroupReleaseNewReleaseIdTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 11, 12)
     migrate_from = "1232_backfill_commit_new_repository_id"
     migrate_to = "1233_backfill_grouprelease_new_release_id"
 
@@ -57,9 +57,9 @@ class BackfillGroupReleaseNewReleaseIdTest(TestMigrations):
         assert self.redis_client.get(migration.RESUME_ID_KEY) is None
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class BackfillGroupReleaseNewReleaseIdResumeTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 11, 12)
     migrate_from = "1232_backfill_commit_new_repository_id"
     migrate_to = "1233_backfill_grouprelease_new_release_id"
 

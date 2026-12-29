@@ -1,4 +1,5 @@
 import {Fragment, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
@@ -29,7 +30,6 @@ import {
   useDetailedProject,
 } from 'sentry/utils/project/useDetailedProject';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SEER_THRESHOLD_MAP} from 'sentry/views/settings/projectSeer';
@@ -351,13 +351,13 @@ export function SeerAutomationProjectList() {
               items={scanMenuItems}
               triggerLabel={t('Set Issue Scans to')}
               size="sm"
-              isDisabled={selected.size === 0}
+              disabled={selected.size === 0}
             />
             <ActionDropdownMenu
               items={actionMenuItems}
               triggerLabel={t('Set Issue Fixes to')}
               size="sm"
-              isDisabled={selected.size === 0}
+              disabled={selected.size === 0}
             />
             <Button size="sm" onClick={toggleSelectAll}>
               {allFilteredSelected ? t('Unselect All') : t('Select All')}

@@ -1,5 +1,6 @@
 import {Fragment} from 'react';
 import {QueryClientProvider} from '@tanstack/react-query';
+import {expectTypeOf} from 'expect-type';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -26,7 +27,6 @@ jest.mock('@tanstack/react-virtual', () => ({
 }));
 
 import {
-  makeCloseButton,
   makeClosableHeader,
   ModalBody,
   ModalFooter,
@@ -37,7 +37,7 @@ import * as modalActions from '@sentry/scraps/modal';
 import type {CommandPaletteAction} from 'sentry/components/commandPalette/types';
 import {cmdkQueryOptions} from 'sentry/components/commandPalette/types';
 
-import {CMDKAction, CommandPaletteProvider} from './cmdk';
+import {CMDKAction, type CMDKActionData, CommandPaletteProvider} from './cmdk';
 import {CommandPalette} from './commandPalette';
 import {CommandPaletteSlot} from './commandPaletteSlot';
 import type {CommandPaletteDispatch} from './commandPaletteStateContext';
@@ -53,7 +53,6 @@ function makeRenderProps(onClose: () => void) {
     Body: ModalBody,
     Footer: ModalFooter,
     Header: makeClosableHeader(onClose),
-    CloseButton: makeCloseButton(onClose),
   };
 }
 
@@ -107,6 +106,15 @@ function AllActions() {
 describe('CommandPalette', () => {
   beforeEach(() => {
     jest.resetAllMocks();
+  });
+
+  it('rejects legacy query objects in link destinations', () => {
+    expectTypeOf({
+      display: {label: 'Issues'},
+      to: {pathname: '/issues/', query: {project: '42'}},
+    }).not.toExtend<
+      React.ComponentProps<typeof CMDKAction> | CommandPaletteAction | CMDKActionData
+    >();
   });
 
   it('clicking a link item navigates and closes modal', async () => {

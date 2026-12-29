@@ -25,6 +25,7 @@ from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.services.repository.model import RpcRepository, RpcRepositoryRename
 from sentry.integrations.services.repository.service import repository_service
+from sentry.integrations.source_code_management.constants import SYNC_DEADLINE_SECONDS
 from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionEvent,
     SCMIntegrationInteractionType,
@@ -142,10 +143,6 @@ def _halt_broken_integration(
     )
 
 
-# Large orgs list thousands of repos one page at a time, which takes minutes.
-SYNC_DEADLINE_SECONDS = 10 * 60
-
-
 @instrumented_task(
     name="sentry.integrations.source_code_management.sync_repos.sync_repos_for_org",
     namespace=integrations_control_tasks,
@@ -195,12 +192,12 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
 
         fetch_truncated = False
         try:
-            provider_repos = installation.get_repositories(raise_on_page_limit=True)
+            provider_repos = installation.get_repositories(raise_on_page_limit=True, parallel=True)
         except ApiPaginationTruncated as e:
-            # Provider fetch hit a pagination cap with more data still
-            # available. We keep the partial result for create/restore — those
-            # are additive and safe — but skip the disable path so repos that
-            # fell off the tail of the cap aren't wrongly removed.
+            # The provider fetch stopped at a page or time limit with more data
+            # still available. We keep the partial result for create/restore —
+            # those are additive and safe — but skip the disable path so repos
+            # the fetch didn't reach aren't wrongly removed.
             provider_repos = e.partial_data
             fetch_truncated = True
             logger.warning(

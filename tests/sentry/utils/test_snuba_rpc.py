@@ -60,8 +60,8 @@ from sentry.utils import snuba_rpc
         ),
         (
             400,
-            "A filter on sentry.value is not supported for histogram metrics",
-            snuba_rpc.SnubaRPCHistogramValueFilter,
+            "group_by is not supported on array attributes: http.request.header.cf-connecting-ip",
+            snuba_rpc.SnubaRPCUnsupportedArrayGroupBy,
         ),
         (400, "Too many simultaneous queries", snuba_rpc.SnubaRPCTooManySimultaneous),
         (404, "not found", NotFound),

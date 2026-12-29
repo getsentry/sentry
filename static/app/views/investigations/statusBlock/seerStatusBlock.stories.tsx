@@ -121,8 +121,8 @@ export default Storybook.story('Investigations — Seer status block', story => 
         where nothing further will happen without someone reading the sentence.
       </p>
       <p>
-        <code>cancelled</code> is not in the design. It is here because the projection can
-        report it and the block still has to render something: falling through to{' '}
+        <code>cancelled</code> is not in the design. It is here because a run can end that
+        way and the block still has to render something: falling through to{' '}
         <code>failed</code> would paint a decision someone deliberately made bright red,
         so it gets the neutral treatment instead.
       </p>

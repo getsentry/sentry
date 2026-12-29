@@ -102,7 +102,7 @@ interface FlamegraphZoomViewProps {
   disableGrid?: boolean;
 }
 
-function FlamegraphZoomView({
+export function FlamegraphZoomView({
   canvasPoolManager,
   flamegraphRenderer,
   flamegraph,
@@ -849,5 +849,3 @@ const Canvas = styled('canvas')<{
     outline: none;
   }
 `;
-
-export {FlamegraphZoomView};

@@ -157,21 +157,21 @@ describe('ScrapsProvider', () => {
       warn.mockRestore();
     });
 
-    it('does not warn when the provider is mounted', async () => {
-      render(
-        <ScrapsProvider>
-          <OverlayButtons />
-        </ScrapsProvider>
-      );
+    it.each(['Toast', 'Drawer', 'Confirm'])(
+      'does not warn when opening %s with the provider mounted',
+      async name => {
+        render(
+          <ScrapsProvider>
+            <OverlayButtons />
+          </ScrapsProvider>
+        );
 
-      // The open modal hides the rest of the page, so open it last.
-      await userEvent.click(screen.getByRole('button', {name: 'Toast'}));
-      await userEvent.click(screen.getByRole('button', {name: 'Drawer'}));
-      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
-      await flushTimers();
+        await userEvent.click(screen.getByRole('button', {name}));
+        await flushTimers();
 
-      expect(warn).not.toHaveBeenCalled();
-    });
+        expect(warn).not.toHaveBeenCalled();
+      }
+    );
 
     it('warns once per API when the provider is missing', async () => {
       render(<OverlayButtons />, {wrapper});

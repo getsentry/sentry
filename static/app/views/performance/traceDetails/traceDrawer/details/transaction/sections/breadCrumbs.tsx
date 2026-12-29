@@ -27,7 +27,7 @@ import {
 import {t} from 'sentry/locale';
 import type {RawCrumb} from 'sentry/types/breadcrumbs';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 
 const MAX_BREADCRUMBS_HEIGHT = 400;
 
@@ -139,11 +139,10 @@ export function BreadCrumbs({
 
   return (
     <BreadcrumbsContainer>
-      <FoldSection
-        title={t('Breadcrumbs')}
+      <TraceDrawerSection
         sectionKey="breadcrumbs"
+        title={t('Breadcrumbs')}
         actions={actions}
-        disableCollapsePersistence
       >
         <ScrollContainer ref={setContainer}>
           {displayCrumbs.length === 0 ? (
@@ -160,7 +159,7 @@ export function BreadCrumbs({
             />
           )}
         </ScrollContainer>
-      </FoldSection>
+      </TraceDrawerSection>
     </BreadcrumbsContainer>
   );
 }

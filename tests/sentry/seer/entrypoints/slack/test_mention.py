@@ -209,12 +209,53 @@ class ExtractBlockTextTest(TestCase):
     def test_divider_returns_empty(self) -> None:
         assert _extract_block_text(DividerBlock().to_dict()) == ""
 
-    def test_actions_block_returns_empty(self) -> None:
+    def test_actions_block_without_link_buttons_returns_empty(self) -> None:
         block = {
             "type": "actions",
             "elements": [{"type": "button", "text": {"type": "plain_text", "text": "Click"}}],
         }
         assert _extract_block_text(block) == ""
+
+    def test_actions_block_extracts_link_buttons(self) -> None:
+        block = {
+            "type": "actions",
+            "elements": [
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "View runs"},
+                    "url": "https://sentry.io/explore/traces/?query=foo",
+                },
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Ignore"},
+                    "action_id": "ignore",
+                },
+                {"type": "button", "url": "https://sentry.io/issues/1/"},
+            ],
+        }
+        assert _extract_block_text(block) == (
+            "<https://sentry.io/explore/traces/?query=foo|View runs> <https://sentry.io/issues/1/>"
+        )
+
+    def test_section_block_extracts_link_button_accessory(self) -> None:
+        block = {
+            "type": "section",
+            "text": {"type": "mrkdwn", "text": "Something broke"},
+            "accessory": {
+                "type": "button",
+                "text": {"type": "plain_text", "text": "Open"},
+                "url": "https://sentry.io/issues/1/",
+            },
+        }
+        assert _extract_block_text(block) == "Something broke\n<https://sentry.io/issues/1/|Open>"
+
+    def test_section_block_ignores_non_link_accessory(self) -> None:
+        block = {
+            "type": "section",
+            "text": {"type": "mrkdwn", "text": "Something broke"},
+            "accessory": {"type": "image", "image_url": "https://example.com/a.png"},
+        }
+        assert _extract_block_text(block) == "Something broke"
 
 
 class ExtractTextFromBlocksTest(TestCase):

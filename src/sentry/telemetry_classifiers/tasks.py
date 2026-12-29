@@ -147,6 +147,10 @@ def classify_entity(classifier_id: int, entity_id: str) -> None:
         definition = resolve_classifier_definition(classifier)
     except InvalidClassifierDefinition:
         _count_classification("invalid_definition", classifier.dataset)
+        logger.exception(
+            "telemetry_classifiers.invalid_definition",
+            extra={"classifier_id": classifier.id, "project_id": classifier.project_id},
+        )
         return
     # TODO: Parse choice and score results once Seer has models for them.
     if definition.output_type != TelemetryClassifierOutputType.BINARY:
@@ -158,7 +162,7 @@ def classify_entity(classifier_id: int, entity_id: str) -> None:
     if source is None:
         _count_classification("no_input", classifier.dataset)
         return
-    prepared = fit_events(source.events)
+    prepared = fit_events(definition.processor(source.events))
     if not prepared.events:
         _count_classification("no_input", classifier.dataset)
         return

@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
@@ -19,7 +18,7 @@ export interface CreateTeamAccessRequestModalProps
 }
 
 export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModalProps) {
-  const {memberId, orgId, teamId, closeModal, Body, Footer} = props;
+  const {memberId, orgId, teamId, closeModal, Header, Body, Footer} = props;
 
   const {mutate: createRequest, isPending} = useMutation({
     mutationFn: () =>
@@ -37,6 +36,7 @@ export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModal
 
   return (
     <Fragment>
+      <Header aria-label={t('Request team access')} />
       <Body>
         {tct(
           'You do not have permission to add members to the #[team] team, but we will send a request to your organization admins for approval.',
@@ -44,17 +44,15 @@ export function CreateTeamAccessRequestModal(props: CreateTeamAccessRequestModal
         )}
       </Body>
       <Footer>
-        <Grid gap="md" columns="max-content max-content">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            variant="primary"
-            onClick={() => createRequest()}
-            busy={isPending}
-            autoFocus
-          >
-            {t('Continue')}
-          </Button>
-        </Grid>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          variant="primary"
+          onClick={() => createRequest()}
+          busy={isPending}
+          autoFocus
+        >
+          {t('Continue')}
+        </Button>
       </Footer>
     </Fragment>
   );

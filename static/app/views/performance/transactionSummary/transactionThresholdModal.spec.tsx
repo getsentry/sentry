@@ -4,12 +4,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -30,7 +25,6 @@ function mountModal(
     <TransactionThresholdModal
       Body={ModalBody}
       closeModal={jest.fn()}
-      CloseButton={makeCloseButton(jest.fn())}
       Header={makeClosableHeader(jest.fn())}
       Footer={ModalFooter}
       eventView={eventView}

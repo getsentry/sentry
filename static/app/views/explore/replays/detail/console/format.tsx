@@ -46,19 +46,16 @@ export function Format({onExpand, expandPaths, args}: FormatProps) {
   const f = args[0];
 
   if (typeof f !== 'string') {
-    const objects: any[] = [];
-    for (let i = 0; i < args.length; i++) {
-      objects.push(
-        <Wrapper key={i}>
-          <StructuredEventData
-            key={i}
-            data={args[i]}
-            initialExpandedPaths={expandPaths ?? []}
-            onToggleExpand={onToggleExpand}
-          />
-        </Wrapper>
-      );
-    }
+    const objects = Array.from(args, (arg: unknown, i) => (
+      <Wrapper key={i}>
+        <StructuredEventData
+          key={i}
+          data={arg}
+          initialExpandedPaths={expandPaths ?? []}
+          onToggleExpand={onToggleExpand}
+        />
+      </Wrapper>
+    ));
     return <Fragment>{objects}</Fragment>;
   }
 

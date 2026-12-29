@@ -2,7 +2,15 @@ import {DashboardListItemFixture} from 'sentry-fixture/dashboard';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  render,
+  renderGlobalModal,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -91,6 +99,23 @@ describe('Dashboards > Detail', () => {
     await userEvent.click(await screen.findByTestId('dashboard-create'));
 
     expect(router.location.pathname).toBe('/organizations/org-slug/dashboards/new/');
+  });
+
+  it('opens the dashboard JSON import dialog', async () => {
+    const organization = OrganizationFixture({
+      features: [...FEATURES, 'dashboards-import'],
+    });
+    render(<ManageDashboards />, {organization});
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Import Dashboard from JSON'})
+    );
+    renderGlobalModal();
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByRole('heading', {name: 'Import Dashboard from JSON File'})
+    ).toBeInTheDocument();
   });
 
   it('can sort', async () => {

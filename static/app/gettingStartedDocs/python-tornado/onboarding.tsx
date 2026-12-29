@@ -3,6 +3,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {
   StepType,
   type DocsParams,
+  type NextStep,
   type OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {logsVerify} from 'sentry/gettingStartedDocs/python/logs';
@@ -29,23 +30,13 @@ sentry_sdk.init(
     traces_sample_rate=1.0,`
         : ''
     }${
-      params.isProfilingSelected &&
-      params.profilingOptions?.defaultProfilingMode !== 'continuous'
+      params.isProfilingSelected
         ? `
-    # Set profiles_sample_rate to 1.0 to profile 100%
-    # of sampled transactions.
-    # We recommend adjusting this value in production.
-    profiles_sample_rate=1.0,`
-        : params.isProfilingSelected &&
-            params.profilingOptions?.defaultProfilingMode === 'continuous'
-          ? `
     # Set profile_session_sample_rate to 1.0 to profile 100%
     # of profile sessions.
     profile_session_sample_rate=1.0,
-    # Set profile_lifecycle to "trace" to automatically
-    # run the profiler on when there is an active transaction
     profile_lifecycle="trace",`
-          : ''
+        : ''
     }
 )
 `;
@@ -146,7 +137,7 @@ asyncio.run(main())
     },
   ],
   nextSteps: (params: DocsParams) => {
-    const steps = [] as any[];
+    const steps: NextStep[] = [];
     if (params.isLogsSelected) {
       steps.push({
         id: 'logs',
