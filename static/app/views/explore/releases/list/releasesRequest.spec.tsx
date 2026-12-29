@@ -450,16 +450,23 @@ describe('ReleasesRequest', () => {
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/sessions/',
+      body: {...SessionStatusCountByReleaseInPeriodFixture(), groups: []},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
       body: {
         ...SessionStatusCountByReleaseInPeriodFixture(),
         groups: [
-          group('healthy', 7, 3),
-          group('errored', 2, 1),
+          group('healthy', 6, 1),
+          group('errored', 2, 2),
           group('crashed', 1, 1),
-          group('abnormal', 0, 0),
-          group('unhandled', 2, 1),
+          group('abnormal', 1, 1),
+          group('unhandled', 1, 1),
         ],
       },
+      match: [
+        MockApiClient.matchQuery({groupBy: ['project', 'release', 'session.status']}),
+      ],
     });
     let healthData!: ReleasesRequestRenderProps['getHealthData'];
 
@@ -478,7 +485,7 @@ describe('ReleasesRequest', () => {
       {initialRouterConfig}
     );
 
-    // 1 crashed of 10 sessions and 1 of 5 users, not of 12 and 6
+    // 1 crashed of 10 sessions and 1 of 5 users, not of 11 and 6
     await waitFor(() =>
       expect(
         healthData.getCrashFreeRate(release, projectId, ReleasesDisplayOption.SESSIONS)
