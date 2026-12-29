@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import timedelta
-from unittest.mock import patch
 
 from sentry.auth.access import ServiceAccountAccess
 from sentry.flags.models import ActionEnum, FlagAuditLogModel
@@ -97,10 +96,10 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
 
     def test_flag_changes_survive_unavailable_error_counts(self) -> None:
         self._log("beta", {})
-        with patch(
-            "sentry.tagstore.flag_backend.get_tag_keys_for_projects", side_effect=TimeoutError
-        ):
-            _, [flag] = self.changes.feature_flags()
+        # Counting errors needs the environment's record.
+        unknown = NearbyChanges(replace(self.changes.scope, environment="unknown"))
+
+        _, [flag] = unknown.feature_flags()
 
         assert flag["flag"] == "beta"
         assert flag["incident_errors_with_flag"] is None
