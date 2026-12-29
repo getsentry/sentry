@@ -1,21 +1,11 @@
-"""Define the `anomalyContext` payload shared with Seer's `get_anomaly_context` tool.
-
-`AnomalyContext` groups series comparisons, event breakdowns and nearby changes.
-Each entry has an `ok` flag so Seer can tell a failed read from an empty result.
-"""
+"""The `anomalyContext` payload, shared with Seer's `get_anomaly_context` tool."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Literal, TypedDict
 
-from sentry.anomaly_detection.inputs.measurements import SeriesQuery
-
-
-class ContextSeries(SeriesQuery, total=False):
-    """An ADv2 query with the selected value for a grouped series."""
-
-    dimension_value: str
+from sentry.anomaly_detection.inputs.measurements import FiringSeries
 
 
 class ReadFailure(TypedDict):
@@ -47,7 +37,7 @@ class EarlierBursts(TypedDict):
 
 
 class SeriesComparison(TypedDict):
-    series: ContextSeries
+    series: FiringSeries
     ok: Literal[True]
     summary: str
     error: None
@@ -67,7 +57,7 @@ class SeriesComparison(TypedDict):
 
 
 class FailedComparison(ReadFailure):
-    series: ContextSeries
+    series: FiringSeries
 
 
 class BreakdownRow(TypedDict):

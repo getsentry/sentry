@@ -1,15 +1,9 @@
-"""Compare how events are distributed during the incident and the previous hour.
-
-For each field, rank values by incident count and compare their shares of all
-matching events in each window. For example, a release might account for 70% of
-errors during the incident and 10% in the previous hour.
-"""
+"""Compare each field's top values during the incident with the previous hour."""
 
 from __future__ import annotations
 
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows, Period
-from sentry.seer.anomaly_context.investigation_scope import read_error
 from sentry.seer.anomaly_context.measurement_plan import FAILURE_COUNT
 from sentry.seer.anomaly_context.seer_payload import Breakdown, BreakdownRow, FailedBreakdown
 from sentry.seer.anomaly_context.snuba_measurements import (
@@ -19,7 +13,7 @@ from sentry.seer.anomaly_context.snuba_measurements import (
 )
 
 INCIDENT_ROWS = 5
-# Deeper, so a value ranked lower before the incident still gets its count.
+# Deeper, so a value that ranked lower before the incident still gets its count.
 BASELINE_ROWS = 100
 _ROWS_IN_SUMMARY = 3
 
@@ -38,7 +32,9 @@ def read_event_breakdown(
             windows=windows,
         )
     except Exception as error:
-        return FailedBreakdown(field=field, ok=False, error=read_error("breakdown", error))
+        return FailedBreakdown(
+            field=field, ok=False, error=measurements.scope.report_failure("breakdown", error)
+        )
 
 
 def compare_event_shares(
@@ -80,12 +76,12 @@ def compare_event_shares(
 
 
 def _total(readings: MinuteReadings, period: Period) -> float:
-    # The rows count events in incomplete minutes too.
+    # Include incomplete minutes, as the top values do.
     return sum(p.value for at, p in readings.items() if at in period and p.value is not None)
 
 
 def _share(count: int, total: float) -> float:
-    # The top values and the total are separate reads. Late arrivals can make them disagree.
+    # They are separate reads, so late events can make them disagree.
     if count > total:
         raise ValueError("Breakdown exceeds the measured total")
     return count / total if total else 0.0

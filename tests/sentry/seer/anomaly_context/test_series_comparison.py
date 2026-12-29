@@ -1,12 +1,12 @@
 import pytest
 
-from sentry.seer.anomaly_context.seer_payload import ContextSeries
+from sentry.anomaly_detection.inputs.measurements import FiringSeries
 from sentry.seer.anomaly_context.series_comparison import MeasuredSeries
 from sentry.seer.anomaly_context.snuba_measurements import MinuteReading
 from tests.sentry.seer.anomaly_context.test_helpers import WINDOWS, minute, readings
 
-ERRORS = ContextSeries(dataset="errors", aggregate="count()", query="")
-SPANS = ContextSeries(dataset="spans", aggregate="count()", query="")
+ERRORS = FiringSeries(dataset="errors", aggregate="count()", query="")
+SPANS = FiringSeries(dataset="spans", aggregate="count()", query="")
 
 
 def test_bursts_cover_the_full_day_and_group_high_minutes_within_five_minutes() -> None:
@@ -38,7 +38,7 @@ def test_missing_minutes_stay_unknown_and_incomplete_minutes_are_excluded() -> N
 
 
 def test_rate_uses_pooled_traffic_and_only_minutes_with_usable_requests() -> None:
-    rate = ContextSeries(dataset="errors", aggregate="count()", query="", per=SPANS)
+    rate = FiringSeries(dataset="errors", aggregate="count()", query="", per=SPANS)
     errors = readings({-2: 10, -1: 10, 0: 40, 1: 50, 2: 50})
     requests = readings({-2: 50, -1: 150, 0: 400, 1: 0})
     requests[minute(2)] = MinuteReading(5, 5, incomplete=True)
@@ -85,6 +85,6 @@ def test_extrapolated_spans_need_observed_evidence(
 
 @pytest.mark.parametrize(("samples", "passed"), [(99, False), (100, True)])
 def test_latency_significance_checks_sample_size_only(samples: int, passed: bool) -> None:
-    p95 = ContextSeries(dataset="spans", aggregate="p95(span.duration)", query="")
+    p95 = FiringSeries(dataset="spans", aggregate="p95(span.duration)", query="")
     compared = MeasuredSeries(p95, {minute(0): MinuteReading(50, samples)}).compare(WINDOWS)
     assert compared["significance"]["passed"] is passed

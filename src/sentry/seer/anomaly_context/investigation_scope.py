@@ -1,8 +1,4 @@
-"""Enforce the service account's permissions and a shared deadline for context reads.
-
-The scope binds the detector's project and environment to the incident windows.
-Each read checks the permissions for its data source before running.
-"""
+"""Enforce the service account's permissions and a shared deadline for context reads."""
 
 from __future__ import annotations
 
@@ -34,7 +30,6 @@ _READ_TIMEOUT = 30
 
 @dataclass(frozen=True)
 class InvestigationScope:
-    organization: Organization
     project: Project
     environment: str
     access: ServiceAccountAccess
@@ -42,11 +37,12 @@ class InvestigationScope:
     _deadline: float = field(default_factory=lambda: time.monotonic() + _READ_TIMEOUT, init=False)
 
     def __post_init__(self) -> None:
-        if (
-            self.access.organization_id != self.organization.id
-            or not self.access.has_project_access(self.project)
-        ):
+        if not self.access.has_project_access(self.project):
             raise PermissionDenied
+
+    @property
+    def organization(self) -> Organization:
+        return self.project.organization
 
     @cached_property
     def environment_object(self) -> Environment:
@@ -70,15 +66,25 @@ class InvestigationScope:
         with alarm:
             yield
 
+    def report_failure(self, part: str, error: Exception) -> str:
+        """Record why a part is missing and return the error type, which is all Seer sees."""
+        name = type(error).__name__
+        metrics.incr(
+            "seer.anomaly_context.part_failed", tags={"part": part, "error": name}, sample_rate=1
+        )
+        # Accounts can start investigations without permission to read every kind of context.
+        if not isinstance(error, PermissionDenied):
+            logger.error(
+                "seer.anomaly_context.part_failed",
+                extra={
+                    "part": part,
+                    "organization_id": self.project.organization_id,
+                    "project_id": self.project.id,
+                },
+                exc_info=error,
+            )
+        return name
+
 
 def _read_timeout(signum: int, frame: FrameType | None) -> None:
     raise TimeoutError("Anomaly context read budget exhausted")
-
-
-def read_error(part: str, error: Exception) -> str:
-    """Log unexpected failures locally and send only the error type to Seer."""
-    # An account can start investigations without permission to read every kind of context.
-    if not isinstance(error, PermissionDenied):
-        logger.warning("seer.anomaly_context.part_failed", extra={"part": part}, exc_info=True)
-        metrics.incr("seer.anomaly_context.part_failed", tags={"part": part}, sample_rate=1)
-    return type(error).__name__

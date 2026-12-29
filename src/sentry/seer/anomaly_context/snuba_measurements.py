@@ -1,9 +1,4 @@
-"""Read per-minute metrics and top field values from Snuba's errors and spans datasets.
-
-Use ADv2's filters to select the events in the measurement plan. Keep sample
-counts and incomplete minutes so comparisons and breakdowns can use the same
-readings even when data is still arriving.
-"""
+"""Read per-minute metrics and top field values from Snuba's errors and spans datasets."""
 
 from __future__ import annotations
 

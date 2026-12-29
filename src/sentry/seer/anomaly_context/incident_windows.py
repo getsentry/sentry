@@ -1,8 +1,4 @@
-"""Set the time ranges for the incident, its baselines and nearby changes.
-
-The previous hour and the full 24 hours of history both end at the start
-of the first incident minute. That minute belongs to the incident.
-"""
+"""Set the time ranges for the incident, its baselines and nearby changes."""
 
 from __future__ import annotations
 
@@ -10,6 +6,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sentry.anomaly_detection.inputs.query import utc
+from sentry.constants import MAX_ROLLUP_POINTS
+from sentry.models.organization import Organization
+from sentry.utils.dates import outside_retention_with_modified_start
 
 ONE_MINUTE = timedelta(minutes=1)
 _HOUR = timedelta(hours=1)
@@ -23,7 +22,7 @@ _NEW_ISSUE_LOOKBACK = timedelta(minutes=30)
 
 @dataclass(frozen=True)
 class Period:
-    """A UTC time range that includes its start and excludes its end."""
+    """A UTC time range that excludes its end."""
 
     start: datetime
     end: datetime
@@ -35,9 +34,9 @@ class Period:
 @dataclass(frozen=True)
 class IncidentWindows:
     incident: Period
-    recent: Period  # The incident's last 15 minutes.
+    recent: Period
     hour_before: Period
-    preceding_day: Period  # The 24 hours up to the start.
+    preceding_day: Period
     changes: Period
     deploys: Period
     new_issues: Period
@@ -45,6 +44,16 @@ class IncidentWindows:
     @property
     def timeseries(self) -> Period:
         return Period(self.preceding_day.start, self.incident.end)
+
+    def can_measure(self, organization: Organization) -> bool:
+        """Avoid treating a truncated baseline as measured zero traffic."""
+        period = self.timeseries
+        if period.end - period.start > MAX_ROLLUP_POINTS * ONE_MINUTE:
+            return False
+        _, retained_start = outside_retention_with_modified_start(
+            period.start, period.end, organization
+        )
+        return retained_start <= period.start
 
     @classmethod
     def from_start(cls, started_at: datetime | str, now: datetime) -> IncidentWindows:
