@@ -7,7 +7,6 @@ import {useQueryClient} from '@tanstack/react-query';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
-import {NotFound} from 'sentry/components/errors/notFound';
 import type {FieldValue} from 'sentry/components/forms/model';
 import {FormModel} from 'sentry/components/forms/model';
 import type {OnSubmitCallback} from 'sentry/components/forms/types';
@@ -33,6 +32,7 @@ import {
 } from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -138,7 +138,9 @@ export default function AutomationEdit() {
 
   if (isNotFoundError(error)) {
     return (
-      <NotFound
+      <NotFoundPage
+        title={t('Unknown Alert')}
+        parent={t('Alerts')}
         returnTo={{
           label: t('Go to alerts'),
           to: makeAutomationBasePathname(organization.slug),

@@ -3,11 +3,11 @@ import {createContext, useEffect, useMemo} from 'react';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {redirectToProject} from 'sentry/actionCreators/redirectToProject';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {MissingProjectMembership} from 'sentry/components/projects/missingProjectMembership';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
+import {t} from 'sentry/locale';
 import type {DetailedProject} from 'sentry/types/project';
 import {
   addProjectFeaturesHandler,
@@ -17,6 +17,7 @@ import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 export const ProjectRouteContext = createContext<DetailedProject | null>(null);
 
@@ -111,7 +112,7 @@ export function ProjectRouteProvider({children, projectSlug}: ProjectRouteProvid
     return (
       <SentryDocumentTitle noSuffix title={title}>
         <Stack flex={1} padding="2xl 3xl">
-          <NotFound />
+          <NotFoundPage title={t('Unknown Project')} />
         </Stack>
       </SentryDocumentTitle>
     );

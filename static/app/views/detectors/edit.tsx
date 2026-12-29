@@ -1,4 +1,3 @@
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
@@ -6,6 +5,7 @@ import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {EditExistingDetectorForm} from './components/forms';
 import {DetectorFormProvider} from './components/forms/context';
@@ -31,7 +31,9 @@ export default function DetectorEdit() {
 
   if (isNotFoundError(error)) {
     return (
-      <NotFound
+      <NotFoundPage
+        title={t('Unknown Monitor')}
+        parent={t('Monitors')}
         returnTo={{
           label: t('Go to monitors'),
           to: makeMonitorBasePathname(organization.slug),

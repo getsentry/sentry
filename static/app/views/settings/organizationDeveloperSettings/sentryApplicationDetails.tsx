@@ -26,7 +26,6 @@ import {
 } from 'sentry/actionCreators/sentryApps';
 import {AvatarChooser} from 'sentry/components/avatarChooser';
 import {ConfirmDelete} from 'sentry/components/confirmDelete';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {InputCopyButton, TextCopyInput} from 'sentry/components/textCopyInput';
@@ -55,6 +54,7 @@ import * as qs from 'sentry/utils/url/qs';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {API_TOKEN_COLUMNS, ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
@@ -611,15 +611,13 @@ export default function SentryApplicationDetails() {
 
   if (isNotFoundError(error)) {
     return (
-      <Fragment>
-        <BreadcrumbTitle title="" />
-        <NotFound
-          returnTo={{
-            label: t('Go to integrations'),
-            to: `/settings/${organization.slug}/developer-settings/`,
-          }}
-        />
-      </Fragment>
+      <NotFoundPage
+        title={t('Unknown Integration')}
+        returnTo={{
+          label: t('Go to integrations'),
+          to: `/settings/${organization.slug}/developer-settings/`,
+        }}
+      />
     );
   }
 

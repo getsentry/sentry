@@ -16,7 +16,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {removeAuthenticator} from 'sentry/actionCreators/account';
 import {resendMemberInvite, updateMember} from 'sentry/actionCreators/members';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -35,6 +34,7 @@ import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useTeamsById} from 'sentry/utils/useTeamsById';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TeamSelect as TeamSelectForMember} from 'sentry/views/settings/components/teamSelect/teamSelectForMember';
 
@@ -387,7 +387,8 @@ export default function OrganizationMemberDetail() {
 
   if (!member) {
     return (
-      <NotFound
+      <NotFoundPage
+        title={t('Unknown Member')}
         returnTo={{
           label: t('Go to members'),
           to: `/settings/${organization.slug}/members/`,

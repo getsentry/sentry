@@ -1,4 +1,3 @@
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -10,6 +9,7 @@ import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {DetectorDetailsContent} from './components/details';
 import {useDetectorQuery} from './hooks';
@@ -39,7 +39,9 @@ function DetectorDetailsLoadingStates({
 
   if (isNotFoundError(error)) {
     return (
-      <NotFound
+      <NotFoundPage
+        title={t('Unknown Monitor')}
+        parent={t('Monitors')}
         returnTo={{
           label: t('Go to monitors'),
           to: makeMonitorBasePathname(organization.slug),

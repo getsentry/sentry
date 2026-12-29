@@ -8,7 +8,6 @@ import {LinkTabs} from '@sentry/scraps/tabs';
 import {toast} from '@sentry/scraps/toast';
 
 import {joinTeamPromise} from 'sentry/actionCreators/teams';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {IdBadge} from 'sentry/components/idBadge';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -19,6 +18,7 @@ import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useTeamsById} from 'sentry/utils/useTeamsById';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 type TeamDetailsOutletContext = {team: Team};
 
@@ -63,7 +63,10 @@ export default function TeamDetails() {
 
   if (!team) {
     return (
-      <NotFound returnTo={{label: t('Go to teams'), to: `/settings/${orgSlug}/teams/`}} />
+      <NotFoundPage
+        title={t('Unknown Team')}
+        returnTo={{label: t('Go to teams'), to: `/settings/${orgSlug}/teams/`}}
+      />
     );
   }
   const routePrefix = `/settings/${orgSlug}/teams/${params.teamId}/`;

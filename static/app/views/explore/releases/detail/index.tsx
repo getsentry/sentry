@@ -6,7 +6,6 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {Alert} from '@sentry/scraps/alert';
 import {Stack} from '@sentry/scraps/layout';
 
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
@@ -42,6 +41,7 @@ import {
 } from 'sentry/views/explore/releases/utils';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 import {useReleaseMeta} from 'sentry/views/explore/releases/utils/useReleaseMeta';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {ReleaseHeader} from './header/releaseHeader';
 
@@ -261,7 +261,9 @@ export default function ReleasesDetailContainer() {
   if (isNotFoundError(error)) {
     return (
       <Stack flex={1} padding="2xl 3xl">
-        <NotFound
+        <NotFoundPage
+          title={t('Unknown Release')}
+          parent={t('Releases')}
           returnTo={{
             label: t('Go to releases'),
             to: makeReleasesPathname({organization, path: '/'}),

@@ -8,7 +8,6 @@ import {DocIntegrationAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {ExternalLink} from '@sentry/scraps/link';
 
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
@@ -18,6 +17,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {IntegrationLayout} from './detailedView/integrationLayout';
 
@@ -101,7 +101,9 @@ export default function DocIntegrationDetailsView() {
 
   if (isNotFoundError(error)) {
     return (
-      <NotFound
+      <NotFoundPage
+        title={t('Unknown Integration')}
+        parent={t('Integrations')}
         returnTo={{
           label: t('Go to integrations'),
           to: `/settings/${organization.slug}/integrations/`,

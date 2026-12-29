@@ -18,7 +18,6 @@ import {
 } from 'sentry/actionCreators/sentryAppInstallations';
 import {sentryAppApiOptions} from 'sentry/actionCreators/sentryApps';
 import {CircleIndicator} from 'sentry/components/circleIndicator';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
@@ -34,6 +33,7 @@ import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {sentryAppComponentsApiOptions} from 'sentry/utils/useSentryAppComponents';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {IntegrationLayout} from './detailedView/integrationLayout';
 import {RequestIntegrationButton} from './integrationRequest/RequestIntegrationButton';
@@ -423,7 +423,9 @@ export default function SentryAppDetailedView() {
 
   if (isNotFoundError(sentryAppError)) {
     return (
-      <NotFound
+      <NotFoundPage
+        title={t('Unknown Integration')}
+        parent={t('Integrations')}
         returnTo={{
           label: t('Go to integrations'),
           to: `/settings/${organization.slug}/integrations/`,

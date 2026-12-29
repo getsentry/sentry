@@ -15,7 +15,6 @@ import {Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
@@ -40,6 +39,7 @@ import {
   getRenameDisabledReason,
 } from 'sentry/views/investigations/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {RouteError} from 'sentry/views/routeError';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
@@ -205,7 +205,9 @@ export function InvestigationBootstrapPage({investigationId}: {investigationId: 
   if (isNotFoundError(error) && !investigation) {
     return (
       <Stack flex={1} padding="2xl 3xl">
-        <NotFound
+        <NotFoundPage
+          title={t('Unknown Investigation')}
+          parent={t('Investigations')}
           returnTo={{
             label: t('Go to investigations'),
             to: getInvestigationsPath(organization.slug),

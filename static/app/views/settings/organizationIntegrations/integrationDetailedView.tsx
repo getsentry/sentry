@@ -17,7 +17,6 @@ import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {updateOrganization} from 'sentry/actionCreators/organizations';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
@@ -51,6 +50,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
 import type {AlertType, IntegrationTab} from './detailedView/integrationLayout';
@@ -601,7 +601,9 @@ export default function IntegrationDetailedView() {
 
   if (isNotFoundError(informationError)) {
     return (
-      <NotFound
+      <NotFoundPage
+        title={t('Unknown Integration')}
+        parent={t('Integrations')}
         returnTo={{
           label: t('Go to integrations'),
           to: `/settings/${organization.slug}/integrations/`,

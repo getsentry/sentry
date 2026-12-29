@@ -1,7 +1,6 @@
 import {useNavigate} from 'react-router';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
@@ -11,6 +10,7 @@ import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {RouteError} from 'sentry/views/routeError';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {RelayDsnOverrideAlert} from 'sentry/views/settings/project/projectKeys/relayDsnOverrideAlert';
@@ -50,7 +50,8 @@ export default function ProjectKeyDetails() {
 
   if (isNotFoundError(error)) {
     return (
-      <NotFound
+      <NotFoundPage
+        title={t('Unknown Client Key')}
         returnTo={{
           label: t('Go to client keys'),
           to: `/settings/${organization.slug}/projects/${projectId}/keys/`,

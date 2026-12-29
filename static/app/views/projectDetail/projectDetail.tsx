@@ -13,7 +13,6 @@ import {fetchTagValues} from 'sentry/actionCreators/tags';
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {NotFound} from 'sentry/components/errors/notFound';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
@@ -38,6 +37,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {makeMonitorCreatePathname} from 'sentry/views/detectors/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {ProjectScoreCards} from './projectScoreCards/projectScoreCards';
 import {ProjectCharts} from './projectCharts';
@@ -124,7 +124,9 @@ export function ProjectDetail() {
   if (!loadingProjects && !project && projects.length > 0) {
     return (
       <Stack flex={1} padding="2xl 3xl">
-        <NotFound
+        <NotFoundPage
+          title={t('Unknown Project')}
+          parent={t('Projects')}
           returnTo={{
             label: t('Go to projects'),
             to: makeProjectsPathname({path: '/', organization}),
