@@ -179,8 +179,12 @@ const api = {
     },
     returnsNumericIdAsInteger: {
       threshold: 0.8,
-      // integration clients send and read third-party IDs, which aren't in our API responses
-      ignores: ['src/sentry/integrations/**/client.py'],
+      // third-party IDs in integration clients and int IDs in internal RPC models aren't in our API responses
+      ignores: [
+        'src/sentry/integrations/**/client.py',
+        'src/sentry/**/services/**/model.py',
+        'src/sentry/**/services/**/serial.py',
+      ],
       prompt:
         "Does API response code, such as a serializer's serialize() method, a response TypedDict, or the body passed to Response(...), return a numeric ID (id, or a field ending in Id or _id, such as projectId or organization_id) as an integer instead of a string? IDs converted with str(), IDs that are already strings (UUIDs, slugs, hex event IDs), counts and other numbers that are not IDs, and code that does not build an API response do not count. " +
         CAUSED_BY_THIS_CHANGE,
