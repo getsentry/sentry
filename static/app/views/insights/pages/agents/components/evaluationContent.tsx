@@ -313,7 +313,12 @@ function AnswerSummary({
 }) {
   switch (answer.kind) {
     case 'boolean': {
-      return <AnswerHeadline label={answer.probability >= 0.5 ? t('Yes') : t('No')} />;
+      const selected = getSelectedBoolean(answer);
+      const options = question ? getQuestionOptions(question) : [];
+      // The highlighted option below already shows the answer.
+      return options.some(({value}) => value === selected) ? null : (
+        <AnswerHeadline label={answer.probability >= 0.5 ? t('Yes') : t('No')} />
+      );
     }
     case 'score': {
       const score = String(round(answer.score, 2));
@@ -498,6 +503,15 @@ function getQuestionOptions(question: EvaluationQuestion): AnswerOption[] {
 }
 
 /**
+ * The option a boolean answer chose, as its key in the question's criteria.
+ */
+function getSelectedBoolean({
+  probability,
+}: Extract<EvaluationAnswer, {kind: 'boolean'}>): string {
+  return String(probability >= 0.5);
+}
+
+/**
  * The allowed answers with the probability of each, when the answer reports
  * them, or else as tags with the chosen one highlighted.
  */
@@ -566,9 +580,7 @@ function AnswerOptions({
   }
 
   if (answer?.kind === 'boolean') {
-    return (
-      <OptionTags options={options} selected={[String(answer.probability >= 0.5)]} />
-    );
+    return <OptionTags options={options} selected={[getSelectedBoolean(answer)]} />;
   }
 
   return <OptionTags options={options} />;
