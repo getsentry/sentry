@@ -20,6 +20,7 @@ _TOP_VALUES = 5
 class BreakdownRow(TypedDict):
     value: FieldValue
     incident: int | None  # Events. None without complete minutes.
+    incident_samples: float | None  # Stored events behind the count. None for errors.
     incident_share: float | None
     incident_mean: float | None  # Means and peaks are per minute.
     incident_peak: float | None
@@ -78,6 +79,7 @@ def compare_values(
             BreakdownRow(
                 value=value,
                 incident=_count(incident),
+                incident_samples=incident.samples,
                 incident_share=_share(incident, incident_total),
                 incident_mean=incident.mean,
                 incident_peak=incident.peak,

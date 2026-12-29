@@ -98,7 +98,9 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             endpoint: 0.5,
             other: 0.5,
         }
-        assert sum(row["incident"] for row in by_field["release"]) == 1
+        # One of the two stored requests failed.
+        [release] = by_field["release"]
+        assert (release["incident"], release["incident_samples"]) == (1, 1)
 
     def test_breakdowns_find_earlier_bursts_of_the_same_value(self) -> None:
         for offset in (-300, 0):

@@ -26,7 +26,7 @@ from sentry.search.events.builder.errors import (
     ErrorsTopEventsQueryBuilder,
 )
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams, SnubaRow
-from sentry.seer.anomaly_context.context_queries import EventSet
+from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, EventSet
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.snuba.dataset import Dataset
@@ -38,6 +38,8 @@ from sentry.snuba.spans_rpc import Spans
 _MAX_ROWS = 10_000
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
+# The spans that failure_count() counts.
+_FAILURES = "!span.status:[ok,cancelled,unknown]"
 _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 
 
@@ -189,11 +191,15 @@ class SnubaMeasurements:
         self, events: EventSet, field: str, aggregate: str, limit: int
     ) -> dict[FieldValue, list[SnubaRow]]:
         incident = self.scope.windows.incident
+        query = events.query
+        if aggregate == FAILURE_COUNT:
+            # Without this, the samples would include successful requests.
+            query = f"({query}) {_FAILURES}" if query else _FAILURES
         top = Spans.run_table_query(
             params=replace(
                 self._spans_params, start=incident.start, end=incident.end, granularity_secs=None
             ),
-            query_string=events.query,
+            query_string=query,
             selected_columns=[field, aggregate],
             orderby=[f"-{aggregate}"],
             offset=0,
@@ -204,7 +210,7 @@ class SnubaMeasurements:
         )
         results = Spans.run_top_events_timeseries_query(
             params=self._spans_params,
-            query_string=events.query,
+            query_string=query,
             y_axes=[aggregate, _SAMPLES],
             raw_groupby=[field],
             orderby=None,
