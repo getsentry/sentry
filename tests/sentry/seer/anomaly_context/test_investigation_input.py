@@ -239,6 +239,16 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             "feature_flags": True,
         }
 
+    def test_the_unfinished_minute_is_left_out(self) -> None:
+        self._error(environment="production")
+        for _ in range(3):
+            self._error(environment="production", offset=10)
+
+        errors = self._context()["series"][0]
+
+        assert errors["incident_peak"] == 1
+        assert len(errors["incident_values"]) <= 10
+
     def test_history_outside_retention_is_not_reported_as_a_day_of_zero_traffic(self) -> None:
         with self.options({"system.event-retention-days": 1}):
             assert self._read() is None

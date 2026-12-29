@@ -30,10 +30,8 @@ def test_ordinary_traffic_does_not_count_as_a_recurring_spike() -> None:
     assert compared["earlier_bursts"] is None
 
 
-def test_missing_minutes_stay_unknown_and_incomplete_minutes_are_excluded() -> None:
-    errors = readings({1: 5, 3: 7})
-    errors[minute(4)] = MinuteReading(50, 50, incomplete=True)
-    compared = MeasuredSeries(ERRORS, errors).compare(WINDOWS)
+def test_missing_minutes_stay_unknown() -> None:
+    compared = MeasuredSeries(ERRORS, readings({1: 5, 3: 7})).compare(WINDOWS)
 
     assert compared["incident_values"] == [None, 5, None, 7]
     assert compared["incident_mean"] == 6
@@ -44,7 +42,6 @@ def test_rate_uses_pooled_traffic_and_only_minutes_with_usable_requests() -> Non
     rate = FiringSeries(dataset="errors", aggregate="count()", query="", per=SPANS)
     errors = readings({-2: 10, -1: 10, 0: 40, 1: 50, 2: 50})
     requests = readings({-2: 50, -1: 150, 0: 400, 1: 0})
-    requests[minute(2)] = MinuteReading(5, 5, incomplete=True)
 
     compared = MeasuredSeries(rate, errors, requests).compare(WINDOWS)
 

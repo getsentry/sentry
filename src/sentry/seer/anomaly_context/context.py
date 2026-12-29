@@ -17,7 +17,11 @@ from sentry.seer.anomaly_context.event_breakdown import (
 )
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
-from sentry.seer.anomaly_context.nearby_changes import ChangeGroup, FailedChangeGroup, NearbyChanges
+from sentry.seer.anomaly_context.nearby_changes import (
+    FailedChangeGroup,
+    NearbyChangeGroup,
+    NearbyChanges,
+)
 from sentry.seer.anomaly_context.series_comparison import (
     FailedComparison,
     SeriesComparison,
@@ -39,7 +43,7 @@ class AnomalyContext(TypedDict):
     baseline_start: datetime
     series: list[SeriesComparison | FailedComparison]
     breakdowns: list[Breakdown | FailedBreakdown]
-    nearby_changes: list[ChangeGroup | FailedChangeGroup]
+    nearby_changes: list[NearbyChangeGroup | FailedChangeGroup]
 
 
 def get_anomaly_context(
