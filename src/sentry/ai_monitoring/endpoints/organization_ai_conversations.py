@@ -26,6 +26,7 @@ from sentry.ai_monitoring.conversation_query import (
 from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.serializers import OrganizationAIConversationsSerializer
 from sentry.ai_monitoring.utils import (
+    CONVERSATION_TREE_COLUMN,
     MAX_RETENTION_DAYS,
     ConversationClassifier,
     ConversationProject,
@@ -35,6 +36,7 @@ from sentry.ai_monitoring.utils import (
     get_conversation_url,
     get_time_range_error,
     has_time_range_params,
+    record_returned_conversation_trees,
     serialize_conversation_project,
 )
 from sentry.api.api_owners import ApiOwner
@@ -89,6 +91,13 @@ class AIConversationData(AIConversationAggregates):
         int | None, ApiDescription("ID of the project the conversation belongs to")
     ]
     flow: Annotated[list[str], ApiDescription("Names of the agents in the conversation")]
+    conversationTree: Annotated[
+        str | None,
+        ApiDescription(
+            "The conversation's `gen_ai.conversation.tree`: conversation IDs from the root "
+            "conversation to this one, joined by `~`. Null when its spans don't set it"
+        ),
+    ]
     traceCount: Annotated[int, ApiDescription("Number of traces in the conversation")]
     traceIds: Annotated[list[str], ApiDescription("IDs of the traces in the conversation")]
     firstInput: Annotated[str | None, ApiDescription("First input message of the conversation")]
@@ -234,6 +243,19 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         Returned totals include all AI spans in selected project, environment, and time
         filters, not only matching spans.
 
+        **Sub-conversations**
+
+        `gen_ai.conversation.tree` holds the conversation IDs from the root conversation to
+        the current one, joined by `~`, with `%` and `~` inside an ID written as `%25` and
+        `%7E`. Each row returns it as `conversationTree`. To find the sub-conversations of a
+        conversation whose tree is `root~parent`:
+
+        - All descendants: `gen_ai.conversation.tree:"root~parent~*"`.
+        - Direct children only:
+          `gen_ai.conversation.tree:"root~parent~*" !gen_ai.conversation.tree:"root~parent~*~*"`.
+
+        In the quoted value, write `\\`, `*`, and `"` from the tree as `\\\\`, `\\*`, and `\\"`.
+
         Negation means no span matches, including when an attribute is absent. Payloads
         are searchable only when recorded and not scrubbed. Payload failure text does
         not mark a span as failed; set `span.status:error` for reliable failure search.
@@ -319,6 +341,13 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         if direct_id_lookup and len(response.data) == 1:
             response["X-Sentry-Direct-Hit"] = "1"
 
+        record_returned_conversation_trees(
+            request,
+            organization,
+            "list",
+            [row["projectId"] for row in response.data if row["conversationTree"]],
+            tree_lookup=tree_filter is not None,
+        )
         return response
 
     @traces.trace
@@ -455,6 +484,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 f"max_if(`{ai_client_filter} has:gen_ai.response.text`, timestamp) as response_text_timestamp",
                 f"first_if(`{agent_filter} has:gen_ai.input.messages`, gen_ai.input.messages, timestamp) as agent_input_messages",
                 f"last_if(`{agent_filter} has:gen_ai.output.messages`, gen_ai.output.messages, timestamp) as agent_output_messages",
+                CONVERSATION_TREE_COLUMN,
             ],
             orderby=None,
             offset=0,
@@ -492,6 +522,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 "title": None,
                 "projectId": min(project_ids, default=None),
                 "flow": row.get("flow") or [],
+                "conversationTree": row.get("conversation_tree") or None,
                 "traceCount": len(trace_ids),
                 "traceIds": trace_ids,
                 "firstInput": get_aggregated_first_input(row),
