@@ -1,23 +1,24 @@
-import {OrganizationFixture} from 'sentry-fixture/organization';
-
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {defaultInviteProps, InviteMembersContext} from './inviteMembersContext';
+import {
+  defaultInviteProps,
+  InviteMembersContext,
+  type InviteMembersContextValue,
+} from './inviteMembersContext';
 import {InviteMembersFooter} from './inviteMembersFooter';
 
-describe('InviteRowControlNew', () => {
-  const renderComponent = (props: any) => {
-    render(
-      <InviteMembersContext value={{...defaultInviteProps, ...props, willInvite: true}}>
-        <InviteMembersFooter canSend />
-      </InviteMembersContext>,
-      {organization: OrganizationFixture()}
-    );
-  };
+function ExampleInviteMembersFooter(props: Partial<InviteMembersContextValue>) {
+  return (
+    <InviteMembersContext value={{...defaultInviteProps, ...props, willInvite: true}}>
+      <InviteMembersFooter canSend />
+    </InviteMembersContext>
+  );
+}
 
+describe('InviteRowControlNew', () => {
   it('disables send button when there are no emails', () => {
-    renderComponent({});
+    render(<ExampleInviteMembersFooter />);
 
     const sendButton = screen.getByLabelText(/send invite/i);
     expect(sendButton).toBeDisabled();
@@ -26,17 +27,19 @@ describe('InviteRowControlNew', () => {
   it('enables send button when there are emails', async () => {
     const mockSetInviteStatus = jest.fn();
     const mockSendInvites = jest.fn();
-    renderComponent({
-      invites: [
-        {
-          email: 'moo-deng@email.com',
-          role: 'member',
-          teams: new Set<string>(['moo-deng']),
-        },
-      ],
-      setInviteStatus: mockSetInviteStatus,
-      sendInvites: mockSendInvites,
-    });
+    render(
+      <ExampleInviteMembersFooter
+        invites={[
+          {
+            email: 'moo-deng@email.com',
+            role: 'member',
+            teams: new Set<string>(['moo-deng']),
+          },
+        ]}
+        setInviteStatus={mockSetInviteStatus}
+        sendInvites={mockSendInvites}
+      />
+    );
 
     const sendButton = screen.getByRole('button', {name: 'Send invite'});
     expect(sendButton).toBeEnabled();
@@ -46,10 +49,12 @@ describe('InviteRowControlNew', () => {
   });
 
   it('displays correct status message for sent invites', () => {
-    renderComponent({
-      complete: true,
-      inviteStatus: {'moo-deng': {sent: true}, 'moo-waan': {sent: true}},
-    });
+    render(
+      <ExampleInviteMembersFooter
+        complete
+        inviteStatus={{'moo-deng': {sent: true}, 'moo-waan': {sent: true}}}
+      />
+    );
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(
       screen.getByRole('alert', {name: textWithMarkupMatcher('2 invites sent')})
@@ -57,13 +62,15 @@ describe('InviteRowControlNew', () => {
   });
 
   it('displays correct status message for failed invites', () => {
-    renderComponent({
-      complete: true,
-      inviteStatus: {
-        'moo-deng': {sent: false, error: 'Error'},
-        'moo-waan': {sent: false, error: 'Error'},
-      },
-    });
+    render(
+      <ExampleInviteMembersFooter
+        complete
+        inviteStatus={{
+          'moo-deng': {sent: false, error: 'Error'},
+          'moo-waan': {sent: false, error: 'Error'},
+        }}
+      />
+    );
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(
       screen.getByRole('alert', {name: textWithMarkupMatcher('2 invites failed to send')})
@@ -71,14 +78,16 @@ describe('InviteRowControlNew', () => {
   });
 
   it('displays correct status message for sent and failed invites', () => {
-    renderComponent({
-      complete: true,
-      inviteStatus: {
-        'moo-deng': {sent: true},
-        'moo-waan': {sent: true},
-        'moo-toon': {sent: false, error: 'Error'},
-      },
-    });
+    render(
+      <ExampleInviteMembersFooter
+        complete
+        inviteStatus={{
+          'moo-deng': {sent: true},
+          'moo-waan': {sent: true},
+          'moo-toon': {sent: false, error: 'Error'},
+        }}
+      />
+    );
     expect(screen.getAllByRole('alert')).toHaveLength(2);
     expect(
       screen.getByRole('alert', {name: textWithMarkupMatcher('2 invites sent')})
