@@ -4,6 +4,7 @@ from django.urls import reverse
 
 from sentry.hybridcloud.models import ApiKeyReplica
 from sentry.models.apikey import ApiKey
+from sentry.models.apitoken import ApiToken
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
@@ -31,6 +32,17 @@ class OrganizationApiKeyDetails(OrganizationApiKeyDetailsBase):
     def test_get_api_details(self) -> None:
         response = self.get_success_response(self.organization.slug, self.api_key.id)
         assert response.data.get("id") == str(self.api_key.id)
+
+    def test_user_token_cannot_read_key(self) -> None:
+        # An org API key's secret is only reachable from a browser session. A bearer token,
+        # even one holding org:admin, cannot read it.
+        token = ApiToken.objects.create(user=self.user, scope_list=["org:admin", "org:read"])
+        self.get_error_response(
+            self.organization.slug,
+            self.api_key.id,
+            status_code=403,
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+        )
 
 
 @control_silo_test
@@ -71,8 +83,9 @@ class OrganizationApiKeyDetailsPut(OrganizationApiKeyDetailsBase):
             HTTP_X_VIEWER_CONTEXT=viewer_context,
         )
 
+        # Managing org API keys is limited to a browser session, so a non-session caller
+        # (a service account here) is refused at the authentication layer.
         assert response.status_code == 403, response.content
-        assert response.data["detail"]["code"] == "user-required"
         assert ApiKey.objects.get(id=self.api_key.id).get_scopes() == sorted(DEFAULT_SCOPES)
 
     def test_update_api_key_rejects_invalid_scopes(self) -> None:
