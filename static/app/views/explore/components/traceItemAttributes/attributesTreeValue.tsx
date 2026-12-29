@@ -1,8 +1,9 @@
 import styled from '@emotion/styled';
 
+import {ExternalLink} from '@sentry/scraps/link';
+
 import {openNavigateToExternalLinkModal} from 'sentry/actionCreators/modal';
 import type {KeyValueTreeRowConfig} from 'sentry/components/keyValueTree/utils';
-import {ExternalLink} from 'sentry/components/links/externalLink';
 import {StructuredEventData} from 'sentry/components/structuredEventData';
 import {type RenderFunctionBaggage} from 'sentry/utils/discover/fieldRenderers';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
