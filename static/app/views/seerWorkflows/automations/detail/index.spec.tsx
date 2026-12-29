@@ -268,8 +268,8 @@ describe('AutomationDetail', () => {
     mockConfig(
       SeerWorkflowConfigFixture({
         id: '42',
-        dateAdded: '2026-10-01T00:00:00.100Z',
-        dateUpdated: '2026-10-01T00:00:00.900Z',
+        dateAdded: '2026-10-01T00:00:00Z',
+        dateUpdated: '2026-10-01T00:00:00Z',
       })
     );
     renderDetail();
