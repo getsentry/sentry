@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from django.db import router, transaction
@@ -36,7 +36,7 @@ class GrantExchanger:
     """
 
     install: SentryAppInstallation
-    code: str
+    code: str = field(repr=False)
     client_id: str
     user: User
 
