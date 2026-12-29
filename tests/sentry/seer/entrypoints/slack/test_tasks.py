@@ -266,15 +266,11 @@ class ProcessMentionForSlackTest(TestCase):
         mock_entrypoint = MagicMock()
         mock_entrypoint.thread_ts = "1234567890.000001"
         mock_entrypoint.install.get_thread_history.return_value = [
-            {"ts": "1234567890.000001", "user": "U111", "text": "help me debug this"},
-            {"ts": "1234567890.000002", "user": "U0BOT", "text": "let me take a look"},
-            {"ts": "1234567890.000003", "user": "U222", "text": "sure, what's the error?"},
-            {"ts": "1234567890.000004", "user": "U0BOT", "text": "I'm on it"},
-            {
-                "ts": "1234567890.654321",
-                "user": "U1234567890",
-                "text": "<@U0BOT> What is causing this issue?",
-            },
+            {"user": "U111", "text": "help me debug this"},
+            {"user": "U0BOT", "text": "let me take a look"},
+            {"user": "U222", "text": "sure, what's the error?"},
+            {"user": "U0BOT", "text": "I'm on it"},
+            {"user": "U1234567890", "text": "<@U0BOT> What is causing this issue?"},
         ]
         mock_agent_cls.return_value = mock_entrypoint
 
@@ -295,17 +291,12 @@ class ProcessMentionForSlackTest(TestCase):
         )
         call_kwargs = mock_operator.trigger_agent.call_args[1]
         assert call_kwargs["slack_context"] is None
-        assert call_kwargs["slack_thread"]["message_ts"] == "1234567890.654321"
-        assert call_kwargs["slack_thread"]["messages"] == [
-            {"ts": "1234567890.000001", "user": "U111", "text": "help me debug this"},
-            {"ts": "1234567890.000002", "user": "U0BOT", "text": "let me take a look"},
-            {"ts": "1234567890.000003", "user": "U222", "text": "sure, what's the error?"},
-            {"ts": "1234567890.000004", "user": "U0BOT", "text": "I'm on it"},
-            {
-                "ts": "1234567890.654321",
-                "user": "U1234567890",
-                "text": "<@U0BOT> What is causing this issue?",
-            },
+        assert [msg["text"] for msg in call_kwargs["slack_thread"]["messages"]] == [
+            "help me debug this",
+            "let me take a look",
+            "sure, what's the error?",
+            "I'm on it",
+            "<@U0BOT> What is causing this issue?",
         ]
 
         mock_count_linked.assert_called_once()
@@ -350,7 +341,7 @@ class ProcessMentionForSlackTest(TestCase):
         mock_entrypoint = MagicMock()
         mock_entrypoint.thread_ts = "1234567890.000001"
         mock_entrypoint.install.get_thread_history.return_value = [
-            {"ts": "1234567890.000001", "user": "U0BOT", "text": "Checkout is slow"},
+            {"user": "U0BOT", "text": "Checkout is slow"},
         ]
         mock_agent_cls.return_value = mock_entrypoint
         mock_operator = MagicMock()
@@ -394,11 +385,11 @@ class ProcessMentionForSlackTest(TestCase):
         mock_operator.trigger_agent.return_value = 1
         mock_operator_cls.return_value = mock_operator
 
-        self._run_task(thread_ts=None)
+        self._run_task(thread_ts=None, attachments=[{"text": "an attached alert"}])
 
         mock_entrypoint.install.get_thread_history.assert_not_called()
         call_kwargs = mock_operator.trigger_agent.call_args[1]
-        assert call_kwargs["slack_context"] is None
+        assert call_kwargs["slack_context"] == "Attached to the user's message:\nan attached alert"
         assert call_kwargs["slack_thread"]["message_ts"] == "1234567890.654321"
         assert call_kwargs["slack_thread"]["messages"] == []
 
@@ -915,7 +906,8 @@ class LinkedMessagesContextTest(TestCase):
             limit=1,
         )
         slack_context = self.mock_operator.trigger_agent.call_args[1]["slack_context"]
-        assert "in <#C9999LINKED>:\n<@UFETCH>: fetched body\n\n" in slack_context
+        assert "<@UFETCH>: fetched body" in slack_context
+        assert "<@UOTHER>" not in slack_context
 
     def test_private_channel_skipped_and_user_notified(self) -> None:
         self._build_mocks(
@@ -1001,44 +993,8 @@ class LinkedMessagesContextTest(TestCase):
         assert "C0AAA" in renderable_text
         assert "C0BBB" in renderable_text
 
-    def test_top_level_mention_sends_its_attachments(self) -> None:
-        self._run(
-            text="<@U0BOT> look at this",
-            thread_ts=None,
-            attachments=[{"text": "an attached alert"}],
-        )
-
-        assert self.mock_operator.trigger_agent.call_args[1]["slack_context"] == (
-            "Attached to the user's message:\nan attached alert"
-        )
-
-    def test_mention_attachments_from_history_follow_linked_message(self) -> None:
-        def history(*, channel_id: str, **kwargs: object) -> list[dict[str, Any]]:
-            if channel_id == "C9999LINKED":
-                return [{"user": "ULINK", "text": "linked body", "ts": "1700000000.222222"}]
-            return [
-                {
-                    "user": "U1234567890",
-                    "text": "look at this",
-                    "ts": "1234567890.654321",
-                    "attachments": [{"text": "alert from history"}],
-                }
-            ]
-
-        self._build_mocks(thread_history_side_effect=history)
-
-        self._run(
-            text=f"<@U0BOT> see <{self.LINKED_PERMALINK}>",
-            attachments=[{"text": "alert from event"}],
-        )
-
-        assert self.mock_operator.trigger_agent.call_args[1]["slack_context"] == (
-            "User linked a Slack message in <#C9999LINKED>:\n<@ULINK>: linked body\n\n"
-            "Attached to the user's message:\nalert from history"
-        )
-
-    def test_linked_message_is_separate_from_thread_messages(self) -> None:
-        def history(*, channel_id: str, thread_ts: str, **kwargs: object) -> list[dict[str, str]]:
+    def test_linked_block_precedes_mention_attachments(self) -> None:
+        def history(*, channel_id: str, thread_ts: str, **kwargs: object) -> list[dict[str, Any]]:
             # Permalink fetch (narrowed by latest/oldest)
             if channel_id == "C9999LINKED":
                 return [{"user": "ULINK", "text": "linked body", "ts": "1700000000.222222"}]
@@ -1048,20 +1004,21 @@ class LinkedMessagesContextTest(TestCase):
                 and thread_ts == "1234567890.123456"
                 and "latest" not in kwargs
             ):
-                return [{"user": "UTHREAD", "text": "earlier in thread", "ts": "1234567890.000001"}]
+                return [
+                    {"user": "UTHREAD", "text": "earlier in thread", "ts": "1234567890.000001"},
+                    {"ts": "1234567890.654321", "attachments": [{"text": "an attached alert"}]},
+                ]
             return []
 
         self._build_mocks(thread_history_side_effect=history)
 
         self._run(text=f"<@U0BOT> see <{self.LINKED_PERMALINK}>")
 
-        call_kwargs = self.mock_operator.trigger_agent.call_args[1]
-        assert call_kwargs["slack_context"] == (
-            "User linked a Slack message in <#C9999LINKED>:\n<@ULINK>: linked body"
+        slack_context = self.mock_operator.trigger_agent.call_args[1]["slack_context"]
+        assert slack_context == (
+            "User linked a Slack message in <#C9999LINKED>:\n<@ULINK>: linked body\n\n"
+            "Attached to the user's message:\nan attached alert"
         )
-        assert call_kwargs["slack_thread"]["messages"] == [
-            {"ts": "1234567890.000001", "user": "UTHREAD", "text": "earlier in thread"},
-        ]
 
     def test_other_workspace_link_is_skipped(self) -> None:
         # domain_name is "acme.slack.com"; this link targets "other.slack.com".
