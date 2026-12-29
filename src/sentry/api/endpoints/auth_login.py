@@ -15,7 +15,9 @@ from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.helpers.auth import get_auth_success_payload
 from sentry.api.serializers.base import serialize
 from sentry.api.serializers.models.auth import (
+    AuthEmailVerificationRequiredResponse,
     AuthMfaRequiredSerializer,
+    AuthMfaRequiredSerializerResponse,
     AuthSuccessSerializer,
     serialize_auth_mfa_required,
 )
@@ -25,6 +27,7 @@ from sentry.apidocs.constants import (
     RESPONSE_FORBIDDEN,
     RESPONSE_TOO_MANY_REQUESTS,
 )
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth import sign_in_verification
 from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
@@ -118,7 +121,13 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
     @extend_schema(
         operation_id="Log in with a username and password",
         request=AuthLoginRequestSerializer,
-        responses={200: AuthSuccessSerializer, 202: AuthMfaRequiredSerializer},
+        responses={
+            200: AuthSuccessSerializer,
+            202: inline_sentry_response_serializer(
+                "AuthLoginNextStepResponse",
+                AuthMfaRequiredSerializerResponse | AuthEmailVerificationRequiredResponse,
+            ),
+        },
     )
     def post(self, request: Request, *args: object, **kwargs: object) -> Response:
         """
@@ -190,13 +199,11 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
                 return self.respond_with_error(
                     {"__all__": ["Couldn't send your code. Try again in a few minutes."]}
                 )
-            return Response(
-                {
-                    "emailVerificationRequired": True,
-                    "maskedEmail": sign_in_verification.masked_email(user),
-                },
-                status=202,
-            )
+            body: AuthEmailVerificationRequiredResponse = {
+                "emailVerificationRequired": True,
+                "maskedEmail": sign_in_verification.masked_email(user),
+            }
+            return Response(body, status=202)
 
         return self.complete_login(request, user, org_slug)
 

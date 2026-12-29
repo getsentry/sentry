@@ -23,7 +23,7 @@ from sentry.search.utils import DEVICE_CLASS
 
 class _TopValue(TypedDict):
     name: str | None
-    value: int | str
+    value: int | str | None
     count: int
 
 

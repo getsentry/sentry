@@ -34,7 +34,7 @@ class OrganizationDetectorTypeIndexEndpoint(OrganizationEndpoint):
             GlobalParams.ORG_ID_OR_SLUG,
         ],
         responses={
-            201: inline_sentry_response_serializer("ListDetectorTypes", list[str]),
+            200: inline_sentry_response_serializer("ListDetectorTypes", list[str]),
             400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
