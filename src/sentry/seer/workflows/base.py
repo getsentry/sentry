@@ -258,6 +258,17 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         """Replace the config's scope, marking ``update`` only when something changed."""
         ...
 
+    def environments(self, config: SeerWorkflowConfig) -> list[str]:
+        """The environments the automation covers. An empty list means all."""
+        return SeerWorkflowFilters.parse_obj(config.filters).environments
+
+    def set_environments(self, update: ConfigUpdate, environments: Sequence[str]) -> None:
+        filters = SeerWorkflowFilters.parse_obj(update.config.filters)
+        if filters.environments != list(environments):
+            filters.environments = list(environments)
+            update.config.filters = filters.dict()
+            update.mark("filters")
+
     def connected_monitors(
         self,
         configs: Sequence[SeerWorkflowConfig],
@@ -617,11 +628,7 @@ class ConfigUpdate:
 
     def set_environments(self, environments: Sequence[str]) -> None:
         """Replace the environments the automation covers. An empty list means all."""
-        filters = SeerWorkflowFilters.parse_obj(self.config.filters)
-        if filters.environments != list(environments):
-            filters.environments = list(environments)
-            self.config.filters = filters.dict()
-            self.mark("filters")
+        self.definition.set_environments(self, environments)
 
     def set_action_settings(self, action_settings: Mapping[str, Any]) -> None:
         """Replace the investigation action's prompt or skill, which the action's schema checks."""

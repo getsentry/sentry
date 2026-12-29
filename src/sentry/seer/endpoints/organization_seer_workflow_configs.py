@@ -498,10 +498,8 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
         child=serializers.CharField(max_length=64),
         default=list,
         allow_empty=True,
-        help_text=(
-            "Environments to run in; `[]` means all. Can't be combined with the "
-            "`issue.resolved` trigger, since an issue resolves without an event."
-        ),
+        max_length=1,
+        help_text="The environment to run in, at most one. `[]` means all environments.",
     )
     actionSettings = PromptSettingsSerializer()
 
@@ -624,10 +622,8 @@ class TriggeredUpdateSerializer(TriggeredScopeFields, WorkflowConfigUpdateSerial
         child=serializers.CharField(max_length=64),
         required=False,
         allow_empty=True,
-        help_text=(
-            "Environments to run in; `[]` means all. Can't be combined with the "
-            "`issue.resolved` trigger, since an issue resolves without an event."
-        ),
+        max_length=1,
+        help_text="The environment to run in, at most one. `[]` means all environments.",
     )
     actionSettings = PromptSettingsSerializer(required=False)
 
@@ -1168,7 +1164,8 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 config_all_projects = config_filters.all_projects
                 # Clients may resend the stored environments on every save; that is not a change.
                 environments_changed = (
-                    environments is not None and environments != config_filters.environments
+                    environments is not None
+                    and environments != update.definition.environments(update.config)
                 )
                 # Nor is resending the stored cron schedules or triggers.
                 trigger_settings: dict[str, Any] | None = None
@@ -1609,7 +1606,7 @@ def serialize_workflow_config(
         "projectIds": project_ids,
         "monitorIds": monitor_ids,
         "serviceAccount": service_account,
-        "environments": filters.environments,
+        "environments": get_definition(config.strategy).environments(config),
         "filters": convert_dict_key_case(
             {
                 key: value
