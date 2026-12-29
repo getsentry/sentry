@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
 from sentry.api.serializers import serialize
-from sentry.auth.principal import require_user
+from sentry.auth.principal import is_in_allowed_organization, require_user
 from sentry.integrations.services.github_copilot_identity import github_copilot_identity_service
 from sentry.models.authidentity import AuthIdentity
 from sentry.users.api.bases.user import UserAndStaffPermission, UserEndpoint
@@ -28,8 +28,8 @@ from social_auth.models import UserSocialAuth
 logger = logging.getLogger(__name__)
 
 
-def get_identities(user: User) -> Iterable[UserIdentityConfig]:
-    """Get objects representing all of a user's identities.
+def get_identities(request: Request, user: User) -> Iterable[UserIdentityConfig]:
+    """Get objects representing all of a user's identities that the request can access.
 
     Fetch the identity-related objects from the database and set
     their associated statuses. This function is responsible for
@@ -78,7 +78,9 @@ def get_identities(user: User) -> Iterable[UserIdentityConfig]:
     )
     org_identities = (
         UserIdentityConfig.wrap(obj, get_org_identity_status(obj))
-        for obj in AuthIdentity.objects.filter(user=user).select_related()
+        for obj in AuthIdentity.objects.filter(
+            is_in_allowed_organization(request, "auth_provider__organization_id"), user=user
+        ).select_related()
     )
 
     github_copilot_identities: list[UserIdentityConfig] = []
@@ -117,7 +119,7 @@ class UserIdentityConfigEndpoint(UserEndpoint):
         :auth: required
         """
 
-        identities = list(get_identities(user))
+        identities = list(get_identities(request, user))
         return Response(serialize(identities, serializer=UserIdentityConfigSerializer()))
 
 
@@ -131,20 +133,22 @@ class UserIdentityConfigDetailsEndpoint(UserEndpoint):
     permission_classes = (UserAndStaffPermission,)
 
     @staticmethod
-    def _get_identity(user: User, category: str, identity_id: str) -> UserIdentityConfig | None:
+    def _get_identity(
+        request: Request, user: User, category: str, identity_id: str
+    ) -> UserIdentityConfig | None:
         identity_int = int(identity_id)
 
         # This fetches and iterates over all the user's identities.
         # If needed, we could optimize to look directly for the one
         # object, but we would still need to examine the full set of
         # Identity objects in order to correctly set the status.
-        for identity in get_identities(user):
+        for identity in get_identities(request, user):
             if identity.category == category and identity.id == identity_int:
                 return identity
         return None
 
     def get(self, request: Request, user: User, category: str, identity_id: str) -> Response:
-        identity = self._get_identity(user, category, identity_id)
+        identity = self._get_identity(request, user, category, identity_id)
         if identity:
             return Response(serialize(identity, serializer=UserIdentityConfigSerializer()))
         else:
@@ -152,7 +156,7 @@ class UserIdentityConfigDetailsEndpoint(UserEndpoint):
 
     def delete(self, request: Request, user: User, category: str, identity_id: str) -> Response:
         if category == GITHUB_COPILOT_IDENTITY:
-            identity = self._get_identity(user, category, identity_id)
+            identity = self._get_identity(request, user, category, identity_id)
             if not identity:
                 return Response(status=status.HTTP_404_NOT_FOUND)
             if identity.status != Status.CAN_DISCONNECT:
@@ -167,7 +171,7 @@ class UserIdentityConfigDetailsEndpoint(UserEndpoint):
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         with transaction.atomic(using=router.db_for_write(Identity)):
-            identity = self._get_identity(user, category, identity_id)
+            identity = self._get_identity(request, user, category, identity_id)
             if not identity:
                 # Returns 404 even if the ID exists but belongs to
                 # another user. In that case, 403 would also be

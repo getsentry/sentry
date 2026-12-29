@@ -86,7 +86,14 @@ def get_allowed_organization_ids(request: HttpRequest | Request) -> list[int] | 
     This doesn't check that the user behind it is a member.
     """
     # circular: models import this module
+    from sentry import options
     from sentry.models.apitoken import is_api_token_auth
+
+    # A service, such as Seer, works for the user in one organization. Its request doesn't say
+    # which token started the work, but that token had access to this organization.
+    organization_id = getattr(request, "viewer_context_organization_id", None)
+    if organization_id is not None and options.get("api.token-organizations.enabled"):
+        return [organization_id]
 
     auth = getattr(request, "auth", None)
     return auth.organization_ids if is_api_token_auth(auth) else None
