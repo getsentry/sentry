@@ -19,6 +19,7 @@ from sentry.ai_monitoring.conversation_aggregates import (
 from sentry.ai_monitoring.conversation_query import (
     CONVERSATION_RESOLVER_CONFIG,
     compile_conversation_query,
+    get_tree_lookup_span_filter,
     is_conversation_id_lookup,
     split_classifier_filters,
 )
@@ -259,6 +260,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         validated_data = serializer.validated_data
         user_query = validated_data.get("query", "")
         direct_id_lookup = is_conversation_id_lookup(user_query)
+        tree_filter = get_tree_lookup_span_filter(user_query, validated_data["sort"][0])
 
         has_classifiers = features.has(
             "organizations:classifiers-ui", organization, actor=request.user
@@ -271,6 +273,12 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 user_query, classifier_filters = split_classifier_filters(user_query, resolver)
                 additional_queries = AdditionalQueries(enrichment=classifier_filters)
             query_string = compile_conversation_query(user_query, resolver)
+            referrer = Referrer.API_AI_CONVERSATIONS
+            if tree_filter:
+                # Sub-conversation lookups filter spans before grouping, and get their own
+                # referrer to tell their latency apart from other searches.
+                query_string = f"{tree_filter} {query_string}"
+                referrer = Referrer.API_AI_CONVERSATIONS_TREE
 
             def data_fn(offset: int, limit: int) -> list[AIConversationResponse]:
                 return self._get_conversations(
@@ -281,6 +289,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                     sampling_mode=validated_data["samplingMode"],
                     sorts=validated_data["sort"],
                     additional_queries=additional_queries,
+                    referrer=referrer,
                 )
 
             def on_results(
@@ -322,9 +331,17 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         sorts: Sequence[str],
         sampling_mode: SAMPLING_MODES = "NORMAL",
         additional_queries: AdditionalQueries | None = None,
+        referrer: Referrer = Referrer.API_AI_CONVERSATIONS,
     ) -> list[AIConversationResponse]:
         conversation_ids_results = self._fetch_conversation_ids(
-            snuba_params, query_string, offset, limit, sampling_mode, sorts, additional_queries
+            snuba_params,
+            query_string,
+            offset,
+            limit,
+            sampling_mode,
+            sorts,
+            additional_queries,
+            referrer,
         )
         conversation_ids = _extract_conversation_ids(conversation_ids_results)
 
@@ -368,6 +385,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         sampling_mode: SAMPLING_MODES,
         sorts: Sequence[str],
         additional_queries: AdditionalQueries | None,
+        referrer: Referrer,
     ) -> EAPResponse:
         # Keep groups with missing sort attributes: EAP filters for the presence
         # of at least one selected aggregate attribute. Timestamp is always present.
@@ -392,7 +410,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
             orderby=orderby,
             offset=offset,
             limit=limit,
-            referrer=Referrer.API_AI_CONVERSATIONS.value,
+            referrer=referrer.value,
             config=CONVERSATION_RESOLVER_CONFIG,
             sampling_mode=sampling_mode,
             additional_queries=additional_queries,

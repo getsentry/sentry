@@ -33,7 +33,13 @@ export function AddIntegrationRow({onClick}: Props) {
   } as const;
 
   return (
-    <RowWrapper>
+    <Flex
+      align="center"
+      justify="between"
+      padding="2xl 3xl"
+      borderColor="primary"
+      radius="xs"
+    >
       <Flex align="center" gap="2xl">
         <PluginIcon pluginId={provider.slug} size={40} />
         <NameHeader>Connect {provider.name}</NameHeader>
@@ -59,18 +65,9 @@ export function AddIntegrationRow({onClick}: Props) {
           );
         }}
       </Access>
-    </RowWrapper>
+    </Flex>
   );
 }
-
-const RowWrapper = styled('div')`
-  display: flex;
-  border-radius: ${p => p.theme.radius.xs};
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  justify-content: space-between;
-  align-items: center;
-  padding: ${p => p.theme.space['2xl']} ${p => p.theme.space['3xl']};
-`;
 
 const NameHeader = styled('h6')`
   margin: 0;
