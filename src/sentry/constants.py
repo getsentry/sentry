@@ -23,7 +23,7 @@ from sentry.utils.integrationdocs import load_doc
 
 def get_all_languages() -> list[str]:
     results = []
-    for path in os.listdir(os.path.join(MODULE_ROOT, "locale")):
+    for path in sorted(os.listdir(os.path.join(MODULE_ROOT, "locale"))):
         if path.startswith("."):
             continue
         if "_" in path:
