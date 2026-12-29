@@ -38,6 +38,7 @@ from sentry.seer.entrypoints.slack.cache import SlackSeerAgentMessageCache
 from sentry.seer.entrypoints.slack.entrypoint import (
     EntrypointSetupError,
     SlackAgentEntrypoint,
+    build_slack_prompt_metadata,
 )
 from sentry.seer.entrypoints.slack.investigation import build_investigation_thread_context
 from sentry.seer.entrypoints.slack.mention import (
@@ -237,6 +238,7 @@ def process_mention_for_slack(
             organization=organization,
             user=user,
             prompt=prompt,
+            prompt_metadata=build_slack_prompt_metadata(message_ts=ts, slack_user_id=slack_user_id),
             on_page_context=on_page_context,
             slack_thread=SlackThread(
                 integration_id=integration_id,
