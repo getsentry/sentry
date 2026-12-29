@@ -615,13 +615,16 @@ describe('AuthLogin', () => {
     });
 
     it('shows why the owner cannot continue', async () => {
-      mockFallback({statusCode: 403, body: {detail: 'Sign in with SSO to continue.'}});
+      mockFallback({
+        statusCode: 403,
+        body: {detail: 'This organization requires SSO. Sign in with SSO to continue.'},
+      });
       renderOwnerLogin();
 
       await continueWithoutSso();
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Sign in with SSO to continue.'
+        'This organization requires SSO. Sign in with SSO to continue.'
       );
       expect(screen.getByRole('button', {name: 'Continue without SSO'})).toBeEnabled();
     });

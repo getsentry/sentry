@@ -46,7 +46,7 @@ export function SsoFallback({onResult, requestFallback}: SsoFallbackProps) {
       </Button>
       <Text as="p" align="center" size="sm" variant="muted">
         {t(
-          'You can skip SSO because no owner has linked it yet. We’ll check that it’s you, then email all owners.'
+          'No owner has linked SSO yet, so you can continue without it. We’ll verify it’s you and email every owner.'
         )}
       </Text>
     </Stack>
