@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import cached_property
@@ -80,11 +81,17 @@ class SnubaMeasurements:
         events = EventSet.from_series(query)
         aggregate = query["aggregate"]
         self.scope.require(OrganizationTelemetryPermission)
+        # Rank over complete minutes, so an unfinished one can't change the top values.
+        incident = self.scope.windows.incident
+        end = self._readable_until.replace(second=0, microsecond=0)
+        if end <= incident.start:
+            return {}
+        ranking = Period(incident.start, end)
         match events.dataset:
             case "errors":
-                rows = self._top_error_minutes(events, field, aggregate, limit)
+                rows = self._top_error_minutes(events, field, aggregate, limit, ranking)
             case "spans":
-                rows = self._top_span_minutes(events, field, aggregate, limit)
+                rows = self._top_span_minutes(events, field, aggregate, limit, ranking)
             case _:
                 assert_never(events.dataset)
         return {
@@ -162,13 +169,6 @@ class SnubaMeasurements:
     def _readable_until(self) -> datetime:
         return min(self.scope.windows.incident.end, self.scope.windows.complete_through)
 
-    @property
-    def _ranking_period(self) -> Period:
-        """The incident's complete minutes, so an unfinished one can't change the top values."""
-        incident = self.scope.windows.incident
-        end = self._readable_until.replace(second=0, microsecond=0)
-        return Period(incident.start, end) if end > incident.start else incident
-
     def _span_filters(self, events: EventSet) -> ScopedSpans:
         filters = [("environment", (self.scope.environment,))]
         if events.dimension:
@@ -177,16 +177,15 @@ class SnubaMeasurements:
         return ScopedSpans(filters=tuple(filters))
 
     def _top_span_minutes(
-        self, events: EventSet, field: str, aggregate: str, limit: int
+        self, events: EventSet, field: str, aggregate: str, limit: int, ranking: Period
     ) -> dict[FieldValue, list[SnubaRow]]:
-        period = self._ranking_period
         query = events.query
         if aggregate == FAILURE_COUNT:
             # Without this, the samples would include successful requests.
             query = f"({query}) {_FAILURES}" if query else _FAILURES
         top = Spans.run_table_query(
             params=replace(
-                self._spans_params, start=period.start, end=period.end, granularity_secs=None
+                self._spans_params, start=ranking.start, end=ranking.end, granularity_secs=None
             ),
             query_string=query,
             selected_columns=[field, aggregate],
@@ -216,44 +215,50 @@ class SnubaMeasurements:
         }
 
     def _error_minutes(self, events: EventSet, axes: set[str]) -> list[SnubaRow]:
-        return self._run_errors(
-            events,
-            ErrorsTimeseriesQueryBuilder(
+        rows = []
+        for part in self._error_periods():
+            series = ErrorsTimeseriesQueryBuilder(
                 Dataset.Events,
                 {},
                 interval=self._window.granularity_secs,
-                snuba_params=self._error_params(self.scope.windows.timeseries),
+                snuba_params=self._error_params(part),
                 query=events.query,
                 selected_columns=sorted(axes),
                 config=_errors_config(),
                 limit=_MAX_ROWS,
-            ),
-        )
+            )
+            rows.extend(self._run_errors(events, series))
+        return rows
+
+    def _error_periods(self, rows_per_minute: int = 1) -> Iterator[Period]:
+        """Split long incidents into parts, so the row limit never cuts off minutes."""
+        step = _MAX_ROWS // rows_per_minute * ONE_MINUTE
+        start, end = self.scope.windows.timeseries.start, self.scope.windows.timeseries.end
+        while start < end:
+            part = Period(start, min(start + step, end))
+            yield part
+            start = part.end
 
     def _top_error_minutes(
-        self, events: EventSet, field: str, aggregate: str, limit: int
+        self, events: EventSet, field: str, aggregate: str, limit: int, ranking: Period
     ) -> dict[FieldValue, list[SnubaRow]]:
-        ranking = ErrorsQueryBuilder(
+        ranked = ErrorsQueryBuilder(
             Dataset.Events,
             {},
-            snuba_params=self._error_params(self._ranking_period),
+            snuba_params=self._error_params(ranking),
             query=events.query,
             selected_columns=[field, aggregate],
             orderby=[f"-{aggregate}"],
             limit=limit,
             config=_errors_config(),
         )
-        top = self._run_errors(events, ranking)
+        top = self._run_errors(events, ranked)
         # Tags come back under a prefixed name, which the top events builder expects.
-        column = ranking.tag_to_prefixed_map.get(field, field)
+        column = ranked.tag_to_prefixed_map.get(field, field)
         minutes: dict[FieldValue, list[SnubaRow]] = {row[column]: [] for row in top}
         if not top:
             return minutes
-        # Read long incidents in parts, so the row limit never cuts off minutes.
-        step = _MAX_ROWS // len(top) * ONE_MINUTE
-        start, end = self.scope.windows.timeseries.start, self.scope.windows.timeseries.end
-        while start < end:
-            part = Period(start, min(start + step, end))
+        for part in self._error_periods(len(top)):
             series = ErrorsTopEventsQueryBuilder(
                 Dataset.Events,
                 {},
@@ -268,7 +273,6 @@ class SnubaMeasurements:
             )
             for row in self._run_errors(events, series):
                 minutes[row[column]].append(row)
-            start = part.end
         return minutes
 
     def _run_errors(

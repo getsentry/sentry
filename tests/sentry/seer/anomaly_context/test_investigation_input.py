@@ -272,6 +272,25 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             [breakdown] = [part for part in context["breakdowns"] if part["field"] == "release"]
             assert {row["value"] for row in breakdown["rows"]} == {f"v{i}" for i in range(5)}
 
+    def test_no_top_values_before_the_first_complete_minute(self) -> None:
+        self.start = before_now(minutes=0).replace(second=0, microsecond=0)
+        self._error(environment="production", release="v1")
+
+        [breakdown] = [part for part in self._context()["breakdowns"] if part["field"] == "release"]
+
+        assert (breakdown["ok"], breakdown["rows"]) == (True, [])
+
+    def test_the_row_limit_does_not_cut_off_minutes(self) -> None:
+        for offset in range(5):
+            self._error(environment="production", offset=offset)
+
+        # A shorter baseline and limit stand in for days of errors in every minute.
+        with (
+            patch("sentry.seer.anomaly_context.incident_windows._DAY", timedelta(minutes=2)),
+            patch("sentry.seer.anomaly_context.snuba_measurements._MAX_ROWS", 3),
+        ):
+            assert self._context()["series"][0]["incident_values"][:5] == [1] * 5
+
     def test_history_outside_retention_is_not_reported_as_a_day_of_zero_traffic(self) -> None:
         with self.options({"system.event-retention-days": 1}):
             assert self._read() is None
