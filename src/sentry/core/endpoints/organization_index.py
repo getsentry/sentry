@@ -145,8 +145,8 @@ class OrganizationListQuerySerializer(serializers.Serializer[OrganizationListQue
         required=False,
         default=list,
         help_text=(
-            "Additional data to include in the response. `ssoLoginUrl` adds where the user completes "
-            "SSO for each organization, or null when nothing is left to do. Other values are ignored."
+            "Additional data to include in the response. `ssoLoginUrl` adds the URL where you complete "
+            "SSO for each organization, or null if you don't need to. Other values are ignored."
         ),
     )
 

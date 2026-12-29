@@ -171,7 +171,7 @@ class ViewerContextOrganizationMismatch(SentryAPIException):
     status_code = status.HTTP_403_FORBIDDEN
     code = "viewer-context-organization-mismatch"
     auth_challenge = False
-    message = "This request can only access the organization that it was made for."
+    message = "This request is limited to a different organization."
 
 
 class MemberDisabledOverLimit(SentryAPIException):

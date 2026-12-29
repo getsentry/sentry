@@ -100,7 +100,7 @@ class ApiTokenDetailsEndpoint(Endpoint):
         keys = list(request.data.keys())
         if any(key not in ALLOWED_FIELDS for key in keys):
             return Response(
-                {"error": "Only the name and organizations can be edited after creation"},
+                {"error": "You can only edit a token's name and organizations."},
                 status=403,
             )
 
@@ -148,7 +148,7 @@ class ApiTokenDetailsEndpoint(Endpoint):
                 ip_address=request.META["REMOTE_ADDR"],
                 context={
                     "token_label": (
-                        f"Your personal token {instance.name}"
+                        f'Your personal token "{instance.name}"'
                         if instance.name
                         else f"Your personal token ending in {instance.token_last_characters}"
                     ),
