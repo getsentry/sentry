@@ -441,6 +441,54 @@ describe('ReleasesRequest', () => {
     await waitFor(() => expect(healthData.getSessionCount(release, projectId)).toBe(13));
   });
 
+  it('does not count unhandled sessions twice in the crash free rate', async () => {
+    const release = '7a82c130be9143361f20bc77252df783cf91e4fc';
+    const group = (status: string, sessions: number, users: number) => ({
+      by: {project: projectId, release, 'session.status': status},
+      totals: {'sum(session)': sessions, 'count_unique(user)': users},
+      series: {'sum(session)': [sessions], 'count_unique(user)': [users]},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      body: {
+        ...SessionStatusCountByReleaseInPeriodFixture(),
+        groups: [
+          group('healthy', 7, 3),
+          group('errored', 2, 1),
+          group('crashed', 1, 1),
+          group('abnormal', 0, 0),
+          group('unhandled', 2, 1),
+        ],
+      },
+    });
+    let healthData!: ReleasesRequestRenderProps['getHealthData'];
+
+    render(
+      <ReleasesRequest
+        releases={[release]}
+        organization={organization}
+        display={[ReleasesDisplayOption.SESSIONS, ReleasesDisplayOption.USERS]}
+        selection={selection}
+      >
+        {({getHealthData}) => {
+          healthData = getHealthData;
+          return null;
+        }}
+      </ReleasesRequest>,
+      {initialRouterConfig}
+    );
+
+    // 1 crashed of 10 sessions and 1 of 5 users, not of 12 and 6
+    await waitFor(() =>
+      expect(
+        healthData.getCrashFreeRate(release, projectId, ReleasesDisplayOption.SESSIONS)
+      ).toBe(90)
+    );
+    expect(
+      healthData.getCrashFreeRate(release, projectId, ReleasesDisplayOption.USERS)
+    ).toBe(80);
+  });
+
   it('calculates correct user health data', async () => {
     let healthData!: ReleasesRequestRenderProps['getHealthData'];
 
