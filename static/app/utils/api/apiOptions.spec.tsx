@@ -15,7 +15,7 @@ type QueryFunctionResult<T> = Promisable<ApiResponse<T>>;
 
 describe('apiOptions', () => {
   it('infers the response type from the published API contract', () => {
-    const options = apiOptions('/organizations/$organizationIdOrSlug/teams/', {
+    const options = apiOptions.query('/organizations/$organizationIdOrSlug/teams/', {
       staleTime: 0,
       path: {organizationIdOrSlug: 'org-slug'},
     });
@@ -27,7 +27,7 @@ describe('apiOptions', () => {
 
   it('rejects routes without a published GET', () => {
     // @ts-expect-error `/api-tokens/` isn't in the published spec
-    apiOptions('/api-tokens/', {staleTime: 0});
+    apiOptions.query('/api-tokens/', {staleTime: 0});
   });
 
   it('maps every published route onto a known frontend route', () => {
