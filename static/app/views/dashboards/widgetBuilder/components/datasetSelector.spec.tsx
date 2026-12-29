@@ -24,7 +24,7 @@ describe('DatasetSelector', () => {
     });
   });
 
-  it('does not restore a Trace Metrics table when the feature is disabled', async () => {
+  it('restores a Trace Metrics table when switching back to the dataset', async () => {
     const {router} = render(<DatasetSelector />, {
       organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
       additionalWrapper: WidgetBuilderProvider,
@@ -52,7 +52,10 @@ describe('DatasetSelector', () => {
 
     await waitFor(() => {
       expect(router.location.query).toEqual(
-        expect.objectContaining({displayType: DisplayType.LINE})
+        expect.objectContaining({
+          dataset: WidgetType.TRACEMETRICS,
+          displayType: DisplayType.TABLE,
+        })
       );
     });
   });
