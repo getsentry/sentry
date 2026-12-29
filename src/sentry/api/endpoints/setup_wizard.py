@@ -19,6 +19,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
+from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryPermission
 from sentry.api.serializers import serialize
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
@@ -29,6 +30,7 @@ from sentry.demo_mode.utils import is_demo_user
 from sentry.models.organization import OrganizationStatus
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
+from sentry.organizations.services.organization import organization_service
 from sentry.projects.services.project.model import RpcProject
 from sentry.projects.services.project.service import project_service
 from sentry.users.models.user import User
@@ -213,7 +215,7 @@ class SetupWizardSession(Endpoint):
         if project is None:
             return Response(state)
 
-        return self.select_project(user, wizard_hash, mapping, project)
+        return self.select_project(request, user, wizard_hash, mapping, project)
 
     @extend_schema(
         operation_id="Select a Wizard Project",
@@ -250,7 +252,7 @@ class SetupWizardSession(Endpoint):
         if project is None:
             return Response({"detail": "Project not found"}, status=404)
 
-        return self.select_project(user, wizard_hash, mapping, project)
+        return self.select_project(request, user, wizard_hash, mapping, project)
 
     def get_state(self, wizard_hash: str) -> WizardSessionResponse:
         data = default_cache.get(f"{SETUP_WIZARD_CACHE_KEY}{wizard_hash}")
@@ -263,8 +265,21 @@ class SetupWizardSession(Endpoint):
         return {"status": "selected"}
 
     def select_project(
-        self, user: User, wizard_hash: str, mapping: OrganizationMapping, project: RpcProject
+        self,
+        request: Request,
+        user: User,
+        wizard_hash: str,
+        mapping: OrganizationMapping,
+        project: RpcProject,
     ) -> Response:
+        org_context = organization_service.get_organization_by_id(
+            id=mapping.organization_id, user_id=user.id
+        )
+        if org_context is None or org_context.member is None:
+            return Response({"detail": "Organization not found"}, status=404)
+        # The organization isn't in the URL, so its permission checks haven't run yet.
+        OrganizationPermission().determine_access(request, org_context)
+
         try:
             data = get_cache_data(mapping=mapping, project=project, user=user)
         except Http404:

@@ -7,6 +7,7 @@ from sentry import audit_log
 from sentry.api.endpoints.setup_wizard import SETUP_WIZARD_CACHE_KEY
 from sentry.cache import default_cache
 from sentry.models.auditlogentry import AuditLogEntry
+from sentry.models.organizationmember import OrganizationMember
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
@@ -182,6 +183,40 @@ class SetupWizardSessionTest(APITestCase):
             status_code=404,
         )
         assert default_cache.get(self.cache_key) == "empty"
+
+    def test_organization_requires_sso(self) -> None:
+        project = self.create_project(organization=self.organization)
+        provider = self.create_auth_provider(organization_id=self.organization.id, provider="dummy")
+        self.create_auth_identity(auth_provider=provider, user=self.user, ident="user")
+        with assume_test_silo_mode(SiloMode.CELL):
+            member = OrganizationMember.objects.get(
+                organization=self.organization, user_id=self.user.id
+            )
+            member.flags["sso:linked"] = True
+            member.save()
+
+        response = self.get_error_response(
+            "session-hash",
+            method="put",
+            organizationId=self.organization.id,
+            projectId=project.id,
+            status_code=401,
+        )
+        assert response.data["detail"]["code"] == "sso-required"
+        self.get_error_response(
+            "session-hash",
+            method="post",
+            organizationSlug=self.organization.slug,
+            projectSlug=project.slug,
+            status_code=401,
+        )
+        assert default_cache.get(self.cache_key) == "empty"
+        assert not OrgAuthToken.objects.filter(organization_id=self.organization.id).exists()
+
+        self.login_as(self.user, organization_id=self.organization.id)
+        self.get_success_response(
+            "session-hash", method="put", organizationId=self.organization.id, projectId=project.id
+        )
 
     def test_select_project_in_other_organization(self) -> None:
         other_project = self.create_project(organization=self.create_organization())
