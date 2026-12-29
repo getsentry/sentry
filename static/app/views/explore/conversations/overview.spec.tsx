@@ -971,30 +971,26 @@ describe('ConversationsOverviewPage', () => {
       ).toBeInTheDocument();
     });
 
-    it.each([
-      ['uses conversation fields', 'conversation.errors:<5', {}],
-      ['only includes errors', 'trace:abc', {errorsOnly: 'true'}],
-    ])('stays on Conversations if the search %s', async (_, query, urlQuery) => {
+    it('stays on Conversations if only errors are shown', async () => {
       const conversationsRequest = MockApiClient.addMockResponse({
         url: conversationsUrl,
         body: [],
       });
-      const llmCallsRequest = mockLlmCallsWithoutConversationId(query, [
+      const llmCallsRequest = mockLlmCallsWithoutConversationId('trace:abc', [
         {id: 'llm-span-id'},
       ]);
-      const {router} = render(<ConversationsOverviewPage />, {
+      render(<ConversationsOverviewPage />, {
         organization,
         initialRouterConfig: {
           location: {
             pathname: `/organizations/${organization.slug}/explore/agents/`,
-            query: urlQuery,
+            query: {errorsOnly: 'true'},
           },
         },
       });
 
-      await search(query);
+      await search('trace:abc');
 
-      await waitFor(() => expect(router.location.query.query).toBe(query));
       await waitFor(() => expect(conversationsRequest).toHaveBeenCalledTimes(2));
       expect(await screen.findByText('No results found')).toBeVisible();
       expect(llmCallsRequest).not.toHaveBeenCalled();

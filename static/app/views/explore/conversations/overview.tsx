@@ -59,7 +59,6 @@ import {useShowConversationOnboarding} from './hooks/useShowConversationOnboardi
 import {
   CONVERSATION_SEARCH_PLACEHOLDER,
   CONVERSATION_SEARCH_QUERY_BUILDER_PROPS,
-  hasConversationOnlyFilter,
   withConversationFields,
 } from './utils/conversationSearch';
 import {Referrer} from './utils/referrers';
@@ -153,15 +152,15 @@ export default function ConversationsOverviewPage() {
   const [pageId] = useQueryState('id', parseAsString.withOptions({history: 'replace'}));
   useVisitQuery(pageId ?? undefined);
 
-  const {cursor, unsetCursor} = useTableCursor();
+  const {unsetCursor} = useTableCursor();
   const {errorsOnly} = useErrorsOnlyFilter();
   // Only a new search can switch tabs, so people can go back to Conversations.
-  const [submittedSearch, setSubmittedSearch] = useState<string | null>(null);
+  const [hasNewSearch, setHasNewSearch] = useState(false);
 
   const handleTabChange = useCallback(
     (tab: AgentsTableTab) => {
       setSelectedTab(tab);
-      setSubmittedSearch(null);
+      setHasNewSearch(false);
       unsetCursor();
       setSpansCursor(null);
     },
@@ -171,11 +170,8 @@ export default function ConversationsOverviewPage() {
   const {isChecking: isCheckingLlmCalls} = useLlmCallsSearchFallback({
     enabled:
       isConversationsTab &&
-      !!submittedSearch &&
-      submittedSearch === searchQuery &&
-      !hasConversationOnlyFilter(submittedSearch) &&
+      hasNewSearch &&
       !errorsOnly &&
-      !cursor &&
       !isConversationsFetching &&
       !conversationsError &&
       conversations.length === 0,
@@ -231,7 +227,7 @@ export default function ConversationsOverviewPage() {
           return;
         }
         setSearchQuery(newQuery);
-        setSubmittedSearch(newQuery);
+        setHasNewSearch(newQuery !== '');
         unsetCursor();
         setSpansCursor(null);
       },
