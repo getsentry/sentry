@@ -47,6 +47,7 @@ from sentry.testutils.helpers.action_log import action_log_activity_enabled, cap
 from sentry.testutils.helpers.analytics import (
     assert_any_analytics_event,
     assert_not_analytics_event,
+    get_matching_analytics_events,
 )
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
@@ -527,16 +528,78 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
             )
             assert cache.get(cache_key_for_issue_view(group.id, "mcp")) == "cursor"
 
-    def test_user_agent_not_mcp_no_attribution(self) -> None:
-        with mock.patch("sentry.analytics.record") as mock_record:
-            self.login_as(user=self.user)
-            group = self.create_group()
-            url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
+    def test_user_agent_cli(self) -> None:
+        group = self.create_group()
+        token = self.create_user_auth_token(user=self.user, scope_list=["event:read"])
+        url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
 
-            response = self.client.get(url, headers={"user-agent": "sentry-cli/2.0.0"})
+        with mock.patch("sentry.analytics.record") as mock_record:
+            response = self.client.get(
+                url,
+                headers={
+                    "authorization": f"Bearer {token.token}",
+                    "user-agent": "sentry-cli/2.0.0",
+                },
+            )
+
+        assert response.status_code == 200
+        assert get_matching_analytics_events(mock_record, IssueViewedEvent) == [
+            IssueViewedEvent(
+                organization_id=group.project.organization.id,
+                project_id=group.project.id,
+                group_id=group.id,
+                client="cli",
+                user_id=self.user.id,
+            )
+        ]
+        assert cache.get(cache_key_for_issue_view(group.id, "mcp")) is None
+
+    def test_user_agent_cli_only_records_successful_gets(self) -> None:
+        group = self.create_group()
+        token = self.create_user_auth_token(user=self.user, scope_list=["event:write"])
+        no_scope_token = self.create_user_auth_token(user=self.user, scope_list=["org:read"])
+        url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
+
+        with mock.patch("sentry.analytics.record") as mock_record:
+            response = self.client.put(
+                url,
+                data={"status": "resolved"},
+                format="json",
+                headers={
+                    "authorization": f"Bearer {token.token}",
+                    "user-agent": "sentry-cli/2.0.0",
+                },
+            )
             assert response.status_code == 200
-            assert_not_analytics_event(mock_record, IssueViewedEvent)
-            assert cache.get(cache_key_for_issue_view(group.id, "mcp")) is None
+
+            response = self.client.get(
+                url,
+                headers={
+                    "authorization": f"Bearer {no_scope_token.token}",
+                    "user-agent": "sentry-cli/2.0.0",
+                },
+            )
+            assert response.status_code == 403
+
+        assert_not_analytics_event(mock_record, IssueViewedEvent)
+
+    def test_user_agent_not_mcp_or_cli_no_attribution(self) -> None:
+        group = self.create_group()
+        token = self.create_user_auth_token(user=self.user, scope_list=["event:read"])
+        url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
+
+        with mock.patch("sentry.analytics.record") as mock_record:
+            response = self.client.get(
+                url,
+                headers={
+                    "authorization": f"Bearer {token.token}",
+                    "user-agent": "python-requests/2.32.0",
+                },
+            )
+
+        assert response.status_code == 200
+        assert_not_analytics_event(mock_record, IssueViewedEvent)
+        assert cache.get(cache_key_for_issue_view(group.id, "mcp")) is None
 
 
 class GroupDetailsReconcileStatusTest(APITestCase, SnubaTestCase):

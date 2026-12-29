@@ -19,6 +19,7 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.parameters import GlobalParams, IssueParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.issues.endpoints.bases.group import GroupEndpoint
+from sentry.issues.endpoints.group_details import record_cli_issue_view
 from sentry.models.group import Group
 
 
@@ -126,7 +127,7 @@ class ShortIdLookupEndpoint(GroupEndpoint):
         Resolve a short ID to the project slug and group details.
         """
         assert group.qualified_short_id is not None
-        return Response(
+        response: Response[ShortIdLookupResponse] = Response(
             {
                 "organizationSlug": group.project.organization.slug,
                 "projectSlug": group.project.slug,
@@ -135,3 +136,6 @@ class ShortIdLookupEndpoint(GroupEndpoint):
                 "shortId": group.qualified_short_id,
             }
         )
+        # The CLI views an issue by short ID through this endpoint alone.
+        record_cli_issue_view(request, group)
+        return response

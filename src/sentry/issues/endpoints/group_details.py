@@ -16,6 +16,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.client import client
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.environments import get_environment_func, get_environments
 from sentry.api.helpers.group_index import (
@@ -602,3 +603,20 @@ def send_issue_view_attribution(request: Request, response: Response, group: Any
         cache.set(
             cache_key_for_issue_view(group.id, "mcp"), client_family, ISSUE_VIEW_CACHE_KEY_TTL
         )
+    else:
+        record_cli_issue_view(request, group)
+
+
+def record_cli_issue_view(request: Request, group: Group) -> None:
+    if get_client_kind(request) != ClientKind.CLI:
+        return
+
+    analytics.record(
+        IssueViewedEvent(
+            organization_id=group.project.organization_id,
+            project_id=group.project.id,
+            group_id=group.id,
+            client="cli",
+            user_id=acting_user_id(request.user),
+        )
+    )
