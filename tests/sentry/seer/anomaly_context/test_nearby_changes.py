@@ -32,7 +32,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
                     scopes=["org:read", "project:read", "event:read"],
                     all_projects=True,
                 ),
-                windows=IncidentWindows.from_start(self.start, now),
+                windows=IncidentWindows.from_start(self.start, now=now),
             )
         )
 

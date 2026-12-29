@@ -8,7 +8,7 @@ from typing import NamedTuple, assert_never
 
 from snuba_sdk import Condition, Op
 
-from sentry.anomaly_detection.contracts import INGEST_DELAY, Metric, Minute, as_minute
+from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import (
     AGGREGATES,
     InventoryDataset,
@@ -17,7 +17,6 @@ from sentry.anomaly_detection.inputs.measurements import (
 )
 from sentry.anomaly_detection.inputs.query import ScopedSpans, number, utc
 from sentry.api.bases.organization import OrganizationTelemetryPermission
-from sentry.api.endpoints.timeseries import BucketBoundaries
 from sentry.search.events.builder.errors import (
     ErrorsQueryBuilder,
     ErrorsTimeseriesQueryBuilder,
@@ -115,13 +114,7 @@ class SnubaMeasurements:
         self, dataset: InventoryDataset, axes: set[str], rows: list[SnubaRow]
     ) -> dict[str, MinuteReadings]:
         window = self._window
-        period = self.scope.windows.timeseries
-        boundaries = BucketBoundaries(
-            now=self.scope.windows.now.timestamp(),
-            query_start=period.start.timestamp(),
-            query_end=period.end.timestamp(),
-            complete_through=(self.scope.windows.now - INGEST_DELAY).timestamp(),
-        )
+        readable_until = min(self.scope.windows.incident.end, self.scope.windows.complete_through)
         points = {}
         for row in rows:
             if window.contains(utc(row["time"])):
@@ -133,7 +126,7 @@ class SnubaMeasurements:
         series: dict[str, MinuteReadings] = {axis: {} for axis in axes}
         selected = axes | {_SAMPLES} if dataset == "spans" else axes
         for at in window.buckets():
-            if boundaries.incomplete_reason(at.timestamp(), window.granularity_secs) is not None:
+            if at + ONE_MINUTE > readable_until:
                 continue
             row = points.get(at, {})
             # Only a fully empty bucket means zero traffic. A missing metric stays unknown.

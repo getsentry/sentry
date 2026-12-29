@@ -133,7 +133,7 @@ class ProjectAnomalyContextEndpoint(ProjectEndpoint):
             return Response(
                 {"detail": "Expected a past start and a later end up to now."}, status=400
             )
-        windows = IncidentWindows.from_start(start, now, ended_at=end)
+        windows = IncidentWindows.from_start(start, ended_at=end, now=now)
         if not windows.can_measure(organization):
             return Response(
                 {"detail": "The incident and its preceding 24 hours exceed the available history."},
