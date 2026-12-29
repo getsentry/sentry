@@ -184,6 +184,26 @@ describe('EvaluationResults', () => {
     expect(screen.queryByText(/null/)).not.toBeInTheDocument();
   });
 
+  it('shows a boolean answer only once when its options are listed', () => {
+    render(
+      <EvaluationResults
+        questions={[
+          {
+            key: 'isSpam',
+            kind: 'question',
+            type: 'noul',
+            criteria: {true: 'Unsolicited ads', false: 'A real request'},
+          },
+        ]}
+        answers={[{kind: 'boolean', key: 'isSpam', probability: 0.9}]}
+      />
+    );
+
+    expect(screen.getByText('true')).toBeInTheDocument();
+    expect(screen.getByText('false')).toBeInTheDocument();
+    expect(screen.queryByText('Yes')).not.toBeInTheDocument();
+  });
+
   it('shows option descriptions in a tooltip', async () => {
     render(
       <EvaluationResults
