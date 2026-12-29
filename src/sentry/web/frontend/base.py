@@ -29,6 +29,7 @@ from sentry import options
 from sentry.api.exceptions import DataSecrecyError
 from sentry.api.utils import is_member_disabled_from_limit
 from sentry.auth import access
+from sentry.auth.principal import is_organization_allowed
 from sentry.auth.superuser import is_active_superuser
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
@@ -243,7 +244,11 @@ def _lookup_organizations(
     active_organization = _try_superuser_org_lookup(organization_slug, request)
     backup_organization: RpcOrganizationSummary | None = None
     if active_organization is None and request.user.id is not None:
-        organizations = user_service.get_organizations(user_id=request.user.id, only_visible=True)
+        organizations = [
+            org
+            for org in user_service.get_organizations(user_id=request.user.id, only_visible=True)
+            if is_organization_allowed(request, org.id)
+        ]
 
         if organizations:
             backup_organization = organizations[0]

@@ -4,6 +4,7 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework.response import Response
 
+from sentry.auth.services.auth import AuthenticatedToken, AuthenticationContext
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
@@ -23,6 +24,9 @@ from sentry.testutils.silo import (
     control_silo_test,
 )
 from sentry.users.models.user import User
+from sentry.users.services.user import UserFilterArgs
+from sentry.users.services.user.serial import serialize_rpc_user
+from sentry.users.services.user.service import user_service
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 SEER_SECRET = "seer-secret"
@@ -147,6 +151,24 @@ class UserIdentitiesTest(TokenOrganizationsTestCase):
         token = self.create_limited_token(self.granted)
 
         assert self.get_identity_organizations(token) == {self.granted.slug}
+
+    def test_user_service_includes_identities_only_for_unlimited_access(self) -> None:
+        rpc_user = serialize_rpc_user(self.member)
+        limited = AuthenticatedToken.from_token(self.create_limited_token(self.granted))
+        query: UserFilterArgs = {"user_ids": [self.member.id]}
+
+        [user] = user_service.serialize_many(filter=query, as_user=rpc_user)
+        assert "identities" not in user
+
+        [user] = user_service.serialize_many(
+            filter=query, auth_context=AuthenticationContext(user=rpc_user, auth=limited)
+        )
+        assert "identities" not in user
+
+        [user] = user_service.serialize_many(
+            filter=query, auth_context=AuthenticationContext(user=rpc_user)
+        )
+        assert len(user["identities"]) == 2
 
     def test_unlimited_token_lists_every_identity(self) -> None:
         token = ApiToken.objects.create(user=self.member, scope_list=SCOPES)
@@ -349,3 +371,31 @@ class ViewerContextUserDataTest(ViewerContextUserTestCase):
     def test_lists_every_identity_when_off(self) -> None:
         response = self.request_user("sentry-api-0-user-identity-config")
         assert len(response.data) == 2
+
+
+@control_silo_test
+class TokenOrganizationCreateTest(TokenOrganizationsTestCase):
+    def test_limited_token_cannot_create_an_organization(self) -> None:
+        token = self.create_limited_token(self.granted)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token.update(scope_list=["org:write"])
+
+        response = self.client.post(
+            reverse("sentry-api-0-organizations"),
+            {"name": "new"},
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert response.status_code == 403
+
+
+class TokenOrganizationRedirectTest(TokenOrganizationsTestCase):
+    def test_home_redirects_to_a_granted_organization(self) -> None:
+        # `granted` comes first in the user's organizations.
+        for organization in (self.granted, self.other):
+            token = self.create_limited_token(organization)
+
+            response = self.client.get("/", HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+            assert response.status_code == 302
+            assert organization.slug in response["Location"]
