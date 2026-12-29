@@ -730,6 +730,10 @@ SUPABASE_FOR_SEER_CLIENT_SECRET = ""
 PLANETSCALE_FOR_SEER_CLIENT_ID = ""
 PLANETSCALE_FOR_SEER_CLIENT_SECRET = ""
 
+# Vercel for Seer integration (credentials of a Vercel App, not of the Vercel integration)
+VERCEL_FOR_SEER_CLIENT_ID = ""
+VERCEL_FOR_SEER_CLIENT_SECRET = ""
+
 SOCIAL_AUTH_PIPELINE = (
     "social_auth.backends.pipeline.user.get_username",
     "social_auth.backends.pipeline.social.social_auth_user",
@@ -3131,6 +3135,7 @@ SENTRY_DEFAULT_INTEGRATIONS: tuple[str, ...] = (
     "sentry.integrations.linear.integration.LinearIntegrationProvider",
     "sentry.integrations.supabase.integration.SupabaseIntegrationProvider",
     "sentry.integrations.planetscale.integration.PlanetScaleIntegrationProvider",
+    "sentry.integrations.vercelseer.integration.VercelSeerIntegrationProvider",
     "sentry.integrations.github_copilot.integration.GithubCopilotIntegrationProvider",
     "sentry.integrations.perforce.integration.PerforceIntegrationProvider",
     "sentry.integrations.cursor_origin.integration.CursorOriginIntegrationProvider",

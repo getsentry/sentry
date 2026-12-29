@@ -14,6 +14,7 @@ from tests.sentry.integrations.seer_context.test_base import (
     LINEAR_SPEC,
     PLANETSCALE_SPEC,
     SUPABASE_SPEC,
+    VERCEL_SEER_SPEC,
     ProviderSpec,
 )
 
@@ -180,3 +181,37 @@ class PlanetScaleMonitoringConnectionTest(MonitoringConnectionCases):
         self.create_grant(metadata={"organization_name": "Example", **self.token_metadata()})
         [connection] = self.connections()
         assert connection["provider_organizations"] == ["Example"]
+
+
+@override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY, **VERCEL_SEER_SPEC.settings)
+@with_feature(["organizations:seer-infra-telemetry", "organizations:integrations-vercelseer"])
+class VercelSeerMonitoringConnectionTest(MonitoringConnectionCases):
+    __test__ = True
+    spec = VERCEL_SEER_SPEC
+
+    def token_metadata(self) -> dict[str, str]:
+        return {
+            "access_token": f"{self.spec.key}-token",
+            "refresh_token": f"{self.spec.key}-refresh-token",
+            "expires_at": (timezone.now() + timedelta(hours=1)).isoformat(),
+        }
+
+    def test_limits_seer_to_the_authorized_team(self) -> None:
+        self.create_grant(metadata={"team_id": "team_example", **self.token_metadata()})
+        [connection] = self.connections()
+        assert connection["provider_organizations"] == ["team_example"]
+
+    def test_unknown_team_is_not_unlimited(self) -> None:
+        # None would mean no limit; Seer refuses an empty list.
+        self.create_grant(metadata=self.token_metadata())
+        [connection] = self.connections()
+        assert connection["provider_organizations"] == []
+
+    def test_ignores_the_vercel_integration(self) -> None:
+        self.create_integration(
+            organization=self.organization,
+            provider="vercel",
+            external_id="team_example",
+            metadata={"access_token": "vercel-integration-token"},
+        )
+        assert self.connections() == []

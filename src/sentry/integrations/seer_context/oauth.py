@@ -348,11 +348,11 @@ class SeerContextOAuthApp(ABC):
                 raise IntegrationConfigurationError(self.response_error)
             # A listing that changes between pages can repeat an organization.
             parsed[parsed_organization["external_id"]] = parsed_organization
-        if len(parsed) > 1 and not self.allows_multiple_organizations:
-            raise IntegrationConfigurationError(self.multiple_organizations_error)
         granted = self.granted_organizations(access_token, list(parsed.values()))
         if not granted:
             raise IntegrationConfigurationError(self.no_granted_organizations_error)
+        if len(granted) > 1 and not self.allows_multiple_organizations:
+            raise IntegrationConfigurationError(self.multiple_organizations_error)
         return granted
 
 

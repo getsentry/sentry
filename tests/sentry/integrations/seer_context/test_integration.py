@@ -11,6 +11,7 @@ import responses
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from responses import matchers
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.models.integration import Integration
@@ -33,6 +34,7 @@ from tests.sentry.integrations.seer_context.test_base import (
     LINEAR_SPEC,
     PLANETSCALE_SPEC,
     SUPABASE_SPEC,
+    VERCEL_SEER_SPEC,
     ProviderSpec,
 )
 
@@ -712,3 +714,86 @@ class PlanetScalePipelineTest(PipelineCases):
         assert response.data["data"]["detail"] == self.spec.app.no_granted_organizations_error
         assert "select at least one organization" in response.data["data"]["detail"]
         assert not Integration.objects.filter(provider=self.spec.key).exists()
+
+
+@control_silo_test
+@override_settings(**VERCEL_SEER_SPEC.settings)
+class VercelSeerProviderTest(ProviderCases):
+    __test__ = True
+    spec = VERCEL_SEER_SPEC
+
+    def test_instructions_leave_out_the_team_id(self) -> None:
+        # Seer is limited by team id, which means nothing to the people reading this page.
+        installation = self.installation(self.create_grant())
+        assert len(self.instructions(installation)) == 1
+
+
+@control_silo_test
+@override_settings(**VERCEL_SEER_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class VercelSeerPipelineTest(PipelineCases):
+    __test__ = True
+    spec = VERCEL_SEER_SPEC
+
+    def mock_teams(self, *teams: dict[str, str]) -> None:
+        responses.replace(
+            responses.GET,
+            self.spec.app.organizations_url,
+            json=self.spec.organizations_body(*teams),
+        )
+
+    def mock_grant_checks(self, statuses: dict[str, int]) -> None:
+        url = f"{self.spec.app.api_url}/v10/projects"
+        responses.remove(responses.GET, url)
+        for team_id, status in statuses.items():
+            responses.add(
+                responses.GET,
+                url,
+                status=status,
+                json={},
+                match=[matchers.query_param_matcher({"teamId": team_id, "limit": "1"})],
+            )
+
+    @responses.activate
+    def test_installs_the_selected_team_of_a_user_in_several(self) -> None:
+        url, oauth_url = self.initialize_pipeline()
+        self.mock_provider()
+        self.mock_teams(self.spec.organization("team_other", "Other"), self.spec.organization())
+        self.mock_grant_checks({"team_other": 403, "team_example": 200})
+        assert self.authorize(url, oauth_url).data["status"] == "complete"
+        integration = Integration.objects.get(provider=self.spec.key)
+        assert integration.external_id == "team_example"
+        assert integration.name == "Vercel (Example)"
+        assert integration.metadata["team_id"] == "team_example"
+
+    @responses.activate
+    def test_grant_for_several_teams_is_not_installed(self) -> None:
+        url, oauth_url = self.initialize_pipeline()
+        self.mock_provider()
+        self.mock_teams(self.spec.organization("team_other", "Other"), self.spec.organization())
+        self.mock_grant_checks({"team_other": 200, "team_example": 200})
+        response = self.authorize(url, oauth_url)
+        assert response.status_code == 400
+        assert response.data["data"]["detail"] == self.spec.app.multiple_organizations_error
+        assert not Integration.objects.filter(provider=self.spec.key).exists()
+
+    @responses.activate
+    def test_uninstall_leaves_the_vercel_integration_alone(self) -> None:
+        vercel = self.create_integration(
+            organization=self.organization,
+            provider="vercel",
+            external_id="team_example",
+            metadata={"access_token": "vercel-integration-token"},
+        )
+        vercel_metadata = dict(vercel.metadata)
+        grant = self.create_grant()
+        responses.add(responses.POST, self.spec.app.revoke_url)
+
+        grant.get_installation(organization_id=self.organization.id).uninstall()
+
+        grant.refresh_from_db()
+        assert grant.status == ObjectStatus.DISABLED
+        vercel.refresh_from_db()
+        assert vercel.status == ObjectStatus.ACTIVE
+        assert vercel.metadata == vercel_metadata
+        assert len(responses.calls) == 1

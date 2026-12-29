@@ -27,6 +27,7 @@ from tests.sentry.integrations.seer_context.test_base import (
     PLANETSCALE_SPEC,
     SPECS,
     SUPABASE_SPEC,
+    VERCEL_SEER_SPEC,
     ProviderSpec,
 )
 
@@ -516,3 +517,11 @@ class LinearTokenRefreshTest(TokenRefreshCases):
 class PlanetScaleTokenRefreshTest(TokenRefreshCases):
     __test__ = True
     spec = PLANETSCALE_SPEC
+
+
+@all_silo_test
+@override_settings(**VERCEL_SEER_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class VercelSeerTokenRefreshTest(TokenRefreshCases):
+    __test__ = True
+    spec = VERCEL_SEER_SPEC
