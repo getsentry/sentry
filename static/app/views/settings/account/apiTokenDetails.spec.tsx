@@ -250,4 +250,31 @@ describe('ApiTokenDetails', () => {
     await userEvent.click(retry);
     expect(await screen.findByText('First')).toBeInTheDocument();
   });
+
+  it('can leave when the organizations fail to load after SSO', async () => {
+    ConfigStore.set('features', new Set(['api:token-organizations']));
+    MockApiClient.addMockResponse({
+      url: '/organizations/',
+      body: [{id: '1', name: 'First', slug: 'first', ssoRequired: true}],
+    });
+    MockApiClient.addMockResponse({
+      url: '/api-tokens/1/',
+      body: ApiTokenFixture({id: '1', name: 'token1', organizationIds: []}),
+    });
+    const {unmount} = render(<ApiTokenDetails />, ROUTER_CONFIG);
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Edit organizations'})
+    );
+    const sso = screen.getByRole('button', {name: 'Authorize First with SSO'});
+    sso.addEventListener('click', event => event.preventDefault());
+    await userEvent.click(sso);
+    unmount();
+
+    MockApiClient.addMockResponse({url: '/organizations/', statusCode: 500, body: {}});
+    render(<ApiTokenDetails />, ROUTER_CONFIG);
+
+    expect(await screen.findByRole('button', {name: 'Retry'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Save Changes'})).toBeInTheDocument();
+  });
 });

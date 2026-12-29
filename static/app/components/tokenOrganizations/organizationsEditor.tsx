@@ -46,7 +46,9 @@ export function OrganizationsEditor(props: OrganizationsEditorProps) {
     hasOrganizationDraft(storageKey, user.id)
   );
 
-  useEffect(() => onEditingChange?.(isEditing), [isEditing, onEditingChange]);
+  // The form isn't there when its organizations fail to load, so the page keeps its own buttons.
+  const isFormOpen = isEditing && !isError;
+  useEffect(() => onEditingChange?.(isFormOpen), [isFormOpen, onEditingChange]);
 
   if (isError) {
     return <LoadingError onRetry={refetch} />;

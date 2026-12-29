@@ -104,4 +104,27 @@ describe('AccountAuthorizations', () => {
       expect.objectContaining({data: {authorization: '7', organizationIds: ['1', '2']}})
     );
   });
+
+  it('shows an application whose organizations the API leaves out', async () => {
+    ConfigStore.set('features', new Set(['api:token-organizations']));
+    MockApiClient.addMockResponse({
+      url: '/organizations/',
+      body: [{id: '1', name: 'First', slug: 'first', ssoRequired: false}],
+    });
+    MockApiClient.addMockResponse({
+      url: '/api-authorizations/',
+      body: [
+        {
+          application: ApiApplicationFixture({name: 'Shrimp'}),
+          homepageUrl: 'test.com',
+          id: '7',
+          scopes: [],
+          organization: null,
+        },
+      ],
+    });
+    render(<AccountAuthorizations />);
+
+    expect(await screen.findByText('All your organizations')).toBeInTheDocument();
+  });
 });

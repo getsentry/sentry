@@ -31,9 +31,9 @@ type Authorization = {
   homepageUrl: string;
   id: string;
   organization: Organization | null;
-  /** Null when the application can access every organization of the user. */
-  organizationIds: string[] | null;
   scopes: string[];
+  /** Null when the application can access every organization of the user. */
+  organizationIds?: string[] | null;
 };
 
 const authorizationsOptions = apiOptions.as<Authorization[]>()('/api-authorizations/', {
@@ -131,7 +131,7 @@ export default function AccountAuthorizations() {
                     {hasTokenOrganizations && !authorization.organization && (
                       <Container paddingTop="md">
                         <OrganizationsEditor
-                          organizationIds={authorization.organizationIds}
+                          organizationIds={authorization.organizationIds ?? null}
                           storageKey={`application:${authorization.id}`}
                           onSave={organizationIds =>
                             handleSaveOrganizations(authorization.id, organizationIds)
