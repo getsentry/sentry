@@ -17,7 +17,12 @@ import {ashTheme as baseAshTheme} from './ash';
 import {darkTheme as baseDarkTheme} from './dark';
 import {lightTheme as baseLightTheme} from './light';
 import {midnightTheme as baseMidnightTheme} from './midnight';
-import {makeSwatch, type Swatch} from './swatch';
+import {
+  makeSwatch,
+  SWATCH_PALETTE_DARK,
+  SWATCH_PALETTE_LIGHT,
+  type Swatch,
+} from './swatch';
 import type {MotionDuration, MotionEasing} from './types';
 import {themeVariables} from './variables';
 
@@ -472,10 +477,7 @@ const lightThemeDefinition = {
 
   chart: {getColorPalette: makeChartColorPalette(CHART_PALETTE_LIGHT)},
 
-  swatch: makeSwatch(
-    (({lime: _lime, ...rest}) => rest)(color.categorical.light),
-    baseLightTheme.tokens.content.onVibrant
-  ),
+  swatch: makeSwatch(SWATCH_PALETTE_LIGHT, baseLightTheme.tokens.content.onVibrant),
 
   colors: lightColors,
 };
@@ -505,10 +507,7 @@ export const darkTheme: SentryTheme = {
 
   chart: {getColorPalette: makeChartColorPalette(CHART_PALETTE_DARK)},
 
-  swatch: makeSwatch(
-    (({lime: _lime, ...rest}) => rest)(color.categorical.dark),
-    baseDarkTheme.tokens.content.onVibrant
-  ),
+  swatch: makeSwatch(SWATCH_PALETTE_DARK, baseDarkTheme.tokens.content.onVibrant),
 
   colors: darkColors,
 };

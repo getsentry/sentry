@@ -1,7 +1,5 @@
 import {expectTypeOf} from 'expect-type';
 
-import {color} from '@sentry/scraps/tokens';
-
 import {darkTheme as baseDarkTheme} from './dark';
 import {
   darkTheme,
@@ -48,15 +46,6 @@ describe.each([lightTheme, darkTheme])('$type theme', theme => {
   });
 
   describe('swatch', () => {
-    it('should contain every categorical color except lime', () => {
-      const {lime} = color.categorical[theme.type];
-      const palette = theme.tokens.dataviz.categorical[10];
-
-      expect(new Set(theme.swatch.values())).toEqual(
-        new Set(palette.filter(c => c !== lime))
-      );
-    });
-
     it('should have a content color for every background', () => {
       const size = new Set(theme.swatch.values()).size;
       const swatches = Array.from({length: size}, (_, i) =>

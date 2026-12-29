@@ -1,4 +1,4 @@
-import {makeSwatch} from './swatch';
+import {makeSwatch, SWATCH_PALETTE_DARK, SWATCH_PALETTE_LIGHT} from './swatch';
 
 const TEST_PALETTE = {
   blurple: '#7553FF',
@@ -14,6 +14,12 @@ const TEST_PALETTE = {
 };
 
 const ON_VIBRANT = {dark: '#000000', light: '#FFFFFF'};
+
+describe('swatch palettes', () => {
+  it('should keep the same hue order in light and dark mode', () => {
+    expect(Object.keys(SWATCH_PALETTE_DARK)).toEqual(Object.keys(SWATCH_PALETTE_LIGHT));
+  });
+});
 
 describe('makeSwatch', () => {
   const swatch = makeSwatch(TEST_PALETTE, ON_VIBRANT);
