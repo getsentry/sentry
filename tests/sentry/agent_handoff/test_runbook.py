@@ -160,7 +160,7 @@ def test_project_setup_claim_offers_github_install(flow: HandoffFlow) -> None:
     check = guide.index("Run `sentry integration list my-org/ --fresh`. If it lists that GitHub")
     assert check < guide.index("Otherwise, offer to connect it.")
     assert "which GitHub account will be connected to the Sentry organization `my-org`" in guide
-    assert "`sentry integration add github my-org/ --github-org <login>`" in guide
+    assert "`sentry integration add github my-org/ <account>`" in guide
     assert "Run it in the background and read its output while it runs" in guide
     assert "Show the user the link and the code straight away" in guide
     assert "run `sentry integration list my-org/ --fresh` again before you retry" in guide
