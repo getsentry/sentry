@@ -137,6 +137,11 @@ class AuthMfaRequiredSerializerResponse(TypedDict):
     mfaMethods: list[AuthMfaMethodSerializerResponse]
 
 
+class AuthEmailVerificationRequiredResponse(TypedDict):
+    emailVerificationRequired: bool
+    maskedEmail: str
+
+
 class AuthMfaRequiredSerializer(Serializer[AuthMfaRequiredSerializerResponse]):
     def serialize(
         self,

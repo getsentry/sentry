@@ -1358,6 +1358,19 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
         )
         return self.respond(context, status=202)
 
+    @extend_schema(
+        operation_id="deleteOrganization",
+        summary="Delete an Organization",
+        parameters=[GlobalParams.ORG_ID_OR_SLUG],
+        request=None,
+        responses={
+            202: org_serializers.OrganizationWithProjectsAndTeamsSerializer,
+            400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
     @sudo_required
     def delete(self, request: Request, organization: Organization) -> Response:
         """

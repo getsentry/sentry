@@ -126,8 +126,10 @@ class EventsMeta(TypedDict, total=False):
         ),
     ]
     tips: Annotated[
-        dict[str, str],
-        ApiDescription("Suggestions for improving the query, under the `query` and `columns` keys"),
+        dict[str, str | None],
+        ApiDescription(
+            "Suggestions for improving the query, under the `query` and `columns` keys, or null if there's none"
+        ),
     ]
     datasetReason: Annotated[
         str, ApiDescription("Why the query ran on a different dataset than requested, or unchanged")
