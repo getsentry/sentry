@@ -353,9 +353,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
             status_code=403,
             extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
         )
-        assert not ServiceAccountToken.objects.filter(
-            service_account=self.service_account
-        ).exists()
+        assert not ServiceAccountToken.objects.filter(service_account=self.service_account).exists()
 
     def test_limited_caller_cannot_create_for_account_with_hidden_projects(self) -> None:
         team = self.create_team(organization=self.organization)
