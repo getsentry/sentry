@@ -8,6 +8,6 @@
     <p><pre>
 IP address: {{ ip_address }}
 Date: {{ datetime|date:"N j, Y, P e" }}</pre></p>
-    <p>Not expected? Have {{ email }} reset their password, then check your <a href="{{ audit_log_url }}">audit log</a>.</p>
-    <p>Owners can skip SSO until one of them links it. To turn this off, have an owner <a href="{{ login_url }}">sign in with SSO</a>.</p>
+    <p>Don't recognize this sign-in? Have {{ email }} reset their password, then check your <a href="{{ audit_log_url }}">audit log</a>.</p>
+    <p>Owners can skip SSO until one of them links it. To require SSO for everyone, have an owner <a href="{{ login_url }}">sign in with SSO</a>.</p>
 {% endblock %}

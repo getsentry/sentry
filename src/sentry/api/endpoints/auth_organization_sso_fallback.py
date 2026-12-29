@@ -102,7 +102,7 @@ class AuthOrganizationSsoFallbackEndpoint(Endpoint):
             request=request, rpc_user_org_context=organization_context
         )
         if not organization_access.can_skip_sso:
-            raise PermissionDenied("Sign in with SSO to continue.")
+            raise PermissionDenied("This organization requires SSO. Sign in with SSO to continue.")
 
         user = User.objects.get(id=user_id)
         auth.initiate_login(
