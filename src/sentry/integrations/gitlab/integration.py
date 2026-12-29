@@ -192,9 +192,15 @@ class GitlabIntegration(
         return self.model.metadata.get("base_url", "").rstrip("/") != GITLAB_CLOUD_BASE_URL
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
-        # GitLab's get_repositories does not wrap errors in IntegrationError,
-        # so plain ApiError bubbles up directly. 403/404 indicate a terminally
-        # broken integration (blocked account, revoked access, deleted group).
+        # get_repositories wraps 401s and 403s in IntegrationConfigurationError. GitLab refused
+        # the login, so it isn't a settings problem.
+        if isinstance(exc, IntegrationConfigurationError) and isinstance(
+            exc.__cause__, (ApiForbiddenError, ApiUnauthorized)
+        ):
+            return "unauthorized"
+        # Other errors aren't wrapped in IntegrationError, so plain ApiError bubbles up directly.
+        # 403/404 indicate a terminally broken integration (blocked account, revoked access,
+        # deleted group).
         if isinstance(exc, ApiError):
             if exc.code == 404:
                 return "configuration_error"
