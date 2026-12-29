@@ -25,9 +25,8 @@ projects. Supabase's newer grant-configuration controls are rolling out separate
 depend on preview-only `grant_kind` or `project_scoping_mode` API parameters.
 
 Set `SUPABASE_FOR_SEER_CLIENT_ID` and `SUPABASE_FOR_SEER_CLIENT_SECRET` in Sentry's server
-configuration. Enable `organizations:integrations-supabase` and
-`organizations:seer-infra-telemetry` in Sentry and `feature.codemode-runtime-openapi-providers`
-in Seer for the organization.
+configuration. Enable `organizations:integrations-supabase` in Sentry and
+`feature.codemode-runtime-openapi-providers` in Seer for the organization.
 
 ## Management API access
 

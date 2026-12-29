@@ -8,7 +8,6 @@ from django.db import router, transaction
 from django.db.models import QuerySet
 from rest_framework import serializers
 
-from sentry import features
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.auth.access import Access
 from sentry.auth.principal import RequestPrincipal
@@ -31,7 +30,6 @@ CONNECT_TELEMETRY_ACTION = "connect_telemetry"
 TelemetryProvider = Literal["datadog", "gcp", "grafana"]
 TELEMETRY_PROVIDERS: tuple[TelemetryProvider, ...] = ("datadog", "gcp", "grafana")
 
-TELEMETRY_FEATURE = "organizations:seer-infra-telemetry"
 # The scope the integration pipeline needs to install a provider.
 _INSTALL_SCOPE = "org:integrations"
 
@@ -120,15 +118,8 @@ class ConnectTelemetryKind(ActionKind[ConnectTelemetryAppliedDetails]):
         user: RequestPrincipal,
     ) -> dict[int, CannotApplyReason | None]:
         can_install = access.has_scope(_INSTALL_SCOPE)
-        reasons: dict[int, CannotApplyReason | None] = {}
-        for item in action_requests:
-            if not features.has(TELEMETRY_FEATURE, notebooks[item.notebook_id].organization):
-                reasons[item.id] = CannotApplyReason.UNSUPPORTED_ACTION
-            elif not can_install:
-                reasons[item.id] = CannotApplyReason.PERMISSION_DENIED
-            else:
-                reasons[item.id] = None
-        return reasons
+        reason = None if can_install else CannotApplyReason.PERMISSION_DENIED
+        return {item.id: reason for item in action_requests}
 
     def check_remote(self, investigation: Notebook, action_request: NotebookActionRequest) -> None:
         # The user connects the provider in its integration settings. Applying only records it.

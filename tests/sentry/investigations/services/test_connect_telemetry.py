@@ -33,7 +33,6 @@ from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.helpers.features import with_feature
 
 TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
-FEATURE = "organizations:seer-infra-telemetry"
 USER_LEVEL_AUTH = "organizations:seer-infra-telemetry-user-level-auth"
 CONNECT = {"kind": "connect_telemetry", "provider": "datadog"}
 
@@ -94,7 +93,6 @@ class TelemetryFixtures(TestCase):
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
 class TelemetryAvailableTest(TelemetryFixtures):
-    @with_feature(FEATURE)
     def test_an_installed_grafana_integration_is_available(self) -> None:
         assert not telemetry_available(self.organization, "grafana")
 
@@ -103,13 +101,11 @@ class TelemetryAvailableTest(TelemetryFixtures):
         assert telemetry_available(self.organization, "grafana")
         assert not telemetry_available(self.organization, "datadog")
 
-    @with_feature(FEATURE)
     def test_a_grafana_integration_without_a_url_is_not_available(self) -> None:
         self.create_grafana(url="")
 
         assert not telemetry_available(self.organization, "grafana")
 
-    @with_feature(FEATURE)
     def test_an_installed_datadog_integration_is_available(self) -> None:
         assert not telemetry_available(self.organization, "datadog")
 
@@ -118,13 +114,11 @@ class TelemetryAvailableTest(TelemetryFixtures):
         assert telemetry_available(self.organization, "datadog")
         assert not telemetry_available(self.organization, "gcp")
 
-    @with_feature(FEATURE)
     def test_an_unconfigured_datadog_integration_is_not_available(self) -> None:
         self.create_datadog(app_key=None)
 
         assert not telemetry_available(self.organization, "datadog")
 
-    @with_feature(FEATURE)
     def test_gcp_counts_once_a_project_is_verified(self) -> None:
         for statuses in (("unverified",), ("error", "api_disabled")):
             with self.subTest(statuses=statuses):
@@ -133,7 +127,6 @@ class TelemetryAvailableTest(TelemetryFixtures):
 
                 assert not telemetry_available(self.organization, "gcp")
 
-    @with_feature(FEATURE)
     def test_verified_gcp_is_available(self) -> None:
         for statuses in (("connected",), ("api_disabled", "connected")):
             with self.subTest(statuses=statuses):
@@ -142,13 +135,12 @@ class TelemetryAvailableTest(TelemetryFixtures):
 
                 assert telemetry_available(self.organization, "gcp")
 
-    @with_feature(FEATURE)
     def test_gcp_installed_before_verification_is_available(self) -> None:
         self.create_gcp()
 
         assert telemetry_available(self.organization, "gcp")
 
-    @with_feature({FEATURE: True, USER_LEVEL_AUTH: True})
+    @with_feature(USER_LEVEL_AUTH)
     def test_a_personal_connection_does_not_make_the_org_connected(self) -> None:
         identity = self.create_identity(
             user=self.user,
@@ -161,7 +153,7 @@ class TelemetryAvailableTest(TelemetryFixtures):
         assert not telemetry_available(self.organization, "datadog")
 
 
-@with_feature({"organizations:investigations": True, FEATURE: True})
+@with_feature("organizations:investigations")
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
 class ConnectTelemetryApplyTest(APITestCase, TelemetryFixtures):
     def setUp(self) -> None:
@@ -275,17 +267,7 @@ class ConnectTelemetryApplyTest(APITestCase, TelemetryFixtures):
         assert response.status_code == 403
         assert response.data["code"] == "permission_denied"
 
-    def test_without_infra_telemetry_it_is_unsupported(self) -> None:
-        self.suggest()
 
-        with self.feature({FEATURE: False}):
-            response = self.apply()
-
-        assert response.status_code == 400
-        assert response.data["code"] == "unsupported_action"
-
-
-@with_feature(FEATURE)
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
 class ConnectionHookTest(TelemetryFixtures):
     def setUp(self) -> None:
@@ -421,7 +403,6 @@ class ConnectionHookTest(TelemetryFixtures):
         assert request.state == NotebookActionRequestState.SUGGESTED
 
 
-@with_feature(FEATURE)
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
 class WorkflowTelemetrySuggestionTest(TelemetryFixtures):
     def setUp(self) -> None:
@@ -517,7 +498,6 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
     def connect_request_state(self) -> str:
         return NotebookActionRequest.objects.get(notebook=self.investigation).state
 
-    @with_feature(FEATURE)
     def test_applies_requests_once_connected(self) -> None:
         self.create_datadog()
 
@@ -525,7 +505,6 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
 
         assert self.connect_request_state() == NotebookActionRequestState.APPLIED
 
-    @with_feature(FEATURE)
     def test_retries_until_the_settings_are_saved(self) -> None:
         with pytest.raises(TelemetryNotConnectedYet):
             mark_investigation_telemetry_connected(self.organization.id, "datadog", None)
@@ -538,17 +517,9 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
 
         assert self.connect_request_state() == NotebookActionRequestState.SUGGESTED
 
-    @with_feature(FEATURE)
     def test_skips_organizations_with_nothing_to_connect(self) -> None:
         # GCP isn't connected, so checking it would ask for a retry.
         mark_investigation_telemetry_connected(self.organization.id, "gcp", None)
-
-    def test_does_nothing_without_infra_telemetry(self) -> None:
-        self.create_datadog()
-
-        mark_investigation_telemetry_connected(self.organization.id, "datadog", self.user.id)
-
-        assert self.connect_request_state() == NotebookActionRequestState.SUGGESTED
 
     @mock.patch("sentry.receivers.seer.mark_investigation_telemetry_connected.delay")
     def test_an_installed_integration_triggers_the_check(self, delay: mock.MagicMock) -> None:

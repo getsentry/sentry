@@ -129,14 +129,9 @@ class MonitoringConnectionCases(TestCase):
         with self.feature({f"organizations:integrations-{self.spec.key}": False}):
             assert self.connections() == []
 
-    @with_feature({"organizations:seer-infra-telemetry": False})
-    def test_requires_infra_telemetry_feature(self) -> None:
-        self.create_grant()
-        assert self.connections() == []
-
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY, **SUPABASE_SPEC.settings)
-@with_feature(["organizations:seer-infra-telemetry", "organizations:integrations-supabase"])
+@with_feature("organizations:integrations-supabase")
 class SupabaseMonitoringConnectionTest(MonitoringConnectionCases):
     __test__ = True
     spec = SUPABASE_SPEC
@@ -148,7 +143,7 @@ class SupabaseMonitoringConnectionTest(MonitoringConnectionCases):
 
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY, **PLANETSCALE_SPEC.settings)
-@with_feature(["organizations:seer-infra-telemetry", "organizations:integrations-planetscale"])
+@with_feature("organizations:integrations-planetscale")
 class PlanetScaleMonitoringConnectionTest(MonitoringConnectionCases):
     __test__ = True
     spec = PLANETSCALE_SPEC

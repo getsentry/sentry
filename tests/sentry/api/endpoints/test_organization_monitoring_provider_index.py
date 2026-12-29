@@ -15,23 +15,13 @@ class OrganizationMonitoringProviderIndexEndpointTest(APITestCase):
         super().setUp()
         self.login_as(self.user)
 
-    def test_list_requires_feature_flag(self) -> None:
-        response = self.get_response(self.organization.slug)
-        assert response.status_code == 404
-
     def test_list_requires_user_level_flag(self) -> None:
-        with self.feature(
-            {
-                "organizations:seer-infra-telemetry": True,
-                "organizations:seer-infra-telemetry-user-level-auth": False,
-            }
-        ):
+        with self.feature({"organizations:seer-infra-telemetry-user-level-auth": False}):
             response = self.get_response(self.organization.slug)
         assert response.status_code == 404
 
     def test_list_providers(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(self.organization.slug)
+        response = self.get_success_response(self.organization.slug)
 
         providers = {p["provider"]: p for p in response.data["providers"]}
         assert "gcp" in providers
@@ -57,8 +47,7 @@ class OrganizationMonitoringProviderIndexEndpointTest(APITestCase):
             identity=identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(self.organization.slug)
+        response = self.get_success_response(self.organization.slug)
 
         providers = {p["provider"]: p for p in response.data["providers"]}
         assert providers["datadog"]["connected"] is True
@@ -77,8 +66,7 @@ class OrganizationMonitoringProviderIndexEndpointTest(APITestCase):
             identity=identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(self.organization.slug)
+        response = self.get_success_response(self.organization.slug)
 
         providers = {p["provider"]: p for p in response.data["providers"]}
         assert providers["datadog_pat"]["connected"] is True
@@ -98,8 +86,7 @@ class OrganizationMonitoringProviderIndexEndpointTest(APITestCase):
             identity=identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(self.organization.slug)
+        response = self.get_success_response(self.organization.slug)
 
         providers = {p["provider"]: p for p in response.data["providers"]}
         assert providers["gcp"] == {
@@ -129,8 +116,7 @@ class OrganizationMonitoringProviderIndexEndpointTest(APITestCase):
             identity=identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(self.organization.slug)
+        response = self.get_success_response(self.organization.slug)
 
         providers = {p["provider"]: p for p in response.data["providers"]}
         assert providers["datadog"]["connected"] is False
@@ -151,8 +137,7 @@ class OrganizationMonitoringProviderIndexEndpointTest(APITestCase):
             identity=identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(org2.slug)
+        response = self.get_success_response(org2.slug)
 
         providers = {p["provider"]: p for p in response.data["providers"]}
         assert providers["datadog"]["connected"] is False

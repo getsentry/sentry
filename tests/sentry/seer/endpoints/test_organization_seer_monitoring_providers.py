@@ -22,7 +22,6 @@ def _decrypt(value: str) -> str:
 
 
 FEATURES = {
-    "organizations:seer-infra-telemetry": True,
     "organizations:seer-infra-telemetry-user-level-auth": True,
 }
 
@@ -370,15 +369,4 @@ class TestOrganizationSeerMonitoringIntegrationToken(SeerMonitoringProviderEndpo
 
         assert response.status_code == 404
         assert response.data == {"detail": "integration_not_found"}
-        assert len(responses.calls) == 0
-
-    @responses.activate
-    def test_requires_feature(self) -> None:
-        with self.feature({"organizations:seer-infra-telemetry": False}):
-            response = self.client.post(
-                self._url(self.linear.id),
-                HTTP_X_VIEWER_CONTEXT=self._service_account_header(["seer:write"]),
-            )
-
-        assert response.status_code == 404
         assert len(responses.calls) == 0

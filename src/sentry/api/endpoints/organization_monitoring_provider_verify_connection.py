@@ -10,7 +10,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import Serializer, ValidationError
 
-from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -132,9 +131,6 @@ class OrganizationMonitoringProviderVerifyConnectionEndpoint(OrganizationEndpoin
     permission_classes = (MonitoringProviderPermission,)
 
     def post(self, request: Request, organization: Organization, **kwargs: object) -> Response:
-        if not features.has("organizations:seer-infra-telemetry", organization, actor=request.user):
-            return Response(status=404)
-
         serializer = GcpVerifyConnectionSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)

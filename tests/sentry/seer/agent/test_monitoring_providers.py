@@ -39,7 +39,6 @@ TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
 
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
-@with_feature("organizations:seer-infra-telemetry")
 @with_feature("organizations:seer-infra-telemetry-user-level-auth")
 class TestGetMonitoringProviderConnections(TestCase):
     def setUp(self) -> None:
@@ -213,22 +212,6 @@ class TestGetMonitoringProviderConnections(TestCase):
 
     @override_settings(SEER_GHE_ENCRYPT_KEY=None)
     def test_skips_identity_when_encryption_fails(self) -> None:
-        idp = self.create_identity_provider(type="datadog", external_id="org-1")
-        identity = self.create_identity(
-            user=self.user,
-            identity_provider=idp,
-            external_id="dd-user-1",
-            data={"access_token": "access-token", "site": "datadoghq.com"},
-        )
-        self.create_organization_identity(
-            organization=self.organization,
-            identity=identity,
-        )
-
-        assert get_monitoring_provider_connections(self.organization, self.user.id) == []
-
-    @with_feature({"organizations:seer-infra-telemetry": False})
-    def test_returns_empty_when_feature_disabled(self) -> None:
         idp = self.create_identity_provider(type="datadog", external_id="org-1")
         identity = self.create_identity(
             user=self.user,
@@ -738,11 +721,6 @@ class TestGetMonitoringProviderConnections(TestCase):
         assert result == []
         assert any("grafana_integration_invalid" in line for line in logs.output)
 
-    @with_feature({"organizations:seer-infra-telemetry": False})
-    def test_org_grafana_connection_requires_infra_telemetry_flag(self) -> None:
-        self._create_org_grafana_integration()
-        assert get_monitoring_provider_connections(self.organization, None) == []
-
     def _create_org_linear_integration(
         self,
         metadata: dict[str, str] | None = None,
@@ -847,11 +825,6 @@ class TestGetMonitoringProviderConnections(TestCase):
         self._create_org_linear_integration()
         assert get_monitoring_provider_connections(self.organization, None) == []
 
-    @with_feature({"organizations:seer-infra-telemetry": False})
-    def test_org_linear_connection_requires_infra_telemetry_flag(self) -> None:
-        self._create_org_linear_integration()
-        assert get_monitoring_provider_connections(self.organization, None) == []
-
 
 def test_oauth_grant_providers_match_control_silo_allowlist() -> None:
     assert {
@@ -861,7 +834,6 @@ def test_oauth_grant_providers_match_control_silo_allowlist() -> None:
     } == OAUTH_GRANT_ORG_MONITORING_PROVIDERS
 
 
-@with_feature("organizations:seer-infra-telemetry")
 @with_feature("organizations:integrations-aws")
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
 class TestAwsMonitoringProviderConnections(TestCase):
@@ -1029,11 +1001,10 @@ class TestAwsMonitoringProviderConnections(TestCase):
         self._install(organization=self.create_organization())
         assert get_monitoring_provider_connections(self.organization, None) == []
 
-    def test_connection_requires_feature_flags(self) -> None:
+    def test_connection_requires_feature_flag(self) -> None:
         self._install()
-        for flag in ["integrations-aws", "seer-infra-telemetry"]:
-            with self.subTest(flag=flag), self.feature({f"organizations:{flag}": False}):
-                assert get_monitoring_provider_connections(self.organization, None) == []
+        with self.feature({"organizations:integrations-aws": False}):
+            assert get_monitoring_provider_connections(self.organization, None) == []
 
     def test_is_verified_requires_recorded_connected_status(self) -> None:
         provider = AwsOrgMonitoringProvider()

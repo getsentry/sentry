@@ -109,14 +109,6 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
         assert isinstance(oi.config, dict)
         return oi.config
 
-    def test_requires_feature_flag(self) -> None:
-        response = self.get_response(
-            self.organization.slug,
-            customer_sa_email="cust@customer.iam.gserviceaccount.com",
-            gcp_project_ids=["proj-a"],
-        )
-        assert response.status_code == 404
-
     @patch(_PATCH_SA_EMAIL, return_value=_SENTRY_SA)
     @patch(_PATCH_VERIFY)
     def test_successful_verification(
@@ -140,12 +132,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
             "internal_detail": "must not reach the client",
         }
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(
-                self.organization.slug,
-                customer_sa_email="cust@customer.iam.gserviceaccount.com",
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            customer_sa_email="cust@customer.iam.gserviceaccount.com",
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.data["connectionStatus"] == "connected"
         assert len(response.data["projects"]) == 1
@@ -184,12 +175,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
     def test_forwards_unknown_connection_status(
         self, mock_verify: MagicMock, mock_sa_email: MagicMock
     ) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(
-                self.organization.slug,
-                customer_sa_email="cust@customer.iam.gserviceaccount.com",
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            customer_sa_email="cust@customer.iam.gserviceaccount.com",
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.data["connectionStatus"] == "new_status"
         assert response.data["projects"][0]["connectionStatus"] == "new_status"
@@ -198,12 +188,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
     @patch(_PATCH_SA_EMAIL, return_value=_SENTRY_SA)
     @patch(_PATCH_VERIFY, side_effect=IntegrationError("Failed to verify GCP connection."))
     def test_seer_error_returns_502(self, mock_verify: MagicMock, mock_sa_email: MagicMock) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug,
-                customer_sa_email="cust@customer.iam.gserviceaccount.com",
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_response(
+            self.organization.slug,
+            customer_sa_email="cust@customer.iam.gserviceaccount.com",
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.status_code == 502
         assert "Failed to verify GCP connection" in response.data["detail"]
@@ -221,20 +210,18 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
     ) -> None:
         self._install()
         original_config = self._config()
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug,
-                customer_sa_email="cust@customer.iam.gserviceaccount.com",
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_response(
+            self.organization.slug,
+            customer_sa_email="cust@customer.iam.gserviceaccount.com",
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.status_code == 502
         assert response.data == {"detail": "Failed to verify GCP connection. Please try again."}
         assert self._config() == original_config
 
     def test_missing_required_fields(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug)
+        response = self.get_response(self.organization.slug)
 
         assert response.status_code == 400
         assert "customerSaEmail" in response.data
@@ -242,23 +229,21 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
 
     @patch(_PATCH_SA_EMAIL, return_value=_SENTRY_SA)
     def test_empty_project_ids_rejected(self, mock_sa_email: MagicMock) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug,
-                customer_sa_email="cust@customer.iam.gserviceaccount.com",
-                gcp_project_ids=[],
-            )
+        response = self.get_response(
+            self.organization.slug,
+            customer_sa_email="cust@customer.iam.gserviceaccount.com",
+            gcp_project_ids=[],
+        )
 
         assert response.status_code == 400
 
     @patch(_PATCH_VERIFY)
     def test_invalid_project_id_rejected(self, mock_verify: MagicMock) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug,
-                customer_sa_email="cust@customer.iam.gserviceaccount.com",
-                gcp_project_ids=["proj-a", "../Bad"],
-            )
+        response = self.get_response(
+            self.organization.slug,
+            customer_sa_email="cust@customer.iam.gserviceaccount.com",
+            gcp_project_ids=["proj-a", "../Bad"],
+        )
 
         assert response.status_code == 400
         assert "gcpProjectIds" in response.data
@@ -266,12 +251,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
 
     @patch(_PATCH_VERIFY)
     def test_invalid_customer_sa_email_rejected(self, mock_verify: MagicMock) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug,
-                customer_sa_email="a" * 256,
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_response(
+            self.organization.slug,
+            customer_sa_email="a" * 256,
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.status_code == 400
         assert "customerSaEmail" in response.data
@@ -279,12 +263,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
 
     @patch(_PATCH_SA_EMAIL, return_value=None)
     def test_no_service_account_returns_404(self, mock_sa_email: MagicMock) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug,
-                customer_sa_email="cust@customer.iam.gserviceaccount.com",
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_response(
+            self.organization.slug,
+            customer_sa_email="cust@customer.iam.gserviceaccount.com",
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.status_code == 404
         assert "No GCP service account" in response.data["detail"]
@@ -300,13 +283,12 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
             "error_detail": None,
         }
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            self.get_success_response(
-                self.organization.slug,
-                sentry_sa_email="evil@attacker.iam.gserviceaccount.com",
-                customer_sa_email="cust@customer.iam.gserviceaccount.com",
-                gcp_project_ids=["proj-a"],
-            )
+        self.get_success_response(
+            self.organization.slug,
+            sentry_sa_email="evil@attacker.iam.gserviceaccount.com",
+            customer_sa_email="cust@customer.iam.gserviceaccount.com",
+            gcp_project_ids=["proj-a"],
+        )
 
         mock_verify.assert_called_once_with(
             sentry_sa_email=_SENTRY_SA,
@@ -321,12 +303,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
     ) -> None:
         self._install()
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(
-                self.organization.slug,
-                customer_sa_email=_CUSTOMER_SA,
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            customer_sa_email=_CUSTOMER_SA,
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.data["projects"][0] == {
             "gcpProjectId": "proj-a",
@@ -398,12 +379,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
     ) -> None:
         self._install()
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(
-                self.organization.slug,
-                customer_sa_email=_CUSTOMER_SA,
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            customer_sa_email=_CUSTOMER_SA,
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.data["connectionStatus"] == "connected"
         assert response.data["projects"][0]["errorDetail"] is None
@@ -445,12 +425,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
             "projects": [denied, connected],
         }
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(
-                self.organization.slug,
-                customer_sa_email=_CUSTOMER_SA,
-                gcp_project_ids=["proj-a", "proj-b"],
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            customer_sa_email=_CUSTOMER_SA,
+            gcp_project_ids=["proj-a", "proj-b"],
+        )
 
         assert response.data["projects"][0]["errorDetail"] == (
             "Check the configured service account."
@@ -475,12 +454,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
             ],
         }
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(
-                self.organization.slug,
-                customer_sa_email=_CUSTOMER_SA,
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_success_response(
+            self.organization.slug,
+            customer_sa_email=_CUSTOMER_SA,
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.data["projects"][0]["errorDetail"] is None
         assert response.data["projects"][0]["services"][0]["errorDetail"] is None
@@ -513,12 +491,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
             ],
         }
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug,
-                customer_sa_email=_CUSTOMER_SA,
-                gcp_project_ids=["proj-a"],
-            )
+        response = self.get_response(
+            self.organization.slug,
+            customer_sa_email=_CUSTOMER_SA,
+            gcp_project_ids=["proj-a"],
+        )
 
         assert response.status_code == 502
         assert self._config() == original_config
@@ -530,12 +507,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
     ) -> None:
         self._install(customer_sa="current@customer.iam.gserviceaccount.com")
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            self.get_success_response(
-                self.organization.slug,
-                customer_sa_email=_CUSTOMER_SA,
-                gcp_project_ids=["proj-a"],
-            )
+        self.get_success_response(
+            self.organization.slug,
+            customer_sa_email=_CUSTOMER_SA,
+            gcp_project_ids=["proj-a"],
+        )
 
         assert self._config()["connection_status"] == "unverified"
 
@@ -546,12 +522,11 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
     ) -> None:
         self._install(projects=["proj-a", "proj-b"])
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            self.get_success_response(
-                self.organization.slug,
-                customer_sa_email=_CUSTOMER_SA,
-                gcp_project_ids=["proj-a"],
-            )
+        self.get_success_response(
+            self.organization.slug,
+            customer_sa_email=_CUSTOMER_SA,
+            gcp_project_ids=["proj-a"],
+        )
 
         assert self._config()["connection_status"] == "unverified"
 
@@ -565,10 +540,9 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
         # Installing the integration schedules its own check.
         mock_connected.reset_mock()
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            self.get_success_response(
-                self.organization.slug, customer_sa_email=_CUSTOMER_SA, gcp_project_ids=["proj-a"]
-            )
+        self.get_success_response(
+            self.organization.slug, customer_sa_email=_CUSTOMER_SA, gcp_project_ids=["proj-a"]
+        )
 
         mock_connected.assert_called_once_with(
             organization_id=self.organization.id, provider="gcp", user_id=self.user.id, retry=False
@@ -584,7 +558,6 @@ class OrganizationMonitoringProviderVerifyConnectionTest(APITestCase):
 
         with (
             patch(_PATCH_VERIFY, return_value=_connected_result()),
-            self.feature("organizations:seer-infra-telemetry"),
         ):
             self.get_success_response(
                 self.organization.slug, customer_sa_email=_CUSTOMER_SA, gcp_project_ids=["proj-a"]
