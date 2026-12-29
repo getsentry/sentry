@@ -1947,6 +1947,23 @@ class GitlabIsBrokenIntegrationErrorTestCase(TestCase):
         exc = ApiForbiddenError("blocked")
         assert self.installation.is_broken_integration_error(exc) == "unauthorized"
 
+    def test_refused_repository_listing_returns_unauthorized(self) -> None:
+        assert isinstance(self.installation, GitlabIntegration)
+        for error in (ApiForbiddenError("blocked"), ApiUnauthorized("bad token")):
+            with (
+                patch(
+                    "sentry.integrations.gitlab.client.GitLabApiClient.search_projects",
+                    side_effect=error,
+                ),
+                pytest.raises(IntegrationConfigurationError) as exc_info,
+            ):
+                self.installation.get_repositories()
+            assert self.installation.is_broken_integration_error(exc_info.value) == "unauthorized"
+
+    def test_other_configuration_errors_keep_their_reason(self) -> None:
+        exc = IntegrationConfigurationError("Identity not found.")
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
     def test_api_error_500_not_terminal(self) -> None:
         exc = ApiError("server error", code=500)
         assert self.installation.is_broken_integration_error(exc) is None
@@ -2483,6 +2500,32 @@ class PerforceIsBrokenIntegrationErrorTestCase(TestCase):
     def test_dropped_ssl_connection_not_terminal(self) -> None:
         exc = _perforce_connect_error(ssl.SSLEOFError("EOF occurred in violation of protocol"))
         assert self.installation.is_broken_integration_error(exc) is None
+
+    def test_connection_closed_during_login(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization,
+            provider="perforce",
+            name="Perforce",
+            external_id="perforce-org-1-closed",
+            metadata={
+                "p4port": "perforce.example.com:1666",
+                "user": "sentry-bot",
+                "auth_type": "password",
+                "password": "secret",
+            },
+        )
+        installation = integration.get_installation(organization_id=self.organization.id)
+        with (
+            patch("sentry.integrations.perforce.client.validate_p4port_transport"),
+            patch("sentry.integrations.perforce.client.P4.connect"),
+            patch(
+                "sentry.integrations.perforce.client.P4.run_login",
+                side_effect=P4Exception("Perforce server closed the connection"),
+            ),
+            pytest.raises(ApiUnauthorized) as exc_info,
+        ):
+            installation.get_client().get_depots()
+        assert installation.is_broken_integration_error(exc_info.value) == "connection_reset"
 
     def test_reset_connection_returns_connection_reset(self) -> None:
         exc = _perforce_connect_error(ConnectionResetError("reset by peer"))
