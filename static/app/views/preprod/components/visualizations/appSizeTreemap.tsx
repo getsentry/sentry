@@ -385,7 +385,6 @@ export function AppSizeTreemap(props: AppSizeTreemapProps) {
   };
 
   const tooltip: TooltipOption = {
-    // The page's scroll container clips tooltips that extend past the chart.
     appendToBody: true,
     trigger: 'item',
     borderWidth: 0,
