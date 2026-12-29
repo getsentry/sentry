@@ -267,7 +267,7 @@ export function getExtractionRows(
  * Whether the model found a value for the field. A field it didn't find has a
  * null value.
  */
-export function hasValue(answer: ExtractedValue): boolean {
+export function hasValue(answer: Pick<ExtractedValue, 'value'>): boolean {
   return answer.value !== null && answer.value !== undefined;
 }
 
@@ -310,6 +310,13 @@ export function formatExtractedValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
+export function formatExtractedValues(value: unknown): string {
+  if (!Array.isArray(value)) {
+    return formatExtractedValue(value);
+  }
+  return value.length > 0 ? value.map(formatExtractedValue).join(', ') : t('None');
+}
+
 /**
  * A short text form of an answer, e.g. "INV-2291" or "Dana Ruiz, Priya Shah".
  * Null for fields that weren't found and invalid answers.
@@ -318,10 +325,7 @@ export function getExtractedValueLabel(answer: ExtractionAnswer): string | null 
   if (answer.kind !== 'answer' || !hasValue(answer)) {
     return null;
   }
-  if (Array.isArray(answer.value)) {
-    return answer.value.map(formatExtractedValue).join(', ');
-  }
-  return formatExtractedValue(answer.value);
+  return formatExtractedValues(answer.value);
 }
 
 /**

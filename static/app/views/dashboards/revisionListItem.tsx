@@ -119,7 +119,7 @@ export function RevisionListItem({
               : formatRevisionSource(revisionSource)
           }
         />
-        <Stack gap="md" style={{flex: 1, minWidth: 0}}>
+        <Stack gap="md" flex="1" minWidth="0">
           <Stack gap="xs">
             {isCurrentVersion ? (
               <Text bold size="sm" variant="accent">
@@ -276,7 +276,7 @@ function WidgetDiffCard({change}: {change: WidgetChange}) {
   return (
     <Stack gap="sm" borderColor="secondary" radius="sm" padding="md">
       <Flex align="center" justify="between" gap="sm">
-        <Flex align="center" gap="xs" style={{minWidth: 0}}>
+        <Flex align="center" gap="xs" minWidth="0">
           <Flex
             align="center"
             flexShrink={0}

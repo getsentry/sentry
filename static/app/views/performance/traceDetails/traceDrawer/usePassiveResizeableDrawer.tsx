@@ -15,7 +15,7 @@ export interface UsePassiveResizableDrawerOptions {
  */
 export function usePassiveResizableDrawer(options: UsePassiveResizableDrawerOptions): {
   onMouseDown: React.MouseEventHandler<HTMLElement>;
-  size: React.MutableRefObject<number>;
+  size: React.RefObject<number>;
 } {
   const stateRef = useRef<undefined | 'resizing'>(undefined);
   const rafIdRef = useRef<number | null>(null);

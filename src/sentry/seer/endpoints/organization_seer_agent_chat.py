@@ -579,6 +579,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 code_mode_read_only=is_dashboard_generate_run,
                 enable_investigation_tools=True,
                 enable_inbox_tools=True,
+                enable_automation_tools=True,
                 # Members are asked too: they can't install integrations, but the popup lets them
                 # request one from the owners.
                 enable_scm_connect_prompt=features.has(

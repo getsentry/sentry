@@ -378,7 +378,7 @@ const TagFilterSection = memo(function TagFilterSectionImpl({
           </Text>
         </Disclosure.Title>
         <Disclosure.Content>
-          <Stack gap="lg" paddingBottom="lg" style={{maxHeight: 200, overflowY: 'auto'}}>
+          <Stack gap="lg" paddingBottom="lg" maxHeight="200px" overflowY="auto">
             {sortedKeys.map(tagKey => {
               const values = availableTags.get(tagKey)!;
               const activeValue = activeTagFilters[tagKey];

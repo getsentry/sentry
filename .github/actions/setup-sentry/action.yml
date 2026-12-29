@@ -101,10 +101,12 @@ runs:
         find . -not -path './.venv/*' -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
         find . -not -path './.venv/*' -type f -name "*.pyc" -delete 2>/dev/null || true
 
-    - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+    # Only for the background devservices. Caching is off so that it doesn't
+    # share a uv cache directory with the restore below.
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      if: ${{ inputs.early-devservices == 'true' && inputs.skip-devservices != 'true' }}
       with:
-        version: '0.13.7'
-        # we just cache the venv-dir directly in action-setup-venv
+        version: '0.14.0'
         enable-cache: false
 
     - name: Start devservices in the background
@@ -120,11 +122,26 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
       run: python3 "$ACTION_PATH/devservices-bg.py" start
 
-    - uses: getsentry/action-setup-venv@3a832a9604b3e1a4202ae559248f26867b467cc7 # v2.1.1
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
-        cache-dependency-path: ${{ inputs.workdir }}/uv.lock
-        install-cmd: cd ${{ inputs.workdir }} && uv sync --frozen --active
+
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: '0.14.0'
+        python-version: ${{ inputs.python-version }}
+        working-directory: ${{ inputs.workdir }}
+        activate-environment: true
+        cache-dependency-glob: uv.lock
+
+    # These problem matchers annotate tracebacks from tests that pass.
+    - run: echo '::remove-matcher owner=python::'
+      shell: bash
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.workdir }}
+      run: uv sync --locked --active
 
     - name: Set up outputs
       id: config
