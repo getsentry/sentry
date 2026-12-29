@@ -23,7 +23,7 @@ from rest_framework.authentication import (
     SessionAuthentication,
     get_authorization_header,
 )
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework.request import Request
 from sentry_relay.exceptions import UnpackError
 
@@ -60,7 +60,7 @@ from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
 from sentry.users.services.user.service import user_service
 from sentry.utils import jwt, metrics
-from sentry.utils.auth import record_suspended_user_rejection
+from sentry.utils.auth import is_user_from_viewer_context, record_suspended_user_rejection
 from sentry.utils.linksign import process_signature
 from sentry.utils.security.orgauthtoken_token import SENTRY_ORG_AUTH_TOKEN_PREFIX, hash_token
 
@@ -361,7 +361,8 @@ class ApiKeyAuthentication(QuietBasicAuthentication):
 class SessionNoAuthTokenAuthentication(SessionAuthentication):
     """
     Authentication that only allows session-based authentication.
-    Rejects any token-based authentication (Bearer, Basic, etc.).
+    Rejects any token-based authentication (Bearer, Basic, etc.), and users that a service
+    such as Seer acts for.
     """
 
     def authenticate(self, request: Request) -> tuple[Any, Any] | None:
@@ -369,6 +370,11 @@ class SessionNoAuthTokenAuthentication(SessionAuthentication):
         auth = get_authorization_header(request)
         if auth:
             return None
+
+        # The auth middleware signs in the user of an X-Viewer-Context header, so the request
+        # looks like a browser session.
+        if is_user_from_viewer_context(request):
+            raise PermissionDenied("This endpoint requires a browser session.")
 
         # Use session authentication
         return super().authenticate(request)
