@@ -95,7 +95,7 @@ Don't swap `span` for `[class*="..."]` or an Emotion-generated class: those depe
 | `panelHeaderColumns` | A `PanelHeader` laid out as columns (a grid template)                                                                 |
 | `sharedGridTemplate` | A grid template of 3+ tracks shared by a header and rows rendered with `.map()`/`.flatMap()`: a `Grid` or styled grid |
 
-**Fix**: Rebuild the table with `SimpleTable` from `sentry/components/tables/simpleTable`. The old grid template becomes `columns`, one `TableColumnConfig` per cell, in render order.
+**Fix**: Rebuild the table with `Table` from `@sentry/scraps/table`. The old grid template becomes `columns`, one `TableColumnConfig` per cell, in render order.
 
 ```tsx
 // Before
@@ -117,9 +117,7 @@ const ROW = 'minmax(0, 1fr) 150px 200px';
 </Panel>;
 
 // After
-import type {TableColumnConfig} from '@sentry/scraps/table';
-
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'project', width: 'minmax(0, 1fr)'},
@@ -127,40 +125,40 @@ const COLUMNS: TableColumnConfig[] = [
   {key: 'created', width: '200px'},
 ];
 
-<SimpleTable
+<Table
   columns={COLUMNS}
   header={
-    <SimpleTable.HeaderRow>
-      <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-      <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-      <SimpleTable.HeaderCell>{t('Created')}</SimpleTable.HeaderCell>
-    </SimpleTable.HeaderRow>
+    <Table.HeaderRow>
+      <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+      <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+      <Table.HeaderCell>{t('Created')}</Table.HeaderCell>
+    </Table.HeaderRow>
   }
 >
   {projects.map(project => (
-    <SimpleTable.Row key={project.id}>
-      <SimpleTable.RowCell>
+    <Table.Row key={project.id}>
+      <Table.RowCell>
         <ProjectBadge project={project} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>{project.status}</SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>{project.status}</Table.RowCell>
+      <Table.RowCell>
         <TimeSince date={project.dateCreated} />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   ))}
-</SimpleTable>;
+</Table>;
 ```
 
 **Map the old features**:
 
-- Loading, error, and empty states: `SimpleTable.Loading`, `SimpleTable.Error`, `SimpleTable.Empty` as the body.
+- Loading, error, and empty states: `Table.Loading`, `Table.Error`, `Table.Empty` as the body.
 - Columns hidden at a width (`@media`/`display: none`): `visible: {md: true}` on the column config. Don't keep a media query; that's a `prefer-container-responsive-props` violation.
-- Sortable headers: `sort`, `handleSortClick` or `to`, and `align` on `SimpleTable.HeaderCell`.
-- Clickable rows: `SimpleTable.rowLinkStyle`. A cell that spans every column: `SimpleTable.FullWidthRow`.
+- Sortable headers: `sort`, `handleSortClick` or `to`, and `align` on `Table.HeaderCell`.
+- Clickable rows: `Table.rowLinkStyle`. A cell that spans every column: `Table.FullWidthRow`.
 - Row padding: `density` (`compressed`, `default`, `comfortable`), not overrides on cells.
 - Height-limited scrolling: `scrollable` and `maxHeight`.
 
-Read `static/app/components/tables/simpleTable/index.stories.tsx` for the rest. When the layout isn't a table (cards, a form, a list with one column), keep it and suppress the line with a reason. When the grid has no header row, it isn't flagged.
+Read `static/packages/scraps/src/table/table.mdx` for the rest. When the layout isn't a table (cards, a form, a list with one column), keep it and suppress the line with a reason. When the grid has no header row, it isn't flagged.
 
 ### @sentry/scraps/prefer-primitives
 
@@ -242,7 +240,7 @@ const Layout = styled('div')`
 | Before                                             | After                                                                      |
 | -------------------------------------------------- | -------------------------------------------------------------------------- |
 | `@media (max-width: ...) { display: none; }`       | `display={{zero: 'none', sm: 'block'}}` on the primitive                   |
-| Media query on a `SimpleTable` column              | `visible: {md: true}` in its `TableColumnConfig`                           |
+| Media query on a `Table` column                    | `visible: {md: true}` in its `TableColumnConfig`                           |
 | `useMedia(`(min-width: ${theme.breakpoints.md})`)` | `useContainerBreakpoint()` from `@sentry/scraps/layout`, compared to a key |
 | `{'screen:md': 'row'}`                             | `{md: 'row'}`                                                              |
 

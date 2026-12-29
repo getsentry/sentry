@@ -12,7 +12,7 @@ Sentry's Command+K palette is built on a tree-collection system where `CMDKActio
 - **`static/app/components/commandPalette/ui/cmdk.tsx`** — `CMDKAction` component (the only primitive you need)
 - **`static/app/components/commandPalette/types.tsx`** — public types + `cmdkQueryOptions` helper
 - **`static/app/components/commandPalette/ui/commandPaletteSlot.tsx`** — `CommandPaletteSlot` for scoping
-- **`static/app/components/commandPalette/ui/commandPaletteGlobalActions.tsx`** — always-on global actions
+- **`static/app/views/navigation/commandPaletteGlobalActions.tsx`** — always-on global actions
 
 ---
 

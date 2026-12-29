@@ -15,12 +15,12 @@ Core components provide consistent styling, responsive design, and better mainta
 
 For the complete list of supported props and their types, refer to the implementation files:
 
-- **Layout Components**: `/static/app/components/core/layout/`
+- **Layout Components**: `/static/packages/scraps/src/layout/`
   - `container.tsx` - Base container with all layout props
   - `flex.tsx` - Flex layout primitive
   - `grid.tsx` - Grid layout primitive
   - `stack.tsx` - Stack layout primitive (Flex with column direction by default)
-- **Typography Components**: `/static/app/components/core/text/`
+- **Typography Components**: `/static/packages/scraps/src/text/`
   - `text.tsx` - Text primitive
   - `heading.tsx` - Heading primitive
 
@@ -478,12 +478,12 @@ const Component = styled('div')`
 
 The implementation files contain the complete, up-to-date list of supported props with TypeScript types. When in doubt:
 
-- Read `/static/app/components/core/layout/container.tsx` for base layout props
-- Read `/static/app/components/core/layout/flex.tsx` for Flex-specific props
-- Read `/static/app/components/core/layout/grid.tsx` for Grid-specific props
-- Read `/static/app/components/core/layout/stack.tsx` for Stack-specific props
-- Read `/static/app/components/core/text/text.tsx` for Text props
-- Read `/static/app/components/core/text/heading.tsx` for Heading props
+- Read `/static/packages/scraps/src/layout/container.tsx` for base layout props
+- Read `/static/packages/scraps/src/layout/flex.tsx` for Flex-specific props
+- Read `/static/packages/scraps/src/layout/grid.tsx` for Grid-specific props
+- Read `/static/packages/scraps/src/layout/stack.tsx` for Stack-specific props
+- Read `/static/packages/scraps/src/text/text.tsx` for Text props
+- Read `/static/packages/scraps/src/text/heading.tsx` for Heading props
 
 ## Token Reference
 

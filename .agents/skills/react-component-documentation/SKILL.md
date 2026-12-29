@@ -290,7 +290,7 @@ description: Alerts provide contextual feedback messages with different severity
 category: status
 source: '@sentry/scraps/alert'
 resources:
-  js: https://github.com/getsentry/sentry/blob/master/static/app/components/core/alert/index.tsx
+  js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/alert/index.tsx
   a11y:
     WCAG 1.4.3: https://www.w3.org/TR/WCAG22/#contrast-minimum
     WCAG 2.1.1: https://www.w3.org/TR/WCAG22/#keyboard

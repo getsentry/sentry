@@ -37,7 +37,7 @@ Preconditions:
 
 - Deletion is asynchronous: `state` shows `Pending Deletion` and a renamed slug right away, and the row disappears later. Compare project IDs, not slugs.
 - Back deletes only an "inactive" project: no first event and less than an hour old. Send a first event when a claim needs an active project.
-- These acceptance tests assert today's deletion behavior, which these claims reject: `tests/acceptance/test_onboarding.py::OnboardingTest::test_scm_back_from_setup_docs_control_non_active_project`, `::test_skip_after_going_back_deletes_projects`, `::test_scm_back_from_setup_docs_control_active_project_platform_changed`, and `tests/acceptance/test_create_project.py::CreateProjectTest::test_project_deletion_on_going_back`. A fix for these claims has to change those tests too.
+- These acceptance tests assert today's deletion behavior, which these claims reject: `tests/acceptance/test_onboarding.py::OnboardingTest::test_scm_back_from_setup_docs_control_non_active_project`, `::test_skip_after_going_back_deletes_projects`, and `::test_scm_back_from_setup_docs_control_active_project_platform_changed`. A fix for these claims has to change those tests too.
 - Onboarding state lives in one `sessionStorage` entry named `onboarding` that is not scoped by org. Reusing one tab across orgs can carry state between them; open each org fresh, or run `$A eval "sessionStorage.clear()"` first.
 - Members behave the same here: in proof2 a member's `Back` deleted the project too (`DELETE /api/0/projects/<org>/javascript-react/` returned `204`).
 
