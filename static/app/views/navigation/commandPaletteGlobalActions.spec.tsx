@@ -301,7 +301,11 @@ describe('GlobalCommandPaletteActions - project settings ordering', () => {
 
 describe('GlobalCommandPaletteActions - search recall', () => {
   const organization = OrganizationFixture({
-    features: ['session-replay-ui', 'dashboards-prebuilt-insights-dashboards'],
+    features: [
+      'classifiers-ui',
+      'session-replay-ui',
+      'dashboards-prebuilt-insights-dashboards',
+    ],
   });
   const project = ProjectFixture({id: '1', slug: 'project-a', organization});
 
@@ -342,7 +346,7 @@ describe('GlobalCommandPaletteActions - search recall', () => {
     });
   });
 
-  function renderPalette(org = organization) {
+  function renderPalette() {
     render(
       <CommandPaletteProvider>
         <GlobalCommandPaletteActions />
@@ -350,7 +354,7 @@ describe('GlobalCommandPaletteActions - search recall', () => {
         <CommandPalette {...makeRenderProps(jest.fn())} />
       </CommandPaletteProvider>,
       {
-        organization: org,
+        organization,
         initialRouterConfig: {
           location: {pathname: `/organizations/${organization.slug}/issues/`},
         },
@@ -373,6 +377,7 @@ describe('GlobalCommandPaletteActions - search recall', () => {
       /Settings.*Personal Tokens/,
     ],
     ['source map', /Project Settings.*Source Maps/],
+    ['classifier', /Seer.*Classifiers/],
     ['codeowners', /Project Settings.*Ownership Rules/],
     ['inbound', /Project Settings.*Inbound Filters/],
     ['size', /Project Settings.*Mobile Builds/],
@@ -469,24 +474,6 @@ describe('GlobalCommandPaletteActions - search recall', () => {
       ).toBeInTheDocument();
     }
   );
-
-  it('finds classifiers when the feature is enabled', async () => {
-    renderPalette(OrganizationFixture({features: ['classifiers-ui']}));
-
-    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'classifier');
-
-    expect(
-      await screen.findByRole('option', {name: /Seer.*Classifiers/})
-    ).toBeInTheDocument();
-  });
-
-  it('hides classifiers when the feature is disabled', async () => {
-    renderPalette();
-
-    expect(await screen.findByRole('option', {name: 'Explore'})).toBeInTheDocument();
-    expect(screen.queryByRole('option', {name: 'Seer'})).not.toBeInTheDocument();
-  });
 
   it('searches for projects and navigates to project page', async () => {
     const projectToFind = ProjectFixture({

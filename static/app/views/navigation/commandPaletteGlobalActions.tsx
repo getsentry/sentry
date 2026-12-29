@@ -74,7 +74,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
-import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/utils';
+import {useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {useGetStarredDashboards} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
 import {DEFAULT_PREBUILT_SORT} from 'sentry/views/dashboards/manage/settings';
 import {DashboardFilter} from 'sentry/views/dashboards/types';
@@ -376,7 +376,7 @@ export function GlobalCommandPaletteActions() {
           <CMDKAction display={{label: t('Seer'), icon: <IconSeer />}}>
             <CMDKAction
               display={{label: t('Classifiers')}}
-              to={getClassifiersPath(organization.slug)}
+              to={`${prefix}/seer/classifiers/`}
             />
           </CMDKAction>
         )}
