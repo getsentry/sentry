@@ -5,7 +5,7 @@ interface UseRefChildrenVisibilityOptions {
   /**
    * Ref to the scroll container.
    */
-  scrollContainerRef: React.MutableRefObject<HTMLElement | null>;
+  scrollContainerRef: React.RefObject<HTMLElement | null>;
   visibleRatio: number;
 }
 
