@@ -30,7 +30,7 @@ export function useTokenOrganizationOptions({
     '/organizations/',
     {
       host: sentryUrl, // The control silo has the organizations of every region.
-      query: {expand: 'ssoLoginUrl', query: 'status:active', per_page: 100},
+      query: {expand: 'ssoRequired', query: 'status:active', per_page: 100},
       staleTime: 0,
     }
   );

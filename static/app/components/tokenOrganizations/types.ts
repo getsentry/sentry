@@ -3,6 +3,6 @@ export interface TokenOrganizationOption {
   id: string;
   name: string;
   slug: string;
-  /** Where to complete SSO before choosing the organization. */
-  ssoLoginUrl: string | null;
+  /** Whether the user has to complete SSO before choosing the organization. */
+  ssoRequired: boolean;
 }

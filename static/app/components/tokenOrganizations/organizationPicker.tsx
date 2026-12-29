@@ -7,6 +7,8 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
+import {ConfigStore} from 'sentry/stores/configStore';
+import {localizeDomain} from 'sentry/utils/resolveRoute';
 
 import type {TokenOrganizationOption} from './types';
 import type {OrganizationSelection} from './useOrganizationSelection';
@@ -131,10 +133,10 @@ function OrganizationRow({
           {option.name}
         </Text>
       </Flex>
-      {!canSelect && option.ssoLoginUrl && (
+      {!canSelect && (
         <LinkButton
           size="xs"
-          href={getSsoUrl(option.ssoLoginUrl, returnTo)}
+          href={getSsoUrl(option.slug, returnTo)}
           disabled={disabled}
           onClick={onAuthorize}
           aria-label={t('Authorize %s with SSO', option.name)}
@@ -147,11 +149,16 @@ function OrganizationRow({
 }
 
 /** The URL to complete an organization's SSO and come back. */
-export function getSsoUrl(ssoLoginUrl: string, returnTo: string) {
-  // The login URL is absolute for an organization on its own domain, so the return URL has to
-  // be absolute too.
+export function getSsoUrl(organizationSlug: string, returnTo: string) {
   const {origin} = window.location;
-  const url = new URL(ssoLoginUrl, origin);
+  const {customerDomain, links} = ConfigStore.getState();
+  const url = new URL(
+    `/auth/login/${encodeURIComponent(organizationSlug)}/`,
+    // An organization's own domain opens only that organization's login page.
+    customerDomain ? localizeDomain(links.sentryUrl) : origin
+  );
+  // Offers SSO also to an owner who can access the organization without it.
+  url.searchParams.set('link', '1');
   url.searchParams.set('next', new URL(returnTo, origin).toString());
   return url.toString();
 }

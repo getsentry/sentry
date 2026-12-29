@@ -163,12 +163,12 @@ describe('OAuthDevice', () => {
         tokenOrganizations: {selectedIds: null},
       },
     });
-    const mockOptions = (ssoLoginUrl: string | null) =>
+    const mockOptions = (ssoRequired: boolean) =>
       MockApiClient.addMockResponse({
         url: '/organizations/',
         body: [
-          {...organizations[0], ssoLoginUrl: null},
-          {...organizations[1], ssoLoginUrl},
+          {...organizations[0], ssoRequired: false},
+          {...organizations[1], ssoRequired},
         ],
       });
     const approve = MockApiClient.addMockResponse({
@@ -177,7 +177,7 @@ describe('OAuthDevice', () => {
       body: {stage: 'approved'},
     });
 
-    mockOptions('/auth/login/secure/');
+    mockOptions(true);
     const {unmount} = render(<OAuthDevice />, {initialRouterConfig: {location}});
     await userEvent.click(await screen.findByRole('button', {name: 'Change'}));
     await userEvent.click(await screen.findByRole('option', {name: /Secure/}));
@@ -186,7 +186,7 @@ describe('OAuthDevice', () => {
     await userEvent.click(sso);
     unmount();
 
-    mockOptions(null);
+    mockOptions(false);
     render(<OAuthDevice />, {initialRouterConfig: {location}});
     await userEvent.click(await waitForAuthorization());
 
@@ -224,7 +224,7 @@ describe('OAuthDevice', () => {
     });
     MockApiClient.addMockResponse({
       url: '/organizations/',
-      body: organizations.map(org => ({...org, ssoLoginUrl: null})),
+      body: organizations.map(org => ({...org, ssoRequired: false})),
     });
     MockApiClient.addMockResponse({
       url: '/auth/oauth/device/',

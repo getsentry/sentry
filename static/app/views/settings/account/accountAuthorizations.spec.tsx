@@ -68,8 +68,8 @@ describe('AccountAuthorizations', () => {
     MockApiClient.addMockResponse({
       url: '/organizations/',
       body: [
-        {id: '1', name: 'First', slug: 'first', ssoLoginUrl: null},
-        {id: '2', name: 'Second', slug: 'second', ssoLoginUrl: null},
+        {id: '1', name: 'First', slug: 'first', ssoRequired: false},
+        {id: '2', name: 'Second', slug: 'second', ssoRequired: false},
       ],
     });
     const authorization = {

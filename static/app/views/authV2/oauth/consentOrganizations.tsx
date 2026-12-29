@@ -64,9 +64,9 @@ export function useConsentOrganizations({
   );
 
   if (application?.requiresOrgLevelAccess) {
-    const ssoLoginUrl = options?.find(
+    const ssoRequired = options?.find(
       option => option.id === organization?.id
-    )?.ssoLoginUrl;
+    )?.ssoRequired;
     const saveDraft = () => organization && selection.saveDraft([organization.id]);
     return {
       loading,
@@ -75,9 +75,9 @@ export function useConsentOrganizations({
         organizations: consent?.organizationOptions ?? [],
         onChange,
         saveDraft,
-        ssoLoginUrl,
+        ssoRequired,
       },
-      canApprove: isReady && !!organization && !ssoLoginUrl,
+      canApprove: isReady && !!organization && !ssoRequired,
       chosen: {selectedOrganizationId: organization?.id} as ChosenOrganizations,
       saveDraft,
     };
@@ -106,7 +106,7 @@ interface ConsentOrganizationsProps {
     organization: OAuthOrganization;
     organizations: OAuthOrganization[];
     saveDraft: () => void;
-    ssoLoginUrl?: string | null;
+    ssoRequired?: boolean;
   };
 }
 
@@ -136,14 +136,14 @@ export function ConsentOrganizations({
           disabled={disabled}
           onChange={single.onChange}
         />
-        {single.ssoLoginUrl && (
+        {single.ssoRequired && (
           <Flex align="center" justify="between" gap="lg" padding="0 lg">
             <Text size="sm">{t('This organization requires SSO.')}</Text>
             <LinkButton
               size="xs"
               variant="primary"
               disabled={disabled}
-              href={getSsoUrl(single.ssoLoginUrl, returnTo)}
+              href={getSsoUrl(single.organization.slug, returnTo)}
               onClick={single.saveDraft}
             >
               {t('Continue with SSO')}

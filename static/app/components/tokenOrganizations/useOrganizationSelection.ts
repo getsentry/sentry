@@ -68,7 +68,7 @@ export function useOrganizationSelection({
 
   // An organization that was chosen before can stay without completing SSO again.
   const isSelectable = (option: TokenOrganizationOption) =>
-    !option.ssoLoginUrl || !!savedIds?.includes(option.id);
+    !option.ssoRequired || !!savedIds?.includes(option.id);
 
   const wantedIds =
     selection?.userId === userId && selection?.storageKey === storageKey

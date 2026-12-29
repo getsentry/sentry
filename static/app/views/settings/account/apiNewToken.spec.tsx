@@ -443,12 +443,13 @@ describe('ApiNewToken', () => {
 
   describe('with organizations', () => {
     const organizations = [
-      {id: '1', name: 'Open', slug: 'open', ssoLoginUrl: null},
-      {id: '2', name: 'Secure', slug: 'secure', ssoLoginUrl: '/auth/login/secure/'},
+      {id: '1', name: 'Open', slug: 'open', ssoRequired: false},
+      {id: '2', name: 'Secure', slug: 'secure', ssoRequired: true},
     ];
 
     beforeEach(() => {
       sessionStorage.clear();
+      ConfigStore.set('customerDomain', null);
       ConfigStore.set('features', new Set(['api:token-organizations']));
       MockApiClient.addMockResponse({url: '/organizations/', body: organizations});
     });
@@ -488,7 +489,7 @@ describe('ApiNewToken', () => {
       });
       MockApiClient.addMockResponse({
         url: '/organizations/',
-        body: [{id: '3', name: 'Another', slug: 'another', ssoLoginUrl: null}],
+        body: [{id: '3', name: 'Another', slug: 'another', ssoRequired: false}],
         match: [MockApiClient.matchQuery({cursor: '0:100:0'})],
       });
       render(<ApiNewToken />);
@@ -512,7 +513,7 @@ describe('ApiNewToken', () => {
       const authorize = screen.getByRole('button', {name: 'Authorize Secure with SSO'});
       expect(authorize).toHaveAttribute(
         'href',
-        'http://localhost/auth/login/secure/?next=http%3A%2F%2Flocalhost%2Fsettings%2Faccount%2Fapi%2Fauth-tokens%2Fnew-token%2F'
+        'http://localhost/auth/login/secure/?link=1&next=http%3A%2F%2Flocalhost%2Fsettings%2Faccount%2Fapi%2Fauth-tokens%2Fnew-token%2F'
       );
       authorize.addEventListener('click', event => event.preventDefault());
       await userEvent.click(authorize);
@@ -520,7 +521,7 @@ describe('ApiNewToken', () => {
 
       MockApiClient.addMockResponse({
         url: '/organizations/',
-        body: organizations.map(org => ({...org, ssoLoginUrl: null})),
+        body: organizations.map(org => ({...org, ssoRequired: false})),
       });
       const returned = render(<ApiNewToken />);
 
@@ -533,6 +534,22 @@ describe('ApiNewToken', () => {
       render(<ApiNewToken />);
       expect(await screen.findByRole('checkbox', {name: 'Open'})).toBeChecked();
       expect(screen.getByLabelText('Name')).toHaveValue('');
+    });
+
+    it("completes SSO on the main domain from an organization's own domain", async () => {
+      ConfigStore.set('customerDomain', {
+        subdomain: 'open',
+        organizationUrl: 'https://open.sentry.io',
+        sentryUrl: 'https://sentry.io',
+      });
+      render(<ApiNewToken />);
+
+      expect(
+        await screen.findByRole('button', {name: 'Authorize Secure with SSO'})
+      ).toHaveAttribute(
+        'href',
+        expect.stringContaining('https://sentry.io/auth/login/secure/?link=1&next=')
+      );
     });
 
     it('shows no error when the user closes the password prompt', async () => {

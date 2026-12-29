@@ -435,8 +435,8 @@ describe('OAuthAuthorize', () => {
 
   describe('with organizations', () => {
     const options = [
-      {id: '1', name: 'Open', slug: 'open', ssoLoginUrl: null},
-      {id: '2', name: 'Secure', slug: 'secure', ssoLoginUrl: '/auth/login/secure/'},
+      {id: '1', name: 'Open', slug: 'open', ssoRequired: false},
+      {id: '2', name: 'Secure', slug: 'secure', ssoRequired: true},
     ];
     const redirect = {stage: 'redirect', redirectUrl: 'https://example.com/callback'};
     beforeEach(() => {
@@ -478,7 +478,10 @@ describe('OAuthAuthorize', () => {
       expect(screen.getByRole('checkbox', {name: 'Secure'})).toBeDisabled();
       expect(
         screen.getByRole('button', {name: 'Authorize Secure with SSO'})
-      ).toHaveAttribute('href', expect.stringContaining('/auth/login/secure/?next='));
+      ).toHaveAttribute(
+        'href',
+        expect.stringContaining('/auth/login/secure/?link=1&next=')
+      );
       await userEvent.click(button);
 
       await waitFor(() =>
@@ -559,7 +562,10 @@ describe('OAuthAuthorize', () => {
 
       expect(
         await screen.findByRole('button', {name: 'Continue with SSO'})
-      ).toHaveAttribute('href', expect.stringContaining('/auth/login/secure/?next='));
+      ).toHaveAttribute(
+        'href',
+        expect.stringContaining('/auth/login/secure/?link=1&next=')
+      );
       expect(screen.getByRole('button', {name: 'Authorize'})).toBeDisabled();
 
       MockApiClient.addMockResponse({

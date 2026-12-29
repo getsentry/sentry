@@ -169,9 +169,9 @@ describe('ApiTokenDetails', () => {
     MockApiClient.addMockResponse({
       url: '/organizations/',
       body: [
-        {id: '1', name: 'First', slug: 'first', ssoLoginUrl: null},
+        {id: '1', name: 'First', slug: 'first', ssoRequired: false},
         // Chosen before, so it can stay without SSO.
-        {id: '2', name: 'Second', slug: 'second', ssoLoginUrl: '/auth/login/second/'},
+        {id: '2', name: 'Second', slug: 'second', ssoRequired: true},
       ],
     });
     MockApiClient.addMockResponse({
@@ -210,8 +210,8 @@ describe('ApiTokenDetails', () => {
     MockApiClient.addMockResponse({
       url: '/organizations/',
       body: [
-        {id: '1', name: 'First', slug: 'first', ssoLoginUrl: null},
-        {id: '2', name: 'Second', slug: 'second', ssoLoginUrl: '/auth/login/second/'},
+        {id: '1', name: 'First', slug: 'first', ssoRequired: false},
+        {id: '2', name: 'Second', slug: 'second', ssoRequired: true},
       ],
     });
     MockApiClient.addMockResponse({
@@ -245,7 +245,7 @@ describe('ApiTokenDetails', () => {
     const retry = await screen.findByRole('button', {name: 'Retry'});
     MockApiClient.addMockResponse({
       url: '/organizations/',
-      body: [{id: '1', name: 'First', slug: 'first', ssoLoginUrl: null}],
+      body: [{id: '1', name: 'First', slug: 'first', ssoRequired: false}],
     });
     await userEvent.click(retry);
     expect(await screen.findByText('First')).toBeInTheDocument();
