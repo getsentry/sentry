@@ -174,7 +174,6 @@ describe('IssueListContainer', () => {
 
       await screen.findByText('Foo');
 
-      // The URL updates before the page filters sync from it.
       await waitFor(() => {
         expect(PageFiltersStore.getState().selection).toMatchObject({
           projects: [1],
