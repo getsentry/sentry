@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Mapping, Sequence
-from typing import Any, NotRequired, TypedDict, cast
+from typing import Annotated, Any, NotRequired, TypedDict, cast
 
 from django.conf import settings
 from django.db import IntegrityError
@@ -27,6 +27,7 @@ from sentry.api.serializers.models.organization import (
     OrganizationSummarySerializerResponse,
 )
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.user_examples import UserExamples
 from sentry.apidocs.parameters import CursorQueryParam, OrganizationParams, VisibilityParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
@@ -152,7 +153,15 @@ class OrganizationListQuerySerializer(serializers.Serializer[OrganizationListQue
 
 
 class OrganizationListItemResponse(OrganizationSummarySerializerResponse):
-    ssoLoginUrl: NotRequired[str | None]
+    ssoLoginUrl: NotRequired[
+        Annotated[
+            str | None,
+            ApiDescription(
+                "The URL where you complete SSO for the organization, or null if you don't need to. "
+                "Only included with `expand=ssoLoginUrl`."
+            ),
+        ]
+    ]
 
 
 def _expand_sso_login_urls(
