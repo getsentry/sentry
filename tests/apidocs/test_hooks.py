@@ -2,7 +2,7 @@ import os
 from collections.abc import Iterator
 from typing import Any
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from drf_spectacular.settings import patched_settings
@@ -1194,6 +1194,24 @@ class TestInternalBuild:
 
         assert paths["/api/0/public/"]["get"][PUBLISH_STATUS_EXTENSION] == "public"
         assert paths["/api/0/private/"]["get"][PUBLISH_STATUS_EXTENSION] == "private"
+
+    def test_hand_written_docs_of_an_unpublished_method_are_public(self) -> None:
+        path = "/api/0/hand-written/"
+        _INTERNAL_OPERATIONS[(path, "get")] = ApiPublishStatus.PRIVATE
+        operation: dict[str, Any] = {
+            "tags": ["Events"],
+            "description": "Documented",
+            "operationId": "handWritten",
+            "parameters": [],
+            "responses": {"200": {"description": "ok"}},
+        }
+        docs = {path: {"get": operation}}
+        result = {"components": {"schemas": {}}, "paths": docs}
+
+        with patch("sentry.apidocs.hooks.spectacular_settings", Mock(APPEND_PATHS=docs)):
+            paths = custom_postprocessing_hook(result, None)["paths"]
+
+        assert paths[path]["get"][PUBLISH_STATUS_EXTENSION] == "public"
 
     def test_drops_unpublished_operations_that_describe_no_success(self) -> None:
         body = {"content": {"application/json": {"schema": {"type": "object"}}}}
