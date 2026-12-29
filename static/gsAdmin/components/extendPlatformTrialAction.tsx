@@ -29,13 +29,16 @@ export function ExtendPlatformTrialAction({
   closeModal,
   organizationId,
   onSuccess,
-}: AdminActionModalProps & {onSuccess: () => void; organizationId: string}) {
+}: Omit<AdminActionModalProps, 'onConfirm'> & {
+  onSuccess: () => void;
+  organizationId: string;
+}) {
   const api = useApi();
   const {data: trials = [], isPending} = useQuery(
-    apiOptions.as<PlatformTrial[]>('/customers/$organizationIdOrSlug/platform-trials/', {
-      path: {organizationIdOrSlug: organizationId},
-      staleTime: 0,
-    })
+    apiOptions.as<PlatformTrial[]>()(
+      '/customers/$organizationIdOrSlug/platform-trials/',
+      {path: {organizationIdOrSlug: organizationId}, staleTime: 0}
+    )
   );
   const [selectedTrial, setSelectedTrial] = useState<PlatformTrial | null>(null);
   const maximumEndDate = moment.utc().add(30, 'days').format('YYYY-MM-DD');
@@ -80,7 +83,7 @@ export function ExtendPlatformTrialAction({
                 return (
                   <Button
                     key={`${trial.packageUid ?? trial.lineItemUids[0]}-${trial.startDate}`}
-                    priority={selectedTrial === trial ? 'primary' : 'default'}
+                    priority={selectedTrial === trial ? 'primary' : undefined}
                     onClick={() => setSelectedTrial(trial)}
                   >
                     {label} — ends {moment.utc(trial.endDate).format('MMM D, YYYY')}
