@@ -338,7 +338,7 @@ describe('useInfiniteLogsQuery', () => {
     ]);
   });
 
-  it('should remove empty pages but maintain hasNextPage', async () => {
+  it('keeps an empty last page and hasNextPage outside high fidelity', async () => {
     const eventsEndpoint = `/organizations/${organization.slug}/events/`;
 
     const initialResponse = createMockLogsData([
@@ -406,22 +406,19 @@ describe('useInfiniteLogsQuery', () => {
 
     rerender();
 
+    // Outside high fidelity, an empty last page is only removed when the query key or sort
+    // changes, so a rerender keeps it.
     cachedData = queryClient.getQueryData(infiniteQueryKey)!;
-    expect(cachedData.pages).toHaveLength(1); // Only the initial page should remain
-    expect(cachedData.pageParams).toHaveLength(1);
+    expect(cachedData.pages).toHaveLength(2);
+    expect(cachedData.pageParams).toHaveLength(2);
 
+    expect(result.current.data).toHaveLength(3);
     expect(result.current.hasNextPage).toBe(true);
 
     await result.current.fetchNextPage();
 
     expect(nextPageMock).toHaveBeenCalledTimes(2);
-
-    rerender();
-
-    cachedData = queryClient.getQueryData(infiniteQueryKey)!;
-    expect(cachedData.pages).toHaveLength(1);
-    expect(cachedData.pageParams).toHaveLength(1);
-
+    expect(result.current.data).toHaveLength(3);
     expect(result.current.hasNextPage).toBe(true);
   });
 

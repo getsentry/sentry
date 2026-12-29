@@ -82,7 +82,13 @@ export const logs = getNodeLogsOnboarding<PlatformOptions>({
       return {type: 'code', tabs: Object.values(tabs)};
     }
 
-    const {label: _label, ...snippet} = tabs[setupType];
+    // Both Vite setups read the options from the same `instrument.server.ts` file.
+    const {label: _label, ...snippet} =
+      tabs[
+        setupType === CloudflareSetupType.VITE_WRANGLER
+          ? CloudflareSetupType.VITE
+          : setupType
+      ];
     return {type: 'code', ...snippet};
   },
 });

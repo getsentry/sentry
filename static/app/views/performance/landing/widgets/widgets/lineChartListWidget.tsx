@@ -592,7 +592,13 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
                 <Truncate value={transaction} maxLength={40} />
               </GrowLink>
               <RightAlignedCell>
-                <Tooltip title={listItem.title}>
+                <Tooltip
+                  title={
+                    Array.isArray(listItem.title)
+                      ? listItem.title.join('')
+                      : listItem.title
+                  }
+                >
                   <Link
                     to={`/organizations/${props.organization.slug}/issues/${listItem['issue.id']}/?referrer=performance-line-chart-widget`}
                   >

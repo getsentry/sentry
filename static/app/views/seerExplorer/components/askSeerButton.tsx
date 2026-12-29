@@ -27,6 +27,7 @@ export function AskSeerButton() {
       aria-label={state === 'thinking' ? t('Seer is thinking...') : t('Ask Seer')}
       aria-expanded={isOpen ? true : undefined}
       tooltipProps={{
+        'aria-label': t('Ask Seer shortcut'),
         title: (
           <Flex align="center" gap="sm">
             {t('Ask Seer')}

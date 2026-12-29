@@ -130,6 +130,7 @@ describe('useHoverOverlay timing', () => {
     renderInGroup(
       <Fragment>
         <Tooltip
+          aria-label="Actions"
           title={
             <Fragment>
               <button>Copy</button>
@@ -163,7 +164,7 @@ describe('useHoverOverlay timing', () => {
   it('keeps the tooltip open when the pointer leaves a focused button', async () => {
     const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
     renderInGroup(
-      <Tooltip title={<button>Copy</button>}>
+      <Tooltip aria-label="Actions" title={<button>Copy</button>}>
         <button>Show details</button>
       </Tooltip>
     );
@@ -187,7 +188,7 @@ describe('useHoverOverlay timing', () => {
       const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
       renderInGroup(
         <Fragment>
-          <Tooltip title={<a href="/learn/">Learn more</a>}>
+          <Tooltip aria-label="Documentation" title={<a href="/learn/">Learn more</a>}>
             <button>Details</button>
           </Tooltip>
           {key === 'Tab' && <button>Next</button>}

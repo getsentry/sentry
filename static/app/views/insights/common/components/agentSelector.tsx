@@ -11,7 +11,7 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
@@ -203,8 +203,8 @@ export function AgentSelector({referrer}: AgentSelectorProps) {
           <Text>{t('Agent')}</Text>
           <InfoTip
             size="xs"
-            title={tct(
-              '[rangeModifier] + click to select a range of agents or [multiModifier] + click to select multiple agents at once.',
+            title={t(
+              '%(rangeModifier)s + click to select a range of agents or %(multiModifier)s + click to select multiple agents at once.',
               {
                 rangeModifier: t('Shift'),
                 multiModifier: isAppleDevice() ? t('Cmd') : t('Ctrl'),

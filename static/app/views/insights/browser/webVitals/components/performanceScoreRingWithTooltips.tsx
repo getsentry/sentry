@@ -248,6 +248,7 @@ export function PerformanceScoreRingWithTooltips({
           text={text}
           size={size}
           barWidth={16}
+          // oxlint-disable-next-line react/todo
           textCss={p => css`
             font-size: ${p.theme.font.size['3xl']};
             font-weight: ${theme.font.weight.sans.medium};

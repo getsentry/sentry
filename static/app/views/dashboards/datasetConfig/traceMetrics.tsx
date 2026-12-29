@@ -13,7 +13,6 @@ import {
   type QueryFieldValue,
 } from 'sentry/utils/discover/fields';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {WIDGET_BUILDER_ATTRIBUTE_STALE_TIME} from 'sentry/views/dashboards/constants';
 import {DisplayType, type WidgetQuery} from 'sentry/views/dashboards/types';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
@@ -84,8 +83,6 @@ function TraceMetricsSearchBar({
   WidgetBuilderSearchBarProps,
   'widgetQuery' | 'onSearch' | 'portalTarget' | 'onClose'
 >) {
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   const {
     selection: {projects},
   } = usePageFilters();
@@ -116,7 +113,7 @@ function TraceMetricsSearchBar({
     );
   const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
     useTraceMetricItemAttributes(
-      {query: attributeQuery, enabled: defined(traceMetrics[0]) && supportsArrays},
+      {query: attributeQuery, enabled: defined(traceMetrics[0])},
       'array',
       HiddenTraceMetricSearchFields
     );
@@ -126,11 +123,11 @@ function TraceMetricsSearchBar({
       initialQuery={widgetQuery.conditions}
       onSearch={onSearch}
       itemType={TraceItemDataset.TRACEMETRICS}
-      arrayAttributes={supportsArrays ? arrayAttributes : {}}
+      arrayAttributes={arrayAttributes}
       booleanAttributes={booleanAttributes}
       numberAttributes={numberAttributes}
       stringAttributes={stringAttributes}
-      arraySecondaryAliases={supportsArrays ? arraySecondaryAliases : {}}
+      arraySecondaryAliases={arraySecondaryAliases}
       booleanSecondaryAliases={booleanSecondaryAliases}
       numberSecondaryAliases={numberSecondaryAliases}
       stringSecondaryAliases={stringSecondaryAliases}
@@ -152,8 +149,6 @@ function useTraceMetricsSearchBarDataProvider(
   props: SearchBarDataProviderProps
 ): SearchBarData {
   const {pageFilters, widgetQuery} = props;
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   const {attributeQuery, hiddenFields, traceMetrics} = useTraceMetricsSearchScope();
 
   const {attributes: stringAttributes, secondaryAliases: stringSecondaryAliases} =
@@ -176,7 +171,7 @@ function useTraceMetricsSearchBarDataProvider(
     );
   const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
     useTraceMetricItemAttributes(
-      {query: attributeQuery, enabled: defined(traceMetrics[0]) && supportsArrays},
+      {query: attributeQuery, enabled: defined(traceMetrics[0])},
       'array',
       HiddenTraceMetricSearchFields
     );
@@ -184,11 +179,11 @@ function useTraceMetricsSearchBarDataProvider(
   const {filterKeys, filterKeySections, getTagValues} =
     useTraceItemSearchQueryBuilderProps({
       itemType: TraceItemDataset.TRACEMETRICS,
-      arrayAttributes: supportsArrays ? arrayAttributes : {},
+      arrayAttributes,
       booleanAttributes,
       numberAttributes,
       stringAttributes,
-      arraySecondaryAliases: supportsArrays ? arraySecondaryAliases : {},
+      arraySecondaryAliases,
       booleanSecondaryAliases,
       numberSecondaryAliases,
       stringSecondaryAliases,

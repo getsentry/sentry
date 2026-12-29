@@ -16,6 +16,10 @@ export const STRATEGY_META: Record<WorkflowStrategy, StrategyMeta> = {
     ),
   },
   duplicate_monitors: {label: t('Duplicate Monitors')},
+  triggered_investigation: {
+    label: t('Triggered Investigation'),
+    description: t('Runs your prompt when something happens to an issue.'),
+  },
   scheduled_investigation: {
     label: t('Scheduled Investigation'),
     description: t('Runs your prompt against the selected projects on a schedule.'),

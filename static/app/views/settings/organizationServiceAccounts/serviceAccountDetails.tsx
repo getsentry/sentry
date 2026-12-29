@@ -71,7 +71,7 @@ function ServiceAccountActions({account}: {account: ServiceAccount}) {
         deleteButton
       ) : (
         <ConfirmDelete
-          header={t('Delete %s?', account.name)}
+          title={t('Delete %s?', account.name)}
           confirmText={t('Delete Service Account')}
           confirmInput={account.name}
           message={t(

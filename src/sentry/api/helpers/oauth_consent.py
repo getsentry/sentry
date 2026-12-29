@@ -9,6 +9,10 @@ from django.db import IntegrityError, router, transaction
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apidevicecode import ApiDeviceCode
+from sentry.models.apigrant import ApiGrant
+from sentry.models.apisetupcode import ApiSetupCode
+from sentry.models.apitoken import ApiToken
 from sentry.users.services.user.service import user_service
 
 OAuthDecision = Literal["approve", "deny"]
@@ -143,6 +147,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "member_directory",
+        "Member directory",
+        ("member_directory:read",),
+        access_descriptions={
+            "read": "View organization members, including their emails and teams, and pending invite requests.",
+        },
+    ),
+    OAuthPermissionResource(
         "membership",
         "Organization and team membership",
         ("membership:read", "membership:write", "membership:admin", "membership:invite"),
@@ -151,6 +163,14 @@ _PERMISSION_RESOURCES = (
             "write": "Invite members, handle invite and team access requests, and manage team membership.",
             "admin": "Change member roles and remove organization members.",
             "invite": "Invite organization members.",
+        },
+    ),
+    OAuthPermissionResource(
+        "organization_meta",
+        "Organization details (read-only)",
+        ("organization_meta:read",),
+        access_descriptions={
+            "read": "View organization details and settings. Doesn't include members, projects' data, or API keys.",
         },
     ),
     OAuthPermissionResource(
@@ -469,3 +489,34 @@ def persist_authorization(
             )
             authorization.scope_list = list(dict.fromkeys([*authorization.scope_list, *scopes]))
             authorization.save(update_fields=["scope_list"])
+
+
+def revoke_authorization(
+    user_id: int, application_id: int, *, scoping_organization_id: int | None
+) -> set[int]:
+    """
+    Remove a user's authorization of an application, its tokens, and the codes that could
+    still be exchanged for one. Returns the IDs of the deleted tokens.
+
+    `scoping_organization_id` is the one organization that the authorization is limited to.
+    It is None for apps without org-level access, whose authorization covers the whole account.
+
+    Run it in a transaction, so that a failure can't leave some of them behind.
+    """
+    # Codes go first. Deleting one waits for an exchange that has already deleted it, so the
+    # token from that exchange is visible below.
+    for model in (ApiGrant, ApiDeviceCode, ApiSetupCode, ApiAuthorization):
+        model.objects.filter(
+            user_id=user_id, application_id=application_id, organization_id=scoping_organization_id
+        ).delete()
+
+    deleted = set()
+    for token in ApiToken.objects.filter(
+        user_id=user_id,
+        application_id=application_id,
+        scoping_organization_id=scoping_organization_id,
+    ):
+        deleted.add(token.id)
+        token.delete()
+
+    return deleted

@@ -1,0 +1,64 @@
+---
+title: Investigation active duration
+description: Persistent active work time in the investigation header's Run time stat.
+category: patterns
+source: sentry/views/investigations/detail/useRunSeconds
+---
+
+import * as Storybook from 'sentry/stories';
+import {
+  InvestigationDetailFixture,
+  InvestigationWorkflowReportFixture,
+} from 'sentry/views/investigations/fixtures';
+import {InvestigationFixtureApi} from 'sentry/views/investigations/__stories__/investigationFixtureApi';
+import {InvestigationBootstrapPage} from 'sentry/views/investigations/detail';
+
+The run time starts from `activeSeconds` on the workflow report and counts up while
+`clockRunning` is set. Waiting for input and finished runs keep the last duration.
+
+export function DetailExample(
+  /** @type {{organizationSlug: string, workflowReport: Parameters<typeof InvestigationWorkflowReportFixture>[0]}} */ {
+    organizationSlug,
+    workflowReport,
+  }
+) {
+  return (
+    <InvestigationFixtureApi
+      organizationSlug={organizationSlug}
+      details={[
+        InvestigationDetailFixture({
+          title:
+            'Investigating checkout latency across production services and background workers',
+          blocks: [],
+          workflowReport: InvestigationWorkflowReportFixture(workflowReport),
+        }),
+      ]}
+    >
+      <InvestigationBootstrapPage investigationId="investigation-1" />
+    </InvestigationFixtureApi>
+  );
+}
+
+## Completed
+
+<Storybook.Demo>
+  <DetailExample
+    organizationSlug="storybook-duration-completed"
+    workflowReport={{activeSeconds: 72, clockRunning: false}}
+  />
+</Storybook.Demo>
+
+## Awaiting input
+
+<Storybook.Demo>
+  <DetailExample
+    organizationSlug="storybook-duration-awaiting"
+    workflowReport={{
+      active: true,
+      status: 'awaiting_input',
+      phase: 'investigating',
+      activeSeconds: 59.999,
+      clockRunning: false,
+    }}
+  />
+</Storybook.Demo>

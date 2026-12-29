@@ -91,7 +91,13 @@ export function SnapshotApprovedTag({
       (approvedBy ?? tooltip)
     );
 
-  return title ? <Tooltip title={title}>{tag}</Tooltip> : tag;
+  return title ? (
+    <Tooltip aria-label={t('Snapshot approval')} title={title}>
+      {tag}
+    </Tooltip>
+  ) : (
+    tag
+  );
 }
 
 const OverlappingAvatar = styled(UserAvatar)`

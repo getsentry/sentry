@@ -15,7 +15,7 @@ import {ALL_DATE_TIME_QUERY_KEYS} from 'sentry/components/pageFilters/constants'
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
 import {Version} from 'sentry/components/version';
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
@@ -360,6 +360,7 @@ function FilteredTooltip({
   if (isAppendingTemplate) {
     return (
       <Tooltip
+        aria-label={t('Scrubbed data')}
         title={tct(
           'The log message was entirely filtered by a data scrubbing rule, its template is also been shown to help identify what was filtered. If necessary, you can turn data scrubbing off in your [settings].',
           {
@@ -382,6 +383,7 @@ function FilteredTooltip({
 
   return (
     <Tooltip
+      aria-label={t('Scrubbed data')}
       title={tct(
         "This field contains content scrubbed by our [filters] to protect your users' privacy. If necessary, you can turn this off in your [settings].",
         {
@@ -578,6 +580,7 @@ function AnnotatedAttributeWrapper(props: {
           const remarkType = remark.type;
           const remarkRuleId = remark.ruleId;
           logInfoOnceHasRemarks(
+            // oxlint-disable-next-line react/todo
             fmt`AnnotatedAttributeWrapper: ${props.fieldKey} has remarks, rendering tooltip`,
             {
               organizationId: props.extra.organization.id,
@@ -690,9 +693,9 @@ function TimeStampRenderer(props: LogFieldRendererProps) {
   return <TimestampRenderer {...props} />;
 }
 
-export const LogAttributesRendererMap: Record<
+const logAttributeRenderers: Record<
   OurLogFieldKey,
-  (props: LogFieldRendererProps) => React.ReactNode
+  React.ComponentType<LogFieldRendererProps>
 > = {
   [OurLogKnownFieldKey.TIMESTAMP]: TimeStampRenderer,
   [OurLogKnownFieldKey.INTERNAL_ONLY_INGESTED_AT]: InternalIngestedAtRenderer,
@@ -707,6 +710,21 @@ export const LogAttributesRendererMap: Record<
   [OurLogKnownFieldKey.PAYLOAD_SIZE]: BasicDiscoverRenderer,
   [OurLogKnownFieldKey.REPLAY_ID]: ReplayIDRenderer,
 };
+
+/**
+ * Callers use these as plain functions while they render, so each one returns an element
+ * instead of exposing its component. If a component were called directly, its hooks would
+ * belong to the caller, and the React Compiler could skip the call after their state changed.
+ */
+export const LogAttributesRendererMap: Record<
+  OurLogFieldKey,
+  (props: LogFieldRendererProps) => React.ReactElement
+> = Object.fromEntries(
+  Object.entries(logAttributeRenderers).map(([fieldKey, Renderer]) => [
+    fieldKey,
+    (props: LogFieldRendererProps) => <Renderer {...props} />,
+  ])
+);
 
 const fullFieldToExistingField: Record<OurLogFieldKey, string> = {
   [OurLogKnownFieldKey.TRACE_ID]: 'trace',

@@ -7,6 +7,8 @@ import type {Responsive} from '@sentry/scraps/layout';
 import {rc} from '@sentry/scraps/layout/styles';
 import type {ContentVariant, TextSize, Theme} from '@sentry/scraps/theme';
 
+import type {RenderProps} from '../renderProps';
+
 import {getFontSize, getLineHeight, getTextDecoration} from './styles';
 
 export interface BaseTextProps {
@@ -272,40 +274,26 @@ export const getTextStyles = (p: TextStyleProps) => css`
 export type TextProps<T extends TextPrimitive> = TextAttributes<T> &
   ExclusiveTextEllipsisProps;
 
-export type TextPropsWithRenderFunction<T extends TextPrimitive = 'span'> =
+// Keep the optional tag argument for existing users of this exported type.
+export type TextPropsWithRenderFunction<_T extends TextPrimitive = 'span'> =
   BaseTextProps &
-    ExclusiveTextEllipsisProps & {
-      children: (props: {className: string}) => React.ReactNode | undefined;
-      as?: never;
+    ExclusiveTextEllipsisProps &
+    RenderProps & {
       color?: never;
       dateTime?: never;
       htmlFor?: never;
-      ref?: never;
       size?: Responsive<TextSize>;
-    } & Partial<
-      Record<
-        // HTMLAttributes extends from DOMAttributes which types children as React.ReactNode | undefined.
-        // Therefore, we need to exclude it from the map, or the children will produce a never type.
-        Exclude<
-          keyof React.DetailedHTMLProps<
-            React.HTMLAttributes<HTMLElementTagNameMap[T]>,
-            HTMLElementTagNameMap[T]
-          >,
-          'children'
-        >,
-        never
-      >
-    >;
+    };
 
 export const Text = styled(
-  <T extends TextPrimitive = 'span'>(
-    props: (TextProps<T> | TextPropsWithRenderFunction<T>) & {className?: string}
+  (
+    props: (TextProps<TextPrimitive> | TextPropsWithRenderFunction) & {className?: string}
   ) => {
     if (typeof props.children === 'function') {
       // When using render prop, only pass className to the child function
       return props.children({className: props.className ?? ''});
     }
-    const {children, ...rest} = props as TextProps<T>;
+    const {children, ...rest} = props;
     const Component = props.as || 'span';
     return <Component {...(rest as any)}>{children}</Component>;
   },
@@ -318,12 +306,6 @@ export const Text = styled(
    */
   margin: 0;
   padding: 0;
-
-  /**
-   * This cast is required because styled-components does not preserve the generic signature of the wrapped component.
-   * By default, the generic type parameter <T> is lost, so we use 'as unknown as' to restore the correct typing.
-   * https://github.com/styled-components/styled-components/issues/1803
-   */
-` as unknown as <T extends TextPrimitive = 'span'>(
-  props: TextProps<T> | TextPropsWithRenderFunction<T>
+` as <T extends TextPrimitive = 'span'>(
+  props: TextProps<T> | TextPropsWithRenderFunction
 ) => React.ReactElement;

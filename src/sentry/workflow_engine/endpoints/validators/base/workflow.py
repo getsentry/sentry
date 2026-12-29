@@ -1,8 +1,11 @@
 import builtins
+from collections import Counter
+from functools import cached_property
 from typing import Any, NotRequired, TypedDict, TypeVar
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import router, transaction
+from django.db.models import Exists
 from rest_framework import serializers
 
 from sentry import audit_log
@@ -38,12 +41,17 @@ from sentry.workflow_engine.endpoints.validators.utils import (
 )
 from sentry.workflow_engine.models import (
     Action,
+    DataCondition,
     DataConditionGroup,
     DataConditionGroupAction,
     Workflow,
     WorkflowDataConditionGroup,
 )
-from sentry.workflow_engine.models.data_condition import Condition, get_internal_condition_types
+from sentry.workflow_engine.models.data_condition import (
+    LEGACY_FREQUENCY_TRIGGERS,
+    Condition,
+    get_internal_condition_types,
+)
 from sentry.workflow_engine.registry import workflow_settings_registry
 from sentry.workflow_engine.types import (
     DataConditionHandler,
@@ -59,6 +67,41 @@ ModelType = TypeVar("ModelType", bound=models.Model)
 
 class ActionFilterInput(DataConditionGroupInput):
     actions: list[ActionInput]
+
+
+class WorkflowTriggerValidator(BaseDataConditionGroupValidator):
+    handler_group = DataConditionHandler.Group.WORKFLOW_TRIGGER
+
+    @cached_property
+    def _remaining_frequency_triggers(self) -> Counter[str]:
+        workflow: Workflow | None = self.context.get("workflow")
+        if (
+            workflow is None
+            or workflow.type != WorkflowType.ALERT
+            or not workflow.when_condition_group_id
+            or workflow.organization_id != self.context["organization"].id
+        ):
+            return Counter()
+
+        # A workflow can have multiple legacy mappings. Count each WHEN condition once.
+        issue_rules = workflow.alertruleworkflow_set.filter(rule_id__isnull=False)
+        triggers = DataCondition.objects.filter(
+            Exists(issue_rules),
+            condition_group_id=workflow.when_condition_group_id,
+            type__in=LEGACY_FREQUENCY_TRIGGERS,
+        )
+        return Counter(triggers.values_list("type", flat=True))
+
+    def _validate_handler_group(self, condition_type: str) -> None:
+        # The editor strips IDs and users can edit thresholds. Each stored trigger
+        # permits one incoming trigger of the same type, regardless of comparison.
+        if (
+            condition_type in LEGACY_FREQUENCY_TRIGGERS
+            and self._remaining_frequency_triggers[condition_type]
+        ):
+            self._remaining_frequency_triggers[condition_type] -= 1
+            return
+        super()._validate_handler_group(condition_type)
 
 
 class ActionFilterValidator(BaseDataConditionGroupValidator):
@@ -124,9 +167,8 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         help_text="The name of the environment for the alert to evaluate in",
     )
 
-    triggers = BaseDataConditionGroupValidator(
+    triggers = WorkflowTriggerValidator(
         required=False,
-        handler_group=DataConditionHandler.Group.WORKFLOW_TRIGGER,
         help_text=WORKFLOW_TRIGGERS_HELP_TEXT,
     )
     action_filters = ActionFilterValidator(
@@ -231,8 +273,6 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         return value
 
     def has_seer_activity_trigger(self, triggers: InputData | None) -> bool:
-        from sentry.workflow_engine.models import DataCondition
-
         # If this mutation affects triggers, check the incoming payload for activity triggers...
         if triggers:
             return any(

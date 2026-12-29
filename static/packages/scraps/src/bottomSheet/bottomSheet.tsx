@@ -23,6 +23,7 @@ export type BottomSheetProps = {
   isOpen: boolean;
   /** Called when the sheet asks to close, for example on Escape or a drag down. */
   onOpenChange: (isOpen: boolean) => void;
+  id?: string;
 } & (
   | {'aria-label': string; 'aria-labelledby'?: never}
   | {'aria-labelledby': string; 'aria-label'?: never}
@@ -38,19 +39,27 @@ export function BottomSheetPanel({children, ...props}: StackProps) {
       borderColor="primary"
       radius="xl xl 0 0"
       overflow="hidden"
+      // oxlint-disable-next-line react/todo
       css={css`
         box-sizing: border-box;
         box-shadow: ${theme.shadow.high};
-        padding-bottom: env(safe-area-inset-bottom, 0px);
+        padding: 0 var(--safe-area-right, 0px) env(safe-area-inset-bottom, 0px)
+          var(--safe-area-left, 0px);
       `}
       {...props}
     >
-      <Flex aria-hidden="true" flexShrink={0} justify="center" padding="md">
+      <Flex
+        aria-hidden="true"
+        data-test-id="bottom-sheet-handle"
+        flexShrink={0}
+        justify="center"
+        padding="md"
+      >
         <Container width="32px" height="4px" radius="full" background="tertiary" />
       </Flex>
-      <Container overflow="auto" overscrollBehavior="contain" minHeight="0">
+      <Stack overflow="auto" overscrollBehavior="contain" minHeight="0">
         {children}
-      </Container>
+      </Stack>
     </Stack>
   );
 }
@@ -131,7 +140,7 @@ function SheetOverlay(props: SheetContentProps) {
   );
 }
 
-function SheetContent({children, state, ...label}: SheetContentProps) {
+function SheetContent({children, id, state, ...label}: SheetContentProps) {
   const ref = useRef<HTMLDivElement>(null);
   const underlayRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture>({kind: 'idle'});
@@ -240,6 +249,7 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
       data-test-id="bottom-sheet-underlay"
       position="fixed"
       inset="0"
+      // oxlint-disable-next-line react/todo
       css={css`
         z-index: ${theme.zIndex.modal};
         touch-action: none;
@@ -247,6 +257,7 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
     >
       <MotionSheet
         {...label}
+        id={id}
         modalProps={modalProps}
         ref={ref}
         role="dialog"
@@ -257,6 +268,7 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
         left="0"
         width="100%"
         maxHeight={`min(85dvh, ${height * 0.85}px)`}
+        // oxlint-disable-next-line react/todo
         css={css`
           z-index: ${theme.zIndex.modal};
           outline: none;

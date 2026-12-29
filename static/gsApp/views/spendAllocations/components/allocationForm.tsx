@@ -232,6 +232,7 @@ export function AllocationForm({
         })}
       >
         <Tooltip
+          aria-label={t('Spend allocation')}
           title={
             <div>
               {t('Allocate via Spend')}
@@ -255,6 +256,7 @@ export function AllocationForm({
         </Tooltip>
       </Header>
       <Container
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           margin: -${theme.space['2xl']};
 

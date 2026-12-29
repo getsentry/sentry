@@ -61,7 +61,9 @@ describe('AWS role setup', () => {
       quickCreateUrl('us-east-1')
     );
     expect(screen.getByText(/Tick the box acknowledging/)).toBeInTheDocument();
-    expect(screen.queryByText(/permission to create S3/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/If you download the template instead, uploading it also needs/)
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('button', {name: 'Download template instead'})
     ).toBeInTheDocument();

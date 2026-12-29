@@ -501,20 +501,80 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
 
         assert len(response.data) == 0
 
-    def test_exclude_metric_issue(self) -> None:
+    def test_search_resolve_skips_issues_that_resolve_on_their_own(self) -> None:
         self.login_as(user=self.user)
-
-        self.create_group()
-        self.create_group(type=MetricIssue.type_id)
+        group = self.create_group()
+        skipped = [
+            self.create_group(type=group_type.type_id)
+            for group_type in (MetricIssue, MonitorIncidentType, UptimeDomainCheckFailure)
+        ]
 
         response = self.client.put(
-            f"{self.path}?status=unresolved&query=is:unresolved",
+            f"{self.path}?query=is:unresolved", data={"status": "resolved"}, format="json"
+        )
+        assert response.status_code == 200, response.data
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.RESOLVED
+        for skipped_group in skipped:
+            skipped_group.refresh_from_db()
+            assert skipped_group.status == GroupStatus.UNRESOLVED
+
+        response = self.client.put(
+            f"{self.path}?query=is:unresolved", data={"status": "resolved"}, format="json"
+        )
+        assert response.status_code == 204, response.data
+
+    def test_search_archive_skips_resolved_cron_issue(self) -> None:
+        self.login_as(user=self.user)
+        resolved_error = self.create_group(status=GroupStatus.RESOLVED, substatus=None)
+        open_cron = self.create_group(type=MonitorIncidentType.type_id)
+        resolved_cron = self.create_group(
+            type=MonitorIncidentType.type_id, status=GroupStatus.RESOLVED, substatus=None
+        )
+
+        response = self.client.put(f"{self.path}?query=", data={"status": "ignored"}, format="json")
+        assert response.status_code == 200, response.data
+
+        for group, status in (
+            (resolved_error, GroupStatus.IGNORED),
+            (open_cron, GroupStatus.IGNORED),
+            (resolved_cron, GroupStatus.RESOLVED),
+        ):
+            group.refresh_from_db()
+            assert group.status == status
+
+    def test_search_priority_skips_issues_with_fixed_priority(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group(priority=PriorityLevel.HIGH)
+        metric_group = self.create_group(type=MetricIssue.type_id, priority=PriorityLevel.HIGH)
+
+        response = self.client.put(
+            f"{self.path}?query=is:unresolved", data={"priority": "low"}, format="json"
+        )
+        assert response.status_code == 200, response.data
+
+        group.refresh_from_db()
+        metric_group.refresh_from_db()
+        assert group.priority == PriorityLevel.LOW
+        assert metric_group.priority == PriorityLevel.HIGH
+
+    def test_cannot_resolve_metric_issue_by_id(self) -> None:
+        self.login_as(user=self.user)
+        group = self.create_group()
+        metric_group = self.create_group(type=MetricIssue.type_id)
+
+        response = self.client.put(
+            f"{self.path}?id={group.id}&id={metric_group.id}",
             data={"status": "resolved"},
             format="json",
         )
         assert response.status_code == 400, response.data
         assert response.data["detail"] == "Cannot manually resolve one or more issues."
         assert response.data["code"] == "issue_not_manually_resolvable"
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.UNRESOLVED
 
     def test_cannot_resolve_cron_or_uptime_issue(self) -> None:
         self.login_as(user=self.user)

@@ -1,13 +1,11 @@
 import {createContext, use, useCallback, type ReactElement, type ReactNode} from 'react';
-import {UNSAFE_DataRouterContext, type DataRouter} from 'react-router';
+import {UNSAFE_DataRouterContext, useLocation, type DataRouter} from 'react-router';
 import {
   unstable_createAdapterProvider as createAdapterProvider,
   renderQueryString,
 } from 'nuqs/adapters/custom';
 import type {unstable_AdapterInterface as AdapterInterface} from 'nuqs/adapters/custom';
 import {NuqsTestingAdapter, type OnUrlUpdateFunction} from 'nuqs/adapters/testing';
-
-import {useLocation} from 'sentry/utils/useLocation';
 
 type SentryNuqsTestingAdapterProps = {
   children: ReactNode;

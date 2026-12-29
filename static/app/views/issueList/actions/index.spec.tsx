@@ -4,6 +4,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
+  act,
   render,
   screen,
   userEvent,
@@ -19,7 +20,8 @@ import {
   useStreamGroupColumns,
 } from 'sentry/components/stream/groupColumns';
 import {GroupStore} from 'sentry/stores/groupStore';
-import {IssueCategory, IssueType} from 'sentry/types/group';
+import type {Group} from 'sentry/types/group';
+import {GroupStatus, IssueCategory, IssueType} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';
 import {IssueListActions} from 'sentry/views/issueList/actions';
 import {ISSUE_LIST_COLUMNS} from 'sentry/views/issueList/groupListBody';
@@ -562,6 +564,28 @@ describe('IssueListActions', () => {
       );
     });
 
+    it.each(['An issue in this request has an unfinished merge or unmerge.', undefined])(
+      'shows the merge conflict message or a fallback for detail %s',
+      async detail => {
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/issues/',
+          method: 'PUT',
+          statusCode: 409,
+          body: {detail},
+        });
+        render(<WrappedComponent selectedIds={['1', '2']} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Merge Selected'}));
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Merge 2 selected issues'})
+        );
+
+        expect(
+          await screen.findByText(detail ?? 'Unable to merge events. Please try again.')
+        ).toBeInTheDocument();
+      }
+    );
+
     it('keeps the confirmation and request for multiple selected issues', async () => {
       const merge = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/issues/',
@@ -601,6 +625,136 @@ describe('IssueListActions', () => {
       'true'
     );
   });
+
+  it.each([
+    ['cron', IssueType.MONITOR_CHECK_IN_FAILURE],
+    ['uptime', IssueType.UPTIME_DOMAIN_FAILURE],
+  ])('disables resolve when the selection includes a %s issue', async (_, issueType) => {
+    GroupStore.add([
+      GroupFixture({id: '1'}),
+      GroupFixture({id: '2', issueCategory: IssueCategory.OUTAGE, issueType}),
+    ]);
+    const updateMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/',
+      method: 'PUT',
+    });
+
+    render(<WrappedComponent selectedIds={['1', '2']} />);
+
+    const resolveButton = await screen.findByRole('button', {name: 'Resolve'});
+    expect(resolveButton).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', {name: 'More resolve options'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Archive'})).toBeEnabled();
+
+    act(() => resolveButton.focus());
+    expect(resolveButton).toHaveFocus();
+    expect(
+      await screen.findByText(/Your selection includes issues that resolve on their own/)
+    ).toBeInTheDocument();
+
+    await userEvent.click(resolveButton);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['hides', 'resolved', GroupStatus.RESOLVED, false],
+    ['shows', 'archived', GroupStatus.IGNORED, true],
+  ])(
+    '%s the unresolve option when the selection includes a %s cron issue',
+    async (_, _label, status, isShown) => {
+      GroupStore.add([
+        GroupFixture({
+          id: '1',
+          issueCategory: IssueCategory.OUTAGE,
+          issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+          status,
+        } as Partial<Group>),
+      ]);
+
+      render(<WrappedComponent selectedIds={['1']} />);
+
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'More issue actions'})
+      );
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Delete'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryAllByRole('menuitemradio', {name: 'Set status to: Unresolved'})
+      ).toHaveLength(isShown ? 1 : 0);
+    }
+  );
+
+  it('disables archive when the selection includes a resolved cron issue', async () => {
+    GroupStore.add([
+      GroupFixture({id: '1'}),
+      GroupFixture({
+        id: '2',
+        issueCategory: IssueCategory.OUTAGE,
+        issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+        status: GroupStatus.RESOLVED,
+        statusDetails: {},
+      }),
+    ]);
+
+    render(<WrappedComponent selectedIds={['1', '2']} />);
+
+    const archiveButton = await screen.findByRole('button', {name: 'Archive'});
+    expect(archiveButton).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', {name: 'Archive options'})).toBeDisabled();
+
+    act(() => archiveButton.focus());
+    expect(
+      await screen.findByText(/Your selection includes resolved issues/)
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Resolve', 'Bulk resolve issues', 'resolved', /Issues that resolve on their own/],
+    [
+      'Archive',
+      'Bulk archive issues',
+      'ignored',
+      /Resolved issues that reopen on their own/,
+    ],
+  ])(
+    'enables %s for all matching issues when some are not eligible',
+    async (action, confirmLabel, status, skipMessage) => {
+      GroupStore.add([
+        GroupFixture({id: '1'}),
+        GroupFixture({
+          id: '2',
+          issueCategory: IssueCategory.OUTAGE,
+          issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+          status: GroupStatus.RESOLVED,
+          statusDetails: {},
+        }),
+      ]);
+      const updateMock = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        method: 'PUT',
+      });
+
+      render(<WrappedComponent groupIds={['1', '2']} queryCount={100} />);
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
+      expect(await screen.findByRole('button', {name: action})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+
+      await userEvent.click(screen.getByText(/Select all 100 issues/));
+      await userEvent.click(screen.getByRole('button', {name: action}));
+      const modal = await screen.findByRole('dialog');
+      expect(within(modal).getByText(skipMessage)).toBeInTheDocument();
+      await userEvent.click(within(modal).getByRole('button', {name: confirmLabel}));
+
+      expect(updateMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({data: expect.objectContaining({status})})
+      );
+    }
+  );
 
   it('sets the project ID when My Projects is selected', async () => {
     jest

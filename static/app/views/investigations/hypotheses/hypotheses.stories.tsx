@@ -1,17 +1,13 @@
 import {Fragment} from 'react';
 
 import * as Storybook from 'sentry/stories';
-import {InvestigationFixtureApi} from 'sentry/views/investigations/__stories__/investigationFixtureApi';
 import {
-  InvestigationDetailFixture,
   InvestigationHypothesesFixture,
   InvestigationHypothesisFixture,
-  InvestigationOrchestrationFixture,
   InvestigationVerificationStepFixture,
 } from 'sentry/views/investigations/fixtures';
 
 import {HypothesisList, HypothesisListPlaceholder} from './hypothesisList';
-import {InvestigationHypotheses} from './investigationHypotheses';
 
 export default Storybook.story('Investigations — Hypotheses', story => {
   story('The hypothesis row', () => (
@@ -22,8 +18,8 @@ export default Storybook.story('Investigations — Hypotheses', story => {
         out stay visible next to the one that survived.
       </p>
       <p>
-        The data comes from <code>projection.hypotheses</code> on the orchestration
-        endpoint, and the lifted card is <code>report.primaryHypothesisId</code>.
+        The data comes from <code>workflowReport.hypotheses</code> on the investigation,
+        and the lifted card is <code>workflowReport.primaryHypothesisId</code>.
       </p>
       <p>
         The row is a grid of <code>minmax(260px, 1fr)</code> tracks with{' '}
@@ -43,11 +39,10 @@ export default Storybook.story('Investigations — Hypotheses', story => {
   story('Before the first hypothesis', () => (
     <Fragment>
       <p>
-        There is a real dead window at the start of a run. Intake, broad scan and planning
-        all happen before the agent has written a single hypothesis, and together they
-        cover a good share of a run's opening stretch. Rendering nothing there leaves a
-        blank area under a status block that says work is happening, and then drops the
-        whole row in at once.
+        There is a real dead window at the start of a run. The broad scan happens before
+        the agent has written a single hypothesis, and it covers a good share of a run's
+        opening stretch. Rendering nothing there leaves a blank area under a status block
+        that says work is happening, and then drops the whole row in at once.
       </p>
       <p>
         The placeholder uses the row's own column sizing, so its single card is as wide as
@@ -187,27 +182,6 @@ export default Storybook.story('Investigations — Hypotheses', story => {
             }),
           ]}
         />
-      </Storybook.Demo>
-    </Fragment>
-  ));
-
-  story('Live, against a mocked orchestration API', () => (
-    <Fragment>
-      <p>
-        <code>InvestigationHypotheses</code> reads the projection from{' '}
-        <code>/investigations/$id/orchestration/</code>. Here it is served by{' '}
-        <code>InvestigationFixtureApi</code>, the in-memory fake the other investigations
-        stories use, so this is the real component and the real data flow with only the
-        network swapped out.
-      </p>
-      <Storybook.Demo direction="column" align="stretch" maxHeight="none">
-        <InvestigationFixtureApi
-          organizationSlug="hypotheses-story"
-          details={[InvestigationDetailFixture({id: 'investigation-1', blocks: []})]}
-          orchestration={{'investigation-1': InvestigationOrchestrationFixture()}}
-        >
-          <InvestigationHypotheses investigationId="investigation-1" />
-        </InvestigationFixtureApi>
       </Storybook.Demo>
     </Fragment>
   ));

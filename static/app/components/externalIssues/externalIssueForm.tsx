@@ -384,6 +384,7 @@ export function ExternalIssueForm({
           <Tabs aria-label={t('Issue action')} value={action} onChange={handleClick}>
             {({TabList}) => (
               <TabList
+                // oxlint-disable-next-line react/todo
                 css={(theme: Theme) => css`
                   margin-top: -${theme.space['2xl']};
                 `}

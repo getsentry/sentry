@@ -39,8 +39,8 @@ it.each([
   await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
 
   expect(screen.getByRole('listbox')).toBeInTheDocument();
-  expect(FloatingUI.useFloating).toHaveBeenLastCalledWith(
-    expect.objectContaining({placement})
+  expect(FloatingUI.useFloating).toHaveBeenCalledWith(
+    expect.objectContaining({open: true, placement})
   );
 });
 

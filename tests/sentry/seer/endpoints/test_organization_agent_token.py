@@ -1543,6 +1543,10 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             resource = metadata
         elif name == "repository":
             resource = self.create_repo(project=self.project)
+        elif name == "project_repository":
+            resource = self.create_project_repository(
+                project=self.project, repository=self._resource("repository")
+            )
         elif name == "secondary_member":
             secondary_user = self.create_user()
             resource = self.create_member(
@@ -1714,6 +1718,9 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         if placeholder == "file_id":
             return str(self._resource("release_file").id)
         if placeholder == "repo_id":
+            if endpoint.endpoint_name == "ProjectRepoDetailsEndpoint":
+                # Without a link to remove the endpoint returns a 404.
+                return str(self._resource("project_repository").repository_id)
             return str(self._resource("repository").id)
         if placeholder == "sentry_app_id_or_slug":
             sentry_app = (
@@ -1877,6 +1884,14 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return {"service_span": "permission-matrix-span", "project_id": self.project.id}
         if endpoint.endpoint_name == "OrganizationTraceItemAttributesEndpoint":
             return {"dataset": "spans", "project": [self.project.id]}
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeDetailsEndpoint":
+            # `message` is always listed for logs, so it is found without stored logs.
+            return {
+                "attributeName": "message",
+                "attributeType": "string",
+                "dataset": "logs",
+                "project": [self.project.id],
+            }
         if (
             endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint"
             and isinstance(endpoint, PublicMutationEndpoint)
@@ -1974,6 +1989,9 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             flags["organizations:universal-inbox"] = True
         if endpoint.endpoint_name.startswith("OrganizationNotebook"):
             flags[NOTEBOOKS_FEATURE] = True
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeDetailsEndpoint":
+            flags["organizations:attribute-management"] = True
+            flags["organizations:ourlogs-enabled"] = True
         return flags
 
     def _mint_agent_token(

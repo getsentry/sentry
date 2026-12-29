@@ -14,11 +14,13 @@ from sentry.anomaly_detection.contracts import (
     EpisodeAction,
     ExpectedValue,
     Hour,
+    Level,
     Metric,
     Minute,
     SeriesKey,
     Signal,
     hour_of,
+    level_of,
 )
 from sentry.anomaly_detection.evaluation import count_windows, quality
 from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key
@@ -127,7 +129,7 @@ class MinuteSupport(NamedTuple):
 class FrozenBaseline:
     """Baseline snapshot frozen when an episode opens, used until it closes."""
 
-    level: float
+    level: Level
     sigma: float
     point_count: int
 
@@ -380,7 +382,7 @@ class DeviationTracker:
         )
         if uses_count_windows and state.count_prefix_sums is None:
             state.count_prefix_sums = deque(
-                [WindowPrefixSum(None, 0, 0, 0, 0, 0, 0, None)],
+                [WindowPrefixSum(None, 0, 0, 0, 0, 0, 0, 0, None)],
                 maxlen=max(config.count_window_minutes) + count_windows.LOOKBACK_MINUTES + 1,
             )
         prefix_sums = state.count_prefix_sums if uses_count_windows else None
@@ -473,7 +475,6 @@ class DeviationTracker:
                         state,
                         expectation,
                         config,
-                        self.baseline,
                         config.window_open_max_p,
                         fixed_window_minutes=state.active_window_minutes,
                     )
@@ -484,7 +485,7 @@ class DeviationTracker:
                     state.active_window_minutes is not None or not support.has_min_samples
                 ):
                     recovery_check = count_windows.evaluate_pooled_recovery(
-                        state, expectation, config, self.baseline
+                        state, expectation, config
                     )
                     can_count_recovery = recovery_check.is_measurable
                     blocks_recovery = blocks_recovery or recovery_check.is_still_elevated
@@ -603,8 +604,8 @@ class DeviationTracker:
         )
         if anchor_expectation is None:
             anchor_minute, anchor_expectation = minute, expectation
-        frozen_level = anchor_expectation.expected / self.baseline.shape(
-            key, hour_of(anchor_minute)
+        frozen_level = level_of(
+            anchor_expectation.expected, self.baseline.shape(key, hour_of(anchor_minute))
         )
         if window_hit is not None and window_hit.baseline_level is not None:
             # The window's excess predates the anchor and inflates its baseline; hold the

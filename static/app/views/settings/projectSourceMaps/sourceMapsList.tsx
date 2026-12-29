@@ -236,6 +236,7 @@ function ReactNativeCallOut() {
 
   return (
     <div
+      // oxlint-disable-next-line react/todo
       css={css`
         text-align: left;
         display: grid;

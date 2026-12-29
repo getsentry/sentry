@@ -18,9 +18,7 @@ import {
   InvestigationCommentFixture,
   InvestigationDetailFixture,
   InvestigationListItemFixture,
-  InvestigationOrchestrationFixture,
 } from 'sentry/views/investigations/fixtures';
-import {InvestigationHypotheses} from 'sentry/views/investigations/hypotheses/investigationHypotheses';
 
 import {
   commentStoryAuthors,
@@ -167,40 +165,6 @@ describe('InvestigationFixtureApi', () => {
     expect(addedBlock).toMatchObject({id: 'storybook-query-2-2', position: 2});
     expect(firstDuplicate.id).toBe('fixture-id-collisions-copy');
     expect(secondDuplicate.id).toBe('fixture-id-collisions-copy-2');
-  });
-
-  // These mirror the "Live, against a mocked orchestration API" story. The
-  // stories route is where this UI gets reviewed, so a fixture that no longer
-  // satisfies the component leaves a broken page rather than a failing build —
-  // rendering the story's contents here is what catches that.
-  describe('orchestration', () => {
-    function renderStoryHypotheses(
-      run = InvestigationOrchestrationFixture(),
-      investigationId = 'investigation-1'
-    ) {
-      return render(
-        <InvestigationFixtureApi
-          organizationSlug="hypotheses-story"
-          details={[InvestigationDetailFixture({id: investigationId, blocks: []})]}
-          orchestration={{[investigationId]: run}}
-        >
-          <InvestigationHypotheses investigationId={investigationId} />
-        </InvestigationFixtureApi>,
-        {organization}
-      );
-    }
-
-    it('serves the projection to the hypothesis row', async () => {
-      renderStoryHypotheses();
-      // The panel is up before the projection lands, so wait for the real
-      // cards before opening it.
-      await screen.findAllByTestId('investigation-hypothesis');
-      await userEvent.click(screen.getByRole('button', {name: /Hypotheses/}));
-
-      expect(await screen.findAllByTestId('investigation-hypothesis')).toHaveLength(3);
-      // A settled hypothesis folds its checks behind a toggle.
-      expect(screen.getByRole('button', {name: 'Show 3 steps'})).toBeInTheDocument();
-    });
   });
 
   it('keeps product headings out of the Scraps page index', async () => {

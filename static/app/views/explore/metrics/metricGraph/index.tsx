@@ -264,22 +264,16 @@ function Graph({
   const showEmptyState = isMetricOptionsEmpty && visualize.visible;
   const showEquationPrompt = isEmptyEquation && visualize.visible;
   const showChart = visualize.visible && !isMetricOptionsEmpty && !isEmptyEquation;
-  const samplingWarning = showChart
-    ? getFirstSamplingWarning(
-        visualizes.map(v => v.yAxis),
-        timeseriesResult.data,
-        chartInfo.dataScanned
-      )
-    : null;
-  const {
-    droppedData,
-    annotationCounts,
-    pinnedAnnotations,
-    isAnnotationsLoading,
-    layerControl,
-    onAnnotationClick,
-    showConfidence,
-  } = useChartLayers({
+  // The confidence flag replaces sampling warnings with `LowConfidenceTimeSeriesBadge`
+  const samplingWarning =
+    showChart && !hasExtrapolationConfidenceFooter
+      ? getFirstSamplingWarning(
+          visualizes.map(v => v.yAxis),
+          timeseriesResult.data,
+          chartInfo.dataScanned
+        )
+      : null;
+  const {droppedData, annotations, layerControl, showConfidence} = useChartLayers({
     dataset: DiscoverDatasets.TRACEMETRICS,
     interval,
     plottables,
@@ -348,10 +342,7 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
-              annotationCounts={annotationCounts}
-              pinnedAnnotations={pinnedAnnotations}
-              isAnnotationsLoading={isAnnotationsLoading}
-              onAnnotationClick={onAnnotationClick}
+              annotations={annotations}
               showConfidence={showConfidence}
             />
           ) : undefined

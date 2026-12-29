@@ -81,6 +81,10 @@ import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {
+  canCreateAlerts,
+  getCreateAlertFromViewUrl,
+} from 'sentry/views/alerts/createAlertFromView';
 import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {useGlobalAlerts, type AddAlert} from 'sentry/views/app/globalAlerts';
 import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
@@ -115,9 +119,7 @@ import {
 } from './savedQuery/utils';
 import {Table} from './table';
 import {
-  canCreateAlerts,
   generateTitle,
-  getCreateAlertFromViewUrl,
   handleAddQueryToDashboard,
   SAVED_QUERY_DATASET_TO_WIDGET_TYPE,
 } from './utils';
@@ -782,7 +784,7 @@ class ResultsContent extends Component<Props, State> {
             ) : null}
             <Confirm
               priority="primary"
-              header={t('May lead to thumb twiddling')}
+              title={t('May lead to thumb twiddling')}
               confirmText={t('Do it')}
               cancelText={t('Nevermind')}
               onConfirm={this.handleConfirmed}
@@ -1543,6 +1545,14 @@ export default function ResultsContainer() {
    * exception is if we are showing a prebuilt saved query in which case we want to
    * respect pinned filters.
    */
+
+  // PageFiltersContainer clamps the date range on mount and never raises it, so wait
+  // until the limits are final (e.g. the subscription has loaded). With
+  // skipInitializeUrlParams the clamp only reaches the store, so an early clamp leaves
+  // the picker out of sync with the range the URL queries.
+  if (maxPickableDays.isLoading) {
+    return <LoadingIndicator />;
+  }
 
   return (
     <PageFiltersContainer

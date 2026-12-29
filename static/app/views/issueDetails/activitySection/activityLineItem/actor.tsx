@@ -88,6 +88,7 @@ export function renderActivityLineActor(item: GroupActivity): React.ReactElement
 function UserWithSource({user, source}: {source: ActivitySource; user: User}) {
   return (
     <Tooltip
+      aria-label={t('User details')}
       title={
         <Stack gap="2xs">
           <Text size="sm" bold>

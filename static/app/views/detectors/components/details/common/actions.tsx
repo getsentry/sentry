@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconEdit} from '@sentry/icons/edit';
 
@@ -8,7 +9,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUpdateDetector} from 'sentry/views/detectors/hooks';
 import {useDeleteDetectorMutation} from 'sentry/views/detectors/hooks/useDeleteDetectorMutation';
@@ -78,7 +78,11 @@ export function EditDetectorAction({
     : getManagedBySentryMonitorEditTooltip();
 
   return (
-    <Tooltip title={canEdit ? undefined : permissionTooltipText} disabled={canEdit}>
+    <Tooltip
+      aria-label={t('Monitor permissions')}
+      title={canEdit ? undefined : permissionTooltipText}
+      disabled={canEdit}
+    >
       <LinkButton
         to={`${makeMonitorDetailsPathname(organization.slug, detector.id)}edit/`}
         variant="primary"
@@ -108,6 +112,7 @@ export function DuplicateDetectorAction({detector}: {detector: Detector}) {
 
   return (
     <Tooltip
+      aria-label={t('Monitor permissions')}
       title={canDuplicate ? undefined : getNoPermissionToCreateMonitorsTooltip()}
       disabled={canDuplicate}
     >

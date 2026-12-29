@@ -259,7 +259,6 @@ describe('Subscription > PaymentHistory', () => {
     const organization = OrganizationFixture({
       slug: 'dogz-rule',
       access: ['org:billing'],
-      features: ['invoice-usage-downloads'],
     });
     const subscription = SubscriptionFixture({organization});
     SubscriptionStore.set(organization.slug, subscription);
@@ -291,40 +290,10 @@ describe('Subscription > PaymentHistory', () => {
     expect(window.open).toHaveBeenCalledWith(`${csv}per-project/my-project/`, '_blank');
   });
 
-  it('does not render usage CSV downloads without the feature flag', async () => {
-    const organization = OrganizationFixture({
-      slug: 'dogz-rule',
-      access: ['org:billing'],
-    });
-    const subscription = SubscriptionFixture({organization});
-    SubscriptionStore.set(organization.slug, subscription);
-
-    const csv = 'https://sentry.io/organizations/dogz-rule/billing/contracts/1/export/';
-    MockApiClient.addMockResponse({
-      url: `/customers/${organization.slug}/invoices/`,
-      method: 'GET',
-      body: [
-        InvoiceFixture({
-          isClosed: true,
-          isPaid: true,
-          usageCsvLinks: {csv, csvPerProject: `${csv}per-project/`},
-        }),
-      ],
-    });
-
-    render(<PaymentHistory />, {organization});
-
-    expect(await screen.findByText('Paid')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Download Usage CSV'})
-    ).not.toBeInTheDocument();
-  });
-
   it('does not render usage CSV downloads for other receipts', async () => {
     const organization = OrganizationFixture({
       slug: 'dogz-rule',
       access: ['org:billing'],
-      features: ['invoice-usage-downloads'],
     });
     const subscription = SubscriptionFixture({organization});
     SubscriptionStore.set(organization.slug, subscription);

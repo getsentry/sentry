@@ -26,7 +26,8 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {GroupStore} from 'sentry/stores/groupStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {TeamStore} from 'sentry/stores/teamStore';
-import {GroupStatus} from 'sentry/types/group';
+import type {Group} from 'sentry/types/group';
+import {GroupStatus, IssueCategory, IssueType} from 'sentry/types/group';
 
 import {IssueListBulkCommandPaletteActions} from './issueListBulkCommandPaletteActions';
 import {IssueListCommandPaletteActions} from './issueListCommandPaletteActions';
@@ -232,6 +233,111 @@ describe('IssueListBulkCommandPaletteActions', () => {
     );
   });
 
+  it('hides resolve when only cron issues are visible', async () => {
+    GroupStore.add([
+      GroupFixture({
+        id: '2',
+        issueCategory: IssueCategory.OUTAGE,
+        issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+      }),
+    ]);
+    const treeRef: {current: Array<CollectionTreeNode<CMDKActionData>>} = {current: []};
+
+    render(
+      <CommandPaletteProvider>
+        <IssueSelectionProvider visibleGroupIds={['2']}>
+          <SelectionInitializer />
+          <IssueListBulkCommandPaletteActions
+            groupIds={['2']}
+            sort={IssueSortOptions.DATE}
+            onActionTaken={jest.fn()}
+            query=""
+            queryCount={100}
+            selection={{
+              projects: [1],
+              environments: [],
+              datetime: {start: null, end: null, period: '24h', utc: true},
+            }}
+          />
+        </IssueSelectionProvider>
+        <SlotOutlets />
+        <CommandPaletteTree
+          onTree={tree => {
+            treeRef.current = tree;
+          }}
+        />
+      </CommandPaletteProvider>,
+      {organization}
+    );
+
+    await waitFor(() => {
+      expect(treeRef.current.length).toBeGreaterThan(0);
+    });
+
+    const labels = treeRef.current.flatMap(node =>
+      node.children.map(child => child.display.label)
+    );
+    expect(labels).toContain('Archive');
+    expect(labels).not.toContain('Resolve');
+  });
+
+  it.each([
+    [GroupStatus.UNRESOLVED, ['Assigned to', 'Resolved', 'Archived']],
+    [GroupStatus.RESOLVED, ['Assigned to', 'Resolved', 'Archived']],
+  ])(
+    'limits mark all options when the page includes an %s cron issue',
+    async (status, expectedLabels) => {
+      GroupStore.add([
+        GroupFixture({id: '1'}),
+        GroupFixture({
+          id: '2',
+          issueCategory: IssueCategory.OUTAGE,
+          issueType: IssueType.MONITOR_CHECK_IN_FAILURE,
+          status,
+        } as Partial<Group>),
+      ]);
+      const treeRef: {current: Array<CollectionTreeNode<CMDKActionData>>} = {current: []};
+
+      render(
+        <CommandPaletteProvider>
+          <IssueSelectionProvider visibleGroupIds={['1', '2']}>
+            <IssueListCommandPaletteActions
+              groupIds={['1', '2']}
+              onActionTaken={jest.fn()}
+              onQueryChange={jest.fn()}
+              onSortChange={jest.fn()}
+              query=""
+              queryCount={2}
+              selection={{
+                projects: [1],
+                environments: [],
+                datetime: {start: null, end: null, period: '24h', utc: true},
+              }}
+              sort={IssueSortOptions.DATE}
+            />
+          </IssueSelectionProvider>
+          <SlotOutlets />
+          <CommandPaletteTree
+            onTree={tree => {
+              treeRef.current = tree;
+            }}
+          />
+        </CommandPaletteProvider>,
+        {organization}
+      );
+
+      await waitFor(() => {
+        expect(treeRef.current.length).toBeGreaterThan(0);
+      });
+
+      const markAllLabels = treeRef.current
+        .find(node => node.display.label === 'Issues Feed')
+        ?.children.find(child => child.display.label === 'Mark all issues as')
+        ?.children.map(child => child.display.label);
+      expect(markAllLabels).toEqual(expectedLabels);
+    }
+  );
+
   it('shows a loader when marking all issues as resolved', async () => {
     const treeRef: {current: Array<CollectionTreeNode<CMDKActionData>>} = {current: []};
 
@@ -295,7 +401,7 @@ describe('IssueListBulkCommandPaletteActions', () => {
     expect(toast.loading).not.toHaveBeenCalled();
     expect(
       await screen.findByText(
-        'You are about to resolve all 10 issues matching this search. Are you sure?'
+        'You are about to resolve all 10 issues matching this search. Are you sure? Issues that resolve on their own, like cron and uptime issues, will be skipped.'
       )
     ).toBeInTheDocument();
 

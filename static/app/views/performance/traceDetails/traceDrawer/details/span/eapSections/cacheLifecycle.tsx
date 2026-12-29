@@ -229,6 +229,7 @@ function TimestampText({
     <InfoText
       size="sm"
       variant="muted"
+      aria-label={t('Cache timestamp')}
       title={<DateTime date={timestamp * 1000} precision="second" showTimezone />}
     >
       {children}

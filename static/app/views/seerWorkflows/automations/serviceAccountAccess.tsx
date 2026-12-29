@@ -20,7 +20,9 @@ import {
   type PermissionObj,
 } from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
+import type {PermissionValue} from 'sentry/types/permissions';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
+import {toResourcePermissions} from 'sentry/utils/consolidatedScopes';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {SeerServiceAccountResponse} from 'sentry/views/seerWorkflows/types';
@@ -104,6 +106,8 @@ export const DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES = [
   'team:read',
 ];
 
+export const REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES = ['seer:write'];
+
 const RESOURCE_ORDER = [
   'Event',
   'Alerts',
@@ -123,19 +127,11 @@ export const PERMISSIONS = [
   (a, b) => RESOURCE_ORDER.indexOf(a.resource) - RESOURCE_ORDER.indexOf(b.resource)
 );
 
-/**
- * Choices ascend, so the last one fully granted is the current level
- */
 export function getPermissionLevel(
   permission: PermissionObj,
   scopes: Set<string>
-): string {
-  return (
-    Object.entries(permission.choices).findLast(
-      ([, choice]) =>
-        choice.scopes.length > 0 && choice.scopes.every(scope => scopes.has(scope))
-    )?.[0] ?? 'no-access'
-  );
+): PermissionValue {
+  return toResourcePermissions([...scopes])[permission.resource] ?? 'no-access';
 }
 
 export function ServiceAccountSummary({
@@ -384,10 +380,12 @@ export function ServiceAccountPermissions({
   value,
   disabled,
   onChange,
+  requiredScopes = [],
 }: {
   disabled: boolean;
   onChange: (scopes: string[]) => void;
   value: string[];
+  requiredScopes?: string[];
 }) {
   const organization = useOrganization();
   const grantable = new Set<string>(organization.access);
@@ -410,6 +408,9 @@ export function ServiceAccountPermissions({
           choices.flatMap(([, choice]) => choice.scopes)
         );
         const level = getPermissionLevel(permission, selected);
+        const isRequired = permission.choices[level]?.scopes.some(scope =>
+          requiredScopes.includes(scope)
+        );
         return (
           <Table.Row key={permission.resource}>
             <Table.RowCell>
@@ -425,7 +426,7 @@ export function ServiceAccountPermissions({
                 size="sm"
                 strategy="fixed"
                 position="bottom-end"
-                disabled={disabled}
+                disabled={disabled || isRequired}
                 value={level}
                 options={choices.map(([choiceLevel, choice]) => {
                   const cannotGrant =
@@ -454,6 +455,14 @@ export function ServiceAccountPermissions({
                   <OverlayTrigger.Button
                     {...triggerProps}
                     aria-label={t('%s permission', label)}
+                    icon={isRequired ? <IconLock locked /> : undefined}
+                    // Arrow keys open the menu even when the button is disabled
+                    onKeyDown={isRequired ? undefined : triggerProps.onKeyDown}
+                    tooltipProps={
+                      isRequired
+                        ? {title: t('Automations need this to run investigations.')}
+                        : undefined
+                    }
                   />
                 )}
               />

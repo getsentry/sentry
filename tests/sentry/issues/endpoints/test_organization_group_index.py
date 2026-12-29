@@ -1207,7 +1207,7 @@ class GroupListTest(APITestCase, SnubaTestCase, SearchIssueTestMixin):
         for i in range(6):
             event = self.store_event(
                 data={
-                    "timestamp": before_now(days=i).isoformat(),
+                    "timestamp": (self.min_ago - timedelta(days=i)).isoformat(),
                     "fingerprint": [f"group-{i}"],
                 },
                 project_id=self.project.id,

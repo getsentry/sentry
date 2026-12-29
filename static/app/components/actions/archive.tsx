@@ -46,6 +46,7 @@ interface ArchiveActionProps {
   confirmMessage?: () => React.ReactNode;
   disableArchiveUntilOccurrence?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   isArchived?: boolean;
   shouldConfirm?: boolean;
   size?: 'xs' | 'sm';
@@ -250,6 +251,7 @@ function getArchiveActions({
 export function ArchiveActions({
   size = 'xs',
   disabled,
+  disabledReason,
   disableArchiveUntilOccurrence,
   className,
   shouldConfirm,
@@ -289,18 +291,23 @@ export function ArchiveActions({
       <Button
         size={size}
         className={className}
-        tooltipProps={{
-          delay: 1000,
-          disabled,
-          title: tct(
-            'We’ll nag you with a notification if the issue gets worse. All archived issues can be found in the Archived tab. [docs:Read the docs]',
-            {
-              docs: (
-                <ExternalLink href="https://docs.sentry.io/product/issues/states-triage/#archive" />
-              ),
-            }
-          ),
-        }}
+        tooltipProps={
+          disabledReason
+            ? {title: disabledReason}
+            : {
+                delay: 1000,
+                disabled,
+                'aria-label': t('Archive notifications'),
+                title: tct(
+                  'We’ll nag you with a notification if the issue gets worse. All archived issues can be found in the Archived tab. [docs:Read the docs]',
+                  {
+                    docs: (
+                      <ExternalLink href="https://docs.sentry.io/product/issues/states-triage/#archive" />
+                    ),
+                  }
+                ),
+              }
+        }
         onClick={() => onArchive(ARCHIVE_UNTIL_ESCALATING)}
         disabled={disabled}
       >

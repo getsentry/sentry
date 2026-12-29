@@ -123,17 +123,6 @@ class OrganizationPermission(DemoSafePermission):
 
         return True
 
-    def needs_sso(self, request: Request, organization: Organization | RpcOrganization) -> bool:
-        # XXX(dcramer): this is very similar to the server-rendered views
-        # logic for checking valid SSO
-        if not request.access.requires_sso:
-            return False
-        if not auth.has_completed_sso(request, organization.id):
-            return True
-        if not request.access.sso_is_valid:
-            return True
-        return False
-
     def has_object_permission(
         self,
         request: Request,
@@ -213,6 +202,17 @@ class OrganizationEventPermission(OrganizationPermission):
         "POST": ["event:write", "event:admin"],
         "PUT": ["event:write", "event:admin"],
         "DELETE": ["event:admin"],
+    }
+
+
+class OrganizationMetaPermission(OrganizationPermission):
+    """For endpoints about the organization itself, such as its details and settings."""
+
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "organization_meta:read"],
+        "POST": ["org:write", "org:admin"],
+        "PUT": ["org:write", "org:admin"],
+        "DELETE": ["org:admin"],
     }
 
 

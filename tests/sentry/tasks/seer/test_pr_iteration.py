@@ -73,9 +73,12 @@ from sentry.seer.autofix.pr_iteration.pause import (
 from sentry.seer.autofix.pr_iteration.queue import (
     QueuedAutofixFeedback,
     enqueue_autofix_feedback,
+    peek_queued_and_in_flight_autofix_feedback,
     peek_queued_autofix_feedback,
+    pop_queued_autofix_feedback,
 )
 from sentry.seer.autofix.pr_iteration.run_markers import record_run_extras
+from sentry.seer.autofix.pr_iteration.ui_state import get_pr_iteration_state_fields
 from sentry.seer.models import SeerApiError, SeerPermissionError
 from sentry.seer.models.run import (
     SeerAgentRun,
@@ -1723,6 +1726,12 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         )
 
     def _enqueue_ui_feedback(self, text: str) -> None:
+        self._enqueue_feedback(
+            Feedback(source=UserUIFeedbackSource(user_id=1, user_feedback=text)),
+            AutofixReferrer.WEB,
+        )
+
+    def _enqueue_feedback(self, feedback: Feedback, referrer: AutofixReferrer) -> None:
         enqueue_autofix_feedback(
             log_ctx=PrIterationLogContext.for_run(
                 MagicMock(),
@@ -1734,8 +1743,8 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
             run_id=67890,
             organization_id=self.organization.id,
             group_id=self.group.id,
-            feedback=Feedback(source=UserUIFeedbackSource(user_id=1, user_feedback=text)),
-            referrer=AutofixReferrer.WEB,
+            feedback=feedback,
+            referrer=referrer,
             run_state=self._state(),
         )
 
@@ -1768,6 +1777,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
 
         # The batch is dropped and the run stops iterating.
         assert peek_queued_autofix_feedback(67890) == []
+        assert peek_queued_and_in_flight_autofix_feedback(67890)[1] == []
         assert (
             get_pause_reason(run_id=67890, organization_id=self.organization.id)
             == PauseReason.DRAIN_FAILED
@@ -1783,6 +1793,21 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         assert error_call.args[0] == "autofix.pr_iteration.consume_feedback.failed"
         assert error_call.kwargs["exc_info"] is True
 
+    @patch(f"{TASK_PATH}.trigger_autofix_agent", side_effect=SeerApiError("boom", 500))
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_an_unexpected_trigger_failure_on_a_legacy_run_drops_the_batch(
+        self,
+        mock_fetch: MagicMock,
+        _mock_trigger: MagicMock,
+    ) -> None:
+        mock_fetch.return_value = self._state()
+        self._enqueue_ui_feedback("fix it")
+
+        with pytest.raises(SeerApiError):
+            self._call()
+
+        assert peek_queued_and_in_flight_autofix_feedback(67890) == ([], [])
+
     @patch(f"{TASK_PATH}.trigger_autofix_agent", side_effect=PrIterationNoPullRequestException())
     @patch(f"{TASK_PATH}.fetch_run_status")
     def test_a_trigger_that_cannot_succeed_drops_the_batch(
@@ -1796,6 +1821,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self._call()
 
         assert peek_queued_autofix_feedback(67890) == []
+        assert peek_queued_and_in_flight_autofix_feedback(67890)[1] == []
 
     @patch(f"{TASK_PATH}.trigger_autofix_agent", side_effect=SeerOutOfCreditsException())
     @patch(f"{TASK_PATH}.fetch_run_status")
@@ -1813,6 +1839,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self._call()
 
         assert [item.feedback.text for item in peek_queued_autofix_feedback(67890)] == ["fix it"]
+        assert peek_queued_and_in_flight_autofix_feedback(67890)[1] == []
         assert get_out_of_credits(
             run_id=67890, organization_id=self.organization.id
         ) == OutOfCreditsMarker(stranded_action=None)
@@ -1926,6 +1953,76 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
 
         assert mock_trigger.call_count == 2
         assert get_out_of_credits(run_id=67890, organization_id=self.organization.id) is None
+
+    @patch(f"{TASK_PATH}.trigger_autofix_agent")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_queued_feedback_stays_visible_until_seer_has_it(
+        self, mock_fetch: MagicMock, mock_trigger: MagicMock
+    ) -> None:
+        mock_fetch.return_value = self._state()
+        self._enqueue_ui_feedback("fix it")
+        feedback = peek_queued_autofix_feedback(67890)[0].feedback
+
+        def queued_texts(state: SeerRunState) -> list[str]:
+            fields = get_pr_iteration_state_fields(self.organization, state, None)
+            return [item["text"] for item in fields["queued_feedback"]]
+
+        seen_during_trigger: list[str] = []
+
+        def poll_during_trigger(**kwargs: Any) -> None:
+            seen_during_trigger.extend(queued_texts(self._state()))
+
+        mock_trigger.side_effect = poll_during_trigger
+
+        self._call()
+
+        assert seen_during_trigger == ["fix it"]
+        block = MemoryBlock(
+            id="iter0",
+            message=Message(
+                role="assistant", metadata={"feedback": serialize_feedback([feedback])}
+            ),
+            timestamp="2024-01-01T00:00:00Z",
+        )
+        assert queued_texts(self._state(blocks=[block])) == []
+
+    @patch(f"{TASK_PATH}.trigger_autofix_agent")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_dropped_feedback_is_not_left_in_flight(
+        self, mock_fetch: MagicMock, mock_trigger: MagicMock
+    ) -> None:
+        # The run has no PR head, so the check suite is dropped as stale.
+        mock_fetch.return_value = self._state()
+        self._enqueue_feedback(self._check_suite_feedback(), AutofixReferrer.GITHUB_PR_COMMENT)
+        self._enqueue_ui_feedback("fix it")
+
+        self._call()
+
+        assert mock_trigger.call_count == 1
+        assert [
+            item.feedback.source.type
+            for item in peek_queued_and_in_flight_autofix_feedback(67890)[1]
+        ] == ["user-ui"]
+
+    def test_a_check_suite_rerun_stays_visible_while_seer_has_the_earlier_attempt(self) -> None:
+        first_attempt = self._check_suite_feedback(updated_at="2024-01-01T00:00:00Z")
+        rerun = self._check_suite_feedback(updated_at="2024-01-02T00:00:00Z")
+        self._enqueue_feedback(rerun, AutofixReferrer.GITHUB_PR_COMMENT)
+        pop_queued_autofix_feedback(67890)
+        block = MemoryBlock(
+            id="iter0",
+            message=Message(
+                role="assistant", metadata={"feedback": serialize_feedback([first_attempt])}
+            ),
+            timestamp="2024-01-01T00:00:00Z",
+        )
+
+        fields = get_pr_iteration_state_fields(self.organization, self._state(blocks=[block]), None)
+
+        assert [
+            item["source"]["event"]["check_suite"]["updated_at"]
+            for item in fields["queued_feedback"]
+        ] == ["2024-01-02T00:00:00Z"]
 
     @patch(f"{TASK_PATH}.trigger_autofix_agent")
     @patch(f"{TASK_PATH}.fetch_run_status")

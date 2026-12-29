@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 
 from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
@@ -11,15 +12,22 @@ from sentry.snuba.referrer import Referrer
 from sentry.utils.dates import epoch
 from sentry.utils.snuba import raw_snql_query
 
+logger = logging.getLogger(__name__)
+
 
 def samples_on_destination(
-    project: Project, destination_id: int, samples: list[dict[str, str]], *, referrer: Referrer
+    project: Project,
+    destination_id: int,
+    samples: list[dict[str, str]],
+    *,
+    operation_id: int,
+    referrer: Referrer,
 ) -> bool:
     event_ids = sorted(sample["event_id"] for sample in samples)
     days = sorted(
         {datetime.fromisoformat(sample["event_day"]).replace(tzinfo=UTC) for sample in samples}
     )
-    found = _count_event_matches(
+    found = _matching_event_ids(
         project,
         destination_id,
         [
@@ -30,7 +38,21 @@ def samples_on_destination(
         distinct=True,
         referrer=referrer,
     )
-    return found == len(event_ids)
+    if len(found) == len(event_ids):
+        return True
+
+    is_merge = referrer == Referrer.ISSUES_MERGE_COMPLETION
+    logger.info(
+        "issue_merge.samples_missing" if is_merge else "issue_unmerge.samples_missing",
+        extra={
+            "kind": "merge" if is_merge else "unmerge",
+            "project_id": project.id,
+            "operation_id": operation_id,
+            "destination_group_id": destination_id,
+            "missing_event_ids": sorted(set(event_ids).difference(found)),
+        },
+    )
+    return False
 
 
 def unmerge_source_has_events(
@@ -38,7 +60,7 @@ def unmerge_source_has_events(
 ) -> bool:
     """Check for any selected event still on the source that the historical move should include."""
     return bool(
-        _count_event_matches(
+        _matching_event_ids(
             project,
             source_id,
             [
@@ -51,7 +73,7 @@ def unmerge_source_has_events(
     )
 
 
-def _count_event_matches(
+def _matching_event_ids(
     project: Project,
     group_id: int,
     conditions: list[Condition],
@@ -59,7 +81,7 @@ def _count_event_matches(
     limit: int,
     referrer: Referrer,
     distinct: bool = False,
-) -> int:
+) -> list[str]:
     now = datetime.now(UTC)
     retention_days = quotas.backend.get_event_retention(organization=project.organization)
     start = now - timedelta(days=retention_days) if retention_days else epoch
@@ -85,4 +107,4 @@ def _count_event_matches(
         tenant_ids={"organization_id": project.organization_id},
     )
     result = raw_snql_query(request, referrer=referrer, query_source=QuerySource.SENTRY_BACKEND)
-    return len(result["data"])
+    return [row["event_id"].replace("-", "") for row in result["data"]]

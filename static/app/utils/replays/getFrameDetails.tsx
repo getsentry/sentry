@@ -580,6 +580,7 @@ function WebVitalTitle({frame}: {frame: WebVitalFrame}) {
         : t('Web Vital: ') + toTitleCase(explodeSlug(frame.description))}
       <InfoTip
         size="xs"
+        aria-label={t('Web vitals')}
         title={
           <Fragment>
             {vitalDefinition()}

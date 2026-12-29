@@ -19,7 +19,12 @@ from sentry.anomaly_detection.detector import (
     AnomalyDetectionDetectorHandler,
     MinuteDecisions,
 )
-from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
+from sentry.anomaly_detection.evaluation.organization import (
+    AnomalyDecision,
+    AnomalyEvidence,
+    Checkpoint,
+    EvaluatorState,
+)
 from sentry.seer.sentry_data_models import GcpSaImpersonationConnectionData
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
@@ -38,7 +43,7 @@ from sentry.workflow_engine.types import (
     DetectorType,
     WorkflowEngineAPIOperation,
 )
-from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
+from tests.sentry.anomaly_detection.test_helpers import NoFootprints, anomaly_decision
 
 MINUTE = utc_minute(2025, 1, 1, 12)
 
@@ -54,6 +59,42 @@ EVIDENCE: AnomalyEvidence = {
     "metric": Metric.COUNT,
     "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
 }
+
+
+def test_prepare_window_keeps_last_decision_and_reconciles_every_selected_project() -> None:
+    active = Detector(id=1, project_id=20)
+    idle = Detector(id=2, project_id=10)
+    last_minute = MINUTE + timedelta(minutes=1)
+    earlier = anomaly_decision(20, MINUTE)
+    superseded = anomaly_decision(20, last_minute, is_resolved=True)
+    final = anomaly_decision(20, last_minute, urgency=Urgency.HIGH)
+    disabled = anomaly_decision(30, MINUTE, is_resolved=True)
+    checkpoint = Checkpoint(
+        series={}, shapes={}, state=EvaluatorState(published={final.group_key: final})
+    )
+
+    with patch(
+        "sentry.anomaly_detection.detector.advance_org",
+        return_value=([superseded, disabled, earlier, final], checkpoint),
+    ):
+        packets, _ = AnomalyDetectionDetectorHandler.prepare_window(
+            detectors={20: active, 10: idle},
+            rows=[],
+            shapes={},
+            start=MINUTE,
+            end=last_minute + timedelta(minutes=1),
+            footprints=NoFootprints(),
+        )
+
+    assert [(detector, packet.source_id, packet.packet) for detector, packet in packets] == [
+        (active, "1", MinuteDecisions(MINUTE, {earlier.group_key: earlier}, None)),
+        (idle, "2", MinuteDecisions(last_minute, {}, frozenset())),
+        (
+            active,
+            "1",
+            MinuteDecisions(last_minute, {final.group_key: final}, frozenset({final.group_key})),
+        ),
+    ]
 
 
 @cell_silo_test

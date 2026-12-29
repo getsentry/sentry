@@ -66,6 +66,7 @@ class SentryAppInstallationTokenManager(BaseManager["SentryAppInstallationToken"
 @control_silo_model
 class SentryAppInstallationToken(ControlOutboxProducingModel):
     __relocation_scope__ = RelocationScope.Excluded
+    default_flush = True
 
     api_token = FlexibleForeignKey("sentry.ApiToken")
     sentry_app_installation = FlexibleForeignKey("sentry.SentryAppInstallation")

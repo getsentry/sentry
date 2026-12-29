@@ -6,7 +6,7 @@ import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -118,7 +118,7 @@ export function DashboardActionBar({
               variant="primary"
               data-test-id="dashboard-commit"
               disabled={hasReachedDashboardLimit || isLoading}
-              tooltipProps={{title: limitMessage}}
+              tooltipProps={{'aria-label': t('Dashboard limit'), title: limitMessage}}
             >
               {t('Save and Finish')}
             </Button>
@@ -188,9 +188,7 @@ function AddWidgetDropdown({
   ];
   const tooltip = hasEditAccess
     ? widgetLimitReached
-      ? tct('Max widgets ([maxWidgets]) per dashboard reached.', {
-          maxWidgets: MAX_WIDGETS,
-        })
+      ? t('Max widgets (%s) per dashboard reached.', MAX_WIDGETS)
       : null
     : t('You do not have permission to edit this dashboard');
 

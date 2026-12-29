@@ -1,4 +1,5 @@
 import {useCallback, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import type {LineSeriesOption, TooltipComponentFormatterCallbackParams} from 'echarts';
 import moment from 'moment-timezone';
@@ -18,7 +19,6 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {EChartClickHandler} from 'sentry/types/echarts';
 import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import type {BuildDetailsApiResponse} from 'sentry/views/preprod/types/buildDetailsTypes';
 import {
   getMainArtifactSizeMetric,

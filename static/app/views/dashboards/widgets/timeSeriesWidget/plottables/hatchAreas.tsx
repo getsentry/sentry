@@ -1,5 +1,7 @@
 import type {CustomSeriesOption, CustomSeriesRenderItem} from 'echarts';
 
+import type {Theme} from '@sentry/scraps/theme';
+
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
@@ -42,6 +44,25 @@ type HatchAreasPlottingOptions = {
    */
   bounds?: TimeRange;
 };
+
+/**
+ * Colors of the columns that mark low confidence data. Muted graphics stand
+ * out over the dark theme's column, so the column there sits a step lighter
+ * and the lines a step above it
+ */
+export function lowConfidenceAreaColors(
+  theme: Theme
+): Pick<HatchAreasConfig, 'color' | 'fillColor'> {
+  return theme.type === 'dark'
+    ? {
+        color: theme.tokens.background.primary,
+        fillColor: theme.tokens.background.secondary,
+      }
+    : {
+        color: theme.tokens.graphics.neutral.muted,
+        fillColor: theme.tokens.background.tertiary,
+      };
+}
 
 /**
  * Hatched columns that span the full height of the plot over stretches of

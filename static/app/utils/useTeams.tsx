@@ -199,7 +199,6 @@ export function useTeams({limit}: Options = {}) {
       } catch (err) {
         Sentry.logger.error('Failed to search teams', getErrorLogAttributes(err));
 
-        // oxlint-disable-next-line react/invariant
         setState(prev => ({...prev, fetching: false, fetchError: err as RequestError}));
       }
     },

@@ -495,7 +495,7 @@ export function PlanFeatures({
         return (
           <Container padding="xl" key={planId}>
             <Tooltip
-              title={tct('Starting at [priceDiffs] more on [planName]', {
+              title={t('Starting at %(priceDiffs)s more on %(planName)s', {
                 priceDiffs: oxfordizeArray(
                   Object.entries(priceDiffs).map(([category, diff]) => {
                     const formattedDiff = displayUnitPrice({cents: diff});

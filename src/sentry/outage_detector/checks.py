@@ -33,6 +33,8 @@ CHECK_OK = CheckResult(CheckStatus.OK)
 class CheckContext:
     readiness: Readiness
     active_orgs: int
+    # Active orgs left once excluded chronic orgs are taken out.
+    scored_active_orgs: int
     # Median active orgs over the dependency's recent windows, or None if there's no history.
     recent_active_orgs: float | None
 
@@ -52,7 +54,8 @@ class MinActiveOrgs:
         # A big outage can wipe out most orgs' calls, so let these windows open one anyway. The
         # suspect rule's org minimums decide if it does.
         active, recent = ctx.active_orgs, ctx.recent_active_orgs
-        if active == 0:
+        # A window with only excluded orgs has nothing to score.
+        if active == 0 or ctx.scored_active_orgs == 0:
             return CheckResult(CheckStatus.OPEN_ONLY, "no active orgs")
         if recent is not None and active < recent / 2:
             return CheckResult(CheckStatus.OPEN_ONLY, f"{active} active orgs, usually {recent:.0f}")

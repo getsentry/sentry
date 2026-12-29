@@ -185,7 +185,7 @@ export function ActivitySection({
       onCommentDelete={handleDelete}
       onCommentUpdate={handleUpdate}
     >
-      <MoreActivityRow>
+      <Grid position="relative" columns="22px minmax(0, 1fr)" gap="0 md" align="center">
         <MoreActivityIcon>
           <RotatedEllipsisIcon direction="up" />
         </MoreActivityIcon>
@@ -205,7 +205,7 @@ export function ActivitySection({
               : t('Expand')}
           </LinkButton>
         </Container>
-      </MoreActivityRow>
+      </Grid>
     </ActivityFeed>
   );
 
@@ -254,14 +254,6 @@ const RotatedEllipsisIcon = styled(IconEllipsis)`
   position: relative;
   left: 1px;
   transform: rotate(90deg) translate(1px, 1px);
-`;
-
-const MoreActivityRow = styled('div')`
-  position: relative;
-  display: grid;
-  align-items: center;
-  grid-template-columns: 22px minmax(0, 1fr);
-  grid-column-gap: ${p => p.theme.space.md};
 `;
 
 const MoreActivityIcon = styled('div')`

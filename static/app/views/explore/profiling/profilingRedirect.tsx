@@ -1,5 +1,6 @@
+import {useLocation} from 'react-router';
+
 import {Redirect} from 'sentry/components/redirect';
-import {useLocation} from 'sentry/utils/useLocation';
 
 export default function ProfilingRedirect() {
   const location = useLocation();
