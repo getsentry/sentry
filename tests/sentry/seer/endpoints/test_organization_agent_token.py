@@ -663,14 +663,10 @@ NON_PERSON_AUTHENTICATIONS = frozenset(
         *SERVICE_ACCOUNT_AUTHENTICATIONS,
     }
 )
-# Org auth tokens can only be managed without a token (a session, or a viewer context,
-# which carries no token either) or by an OAuth application token with `org:tokens`. Every
-# other matrix credential must be denied.
+# Org auth tokens can only be managed from a browser session or by an OAuth application
+# token with `org:tokens`. Every other matrix credential must be denied.
 SESSION_OR_OAUTH_APP_ONLY_ENDPOINTS = frozenset(
     {"OrganizationAuthTokenDetailsEndpoint", "OrganizationAuthTokensEndpoint"}
-)
-TOKENLESS_AUTHENTICATIONS = frozenset(
-    {MatrixAuthentication.SESSION, MatrixAuthentication.VIEWER_CONTEXT}
 )
 
 
@@ -2884,7 +2880,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             and authentication in NON_PERSON_AUTHENTICATIONS
         ) or (
             endpoint.endpoint_name in SESSION_OR_OAUTH_APP_ONLY_ENDPOINTS
-            and authentication not in TOKENLESS_AUTHENTICATIONS
+            and authentication is not MatrixAuthentication.SESSION
         ):
             assert response.status_code in {401, 403}, (
                 endpoint.path_template,
@@ -3078,7 +3074,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             assert baseline.status_code == outer_status, baseline.content
         if (
             endpoint.endpoint_name in SESSION_OR_OAUTH_APP_ONLY_ENDPOINTS
-            and authentication not in TOKENLESS_AUTHENTICATIONS
+            and authentication is not MatrixAuthentication.SESSION
         ):
             assert response.status_code in {401, 403}, (
                 endpoint.path_template,
