@@ -171,7 +171,7 @@ class BreachedMetricWorkflowTestCase(OccurrenceTestMixin, TestCase):
 
 @with_feature("organizations:seer-automations")
 class BreachedMetricWorkflowAdmissionTest(BreachedMetricWorkflowTestCase):
-    def test_creates_config_without_projects_preserving_environment_filter(self) -> None:
+    def test_creates_config_without_projects_in_its_environment(self) -> None:
         workflow = create_metric_workflow(
             self.organization.id, environments=["production"], service_account_grant=GRANT
         )
@@ -179,8 +179,9 @@ class BreachedMetricWorkflowAdmissionTest(BreachedMetricWorkflowTestCase):
         config = workflow.get_config()
         assert config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
         assert config.enabled is False
-        assert config.filters == {"all_projects": False, "environments": ["production"]}
+        assert config.filters == {"all_projects": False, "environments": []}
         assert config.backing_workflow is not None
+        assert config.backing_workflow.environment_id == self.environment.id
         assert not config.backing_workflow.detectorworkflow_set.exists()
         assert workflow.get_project_ids() == []
 
@@ -342,7 +343,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         self.config.update(backing_workflow=self.workflow)
 
     def test_matching_breach_runs_once_and_preserves_original_trigger(self) -> None:
-        self.config.update(filters={"all_projects": True, "environments": ["production"]})
+        self.workflow.update(environment=self.environment)
         event = self.breach_event(detector_id=self.detector.id)
         with (
             mock.patch("sentry.seer.workflows.actions.metrics.incr") as incr,
@@ -515,19 +516,13 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
     def test_wfe_action_ignores_environment_mismatch_without_history(
         self, admission: mock.MagicMock
     ) -> None:
-        self.config.update(filters={"all_projects": True, "environments": ["staging"]})
+        self.workflow.update(environment=self.create_environment(name="staging"))
 
-        with mock.patch("sentry.seer.workflows.actions.metrics.incr") as incr:
-            self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
 
         assert not SeerWorkflowRun.objects.exists()
         assert not SeerWorkflowRunExecution.objects.exists()
         admission.assert_not_called()
-        incr.assert_any_call(
-            "seer.workflow.trigger",
-            tags={"outcome": "ignored", "reason": "out_of_scope", "deduplicated": "false"},
-            sample_rate=1.0,
-        )
 
     def test_rejected_breach_is_not_readmitted_after_quota_recovers(self) -> None:
         event = self.breach_event(detector_id=self.detector.id)
@@ -1022,7 +1017,6 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
         workflow = create_metric_workflow(
             self.organization.id,
             enabled=True,
-            environments=["production"],
             monitor_ids=self.monitor_ids,
             name="Latency breaches",
             service_account_grant=GRANT,
@@ -1030,7 +1024,7 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
 
         config = workflow.get_config()
         assert config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
-        assert config.filters == {"all_projects": False, "environments": ["production"]}
+        assert config.filters == {"all_projects": False, "environments": []}
         assert config.version == 1
         assert config.backing_workflow is not None
         assert config.backing_workflow.enabled is True

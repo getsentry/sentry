@@ -546,7 +546,11 @@ class MetricCreateSerializer(WorkflowConfigCreateSerializer):
         child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
     )
     environments = serializers.ListField(
-        child=serializers.CharField(max_length=64), default=list, allow_empty=True
+        child=serializers.CharField(max_length=64),
+        default=list,
+        allow_empty=True,
+        max_length=1,
+        help_text="The environment to run in, at most one. `[]` means all environments.",
     )
 
     def scope_project_ids(self, organization: Organization) -> list[int]:
@@ -632,9 +636,12 @@ class MetricUpdateSerializer(WorkflowConfigUpdateSerializer):
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
     )
-    # [] selects all environments.
     environments = serializers.ListField(
-        child=serializers.CharField(max_length=64), required=False, allow_empty=True
+        child=serializers.CharField(max_length=64),
+        required=False,
+        allow_empty=True,
+        max_length=1,
+        help_text="The environment to run in, at most one. `[]` means all environments.",
     )
 
     def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:

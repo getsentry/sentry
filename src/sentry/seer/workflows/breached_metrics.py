@@ -164,7 +164,6 @@ class MetricAlertDefinition(IssueTriggeredDefinition[MetricBreachInputs]):
             group.organization.id,
             config_id,
             project_id=group.project_id,
-            environment=inputs.environment,
             trigger_key=f"issue_created:{group.id}",
             inputs=inputs,
         )

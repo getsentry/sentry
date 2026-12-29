@@ -306,10 +306,10 @@ class SeerWorkflow:
             .order_by("-date_added", "-id")
         )
 
-    def matches_scope(self, project_id: int, environment: str | None) -> bool:
+    def matches_scope(self, project_id: int) -> bool:
         """Check the automation's scope before recording an admission decision."""
         config = self.get_config()
-        return get_definition(config.strategy).covers(config, project_id, environment)
+        return get_definition(config.strategy).covers(config, project_id)
 
     def get_project_ids(self) -> list[int]:
         """Return active project IDs in this workflow's scope, in ascending order."""

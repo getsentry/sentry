@@ -496,37 +496,35 @@ class SeerWorkflowScopeTest(TestCase):
         Factories.create_seer_workflow_config_project(config, selected)
         workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
 
-        assert workflow.matches_scope(selected.id, None) is True
+        assert workflow.matches_scope(selected.id) is True
         later = self.create_project(organization=self.organization)
-        assert workflow.matches_scope(later.id, None) is False
+        assert workflow.matches_scope(later.id) is False
         other = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
         with other.update_config() as update:
             update.set_scope(AllProjects())
         assert workflow.filters.all_projects is True
-        assert workflow.matches_scope(later.id, None) is True
+        assert workflow.matches_scope(later.id) is True
         foreign = self.create_project(organization=self.create_organization())
-        assert workflow.matches_scope(foreign.id, None) is False
+        assert workflow.matches_scope(foreign.id) is False
 
         selected.update(status=ObjectStatus.PENDING_DELETION)
-        assert workflow.matches_scope(selected.id, None) is False
+        assert workflow.matches_scope(selected.id) is False
 
-    def test_scope_requires_enabled_config_and_matching_environment(self) -> None:
+    def test_scope_requires_enabled_config(self) -> None:
         config = Factories.create_seer_workflow_config(
             self.organization,
             strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             enabled=True,
-            filters={"all_projects": True, "environments": ["production"]},
+            filters={"all_projects": True},
         )
 
         workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
-        assert workflow.matches_scope(self.project.id, "production") is True
-        assert workflow.matches_scope(self.project.id, "staging") is False
-        assert workflow.matches_scope(self.project.id, None) is False
+        assert workflow.matches_scope(self.project.id) is True
 
         assert config.backing_workflow is not None
         config.backing_workflow.update(enabled=False)
 
-        assert workflow.matches_scope(self.project.id, "production") is False
+        assert workflow.matches_scope(self.project.id) is False
 
     def test_reads_fresh_config_without_changing_previous_results(self) -> None:
         config = Factories.create_seer_workflow_config(

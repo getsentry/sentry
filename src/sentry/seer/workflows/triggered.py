@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field
 from sentry import features
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ObjectStatus
 from sentry.models.activity import Activity
-from sentry.models.environment import Environment
 from sentry.models.group import Group
 from sentry.models.project import Project
 from sentry.seer.models.workflow import (
@@ -197,30 +196,6 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             config.filters = config.filters | filters.dict()
             update.mark("filters")
 
-    def environments(self, config: SeerWorkflowConfig) -> list[str]:
-        workflow = config.backing_workflow
-        if workflow is None or workflow.environment_id is None:
-            return []
-        return [Environment.objects.get_from_cache(id=workflow.environment_id).name]
-
-    def set_environments(self, update: ConfigUpdate, environments: Sequence[str]) -> None:
-        """Workflow engine only fires a workflow for events in its environment."""
-        workflow = update.config.backing_workflow
-        if workflow is None:
-            raise WorkflowUpdateError("The automation's workflow was deleted.")
-        environment = None
-        if environments:
-            (name,) = environments
-            try:
-                environment = Environment.objects.get(
-                    organization_id=update.config.organization_id, name=name
-                )
-            except Environment.DoesNotExist:
-                raise WorkflowUpdateError("Environment is not part of this organization")
-        if workflow.environment_id != (environment.id if environment else None):
-            workflow.environment = environment
-            update.mark_workflow("environment")
-
     def fired_trigger(self, event_data: WorkflowEventData) -> IssueTrigger | None:
         """Which trigger happened; workflow engine only says that one of the conditions passed."""
         event = event_data.event
@@ -246,9 +221,9 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         if trigger is None:
             return IgnoredRun("unsupported_trigger")
         elif isinstance(event, GroupEvent):
-            source, environment = EventSource(event_id=event.event_id), event.get_tag("environment")
+            source = EventSource(event_id=event.event_id)
         elif isinstance(event, Activity):
-            source, environment = ActivitySource(activity_id=event.id), None
+            source = ActivitySource(activity_id=event.id)
         else:
             return IgnoredRun("unsupported_trigger")
         inputs = IssueTriggerInputs(
@@ -264,7 +239,6 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             group.organization.id,
             config_id,
             project_id=group.project_id,
-            environment=environment,
             trigger_key=inputs.trigger_key,
             inputs=inputs,
         )

@@ -1308,7 +1308,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug, workflow.config_id, method="put", enabled=True
         )
         assert response.data["enabled"] is True
-        assert workflow.matches_scope(self.project.id, None)
+        assert workflow.matches_scope(self.project.id)
         assert backing_workflow.get().enabled
         version = response.data["version"]
 
@@ -1321,7 +1321,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug, workflow.config_id, method="put", enabled=False
         )
         assert response.data["enabled"] is False
-        assert not workflow.matches_scope(self.project.id, None)
+        assert not workflow.matches_scope(self.project.id)
         assert response.data["monitorIds"] == [monitor.id]
         assert not backing_workflow.get().enabled
 
