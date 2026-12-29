@@ -1,0 +1,96 @@
+# Throwaway benchmark, not for merge: action-setup-venv against setup-uv's cache.
+name: bench uv cache
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/bench-uv-cache.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SENTRY_SKIP_SERVICE_VALIDATION: '1'
+
+jobs:
+  # Fills every cache once. Its timings are the cold (cache miss) numbers.
+  cold:
+    name: cold ${{ matrix.variant }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04-arm, ubuntu-24.04]
+        variant: [venv, uv-full, uv-full-compile, uv-pruned, uv-nocache]
+    steps: &steps
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
+
+      - name: mark start
+        run: echo BENCH_MARK start
+
+      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+        if: matrix.variant == 'venv'
+        with:
+          version: '0.13.7'
+          enable-cache: false
+
+      - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
+        if: matrix.variant == 'venv'
+        with:
+          cache-dependency-path: uv.lock
+          install-cmd: uv sync --frozen --active
+
+      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+        if: matrix.variant != 'venv'
+        with:
+          version: '0.13.7'
+          activate-environment: true
+          enable-cache: ${{ matrix.variant != 'uv-nocache' }}
+          prune-cache: ${{ matrix.variant == 'uv-pruned' }}
+          cache-dependency-glob: uv.lock
+          cache-suffix: bench-${{ matrix.variant }}
+
+      - name: mark tools
+        run: echo BENCH_MARK tools
+
+      - name: uv sync
+        if: matrix.variant != 'venv'
+        env:
+          UV_COMPILE_BYTECODE: ${{ matrix.variant == 'uv-full-compile' && '1' || '0' }}
+        run: uv sync --frozen --active
+
+      - name: mark deps
+        run: echo BENCH_MARK deps
+
+      - run: uv pip install --no-deps -e .
+
+      - name: mark installed
+        run: echo BENCH_MARK installed
+
+      # Imports most of the app, so it shows what missing .pyc files cost.
+      - run: pytest --collect-only -q tests/sentry/api/test_base.py
+
+      - name: mark imported
+        run: echo BENCH_MARK imported
+
+      - run: du -sm .venv
+
+  warm:
+    needs: cold
+    name: warm ${{ matrix.variant }} ${{ matrix.os }} ${{ matrix.rep }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04-arm, ubuntu-24.04]
+        variant: [venv, uv-full, uv-full-compile, uv-pruned, uv-nocache]
+        rep: [1, 2, 3, 4, 5, 6]
+    steps: *steps
