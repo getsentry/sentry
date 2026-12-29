@@ -62,7 +62,7 @@ COPY uv.lock pyproject.toml .
 RUN set -x \
   # --no-build: every locked dependency ships a wheel, so fail rather than
   # silently compile from source (the image has no compiler).
-  && uv sync --frozen --quiet --no-install-project --no-build \
+  && uv sync --locked --quiet --no-install-project --no-build \
   # Fully verify that the C extension is correctly installed, it unfortunately
   # requires a full check into maxminddb.extension.Reader
   && python -c 'import maxminddb.extension; maxminddb.extension.Reader' \

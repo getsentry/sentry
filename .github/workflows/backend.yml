@@ -875,7 +875,7 @@ jobs:
           activate-environment: true
           cache-dependency-glob: uv.lock
 
-      - run: uv sync --frozen --active
+      - run: uv sync --locked --active
 
       - name: install sentry
         run: uv pip install --no-deps -e .
