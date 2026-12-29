@@ -73,6 +73,7 @@ class ReferrerTest(TestCase):
         assert is_valid_client_referrer("")
         assert is_valid_client_referrer(Referrer.API_ORGANIZATION_EVENTS.value)
         assert is_valid_client_referrer(f"{Referrer.API_ORGANIZATION_EVENTS.value}.primary")
+        assert is_valid_client_referrer(Referrer.API_LOGS_CROSS_ATTRIBUTE_SEARCH.value)
 
     def test_is_valid_client_referrer_rejects_server_only_referrers(self) -> None:
         assert not is_valid_client_referrer(Referrer.SUBSCRIPTIONS_EXECUTOR.value)
