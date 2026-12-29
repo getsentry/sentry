@@ -565,6 +565,12 @@ function AnswerOptions({
     );
   }
 
+  if (answer?.kind === 'boolean') {
+    return (
+      <OptionTags options={options} selected={[String(answer.probability >= 0.5)]} />
+    );
+  }
+
   return <OptionTags options={options} />;
 }
 
