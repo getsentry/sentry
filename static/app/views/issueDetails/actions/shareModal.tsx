@@ -36,7 +36,7 @@ interface ShareIssueModalProps extends ModalRenderProps {
   projectSlug: string;
 }
 
-type UrlRef = React.ElementRef<typeof AutoSelectText>;
+type UrlRef = React.ComponentRef<typeof AutoSelectText>;
 
 export function getShareUrl(organization: Organization, group: Group) {
   const path = `/organizations/${organization.slug}/share/issue/${group.shareId}/`;
@@ -200,7 +200,11 @@ export function ShareIssueModal({
                     {t('Share a link with anyone outside your organization')}
                   </SubText>
                 </div>
-                <div>{(!group || loading) && <LoadingIndicator mini />}</div>
+                <div>
+                  {(!group || loading) && (
+                    <LoadingIndicator size={24} style={{margin: 0}} />
+                  )}
+                </div>
                 <Switch
                   aria-label={isPublished ? t('Unpublish') : t('Publish')}
                   checked={isPublished}
