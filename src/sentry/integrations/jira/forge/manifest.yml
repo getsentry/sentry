@@ -74,6 +74,12 @@ modules:
       endpoint: issue-updated-endpoint
       events:
         - avi:jira:updated:issue
+      # Only the changes Sentry syncs: status, assignee, and the key when an issue moves.
+      # Keep it in step with `_APPLIED_FIELDS` in ../webhooks/forge_issue_updated.py. On an
+      # error the event is sent anyway, since Sentry ignores the ones it can't use.
+      filter:
+        expression: "event.changelog.items.some(item => ['status', 'assignee', 'Key', 'key'].includes(item.field))"
+        onError: RECEIVE_AND_LOG
   scheduledTrigger:
     # Forge only sends tokens when it calls us, and each is valid for at least 2 hours.
     - key: token-refresh
