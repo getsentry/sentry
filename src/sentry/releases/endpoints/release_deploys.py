@@ -143,8 +143,8 @@ def create_deploy(
     try:
         Deploy.notify_if_ready(deploy.id)
     except Exception:
-        # The deploy is already saved. If this failed the request, the client would
-        # retry it and create a second one.
+        # The deploy is already saved. If this failed the request, running the
+        # command again would create a second one.
         logger.exception(
             "create_release_deploy.notify_failed",
             extra={

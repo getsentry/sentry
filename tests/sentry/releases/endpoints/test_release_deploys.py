@@ -12,6 +12,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils.locking import UnableToAcquireLock
+from sentry.utils.retries import RetryException
 
 
 class ReleaseDeploysListTest(APITestCase):
@@ -276,7 +277,11 @@ class ReleaseDeploysCreateTest(APITestCase):
         )
 
         with (
-            patch.object(Deploy, "notify_if_ready", side_effect=UnableToAcquireLock) as mock_notify,
+            patch.object(
+                Deploy,
+                "notify_if_ready",
+                side_effect=RetryException("Could not get the lock", UnableToAcquireLock()),
+            ) as mock_notify,
             patch("sentry.releases.endpoints.release_deploys.logger") as mock_logger,
         ):
             response = self.client.post(url, data={"environment": "production"})
