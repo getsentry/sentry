@@ -8,15 +8,27 @@
 {% block styles %}
   {{ block.super }}
   <style>
+    /* Fill the screen below the logo, with matching space at the bottom, to center in the viewport. */
+    .plain-main {
+      align-items: center;
+      min-height: calc(100vh - 80px);
+      min-height: calc(100dvh - 80px);
+      padding: 0 0 32px;
+    }
     .not-found {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: center;
       gap: 24px;
     }
     .not-found img {
       width: 360px;
+    }
+    @media (max-width: 767px) {
+      .not-found {
+        flex-direction: column;
+        text-align: center;
+      }
     }
   </style>
 {% endblock %}
