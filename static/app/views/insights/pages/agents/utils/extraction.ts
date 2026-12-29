@@ -13,16 +13,12 @@ import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTra
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {getTraceNodeAttribute} from './aiTraceNodes';
+import {findJsonItem, invalidEntrySchema} from './jsonItems';
 import type {AITraceSpanNode} from './types';
 
 // As with evaluations, schemas describe the valid shape only and keep values as
 // sent. A field or answer that's present with the wrong type is shown raw
 // instead of silently dropping it.
-
-// Matches anything, so it goes last in a union as the fallback.
-const invalidEntrySchema = z
-  .unknown()
-  .transform(value => ({kind: 'invalid' as const, value}));
 
 /** `[start, end)` character offsets into the source text. */
 const offsetsSchema = z.tuple([z.number(), z.number()]);
@@ -96,34 +92,8 @@ const outputItemSchema = z.object({
   state_text: z.string().nullish(),
 });
 
-/**
- * Parses a messages attribute and returns its first item matching `schema`.
- */
-function findExtractionItem<T extends z.ZodType>(
-  raw: unknown,
-  schema: T
-): z.output<T> | null {
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  const items: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
-  for (const item of items) {
-    const result = schema.safeParse(item);
-    if (result.success) {
-      return result.data;
-    }
-  }
-  return null;
-}
-
 export function parseExtractionInput(raw: unknown): ExtractionInput | null {
-  const item = findExtractionItem(raw, inputItemSchema);
+  const item = findJsonItem(raw, inputItemSchema);
   if (!item) {
     return null;
   }
@@ -139,7 +109,7 @@ export function parseExtractionInput(raw: unknown): ExtractionInput | null {
 }
 
 export function parseExtractionOutput(raw: unknown): ExtractionOutput | null {
-  const item = findExtractionItem(raw, outputItemSchema);
+  const item = findJsonItem(raw, outputItemSchema);
   if (!item) {
     return null;
   }

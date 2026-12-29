@@ -18,17 +18,13 @@ import {SpanFields} from 'sentry/views/insights/types';
 
 import {getTraceNodeAttribute} from './aiTraceNodes';
 import {formatExtractedValues, hasValue} from './extraction';
+import {findJsonItem, invalidEntrySchema} from './jsonItems';
 import type {AITraceSpanNode} from './types';
 
 // Schemas describe the valid shape only and keep values as sent; ordering and
 // other presentation happens when rendering. Optional fields may be missing,
 // but a field that's present with the wrong type fails its whole question or
 // answer, which is then shown raw instead of silently dropping the field.
-
-// Matches anything, so it goes last in a union as the fallback.
-const invalidEntrySchema = z
-  .unknown()
-  .transform(value => ({kind: 'invalid' as const, value}));
 
 /** Free-form text, or a structured value such as `{"summary": "Refunds"}`. */
 const descriptionSchema = z.union([
@@ -252,37 +248,11 @@ function isSet(value: unknown): boolean {
 const outputItemSchema = z.object({answers: z.record(z.string(), answerSchema)});
 
 /**
- * Parses a messages attribute and returns its first item matching `schema`.
- */
-function findEvaluationItem<T extends z.ZodType>(
-  raw: unknown,
-  schema: T
-): z.output<T> | null {
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  const items: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
-  for (const item of items) {
-    const result = schema.safeParse(item);
-    if (result.success) {
-      return result.data;
-    }
-  }
-  return null;
-}
-
-/**
  * Parses the evaluated text and questions, or returns null when the message
  * isn't an evaluation.
  */
 export function parseEvaluationInput(raw: unknown): EvaluationInput | null {
-  const item = findEvaluationItem(raw, inputItemSchema);
+  const item = findJsonItem(raw, inputItemSchema);
   if (!item) {
     return null;
   }
@@ -326,7 +296,7 @@ export function evaluatedStateToText(state: EvaluatedMessage[]): string {
  * Parses the answers, or returns null when the message isn't an evaluation.
  */
 export function parseEvaluationOutput(raw: unknown): EvaluationAnswer[] | null {
-  const item = findEvaluationItem(raw, outputItemSchema);
+  const item = findJsonItem(raw, outputItemSchema);
   if (!item) {
     return null;
   }
