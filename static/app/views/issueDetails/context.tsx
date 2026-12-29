@@ -71,8 +71,6 @@ export const enum SectionKey {
   SDK = 'sdk',
   GROUPING_INFO = 'grouping-info',
   PROCESSING_ERROR = 'processing-error',
-  CONFIGURATION_PROBLEM = 'configuration-problem',
-  CONFIGURATION_TROUBLESHOOTING = 'configuration-troubleshooting',
   RRWEB = 'rrweb', // Legacy integration prior to replays
 
   MERGED_ISSUES = 'merged',

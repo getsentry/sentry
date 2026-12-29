@@ -25,14 +25,6 @@ export type IssueTypeConfig = {
    */
   autofix: boolean;
   /**
-   * Shows the Problem section in the configuration issue details
-   */
-  configurationProblem: DisabledWithReasonConfig;
-  /**
-   * Shows the Troubleshooting section in the configuration issue details
-   */
-  configurationTroubleshooting: DisabledWithReasonConfig;
-  /**
    * Shows the event Contexts section (browser, OS, runtime, etc.)
    */
   contexts: DisabledWithReasonConfig;

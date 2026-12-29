@@ -2821,10 +2821,6 @@ export function buildRoutes(): RouteObject[] {
       path: `${IssueTaxonomy.WARNINGS}/`,
       component: make(() => import('sentry/views/issueList/pages/warnings')),
     },
-    {
-      path: `${IssueTaxonomy.SENTRY_CONFIGURATION}/`,
-      component: make(() => import('sentry/views/issueList/pages/sentryConfiguration')),
-    },
     {path: 'inbox/', component: make(() => import('sentry/views/issueList/pages/inbox'))},
     {
       path: 'views/',

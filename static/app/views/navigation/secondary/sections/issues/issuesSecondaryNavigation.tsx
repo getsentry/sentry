@@ -35,21 +35,17 @@ function IssuesSecondaryNavigationImpl() {
   const hasIssueInbox = organization.features.includes('issue-inbox');
   const hasUniversalInbox = organization.features.includes('universal-inbox');
 
-  const visibleIssueTypes = Object.values(ISSUE_TAXONOMY_CONFIG).filter(
-    ({featureFlags}) =>
-      !featureFlags ||
-      featureFlags.some(feature => organization.features.includes(feature))
-  );
+  const issueTypes = Object.values(ISSUE_TAXONOMY_CONFIG);
 
   useLLMContext({
     contextHint:
-      'The Issues secondary nav panel — feed/inbox, issue type shortcuts (each ' +
-      "may carry a beta/new/alpha badge), and the user's starred issue views " +
+      'The Issues secondary nav panel — feed/inbox, issue type shortcuts, ' +
+      "and the user's starred issue views " +
       '(a nested "issues-starred-views" node holds those, each with its own ' +
       'live issue count as a further-nested child). When present, a nested ' +
       '"Inbox" child node reports the live inbox count.',
     hasInbox: hasIssueInbox && !hasUniversalInbox,
-    issueTypes: visibleIssueTypes.map(({key, label, badge}) => ({key, label, badge})),
+    issueTypes: issueTypes.map(({key, label}) => ({key, label})),
   });
 
   const header = (
@@ -92,15 +88,12 @@ function IssuesSecondaryNavigationImpl() {
           <SecondaryNavigation.Separator />
           <SecondaryNavigation.Section id="issues-types">
             <SecondaryNavigation.List>
-              {visibleIssueTypes.map(({key, label, badge}) => (
+              {issueTypes.map(({key, label}) => (
                 <SecondaryNavigation.ListItem key={key}>
                   <SecondaryNavigation.Link
                     to={`${baseUrl}/${key}/`}
                     end
                     analyticsItemName={`issues_types_${key}`}
-                    leadingItems={
-                      badge ? <SecondaryNavigation.FeatureBadge type={badge} /> : null
-                    }
                   >
                     {label}
                   </SecondaryNavigation.Link>
