@@ -365,7 +365,7 @@ describe('IntegrationOrganizationLink', () => {
     });
   });
 
-  it('makes the Bitbucket link organization active before opening the pipeline', async () => {
+  it('runs a Bitbucket link in the organization it names, not the active one', async () => {
     mockBitbucketProvider(org2);
     const {initialize} = mockBitbucketPipeline(org2);
 
@@ -381,20 +381,14 @@ describe('IntegrationOrganizationLink', () => {
     });
     renderGlobalModal({organization: org1});
 
-    await waitFor(() => {
-      expect(ConfigStore.get('lastOrganization')).toBe(org2.slug);
-    });
-    expect(
-      await screen.findByRole('button', {name: 'Install Bitbucket'})
-    ).toBeInTheDocument();
-    expect(initialize).not.toHaveBeenCalled();
+    expect(await screen.findByText('bitbucket.org/acme')).toBeInTheDocument();
+    expect(initialize).toHaveBeenCalledTimes(1);
   });
 
   it('does not open a Bitbucket link without permission to install', async () => {
     const memberOrg = OrganizationFixture({...org2, access: ['org:read']});
     mockBitbucketProvider(memberOrg);
     const {initialize} = mockBitbucketPipeline(memberOrg);
-    ConfigStore.set('lastOrganization', org1.slug);
 
     render(<IntegrationOrganizationLink />, {
       organization: org1,
@@ -412,7 +406,8 @@ describe('IntegrationOrganizationLink', () => {
       await screen.findByText(/You do not have permission to install integrations/)
     ).toBeInTheDocument();
     expect(initialize).not.toHaveBeenCalled();
-    expect(ConfigStore.get('lastOrganization')).toBe(org1.slug);
+    // The owner it's sent to needs the whole link.
+    expect(screen.getByDisplayValue(/signed_params=signed-blob/)).toBeInTheDocument();
   });
 
   it('shows an error for a Bitbucket link to an organization the user cannot see', async () => {
@@ -427,7 +422,6 @@ describe('IntegrationOrganizationLink', () => {
       statusCode: 404,
       body: {detail: 'Not found'},
     });
-    ConfigStore.set('lastOrganization', org1.slug);
 
     render(<IntegrationOrganizationLink />, {
       organization: org1,
@@ -443,7 +437,6 @@ describe('IntegrationOrganizationLink', () => {
     expect(
       await screen.findByText(/doesn't exist, or you're not a member of it/)
     ).toBeInTheDocument();
-    expect(ConfigStore.get('lastOrganization')).toBe(org1.slug);
   });
 
   it.each([

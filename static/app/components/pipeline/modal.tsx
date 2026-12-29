@@ -13,6 +13,8 @@ import {Text} from '@sentry/scraps/text';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ProgressRing} from 'sentry/components/progressRing';
 import {t} from 'sentry/locale';
+import type {Organization} from 'sentry/types/organization';
+import {OrganizationContext} from 'sentry/utils/organizationContext';
 
 import type {
   CompletionDataFor,
@@ -205,6 +207,11 @@ export interface OpenPipelineModalOptions<
   onClose?: () => void;
   onComplete?: (data: CompletionDataFor<T, P>) => void;
   onError?: (error: string) => void;
+  /**
+   * Runs the flow in this organization instead of the active one, for a page
+   * that installs into an organization the user isn't browsing.
+   */
+  organization?: Organization;
   title?: string;
 }
 
@@ -218,22 +225,30 @@ export function openPipelineModal<
   onComplete,
   onClose,
   onError,
+  organization,
   title,
   description,
 }: OpenPipelineModalOptions<T, P>) {
   openModal(
-    deps => (
-      <PipelineModal
-        {...deps}
-        type={type}
-        provider={provider}
-        initialData={initialData}
-        onComplete={onComplete}
-        onError={onError}
-        title={title}
-        description={description}
-      />
-    ),
+    deps => {
+      const modal = (
+        <PipelineModal
+          {...deps}
+          type={type}
+          provider={provider}
+          initialData={initialData}
+          onComplete={onComplete}
+          onError={onError}
+          title={title}
+          description={description}
+        />
+      );
+      return organization ? (
+        <OrganizationContext value={organization}>{modal}</OrganizationContext>
+      ) : (
+        modal
+      );
+    },
     // Not 'all': a backdrop click must not lose a half-finished install flow.
     {onClose, closeEvents: 'escape-key'}
   );

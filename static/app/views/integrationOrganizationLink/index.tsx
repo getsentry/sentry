@@ -35,7 +35,6 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import * as qs from 'sentry/utils/url/qs';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {RouteError} from 'sentry/views/routeError';
 import {IntegrationLayout} from 'sentry/views/settings/organizationIntegrations/detailedView/integrationLayout';
@@ -142,8 +141,6 @@ export default function IntegrationOrganizationLink() {
     linkOrgSlug !== null && ORG_SLUG_PATTERN.test(linkOrgSlug) ? linkOrgSlug : null;
   const isInvalidBitbucketLink =
     isBitbucketLink && (signedParams === null || bitbucketLinkOrgSlug === null);
-  // The pipeline modal runs in the active organization.
-  const activeOrganization = useOrganization({allowNull: true});
   const [selectedOrgSlug, setSelectedOrgSlug] = useState<string | null>(null);
 
   const {
@@ -232,27 +229,6 @@ export default function IntegrationOrganizationLink() {
   }, [bitbucketLinkOrgSlug, isInvalidBitbucketLink, selectOrganization]);
 
   const hasAccess = organization?.access.includes('org:integrations');
-
-  // Make the link's organization the active one, so the pipeline modal runs in
-  // it. Without org subdomains the active organization is otherwise the one the
-  // user last visited. Only once the user is known to be able to install there:
-  // the slug in the link isn't signed.
-  useEffect(() => {
-    if (
-      isBitbucketLink &&
-      organization?.slug === selectedOrgSlug &&
-      hasAccess &&
-      activeOrganization?.slug !== organization.slug
-    ) {
-      ConfigStore.set('lastOrganization', organization.slug);
-    }
-  }, [
-    isBitbucketLink,
-    organization,
-    selectedOrgSlug,
-    hasAccess,
-    activeOrganization?.slug,
-  ]);
 
   const {startFlow} = useAddIntegration();
 
@@ -402,11 +378,20 @@ export default function IntegrationOrganizationLink() {
       vstsParams ??
       undefined;
 
-    startFlow({provider, organization, onInstall, urlParams});
+    startFlow({
+      provider,
+      organization,
+      onInstall,
+      urlParams,
+      // A Bitbucket link installs into the organization it names, which may not
+      // be the one the user is browsing.
+      modalParams: isBitbucketLink ? {organization} : undefined,
+    });
   }, [
     provider,
     organization,
     isInvalidFlow,
+    isBitbucketLink,
     gitHubAppListingParams,
     cursorOriginParams,
     discordAppDirectoryParams,
@@ -416,26 +401,6 @@ export default function IntegrationOrganizationLink() {
     startFlow,
     onInstall,
   ]);
-
-  // A Bitbucket link already names the workspace and the organization, so it
-  // goes straight to the pipeline's confirm step once that organization is
-  // active, unless the install button is disabled. The button stays on the page
-  // to reopen it.
-  const shouldAutoStart =
-    isBitbucketLink &&
-    !isInvalidBitbucketLink &&
-    !!hasAccess &&
-    !isInvalidFlow &&
-    !!organization &&
-    activeOrganization?.slug === organization.slug;
-  const autoStartedRef = useRef(false);
-  const autoStart = useCallback(() => {
-    if (autoStartedRef.current) {
-      return;
-    }
-    autoStartedRef.current = true;
-    handleInstallClick();
-  }, [handleInstallClick]);
 
   const renderAddButton = useMemo(() => {
     if (!provider || !organization) {
@@ -472,15 +437,13 @@ export default function IntegrationOrganizationLink() {
       <IntegrationFeatures organization={organization} features={featuresComponents}>
         {({disabled, disabledReason}) => (
           <Stack align="center" justify="center">
-            <Button
-              variant="primary"
+            <InstallButton
+              providerName={provider.name}
               disabled={!hasAccess || disabled}
-              onClick={handleInstallClick}
-            >
-              {t('Install %s', provider.name)}
-            </Button>
+              onInstall={handleInstallClick}
+              startOnLoad={isBitbucketLink}
+            />
             {disabled && <IntegrationLayout.DisabledNotice reason={disabledReason} />}
-            {shouldAutoStart && !disabled && <StartOnMount onStart={autoStart} />}
           </Stack>
         )}
       </IntegrationFeatures>
@@ -491,8 +454,7 @@ export default function IntegrationOrganizationLink() {
     hasAccess,
     handleInstallClick,
     isInvalidFlow,
-    shouldAutoStart,
-    autoStart,
+    isBitbucketLink,
   ]);
 
   const renderBottom = useMemo(() => {
@@ -515,7 +477,13 @@ export default function IntegrationOrganizationLink() {
                   {organization: <strong>{organization.slug}</strong>}
                 )}
               </p>
-              <TextCopyInput>{generateOrgSlugUrl(selectedOrgSlug)}</TextCopyInput>
+              <TextCopyInput>
+                {
+                  // A Bitbucket link only works with its signed params.
+                  generateOrgSlugUrl(selectedOrgSlug) +
+                    (isBitbucketLink ? location.search : '')
+                }
+              </TextCopyInput>
             </Alert>
           </Alert.Container>
         )}
@@ -545,6 +513,8 @@ export default function IntegrationOrganizationLink() {
     organization,
     renderAddButton,
     selectedOrgSlug,
+    isBitbucketLink,
+    location.search,
   ]);
 
   if (isPendingOrganizations) {
@@ -625,12 +595,34 @@ export default function IntegrationOrganizationLink() {
   );
 }
 
-/**
- * Calls `onStart` when it mounts, so a flow starts only where it's rendered.
- */
-function StartOnMount({onStart}: {onStart: () => void}) {
+interface InstallButtonProps {
+  disabled: boolean;
+  onInstall: () => void;
+  providerName: string;
+  /**
+   * Opens the install flow once the button is enabled, for a link that already
+   * names what to install and where. The button stays to reopen it.
+   */
+  startOnLoad: boolean;
+}
+
+function InstallButton({
+  providerName,
+  disabled,
+  onInstall,
+  startOnLoad,
+}: InstallButtonProps) {
+  const startedRef = useRef(false);
   useEffect(() => {
-    onStart();
-  }, [onStart]);
-  return null;
+    if (startOnLoad && !disabled && !startedRef.current) {
+      startedRef.current = true;
+      onInstall();
+    }
+  }, [startOnLoad, disabled, onInstall]);
+
+  return (
+    <Button variant="primary" disabled={disabled} onClick={onInstall}>
+      {t('Install %s', providerName)}
+    </Button>
+  );
 }
