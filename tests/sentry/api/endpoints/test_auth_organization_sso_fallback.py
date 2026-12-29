@@ -292,7 +292,9 @@ class AuthOrganizationSsoFallbackTest(APITestCase):
             self.login_as(user)
             response = self.start()
             assert response.status_code == 403
-            assert response.data == {"detail": "Sign in with SSO to continue."}
+            assert response.data == {
+                "detail": "This organization requires SSO. Sign in with SSO to continue."
+            }
         assert len(mail.outbox) == 0
 
     def test_linked_owner_with_expired_session_cannot_skip_sso(self) -> None:

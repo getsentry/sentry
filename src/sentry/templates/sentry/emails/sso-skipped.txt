@@ -3,9 +3,9 @@
 IP address: {{ ip_address }}
 Date: {{ datetime|date:"N j, Y, P e" }}
 
-Not expected? Have {{ email }} reset their password, then check your audit log:
+Don't recognize this sign-in? Have {{ email }} reset their password, then check your audit log:
 {{ audit_log_url }}
 
-Owners can skip SSO until one of them links it. To turn this off, have an owner sign in with SSO:
+Owners can skip SSO until one of them links it. To require SSO for everyone, have an owner sign in with SSO:
 {{ login_url }}
 {% endautoescape %}
