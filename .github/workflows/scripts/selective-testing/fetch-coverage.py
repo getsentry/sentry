@@ -18,8 +18,6 @@ def ensure_gcloud_authed() -> None:
             """\
 Error: gcloud is not installed.
 
-Make sure you've run `direnv allow`.
-
 Install the Google Cloud CLI: https://cloud.google.com/sdk/docs/install
   macOS (Homebrew): brew install --cask google-cloud-sdk"""
         )

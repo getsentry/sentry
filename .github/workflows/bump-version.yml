@@ -51,9 +51,11 @@ jobs:
         with:
           token: ${{ steps.getsentry.outputs.token }}
           persist-credentials: true # scripts/bump-version.py pushes the version bump
-      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+      - uses: $/.github/actions/setup-mise
         with:
-          version: '0.13.7'
+          install_args: uv
+          # This job pushes, so it must not restore a cache a pull request could have written.
+          cache: 'false'
       - run: .github/workflows/scripts/bump-version.py
         env:
           GH_TOKEN: ${{ steps.getsentry.outputs.token }}

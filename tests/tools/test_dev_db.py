@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Generator, Sequence
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -98,3 +99,68 @@ def test_create_propagates_other_failures(
 def test_migrate_propagates_upgrade_failure(fake_run: FakeRun) -> None:
     fake_run.fail["--noinput"] = (3, "")
     assert dev_db.main(("migrate",)) == 3
+
+
+@pytest.fixture
+def lockfile(tmp_path: Path) -> str:
+    path = tmp_path / "migrations_lockfile.txt"
+    path.write_text(
+        "Django migrations lock file. This helps us avoid migration conflicts on master.\n"
+        "If you have a conflict in this file, it means that someone has committed a migration\n"
+        "ahead of you.\n"
+        "\n"
+        "feedback: 0007_cleanup_failed_safe_deletes\n"
+        "\n"
+        "sentry: 1000_add_a_column\n"
+    )
+    return str(path)
+
+
+def _psql(stdout: str, returncode: int = 0) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess((), returncode, stdout=stdout, stderr="")
+
+
+def test_migrated_when_every_apps_latest_migration_is_applied(lockfile: str) -> None:
+    with (
+        mock.patch.object(dev_db, "LOCKFILE", lockfile),
+        mock.patch.object(subprocess, "run", return_value=_psql("2\n")) as run,
+        mock.patch.dict(os.environ),
+    ):
+        os.environ.pop("SENTRY_SILO_DEVSERVER", None)
+        assert dev_db.main(("migrated",)) == 0
+
+    (cmd,), _ = run.call_args
+    assert cmd[cmd.index("-d") + 1] == "sentry"
+    assert cmd[-1] == (
+        "select count(*) from django_migrations where (app, name) in "
+        "(('feedback', '0007_cleanup_failed_safe_deletes'), ('sentry', '1000_add_a_column'))"
+    )
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        _psql("1\n"),
+        _psql("", returncode=2),
+        FileNotFoundError("docker"),
+        subprocess.TimeoutExpired("docker", 10),
+    ],
+    ids=["a migration is missing", "no database", "no docker", "postgres hangs"],
+)
+def test_not_migrated_unless_postgres_confirms(lockfile: str, result: object) -> None:
+    with (
+        mock.patch.object(dev_db, "LOCKFILE", lockfile),
+        mock.patch.object(subprocess, "run", side_effect=[result]),
+    ):
+        assert dev_db.main(("migrated",)) == 1
+
+
+def test_the_silo_devserver_databases_are_the_ones_checked(lockfile: str) -> None:
+    with (
+        mock.patch.object(dev_db, "LOCKFILE", lockfile),
+        mock.patch.object(subprocess, "run", return_value=_psql("2\n")) as run,
+        mock.patch.dict(os.environ, {"SENTRY_SILO_DEVSERVER": "1"}),
+    ):
+        assert dev_db.main(("migrated",)) == 0
+
+    assert [cmd[cmd.index("-d") + 1] for (cmd,), _ in run.call_args_list] == ["region", "control"]

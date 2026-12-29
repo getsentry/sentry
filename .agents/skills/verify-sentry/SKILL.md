@@ -12,7 +12,7 @@ Run every command from the sentry checkout root. The helpers are `scripts/sentry
 
 ## Launch
 
-Preconditions, once per machine: `devenv sync` has run, and `devservices up --mode taskbroker` is up. The default `devservices up` mode has no taskbroker, so event ingest and the first-event UI never complete.
+Preconditions, once per machine: `mise run setup` (or `devenv sync`) has run, and `devservices up --mode taskbroker` is up. The default `devservices up` mode has no taskbroker, so event ingest and the first-event UI never complete.
 
 ```bash
 .venv/bin/python .agents/skills/verify-sentry/scripts/sentry_dev.py launch --run-id <run-id>

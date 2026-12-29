@@ -101,11 +101,17 @@ runs:
         find . -not -path './.venv/*' -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
         find . -not -path './.venv/*' -type f -name "*.pyc" -delete 2>/dev/null || true
 
-    - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+    # The same mise pin as .github/actions/setup-mise, inline because relay
+    # copies this action without that one.
+    - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       with:
-        version: '0.13.7'
-        # we just cache the venv-dir directly in action-setup-venv
-        enable-cache: false
+        version: 2026.12.8
+        # mise-v2026.12.8-{macos-arm64,linux-arm64,linux-x64} in the release's SHASUMS256.txt.
+        sha256: ${{ runner.os == 'macOS' && '1941b8ff0f17bbe138f724200fedfa9e58e4d91557f168c8e2f32060ff2fc66d' || runner.arch == 'ARM64' && '75b611916d658173af128abce62c8b9ed1614e1e902d65b036098db0366f6b8b' || 'c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d' }}
+        install_args: uv
+        working_directory: ${{ inputs.workdir }}
+        # mise.toml's [env] holds local development defaults, not CI's.
+        env: false
 
     - name: Start devservices in the background
       if: ${{ inputs.early-devservices == 'true' && inputs.skip-devservices != 'true' }}

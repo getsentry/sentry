@@ -1,0 +1,25 @@
+name: 'Setup mise'
+description: >-
+  Installs the pinned mise, checked against its sha256, and the tools that
+  mise.toml pins. mise.toml's [env] holds local development defaults, not CI's,
+  so this action does not export it.
+inputs:
+  install_args:
+    description: 'Arguments for `mise install`, such as `uv`. Empty installs every tool.'
+    default: ''
+  cache:
+    description: >-
+      Set to 'false' in jobs that push or publish, so they never restore a
+      cache that a pull request could have written.
+    default: 'true'
+runs:
+  using: 'composite'
+  steps:
+    - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      with:
+        version: 2026.12.8
+        # mise-v2026.12.8-{macos-arm64,linux-arm64,linux-x64} in the release's SHASUMS256.txt.
+        sha256: ${{ runner.os == 'macOS' && '1941b8ff0f17bbe138f724200fedfa9e58e4d91557f168c8e2f32060ff2fc66d' || runner.arch == 'ARM64' && '75b611916d658173af128abce62c8b9ed1614e1e902d65b036098db0366f6b8b' || 'c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d' }}
+        install_args: ${{ inputs.install_args }}
+        cache: ${{ inputs.cache }}
+        env: false

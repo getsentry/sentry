@@ -36,6 +36,22 @@ jobs:
           ref: master
           persist-credentials: false
 
+      # setup-sentry installs uv from mise.toml, which master doesn't have yet.
+      # Remove this step and the next one once master has mise.toml.
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          path: .mise-pins
+          sparse-checkout: |
+            mise.toml
+            mise.lock
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Use this ref's mise pins on master
+        run: |
+          cp .mise-pins/mise.toml .mise-pins/mise.lock .
+          rm -rf .mise-pins
+
       - name: Setup sentry env
         uses: $/.github/actions/setup-sentry
         with:

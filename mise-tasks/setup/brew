@@ -1,0 +1,26 @@
+#!/bin/sh
+#MISE description="Install the Brewfile on macOS, at most once a day unless it changes"
+set -eu
+
+if [ -n "${SENTRY_SETUP_CI+x}" ]; then
+    echo "Skipping brew bundle since SENTRY_SETUP_CI is set."
+    exit 0
+fi
+
+os=$(uname -s)
+if [ "$os" != Darwin ]; then
+    exit 0
+fi
+
+stamp=.devenv/stamps/brew-bundle
+if cmp -s Brewfile "$stamp"; then
+    # brew bundle updates and upgrades every formula, which takes a while.
+    recent=$(find "$stamp" -mtime -1)
+    if [ -n "$recent" ]; then
+        exit 0
+    fi
+fi
+
+brew bundle
+mkdir -p .devenv/stamps
+cp Brewfile "$stamp"

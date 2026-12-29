@@ -192,12 +192,8 @@ repos:
     rev: v0.10.0.1
     hooks:
       - id: shellcheck
-        types: [file]
-        files: ^\.envrc$
-        args: [--external-sources]
-      - id: shellcheck
         name: shellcheck (POSIX sh)
-        # Workflow scripts whose shebang is sh.
-        files: ^\.github/workflows/scripts/
+        # Workflow scripts and mise file tasks whose shebang is sh.
+        files: ^(\.github/workflows/scripts|mise-tasks)/
         types: [sh]
         args: [--shell=sh, --enable=check-extra-masked-returns]

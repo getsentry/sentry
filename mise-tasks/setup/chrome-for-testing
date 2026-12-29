@@ -1,0 +1,10 @@
+#!/bin/sh
+#MISE description="Install the pinned Chrome for Testing and its chromedriver, for acceptance tests"
+set -eu
+
+# Legacy: older setups installed an unpinned chromedriver and an in-checkout
+# Chrome for Testing here. Remove once every checkout has run setup past it.
+rm -f .devenv/bin/chromedriver
+rm -rf .devenv/chrome-for-testing
+
+exec uv run --no-sync python tools/chrome_for_testing.py install
