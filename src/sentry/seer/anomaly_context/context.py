@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, TypedDict
 from sentry.auth.access import ServiceAccountAccess
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.seer.anomaly_context.context_queries import ContextQueries
 from sentry.seer.anomaly_context.event_breakdown import (
     Breakdown,
     FailedBreakdown,
@@ -16,8 +17,7 @@ from sentry.seer.anomaly_context.event_breakdown import (
 )
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
-from sentry.seer.anomaly_context.measurement_plan import MeasurementPlan
-from sentry.seer.anomaly_context.nearby_changes import FailedLookup, Lookup, NearbyChanges
+from sentry.seer.anomaly_context.nearby_changes import ChangeGroup, FailedChangeGroup, NearbyChanges
 from sentry.seer.anomaly_context.series_comparison import (
     FailedComparison,
     SeriesComparison,
@@ -38,8 +38,8 @@ class AnomalyContext(TypedDict):
     incident_end: datetime
     baseline_start: datetime
     series: list[SeriesComparison | FailedComparison]
-    lookups: list[Lookup | FailedLookup]
     breakdowns: list[Breakdown | FailedBreakdown]
+    nearby_changes: list[ChangeGroup | FailedChangeGroup]
 
 
 def get_anomaly_context(
@@ -66,26 +66,25 @@ def get_anomaly_context(
                 environment=environment,
                 access=access,
                 windows=windows,
-                in_worker=True,
             )
-            return assemble_context(scope, MeasurementPlan.from_evidence(evidence))
+            return assemble_context(scope, ContextQueries.from_evidence(evidence))
     except Exception:
         logger.exception("seer.anomaly_context.failed", extra=log_extra)
         return None
 
 
-def assemble_context(scope: InvestigationScope, plan: MeasurementPlan) -> AnomalyContext:
+def assemble_context(scope: InvestigationScope, queries: ContextQueries) -> AnomalyContext:
     windows = scope.windows
-    measurements = SnubaMeasurements(scope, plan.aggregates_by_event_set())
+    measurements = SnubaMeasurements(scope, queries.aggregates_by_event_set())
     return AnomalyContext(
         organization_id_or_slug=str(scope.organization.id),
         incident_start=windows.incident.start,
         incident_end=windows.incident.end,
         baseline_start=windows.hour_before.start,
-        series=[compare_series(measurements, series) for series in plan.series],
+        series=[compare_series(measurements, series) for series in queries.series],
         breakdowns=[
             read_event_breakdown(measurements, field, query)
-            for field, query in plan.breakdowns.items()
+            for field, query in queries.breakdowns.items()
         ],
-        lookups=NearbyChanges(scope).lookups(),
+        nearby_changes=NearbyChanges(scope).read_all(),
     )

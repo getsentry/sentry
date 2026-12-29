@@ -76,7 +76,7 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
         assert all_errors["incident_values"] == [1, 1]
         [users] = response.data["breakdowns"]
         assert [row["value"] for row in users["rows"]] == ["second"]
-        assert {item["name"] for item in response.data["lookups"] if item["ok"]} == {
+        assert {item["kind"] for item in response.data["nearby_changes"] if item["ok"]} == {
             "feature_flags"
         }
 

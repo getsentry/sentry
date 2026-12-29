@@ -29,9 +29,9 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.models.project import Project
 from sentry.notebooks.endpoints.validators.base import StrictCamelSnakeValidator
 from sentry.seer.anomaly_context.context import assemble_context
+from sentry.seer.anomaly_context.context_queries import ContextQueries
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
-from sentry.seer.anomaly_context.measurement_plan import MeasurementPlan
 
 _AGGREGATES_BY_DATASET = {
     "errors": {AGGREGATES[metric] for metric in ERROR_METRICS},
@@ -146,5 +146,5 @@ class ProjectAnomalyContextEndpoint(ProjectEndpoint):
             access=request.access,
             windows=windows,
         )
-        plan = MeasurementPlan.for_series(data["series"], data["breakdowns"])
-        return Response(assemble_context(scope, plan))
+        queries = ContextQueries.for_series(data["series"], data["breakdowns"])
+        return Response(assemble_context(scope, queries))

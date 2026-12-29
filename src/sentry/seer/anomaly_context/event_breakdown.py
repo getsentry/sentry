@@ -7,12 +7,12 @@ from typing import Literal, TypedDict
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import ReadFailure
+from sentry.seer.anomaly_context.series_comparison import EarlierBursts, WindowStats
 from sentry.seer.anomaly_context.snuba_measurements import (
     FieldValue,
     MinuteReadings,
     SnubaMeasurements,
 )
-from sentry.seer.anomaly_context.window_stats import EarlierBursts, WindowStats
 
 _TOP_VALUES = 5
 

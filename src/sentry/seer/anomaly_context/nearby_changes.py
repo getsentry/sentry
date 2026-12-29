@@ -74,48 +74,48 @@ class NewIssue(TypedDict):
     user_count: int
 
 
-type LookupName = Literal["deploys", "releases", "feature_flags", "new_issues"]
-type LookupResult = (
-    Sequence[NearbyDeploy] | NearbyReleases | Sequence[FlagChange] | Sequence[NewIssue]
-)
+type ChangeKind = Literal["deploys", "releases", "feature_flags", "new_issues"]
+type Changes = Sequence[NearbyDeploy] | NearbyReleases | Sequence[FlagChange] | Sequence[NewIssue]
 
 
-class Lookup(TypedDict):
-    name: LookupName
+class ChangeGroup(TypedDict):
+    kind: ChangeKind
     ok: Literal[True]
     summary: str
     error: None
-    result: LookupResult
+    changes: Changes
 
 
-class FailedLookup(ReadFailure):
-    name: LookupName
+class FailedChangeGroup(ReadFailure):
+    kind: ChangeKind
 
 
 @dataclass(frozen=True)
 class NearbyChanges:
     scope: InvestigationScope
 
-    def lookups(self) -> list[Lookup | FailedLookup]:
+    def read_all(self) -> list[ChangeGroup | FailedChangeGroup]:
         return [
-            self._lookup("deploys", OrganizationReleasePermission, self.deploys),
-            self._lookup("releases", OrganizationReleasePermission, self.releases),
-            self._lookup("feature_flags", OrganizationPermission, self.feature_flags),
-            self._lookup("new_issues", OrganizationEventPermission, self.new_issues),
+            self._read("deploys", OrganizationReleasePermission, self.deploys),
+            self._read("releases", OrganizationReleasePermission, self.releases),
+            self._read("feature_flags", OrganizationPermission, self.feature_flags),
+            self._read("new_issues", OrganizationEventPermission, self.new_issues),
         ]
 
-    def _lookup(
+    def _read(
         self,
-        name: LookupName,
+        kind: ChangeKind,
         permission: type[OrganizationPermission],
-        read: Callable[[], tuple[str, LookupResult]],
-    ) -> Lookup | FailedLookup:
+        read: Callable[[], tuple[str, Changes]],
+    ) -> ChangeGroup | FailedChangeGroup:
         try:
-            with self.scope.read(permission):
-                summary, result = read()
-            return Lookup(name=name, ok=True, summary=summary, error=None, result=result)
+            self.scope.require(permission)
+            summary, changes = read()
+            return ChangeGroup(kind=kind, ok=True, summary=summary, error=None, changes=changes)
         except Exception as error:
-            return FailedLookup(name=name, ok=False, error=self.scope.report_failure(name, error))
+            return FailedChangeGroup(
+                kind=kind, ok=False, error=self.scope.report_failure(kind, error)
+            )
 
     def deploys(self) -> tuple[str, list[NearbyDeploy]]:
         # Deploy tools may use a different environment name from events.
