@@ -25,7 +25,7 @@ from sentry.models.organizationavatarreplica import OrganizationAvatarReplica
 from sentry.organizations.services.organization import organization_service
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
-from sentry.utils.auth import construct_link_with_query, has_completed_sso, has_user_registration
+from sentry.utils.auth import construct_link_with_query, has_user_registration, must_complete_sso
 
 logger = logging.getLogger(__name__)
 
@@ -79,15 +79,11 @@ class AuthOrganizationConfigEndpoint(Endpoint):
         organization_access = access.from_request_org_and_scopes(
             request=request, rpc_user_org_context=organization_context
         )
+        needs_sso = must_complete_sso(request, organization_access, organization.id)
         member_authenticated = bool(
             request.user.is_authenticated
             and organization_access.has_scope("org:read")
-            and (
-                not organization_access.requires_sso
-                or (
-                    organization_access.sso_is_valid and has_completed_sso(request, organization.id)
-                )
-            )
+            and not needs_sso
         )
         join_request_url = None
         if auth_provider is None and organization.get_option("sentry:join_requests") is not False:
@@ -116,6 +112,7 @@ class AuthOrganizationConfigEndpoint(Endpoint):
         auth_org_config = AuthOrganizationConfig(
             authenticated=request.user.is_authenticated,
             member_authenticated=member_authenticated,
+            can_skip_sso=needs_sso and organization_access.can_skip_sso,
             can_register=bool(has_user_registration() or request.session.get("can_register")),
             join_request_url=join_request_url,
             login_method=(

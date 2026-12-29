@@ -25,6 +25,7 @@ from sentry.apidocs.constants import (
     RESPONSE_TOO_MANY_REQUESTS,
     RESPONSE_UNAUTHORIZED,
 )
+from sentry.auth import sso_fallback
 from sentry.auth.authenticators.base import (
     ActivationChallengeResult,
     ActivationMessageResult,
@@ -193,6 +194,7 @@ class AuthTwoFactorEndpoint(Endpoint):
 
         assert interface.authenticator is not None
         interface.authenticator.mark_used()
+        sso_fallback.finish(request, user)
 
         return Response(get_auth_success_payload(request, user))
 
@@ -204,6 +206,7 @@ class AuthTwoFactorEndpoint(Endpoint):
         request.session.pop("_pending_2fa", None)
         request.session.pop("_after_2fa", None)
         request.session.pop("webauthn_authentication_state", None)
+        request.session.pop(auth.PENDING_SSO_SKIP_SESSION_KEY, None)
         return Response(status=204)
 
 

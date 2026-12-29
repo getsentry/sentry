@@ -453,6 +453,7 @@ class FromUserTest(AccessFactoryTestCase):
         for result in results:
             assert not result.sso_is_valid
             assert result.requires_sso
+            assert not result.can_skip_sso
 
     def test_unlinked_sso_with_no_owners(self) -> None:
         user = self.create_user()
@@ -465,6 +466,7 @@ class FromUserTest(AccessFactoryTestCase):
         for result in results:
             assert not result.sso_is_valid
             assert not result.requires_sso
+            assert result.can_skip_sso
 
     def test_sso_without_link_requirement(self) -> None:
         user = self.create_user()

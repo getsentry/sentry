@@ -121,6 +121,14 @@ class Access(abc.ABC):
         pass
 
     @property
+    def can_skip_sso(self) -> bool:
+        """
+        The organization requires SSO, but this owner may continue without it. Browser
+        sessions must choose to: check them with `auth.must_complete_sso`.
+        """
+        return False
+
+    @property
     @abc.abstractmethod
     def has_open_membership(self) -> bool:
         pass
@@ -299,6 +307,7 @@ class DbAccess(Access):
 
     sso_is_valid: bool = False
     requires_sso: bool = False
+    can_skip_sso: bool = False
     has_open_membership: bool = False
 
     # if has_global_access is True, then any project
@@ -529,6 +538,10 @@ class RpcBackedAccess(Access):
     @property
     def requires_sso(self) -> bool:
         return self.auth_state.sso_state.is_required
+
+    @property
+    def can_skip_sso(self) -> bool:
+        return self.auth_state.sso_state.can_skip
 
     @property
     def has_open_membership(self) -> bool:
@@ -784,6 +797,7 @@ class OrganizationMemberAccess(DbAccess):
             _member=member,
             sso_is_valid=sso_state.is_valid,
             requires_sso=sso_state.is_required,
+            can_skip_sso=sso_state.can_skip,
             has_global_access=has_global_access,
             scopes=frozenset(scopes),
             permissions=frozenset(permissions),
@@ -1046,6 +1060,10 @@ class OrganizationlessAccess(Access):
     @property
     def requires_sso(self) -> bool:
         return self.auth_state.sso_state.is_required
+
+    @property
+    def can_skip_sso(self) -> bool:
+        return self.auth_state.sso_state.can_skip
 
     @property
     def has_open_membership(self) -> bool:
@@ -1357,6 +1375,7 @@ def from_request(
             scopes=superuser_scopes,
             sso_is_valid=sso_state.is_valid,
             requires_sso=sso_state.is_required,
+            can_skip_sso=sso_state.can_skip,
             permissions=access_service.get_permissions_for_user(request.user.id),
         )
 

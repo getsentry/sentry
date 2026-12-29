@@ -281,6 +281,7 @@ class AuthOrganizationConfig:
     """Whether the caller has a global Sentry session."""
 
     member_authenticated: bool
+    can_skip_sso: bool
     """Whether the caller can access this organization, including required SSO."""
 
     can_register: bool
@@ -295,6 +296,7 @@ class AuthOrganizationConfig:
 class AuthOrganizationConfigSerializerResponse(TypedDict):
     authenticated: bool
     memberAuthenticated: bool
+    canSkipSso: bool
     canRegister: bool
     joinRequestUrl: str | None
     loginMethod: Literal["demo", "password", "sso"]
@@ -315,6 +317,7 @@ class AuthOrganizationConfigSerializer(Serializer[AuthOrganizationConfigSerializ
         return {
             "authenticated": obj.authenticated,
             "memberAuthenticated": obj.member_authenticated,
+            "canSkipSso": obj.can_skip_sso,
             "canRegister": obj.can_register,
             "joinRequestUrl": obj.join_request_url,
             "loginMethod": obj.login_method,

@@ -25,7 +25,7 @@ from sentry.apidocs.constants import (
     RESPONSE_FORBIDDEN,
     RESPONSE_TOO_MANY_REQUESTS,
 )
-from sentry.auth import sign_in_verification
+from sentry.auth import sign_in_verification, sso_fallback
 from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
@@ -174,6 +174,9 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
             auth.record_suspended_user_rejection("api_login")
             return self.respond_with_error({"__all__": ["Your account has been suspended."]})
 
+        # This sign-in must not finish an earlier request to continue without SSO.
+        request.session.pop(auth.PENDING_SSO_SKIP_SESSION_KEY, None)
+
         org_slug = serializer.validated_data["org_slug"]
         if sign_in_verification.is_verification_required(request, user):
             try:
@@ -233,6 +236,7 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
                 status=202,
             )
 
+        sso_fallback.finish(request, user)
         payload = get_auth_success_payload(request, user)
         if organization is None and organizations:
             # Payload generation resolves a default membership after login. Remove that

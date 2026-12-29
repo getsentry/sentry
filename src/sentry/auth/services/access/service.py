@@ -82,19 +82,21 @@ class AccessService(abc.ABC):
             return _SSO_BYPASS
         else:
             requires_sso = True
+            can_skip = False
 
             auth_identity = self.get_auth_identity_for_user(
                 auth_provider_id=auth_provider.id, user_id=member.user_id
             )
             if auth_identity is None:
                 sso_is_valid = False
-                requires_sso = not self.can_override_sso_as_owner(auth_provider, member)
+                can_skip = self.can_override_sso_as_owner(auth_provider, member)
+                requires_sso = not can_skip
             else:
                 sso_is_valid = self.auth_identity_is_valid(
                     auth_provider=auth_provider, auth_identity=auth_identity, member=member
                 )
 
-        return RpcMemberSsoState(is_required=requires_sso, is_valid=sso_is_valid)
+        return RpcMemberSsoState(is_required=requires_sso, is_valid=sso_is_valid, can_skip=can_skip)
 
     def get_user_auth_state(
         self,

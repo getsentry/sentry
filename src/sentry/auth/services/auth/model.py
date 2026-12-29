@@ -52,6 +52,8 @@ class RpcApiToken(RpcModel):
 class RpcMemberSsoState(RpcModel):
     is_required: bool = False
     is_valid: bool = False
+    # The organization requires SSO, but this owner may choose to continue without it.
+    can_skip: bool = False
 
 
 class RpcAuthState(RpcModel):

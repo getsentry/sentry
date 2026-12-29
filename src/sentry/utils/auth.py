@@ -22,6 +22,7 @@ from sentry.auth.email import filter_matching_emails
 from sentry.demo_mode.utils import is_demo_mode_enabled, is_demo_user
 from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.models.organization import Organization
+from sentry.options.rollout import in_rollout_group
 from sentry.organizations.absolute_url import generate_organization_url
 from sentry.organizations.services.organization import RpcOrganization
 from sentry.users.models.user import User
@@ -33,6 +34,8 @@ from sentry.utils.http import absolute_uri
 if TYPE_CHECKING:
     from django.utils.functional import _StrPromise
 
+    from sentry.auth.access import Access
+
 logger = logging.getLogger("sentry.auth")
 
 _LOGIN_URL: str | None = None
@@ -42,6 +45,10 @@ _STATIC_LOGIN_REDIRECT_SUFFIXES = frozenset({".js", ".css", ".map"})
 MFA_SESSION_KEY = "mfa"
 # Unix time at which this session last completed authentication, including MFA.
 AUTH_TIME_SESSION_KEY = "_auth_time"
+# An owner's request to continue without SSO, until they verify that it's them.
+PENDING_SSO_SKIP_SESSION_KEY = "_pending_sso_skip"
+
+SSO_OWNER_FALLBACK_ROLLOUT_OPTION = "auth.sso-owner-fallback.rollout-rate"
 
 SUSPENDED_USER_REJECTED_METRIC = "auth.suspended_user.rejected"
 
@@ -158,7 +165,13 @@ def initiate_login(
     Clears existing login state and initializes a new login flow.
     Optionally sets the post-login redirect destination and referrer.
     """
-    for key in ("_next", "_after_2fa", "_pending_2fa", "_referrer"):
+    for key in (
+        "_next",
+        "_after_2fa",
+        "_pending_2fa",
+        "_referrer",
+        PENDING_SSO_SKIP_SESSION_KEY,
+    ):
         try:
             del request.session[key]
         except KeyError:
@@ -300,6 +313,33 @@ def has_completed_sso(request: HttpRequest, organization_id: int) -> bool:
     metrics.incr("sso.session-verify-success")
 
     return True
+
+
+def _sso_skipped_session_key(organization_id: int) -> str:
+    return f"sso_skipped:{organization_id}"
+
+
+def mark_sso_skipped(request: HttpRequest, organization_id: int) -> None:
+    """Call only after an owner chose to continue without SSO and verified that it's them."""
+    request.session[_sso_skipped_session_key(organization_id)] = time()
+
+
+def _has_skipped_sso(request: HttpRequest, organization_id: int) -> bool:
+    skipped_at: float | None = request.session.get(_sso_skipped_session_key(organization_id))
+    # Lasts as long as completed SSO does.
+    return skipped_at is not None and skipped_at > time() - SSO_EXPIRY_TIME.total_seconds()
+
+
+def must_complete_sso(request: HttpRequest, access: Access, organization_id: int) -> bool:
+    """Whether this browser session has to go through the organization's SSO page first."""
+    if access.requires_sso:
+        return not (access.sso_is_valid and has_completed_sso(request, organization_id))
+    return (
+        access.can_skip_sso
+        and not DISABLE_SSO_CHECK_FOR_LOCAL_DEV
+        and in_rollout_group(SSO_OWNER_FALLBACK_ROLLOUT_OPTION, organization_id)
+        and not _has_skipped_sso(request, organization_id)
+    )
 
 
 def find_users(

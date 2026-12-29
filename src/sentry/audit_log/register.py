@@ -832,3 +832,11 @@ default_manager.add(
         template="removed formula {name}",
     )
 )
+default_manager.add(
+    AuditLogEvent(
+        event_id=231,
+        name="SSO_SKIP",
+        api_name="sso.skip",
+        template="signed in without SSO",
+    )
+)
