@@ -286,9 +286,20 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
                     start_ts=timestamp,
                 )
                 for operation, attributes, status in (
-                    ("ai_client", {"gen_ai.response.model": "model-a"}, "ok"),
-                    ("ai_client", {"gen_ai.response.model": "model-a"}, "internal_error"),
-                    ("ai_client", {"gen_ai.response.model": "model-b"}, "ok"),
+                    (
+                        "ai_client",
+                        {
+                            "gen_ai.request.model": "model-a",
+                            "gen_ai.response.model": "model-a-2026-01-01",
+                        },
+                        "ok",
+                    ),
+                    (
+                        "ai_client",
+                        {"gen_ai.request.model": "model-a", "gen_ai.response.model": "model-a"},
+                        "internal_error",
+                    ),
+                    ("ai_client", {"gen_ai.request.model": "model-b"}, "ok"),
                 )
             ]
         )

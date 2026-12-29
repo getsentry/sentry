@@ -200,12 +200,21 @@ def test_generic_service_trace_touch_is_not_a_cross_project_link() -> None:
     assert len([action for action in actions if action.kind == "open"]) == 2
 
 
-@pytest.mark.parametrize("footprint", [FOOTPRINT_DEFERRED, None], ids=["deferred", "no-traces"])
+@pytest.mark.parametrize(
+    ("signal", "footprint"),
+    [
+        pytest.param(Signal.ENDPOINTS, FOOTPRINT_DEFERRED, id="deferred"),
+        pytest.param(Signal.ENDPOINTS, None, id="no-traces"),
+        pytest.param(Signal.AI_MODELS, TraceFootprint({}, Counter()), id="ai-model"),
+    ],
+)
 def test_service_total_without_footprint_links_its_slice_by_timing(
-    footprint: FootprintResult,
+    signal: Signal, footprint: FootprintResult
 ) -> None:
     total = SeriesKey(1, "production", Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)
-    part = _episode(CHECKOUT._replace(metric=Metric.FAILURE_RATE), change_type=ChangeType.SPIKE)
+    part = _episode(
+        CHECKOUT._replace(signal=signal, metric=Metric.FAILURE_RATE), change_type=ChangeType.SPIKE
+    )
     total_event = _episode(total, START + MINUTE, ChangeType.SPIKE)
     correlator = Correlator(_Traces({total: footprint}))
     opened = correlator.step(part.start, [("open", part)])[0]

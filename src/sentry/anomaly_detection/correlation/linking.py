@@ -37,6 +37,9 @@ _ROUTINE_SLOW_RATIO = 3.0
 # Failures along a known call path have no trace share to measure.
 _CALL_PATH_STRENGTH = 0.5
 
+# Footprints leave these out, so one without them isn't evidence of absence.
+_AI_SIGNALS = frozenset({Signal.AI_MODELS, Signal.AI_TOOLS})
+
 _MINUTE = timedelta(minutes=1)
 # Movement compares the changes between consecutive 10-minute bins, each the median of
 # its minutes.
@@ -165,7 +168,7 @@ def link(
         )
         footprint = evidence.footprint(service_wide_member, observation_minute)
         # A missing or deferred footprint isn't evidence of absence; fall back to timing.
-        if footprint is not None:
+        if footprint is not None and slice_member.episode.series_key.signal not in _AI_SIGNALS:
             stats = footprint.touches(slice_member.episode.series_key, cfg.min_trace_share)
             if stats and overlaps(incoming, existing, tolerance):
                 return Link(
