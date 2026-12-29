@@ -120,6 +120,15 @@ class ExpandSsoLoginUrlTest(TokenOrganizationsTestCase):
         assert {org["slug"] for org in response.data} == {self.first.slug, self.second.slug}
         assert all("ssoLoginUrl" not in org for org in response.data)
 
+    def test_ignores_other_expand_values(self) -> None:
+        for expand in ("", "unknown"):
+            response = self.get_success_response(qs_params={"expand": expand})
+            assert {org["slug"] for org in response.data} == {self.first.slug, self.second.slug}
+            assert all("ssoLoginUrl" not in org for org in response.data)
+
+        response = self.get_success_response(qs_params={"expand": ["unknown", "ssoLoginUrl"]})
+        assert all("ssoLoginUrl" in org for org in response.data)
+
     def test_links_to_sso_until_the_session_completed_it(self) -> None:
         self.require_sso(self.first)
         assert self.get_login_urls() == {
