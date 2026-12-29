@@ -15788,11 +15788,11 @@ type PromptsActivity = {
     /**
      * The new prompt status: `snoozed`, `dismissed`, or `visible`.
      *
+     * * `visible`
      * * `snoozed`
      * * `dismissed`
-     * * `visible`
      */
-    status: 'snoozed' | 'dismissed' | 'visible';
+    status: 'visible' | 'snoozed' | 'dismissed';
 };
 type PromptsActivityResponse = {
     features: {
