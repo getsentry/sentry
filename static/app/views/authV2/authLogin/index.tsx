@@ -29,6 +29,7 @@ import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 import {AccountAuthentication} from './components/accountAuthentication';
 import {OrganizationSwitcher} from './components/organizationSwitcher';
 import {RequiredOrganizationSso} from './components/requiredOrganizationSso';
+import {SwitchAccountAlert} from './components/switchAccountAlert';
 import {authConfigQueryOptions} from './hooks/useAuthConfig';
 import {authOrganizationQueryOptions} from './hooks/useAuthOrganization';
 import {useDemoLogin} from './hooks/useDemoLogin';
@@ -154,6 +155,10 @@ export default function AuthLogin() {
     onAuthResult: handleAuthResult,
   });
   const accountAuthConfig = focusedOrgAuth ? undefined : loginConfig;
+  // Only for signed-in users. Logged-out users get their warnings from the auth config,
+  // and with SSO the user can still join the organization through its provider.
+  const accountWarnings =
+    nextUri && !focusedOrgAuth ? (authOrganization?.warnings ?? []) : [];
   const organizationAuthenticationContext = (
     <OrganizationSwitcher
       authOrganization={authOrganization}
@@ -293,6 +298,12 @@ export default function AuthLogin() {
               />
             ) : (
               <Fragment>
+                {accountWarnings.length > 0 && (
+                  <SwitchAccountAlert
+                    redirectUrl={`${location.pathname}${location.search}`}
+                    warnings={accountWarnings}
+                  />
+                )}
                 <AccountAuthentication
                   authConfig={accountAuthConfig}
                   organizationSlug={orgSlug}
