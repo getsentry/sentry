@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -7,6 +8,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import type {
   EmailAuthResult,
   EmailCodeSent,
@@ -22,6 +24,9 @@ interface SsoFallbackProps {
  */
 export function SsoFallback({onResult, requestFallback}: SsoFallbackProps) {
   const fallback = useMutation({mutationFn: requestFallback, onSuccess: onResult});
+  // Another owner linked SSO after the page loaded, so trying again can't work.
+  const isRefused =
+    fallback.error instanceof RequestError && fallback.error.status === 403;
 
   return (
     <Stack gap="md" align="center">
@@ -35,20 +40,24 @@ export function SsoFallback({onResult, requestFallback}: SsoFallbackProps) {
           </Alert>
         </Container>
       )}
-      <Button
-        analyticsEventKey="auth.login.sso_fallback_clicked"
-        analyticsEventName="Auth: Login SSO Fallback Clicked"
-        busy={fallback.isPending || fallback.isSuccess}
-        size="sm"
-        onClick={() => fallback.mutate()}
-      >
-        {t('Continue without SSO')}
-      </Button>
-      <Text as="p" align="center" size="sm" variant="muted">
-        {t(
-          'No owner has linked SSO yet, so you can continue without it. We’ll verify it’s you and email every owner.'
-        )}
-      </Text>
+      {!isRefused && (
+        <Fragment>
+          <Button
+            analyticsEventKey="auth.login.sso_fallback_clicked"
+            analyticsEventName="Auth: Login SSO Fallback Clicked"
+            busy={fallback.isPending || fallback.isSuccess}
+            size="sm"
+            onClick={() => fallback.mutate()}
+          >
+            {t('Continue without SSO')}
+          </Button>
+          <Text as="p" align="center" size="sm" variant="muted">
+            {t(
+              'No owner has linked SSO yet, so you can continue without it. We’ll verify it’s you and email every owner.'
+            )}
+          </Text>
+        </Fragment>
+      )}
     </Stack>
   );
 }

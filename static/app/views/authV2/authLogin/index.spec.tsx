@@ -614,7 +614,22 @@ describe('AuthLogin', () => {
       );
     });
 
-    it('shows why the owner cannot continue', async () => {
+    it('lets the owner try again after a failure', async () => {
+      mockFallback({
+        statusCode: 503,
+        body: {detail: 'Couldn’t send your code. Try again in a few minutes.'},
+      });
+      renderOwnerLogin();
+
+      await continueWithoutSso();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Couldn’t send your code. Try again in a few minutes.'
+      );
+      expect(screen.getByRole('button', {name: 'Continue without SSO'})).toBeEnabled();
+    });
+
+    it('leaves only SSO once another owner linked it', async () => {
       mockFallback({
         statusCode: 403,
         body: {detail: 'This organization requires SSO. Sign in with SSO to continue.'},
@@ -626,7 +641,11 @@ describe('AuthLogin', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'This organization requires SSO. Sign in with SSO to continue.'
       );
-      expect(screen.getByRole('button', {name: 'Continue without SSO'})).toBeEnabled();
+      expect(screen.getByRole('button', {name: 'SSO'})).toBeEnabled();
+      expect(
+        screen.queryByRole('button', {name: 'Continue without SSO'})
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText(/No owner has linked SSO yet/)).not.toBeInTheDocument();
     });
   });
 
