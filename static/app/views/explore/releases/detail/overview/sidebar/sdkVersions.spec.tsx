@@ -11,33 +11,34 @@ import {getReleaseBounds} from 'sentry/views/explore/releases/utils';
 
 import {SdkVersions} from './sdkVersions';
 
+const organization = OrganizationFixture();
+const release = ReleaseFixture({
+  dateCreated: '2020-03-23T01:02:30Z',
+  lastEvent: '2020-03-24T02:04:50Z',
+});
+const releaseBounds = getReleaseBounds(release);
+const project = ReleaseProjectFixture() as Required<ReleaseProject>;
+const releaseMeta = ReleaseMetaFixture();
+
+function ExampleSdkVersions() {
+  return (
+    <ReleaseContext
+      value={{
+        release,
+        project,
+        deploys: [],
+        refetchData: () => {},
+        hasHealthData: false,
+        releaseBounds,
+        releaseMeta,
+      }}
+    >
+      <SdkVersions organization={organization} version={release.version} />
+    </ReleaseContext>
+  );
+}
+
 describe('SdkVersions', () => {
-  const organization = OrganizationFixture();
-  const release = ReleaseFixture({
-    dateCreated: '2020-03-23T01:02:30Z',
-    lastEvent: '2020-03-24T02:04:50Z',
-  });
-  const releaseBounds = getReleaseBounds(release);
-
-  function renderSdkVersions(query: Record<string, string> = {}) {
-    return render(
-      <ReleaseContext
-        value={{
-          release,
-          project: ReleaseProjectFixture() as Required<ReleaseProject>,
-          deploys: [],
-          refetchData: () => {},
-          hasHealthData: false,
-          releaseBounds,
-          releaseMeta: ReleaseMetaFixture(),
-        }}
-      >
-        <SdkVersions organization={organization} version={release.version} />
-      </ReleaseContext>,
-      {organization, initialRouterConfig: {location: {pathname: '/', query}}}
-    );
-  }
-
   it('renders each SDK version with its share of events when the release has events', async () => {
     const eventsRequest = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
@@ -61,7 +62,7 @@ describe('SdkVersions', () => {
       },
     });
 
-    renderSdkVersions();
+    render(<ExampleSdkVersions />, {organization});
 
     expect(await screen.findByText('sentry.java.android')).toBeInTheDocument();
     expect(screen.getByText('8.1.0')).toBeInTheDocument();
@@ -86,7 +87,10 @@ describe('SdkVersions', () => {
       body: {data: []},
     });
 
-    renderSdkVersions({cursor: '0:25:0'});
+    render(<ExampleSdkVersions />, {
+      organization,
+      initialRouterConfig: {location: {pathname: '/', query: {cursor: '0:25:0'}}},
+    });
 
     await waitFor(() => expect(eventsRequest).toHaveBeenCalled());
     expect(eventsRequest).toHaveBeenCalledWith(
@@ -101,7 +105,7 @@ describe('SdkVersions', () => {
       body: {data: []},
     });
 
-    const {container} = renderSdkVersions();
+    const {container} = render(<ExampleSdkVersions />, {organization});
 
     await waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(eventsRequest).toHaveBeenCalled();
