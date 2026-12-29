@@ -3,7 +3,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, Throttled, ValidationError
 from urllib3.exceptions import TimeoutError as Urllib3TimeoutError
 
 from sentry.seer.models.seer_api_models import SeerApiError
@@ -17,6 +17,7 @@ from sentry.telemetry_classifiers.compile import (
 )
 from sentry.telemetry_classifiers.compiled_prompt import SeerDecisionPrompt
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.utils.redis import redis_clusters
 
 QUESTION = {"type": "predicate", "instructions": "Did the user ask for a refund?"}
@@ -100,6 +101,32 @@ class CompileClassifierTest(TestCase):
                     self.compile()
 
                 assert error.value.status_code == status_code
+
+    @freeze_time("2026-01-01 12:00:00")
+    @patch("sentry.telemetry_classifiers.compile.USER_COMPILES_PER_MINUTE", 1)
+    def test_limits_compiles_per_user(self) -> None:
+        self.run_oneshot.return_value = COMPILED_RESULT
+        other_user = self.create_user()
+
+        self.compile()
+        with pytest.raises(Throttled):
+            self.compile()
+        compile_classifier("refund requests", "conversation", self.project, other_user.id)
+
+        assert self.run_oneshot.call_count == 2
+
+    @freeze_time("2026-01-01 12:00:00")
+    @patch("sentry.telemetry_classifiers.compile.ORGANIZATION_COMPILES_PER_HOUR", 1)
+    def test_limits_compiles_per_organization(self) -> None:
+        self.run_oneshot.return_value = COMPILED_RESULT
+        other_project = self.create_project(organization=self.create_organization())
+
+        self.compile()
+        with pytest.raises(Throttled):
+            compile_classifier("refund requests", "conversation", self.project, None)
+        compile_classifier("refund requests", "conversation", other_project, None)
+
+        assert self.run_oneshot.call_count == 2
 
     def test_rejects_malformed_answers(self) -> None:
         answers: list[dict[str, Any]] = [
