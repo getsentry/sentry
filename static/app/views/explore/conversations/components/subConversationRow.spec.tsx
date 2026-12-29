@@ -95,8 +95,8 @@ describe('SubConversationRow', () => {
     render(renderPanel());
 
     expect(screen.getByText('researcher')).toBeInTheDocument();
-    expect(screen.getByText(/tokens/)).toHaveTextContent('1.2K tokens');
     expect(screen.getByText('Find sources')).toBeInTheDocument();
+    expect(screen.getByText('$0.5')).toBeInTheDocument();
     expect(screen.getByText('3.00s')).toBeInTheDocument();
     expect(request).not.toHaveBeenCalled();
   });

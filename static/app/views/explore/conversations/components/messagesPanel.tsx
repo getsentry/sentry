@@ -255,7 +255,9 @@ function TranscriptMessages({
   const List = nested ? NestedMessageList : Stack;
 
   return (
-    <List gap="0" width="100%">
+    // A nested list has no fixed width, so its negative margins widen it on both
+    // sides and the rows' meta column lines up with the rows around it.
+    <List gap="0" width={nested ? undefined : '100%'}>
       {blocks.map(block => {
         if (block.type === 'trace') {
           return (

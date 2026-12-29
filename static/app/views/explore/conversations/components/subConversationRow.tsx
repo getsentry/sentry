@@ -1,16 +1,14 @@
-import {useMemo, useState} from 'react';
-import {IconChat} from '@sentry/icons/chat';
+import {Fragment, useMemo, useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
 import {CollapsibleChatRow} from 'sentry/components/ai/chat/collapsibleContent';
 import {TurnMeta, TurnMetaValue} from 'sentry/components/ai/chat/turnMeta';
-import {Count} from 'sentry/components/count';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useConversation} from 'sentry/views/explore/conversations/hooks/useConversation';
@@ -19,6 +17,7 @@ import {
   type SubConversationCall,
 } from 'sentry/views/explore/conversations/utils/conversationMessages';
 import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
+import {AiAgentStatusIcon} from 'sentry/views/insights/pages/agents/components/aiSpanStatusIcon';
 import {LLMCosts} from 'sentry/views/insights/pages/agents/components/llmCosts';
 
 import type {RenderTranscriptMessages} from './subAgentRow';
@@ -30,10 +29,10 @@ interface SubConversationRowProps {
 }
 
 /**
- * A sub-conversation as a collapsed row laid out like a sub-agent's: its agent,
- * tokens and first input, with its cost and duration on the right. Expanding it
- * loads its transcript, which renders read-only since its spans belong to
- * another conversation.
+ * A sub-conversation as a collapsed row laid out exactly like a sub-agent's: the
+ * agent icon, its name and its task, with its cost and duration on the right.
+ * Expanding it loads its transcript, which renders read-only
+ * since its spans belong to another conversation.
  */
 export function SubConversationRow({call, renderMessages}: SubConversationRowProps) {
   const organization = useOrganization();
@@ -43,22 +42,15 @@ export function SubConversationRow({call, renderMessages}: SubConversationRowPro
   const [isOpen, setIsOpen] = useState(false);
   // The body stays mounted once opened, so closing and reopening doesn't reload it.
   const [hasOpened, setHasOpened] = useState(false);
-  const preview = conversation.title || conversation.firstInput;
+  const preview = conversation.firstInput || conversation.title;
 
   return (
     <CollapsibleChatRow
       open={isOpen}
       title={
         <Flex align="center" gap="sm" minWidth={0}>
-          <Flex flexShrink={0}>
-            <IconChat size="md" variant="muted" />
-          </Flex>
+          <AiAgentStatusIcon hasError={call.hasError} />
           <ToolTag name={call.name} hasError={call.hasError} />
-          {conversation.totalTokens > 0 && (
-            <Text size="xs" variant="muted" wrap="nowrap">
-              {tct('[count] tokens', {count: <Count value={conversation.totalTokens} />})}
-            </Text>
-          )}
           {!isOpen && preview && (
             <Text size="xs" monospace variant="muted" ellipsis>
               {preview}
@@ -129,8 +121,10 @@ function SubConversationTranscript({call, renderMessages}: SubConversationRowPro
     );
   }
 
+  // The transcript sits directly in the row's body, as a sub-agent's does, so its rows
+  // line up with the rows around it.
   return (
-    <Stack gap="sm">
+    <Fragment>
       {messages.length > 0 ? (
         renderMessages(messages, null, nodeMap)
       ) : (
@@ -138,7 +132,7 @@ function SubConversationTranscript({call, renderMessages}: SubConversationRowPro
           {t('No messages were captured in this sub-conversation.')}
         </Text>
       )}
-      <Flex align="center" gap="md">
+      <Flex align="center" gap="md" paddingTop="xs">
         {hasNextPage && (
           <Button size="xs" busy={isFetchingNextPage} onClick={loadNextPage}>
             {t('Load more')}
@@ -156,6 +150,6 @@ function SubConversationTranscript({call, renderMessages}: SubConversationRowPro
           <Text size="sm">{t('Open conversation')}</Text>
         </Link>
       </Flex>
-    </Stack>
+    </Fragment>
   );
 }
