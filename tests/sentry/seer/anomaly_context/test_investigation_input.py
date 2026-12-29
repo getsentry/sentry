@@ -100,6 +100,45 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         }
         assert sum(row["incident"] for row in by_field["release"]) == 1
 
+    def test_breakdowns_find_earlier_bursts_of_the_same_value(self) -> None:
+        for offset in (-300, 0):
+            self._error(environment="production", offset=offset)
+            self._error(environment="production", offset=offset, release="v1")
+        self._error(environment="production", release="v2")
+        self.store_spans(
+            [
+                self.create_span(
+                    {
+                        "is_segment": True,
+                        "sentry_tags": {"environment": "production", **tags},
+                    },
+                    start_ts=self.start + timedelta(minutes=offset, seconds=10),
+                    duration=50,
+                )
+                for tags, offset in (
+                    ({}, -300),
+                    ({}, 0),
+                    ({"release": "v1"}, -300),
+                    ({"release": "v1"}, 0),
+                    ({"release": "v2"}, 0),
+                )
+            ]
+        )
+
+        for signal in (Signal.ERRORS, Signal.REQUESTS):
+            context = self._start(signal, Metric.COUNT)["anomalyContext"]
+            [releases] = [part for part in context["breakdowns"] if part["field"] == "release"]
+            rows = {row["value"]: row for row in releases["rows"]}
+            assert {
+                value: (row["incident"], row["baseline"], row["preceding24hShare"])
+                for value, row in rows.items()
+            } == {None: (1, 0, 0.5), "v1": (1, 0, 0.5), "v2": (1, 0, 0)}
+            assert {value: row["earlierBursts"]["count"] for value, row in rows.items()} == {
+                None: 1,
+                "v1": 1,
+                "v2": 0,
+            }
+
     def test_failed_requests_are_divided_by_all_requests(self) -> None:
         self._requests()
         context = self._start(Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)["anomalyContext"]

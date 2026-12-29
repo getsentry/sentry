@@ -62,10 +62,16 @@ class FailedComparison(ReadFailure):
 
 class BreakdownRow(TypedDict):
     value: str | int | float | None
-    incident: int
-    incidentShare: float
-    baseline: int | None  # None when the value may only have ranked too low to be read.
+    incident: int | None  # Events. None without complete minutes.
+    incidentShare: float | None
+    incidentMean: float | None  # Means and peaks are per minute.
+    incidentPeak: float | None
+    baseline: int | None
     baselineShare: float | None
+    preceding24hShare: float | None
+    preceding24hMean: float | None
+    preceding24hPeak: float | None
+    earlierBursts: EarlierBursts | None
 
 
 class Breakdown(TypedDict):
