@@ -145,6 +145,65 @@ describe('useScmProjectDetails', () => {
     expect(result.current.missingFields.notificationChannel).toBe(false);
   });
 
+  it('blocks submit until a typed channel is found', async () => {
+    TeamStore.loadInitialData([adminTeam]);
+    ProjectsStore.loadInitialData([]);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      body: [OrganizationIntegrationsFixture({id: '10'})],
+      match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
+    });
+    const validateUrl = `/organizations/${organization.slug}/integrations/10/channel-validate/`;
+    MockApiClient.addMockResponse({
+      url: validateUrl,
+      body: {valid: false},
+      match: [MockApiClient.matchQuery({channel: '#missing'})],
+    });
+    MockApiClient.addMockResponse({
+      url: validateUrl,
+      body: {valid: true},
+      match: [MockApiClient.matchQuery({channel: '#alerts'})],
+    });
+
+    const {result} = renderDetails();
+    await waitFor(() =>
+      expect(result.current.notificationProps.integration?.id).toBe('10')
+    );
+
+    act(() => {
+      result.current.notificationProps.setActions([
+        MultipleCheckboxOptions.EMAIL,
+        MultipleCheckboxOptions.INTEGRATION,
+      ]);
+      result.current.notificationProps.setChannel({
+        label: '#missing',
+        value: '#missing',
+        new: true,
+      });
+    });
+
+    expect(result.current.submitTooltipText).toBe('Checking the notification channel');
+    expect(result.current.canSubmit).toBe(false);
+
+    await waitFor(() =>
+      expect(result.current.submitTooltipText).toBe(
+        'Choose a notification channel that Sentry can find'
+      )
+    );
+    expect(result.current.canSubmit).toBe(false);
+
+    act(() => {
+      result.current.notificationProps.setChannel({
+        label: '#alerts',
+        value: '#alerts',
+        new: true,
+      });
+    });
+
+    await waitFor(() => expect(result.current.canSubmit).toBe(true));
+    expect(result.current.submitTooltipText).toBeUndefined();
+  });
+
   it('does not report the team as missing while teams are still loading', () => {
     // TeamStore starts in its loading state with no teams, as during the
     // initial fetch. The team is unresolved only because firstAdminTeam isn't

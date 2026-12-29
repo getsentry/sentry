@@ -443,24 +443,10 @@ class CustomInboundFiltersTest(APITestCase):
                 f"{value} is not a release with a version such as 1.2.0 or myapp@1.2.0."
             )
 
-    def test_environment_condition_requires_feature(self) -> None:
+    def test_environment_condition_does_not_require_feature(self) -> None:
         conditions = [{"type": "environment", "operator": "equals", "value": ["staging"]}]
 
         with self.feature(self.features):
-            response = self.get_error_response(
-                self.organization.slug,
-                self.project.slug,
-                method="post",
-                status_code=400,
-                name="Staging",
-                dataType="error",
-                conditions=conditions,
-            )
-        assert str(response.data["conditions"][0]) == (
-            "The environment condition is not enabled for this organization."
-        )
-
-        with self.feature([*self.features, "organizations:inbound-filters-environment-condition"]):
             self.get_success_response(
                 self.organization.slug,
                 self.project.slug,
@@ -471,23 +457,20 @@ class CustomInboundFiltersTest(APITestCase):
                 conditions=conditions,
             )
 
-    def test_browser_conditions_require_feature(self) -> None:
+    def test_browser_conditions_return_successfully(self) -> None:
         for condition in [
             {"type": "browser_name", "operator": "starts_with", "value": ["Chrome"]},
             {"type": "browser_version", "operator": "lt", "value": ["110"]},
         ]:
             with self.feature(self.features):
-                response = self.get_error_response(
+                self.get_success_response(
                     self.organization.slug,
                     self.project.slug,
                     method="post",
-                    status_code=400,
+                    status_code=201,
                     dataType="error",
                     conditions=[condition],
                 )
-            assert str(response.data["conditions"][0]) == (
-                "The browser condition is not enabled for this organization."
-            )
 
     def test_post_browser_version_range(self) -> None:
         conditions = [
@@ -496,12 +479,11 @@ class CustomInboundFiltersTest(APITestCase):
             {"type": "browser_version", "operator": "lte", "value": ["122.0.6261"]},
         ]
 
-        for data_type in ["all", "error", "span", "log", "metric"]:
+        for data_type in ["all", "error", "span", "log", "metric", "replay"]:
             with (
                 self.feature(
                     [
                         *self.features,
-                        "organizations:inbound-filters-browser-condition",
                         "organizations:ourlogs-ingestion",
                         "organizations:tracemetrics-ingestion",
                     ]
@@ -533,7 +515,7 @@ class CustomInboundFiltersTest(APITestCase):
         ]
 
         with (
-            self.feature([*self.features, "organizations:inbound-filters-browser-condition"]),
+            self.feature(self.features),
             outbox_runner(),
         ):
             response = self.get_success_response(
@@ -554,7 +536,7 @@ class CustomInboundFiltersTest(APITestCase):
         cases = ["12*", "latest", "Chrome@120", "1.0/beta"]
 
         for value in cases:
-            with self.feature([*self.features, "organizations:inbound-filters-browser-condition"]):
+            with self.feature(self.features):
                 response = self.get_error_response(
                     self.organization.slug,
                     self.project.slug,
@@ -568,7 +550,7 @@ class CustomInboundFiltersTest(APITestCase):
             )
 
     def test_browser_name_takes_no_comparison(self) -> None:
-        with self.feature([*self.features, "organizations:inbound-filters-browser-condition"]):
+        with self.feature(self.features):
             response = self.get_error_response(
                 self.organization.slug,
                 self.project.slug,
@@ -767,11 +749,11 @@ class CustomInboundFiltersTest(APITestCase):
                 self.organization.slug,
                 self.project.slug,
                 method="post",
-                dataType="replay",
+                dataType="profile",
                 conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
             )
 
-        assert '"replay" is not a valid choice.' in str(response.data["dataType"][0])
+        assert '"profile" is not a valid choice.' in str(response.data["dataType"][0])
 
     def test_rejects_missing_data_type(self) -> None:
         with self.feature(self.features):

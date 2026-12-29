@@ -5,7 +5,7 @@ import {
   useLocation,
   useNavigationType,
 } from 'react-router';
-import {isPlainObject, type Event, type Log} from '@sentry/core';
+import {isPlainObject, type Event} from '@sentry/core';
 import * as Sentry from '@sentry/react';
 
 import {NODE_ENV} from 'sentry/constants';
@@ -48,7 +48,6 @@ const ENDPOINT_TAG_REGEX = /^([A-Za-z]+ (\/[^/]+)+\/) \d+$/;
 
 /**
  * Check if the message is from the console banner in `static/app/bootstrap/printConsoleBanner.ts`.
- * Used to filter it from both breadcrumbs and logs.
  */
 function isConsoleBannerMessage(message: string | undefined): boolean {
   return !!message?.includes('Hey, you opened the console!');
@@ -79,7 +78,6 @@ function getSentryIntegrations() {
       behaviour: 'drop-error-if-contains-third-party-frames',
     }),
     Sentry.featureFlagsIntegration(),
-    Sentry.consoleLoggingIntegration(),
     Sentry.userTimingIntegration(),
     Sentry.experimentalReportSdkConfigIntegration(),
   ];
@@ -199,14 +197,6 @@ export function initializeSdk(config: Config) {
       lastEventId = event.event_id || hint.event_id;
 
       return event;
-    },
-
-    beforeSendLog: log => {
-      if (isFilteredLog(log)) {
-        return null;
-      }
-
-      return log;
     },
   });
 
@@ -330,13 +320,4 @@ export function addEndpointTagToRequestError(event: Event): void {
   if (messageMatch) {
     event.tags = {...event.tags, endpoint: messageMatch[1]};
   }
-}
-
-function isFilteredLog(log: Log): boolean {
-  // Ignore the console banner
-  if (isConsoleBannerMessage(log.message)) {
-    return true;
-  }
-
-  return false;
 }

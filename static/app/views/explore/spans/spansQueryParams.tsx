@@ -9,7 +9,7 @@ import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {
   applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
+  loadQueryParams,
   type QueryParamsUpdates,
 } from 'sentry/utils/url/queryParamsFromLocation';
 import {DEFAULT_VISUALIZATION} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
@@ -138,7 +138,7 @@ export function getReadableQueryParamsFromLocation(
   fieldsOverride?: string[]
 ): ReadableQueryParams {
   return getReadableSpansQueryParams(
-    loadQueryParamsFromLocation(SPANS_QUERY_PARSERS, location),
+    loadQueryParams(SPANS_QUERY_PARSERS, location.query),
     fieldsOverride
   );
 }

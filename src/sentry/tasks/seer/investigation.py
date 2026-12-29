@@ -15,15 +15,7 @@ from urllib3.exceptions import HTTPError
 
 from sentry import features
 from sentry.hybridcloud.rpc.service import RpcRemoteException
-from sentry.investigations.models import (
-    InvestigationOrchestrationCommand,
-    InvestigationOrchestrationCommandStatus,
-    InvestigationOrchestrationPhase,
-    InvestigationOrchestrationRun,
-    InvestigationOrchestrationStatus,
-    WorkflowNodeRun,
-    WorkflowRun,
-)
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.action_kinds.connect_telemetry import (
     TELEMETRY_FEATURE,
     ConnectTelemetryAppliedDetails,
@@ -46,13 +38,11 @@ from sentry.investigations.services.workflow_runtime import (
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.notebooks.services.action_requests import complete_action_requests
-from sentry.seer.entrypoints.operator import process_investigation_updates
 from sentry.seer.models import SeerApiError
 from sentry.seer.signed_seer_api import (
     make_signed_seer_api_request,
     seer_autofix_default_connection_pool,
 )
-from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.types.cell import get_local_cell
@@ -69,7 +59,6 @@ logger = logging.getLogger(__name__)
 
 ORCHESTRATION_DISPATCH_RETRIES = 3
 CREATE_DISPATCH_ERROR_MESSAGE = "Unable to start this investigation. Try again."
-COMMAND_DISPATCH_ERROR_MESSAGE = "Unable to deliver this investigation command. Try again."
 ACTOR_ACCESS_DENIED_MESSAGE = (
     "The investigation's user or service account no longer has access. "
     "Check permissions and try again."
@@ -147,72 +136,6 @@ def dispatch_metric_workflow(notebook_id: int, attempt_id: str) -> None:
             raise
         error = CREATE_DISPATCH_ERROR_MESSAGE
     fail_metric_workflow_launch(notebook_id, attempt, error)
-
-
-@instrumented_task(
-    name="sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create",
-    namespace=seer_tasks,
-)
-def dispatch_investigation_orchestration_create(orchestration_run_id: int) -> None:
-    database = router.db_for_write(InvestigationOrchestrationRun)
-    with transaction.atomic(using=database):
-        if (
-            not Notebook.objects.select_for_update(of=("self",))
-            .filter(orchestration_run__id=orchestration_run_id)
-            .exists()
-        ):
-            return
-        run = (
-            InvestigationOrchestrationRun.objects.select_for_update(of=("self",))
-            .filter(id=orchestration_run_id, seer_run__isnull=True)
-            .get_or_none()
-        )
-        if run is None:
-            return
-        detail = {
-            "code": "seer_dispatch_failed",
-            "message": CREATE_DISPATCH_ERROR_MESSAGE,
-            "retryable": False,
-        }
-        run.phase = InvestigationOrchestrationPhase.FAILED
-        run.status = InvestigationOrchestrationStatus.FAILED
-        run.error = detail
-        run.projection.update({"phase": run.phase, "status": run.status})
-        errors = run.projection.setdefault("errors", [])
-        if isinstance(errors, list):
-            errors.append(detail)
-        run.save(update_fields=["phase", "status", "error", "projection", "date_updated"])
-        investigation_id = run.investigation_id
-        transaction.on_commit(
-            lambda: process_investigation_updates.delay(investigation_id=investigation_id),
-            using=database,
-        )
-        transaction.on_commit(
-            lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
-            using=database,
-        )
-
-
-@instrumented_task(
-    name="sentry.tasks.seer.investigation.dispatch_investigation_orchestration_commands",
-    namespace=seer_tasks,
-)
-def dispatch_investigation_orchestration_commands(orchestration_run_id: int) -> None:
-    InvestigationOrchestrationCommand.objects.filter(
-        orchestration_run_id=orchestration_run_id,
-        status__in=(
-            InvestigationOrchestrationCommandStatus.ACCEPTED,
-            InvestigationOrchestrationCommandStatus.DISPATCHED,
-        ),
-    ).update(
-        status=InvestigationOrchestrationCommandStatus.FAILED,
-        error={
-            "code": "seer_command_dispatch_failed",
-            "message": COMMAND_DISPATCH_ERROR_MESSAGE,
-            "retryable": False,
-        },
-        date_updated=timezone.now(),
-    )
 
 
 @instrumented_task(

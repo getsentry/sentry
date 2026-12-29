@@ -34,6 +34,19 @@ class OrganizationRepositoryGetTest(APITestCase):
         assert response.data["externalId"] == "abc123"
         assert "settings" not in response.data
 
+    def test_integration_read_token_cannot_read_repository(self) -> None:
+        org = self.create_organization(owner=self.user, name="baz")
+        repo = Repository.objects.create(
+            name="example",
+            organization_id=org.id,
+            provider="integrations:github",
+            external_id="abc123",
+        )
+        token = self.create_user_auth_token(user=self.user, scope_list=["integration:read"])
+        url = reverse("sentry-api-0-organization-repository-details", args=[org.slug, repo.id])
+        response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+        assert response.status_code == 403
+
     def test_get_repository_not_found(self) -> None:
         self.login_as(user=self.user)
 

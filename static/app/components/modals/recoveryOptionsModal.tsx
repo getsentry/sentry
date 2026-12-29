@@ -1,5 +1,4 @@
 import {Fragment, useState} from 'react';
-import {css, useTheme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -22,7 +21,6 @@ export function RecoveryOptionsModal({
   Header,
   Footer,
 }: Props) {
-  const theme = useTheme();
   const {
     isPending,
     isError,
@@ -67,7 +65,7 @@ export function RecoveryOptionsModal({
 
   return (
     <Fragment>
-      <Header closeButton>{t('Two-Factor Authentication Enabled')}</Header>
+      <Header title={t('Two-Factor Authentication Enabled')} />
 
       <Body>
         <TextBlock>
@@ -107,9 +105,6 @@ export function RecoveryOptionsModal({
             variant="primary"
             onClick={closeModal}
             to={`/settings/account/security/mfa/${sms.id}/enroll/`}
-            css={css`
-              margin-left: ${theme.space.md};
-            `}
             autoFocus
           >
             {t('Add a Phone Number')}

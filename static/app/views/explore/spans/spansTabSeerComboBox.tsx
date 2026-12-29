@@ -1,4 +1,5 @@
 import {useCallback} from 'react';
+import {useNavigate} from 'react-router';
 import {mutationOptions} from '@tanstack/react-query';
 
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
@@ -26,7 +27,6 @@ import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useQueryParamsFields} from 'sentry/views/explore/queryParams/context';

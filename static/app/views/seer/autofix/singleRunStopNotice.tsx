@@ -39,7 +39,7 @@ export function SingleRunStopNotice({stop}: SingleRunStopNoticeProps) {
   const suggestion = stop.suggestion.trim();
   const headline = getFirstSentence(reason);
   const hasMore = headline !== reason;
-  const title = t('Seer stopped here');
+  const title = t('Seer stopped early');
   const nextStep = `**${t('Next step:')}** ${suggestion}`;
 
   return (

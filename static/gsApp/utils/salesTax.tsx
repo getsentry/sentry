@@ -2,7 +2,7 @@ import {t} from 'sentry/locale';
 
 import type {BillingDetails} from 'getsentry/types';
 
-export type TaxFieldInfo = {label: string; placeholder: string; taxNumberName: string};
+type TaxFieldInfo = {label: string; placeholder: string; taxNumberName: string};
 
 export const getTaxFieldInfo = (
   countryCode?: BillingDetails['countryCode']
@@ -190,7 +190,7 @@ const REGION_BY_COUNTRY_CODE = {
   },
 };
 
-export function countryHasRegionChoices(
+function countryHasRegionChoices(
   countryCode?: BillingDetails['countryCode']
 ): countryCode is keyof typeof REGION_BY_COUNTRY_CODE {
   return !!countryCode && countryCode in REGION_BY_COUNTRY_CODE;

@@ -1,7 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -34,10 +34,7 @@ export function useGroupEvent({
   const isReservedEventId = RESERVED_EVENT_IDS.has(eventId);
   const isSpecificEventId = eventId && !isReservedEventId;
 
-  const {statsPeriod, start, end} = loadQueryParamsFromLocation(
-    pageFilterParsers,
-    location
-  );
+  const {statsPeriod, start, end} = loadQueryParams(pageFilterParsers, location.query);
 
   const staleTime = isSpecificEventId ? Infinity : 30_000;
 

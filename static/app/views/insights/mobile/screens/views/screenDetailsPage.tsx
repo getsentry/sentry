@@ -1,5 +1,4 @@
 import type React from 'react';
-import {useState} from 'react';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {FeatureBadge, type FeatureBadgeProps} from '@sentry/scraps/badge';
@@ -66,17 +65,10 @@ export default function ScreenDetailsPage() {
     },
   ];
 
-  const getTabKeyFromQuery = () => {
-    const selectedTab = tabs.find((tab: Tab) => tab.key === queryTab);
-    return selectedTab?.key ?? tabs[0]!.key;
-  };
-
-  const [selectedTabKey, setSelectedTabKey] = useState(getTabKeyFromQuery());
+  const selectedTab = tabs.find(tab => tab.key === queryTab) ?? tabs[0]!;
   const moduleURL = useModuleURL(moduleName);
 
   function handleTabChange(tabKey: TabKey) {
-    setSelectedTabKey(tabKey);
-
     setQueryParams(
       {
         tab: tabKey,
@@ -113,14 +105,14 @@ export default function ScreenDetailsPage() {
             <MobileHeader
               module={moduleName}
               hideDefaultTabs
-              tabs={{renderTabList, value: selectedTabKey, onTabChange: handleTabChange}}
+              tabs={{renderTabList, value: selectedTab.key, onTabChange: handleTabChange}}
               headerTitle={transactionName}
               breadcrumbs={[{type: 'link', label: t('Mobile Vitals'), to: moduleURL}]}
             />
             <Layout.Body>
               <Layout.Main width="full">
                 <PageAlert />
-                {tabs.filter(tab => tab.key === selectedTabKey).map(tab => tab.content())}
+                {selectedTab.content()}
               </Layout.Main>
             </Layout.Body>
           </Stack>

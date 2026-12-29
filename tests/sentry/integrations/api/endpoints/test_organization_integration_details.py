@@ -2,6 +2,8 @@ from time import time
 from unittest.mock import MagicMock, patch
 
 import responses
+from django.urls import reverse
+from rest_framework.response import Response
 
 from sentry import audit_log
 from sentry.constants import ObjectStatus
@@ -49,6 +51,12 @@ class OrganizationIntegrationDetailsTest(APITestCase):
                 integration_id=self.integration.id,
             )
 
+    def request_with_token(self, method: str, scope: str) -> Response:
+        self.client.logout()
+        token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+        url = reverse(self.endpoint, args=[self.organization.slug, self.integration.id])
+        return getattr(self.client, method)(url, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
 
 @control_silo_test
 class OrganizationIntegrationDetailsGetTest(OrganizationIntegrationDetailsTest):
@@ -57,6 +65,11 @@ class OrganizationIntegrationDetailsGetTest(OrganizationIntegrationDetailsTest):
         assert response.data["id"] == str(self.integration.id)
         assert response.data["configOrganization"]
         assert response.data["configData"] == {"sync_status_forward": {}}
+
+    def test_integration_read_token(self) -> None:
+        response = self.request_with_token("get", "integration:read")
+        assert response.status_code == 200, response.content
+        assert response.data["id"] == str(self.integration.id)
 
 
 @control_silo_test
@@ -225,6 +238,20 @@ class OrganizationIntegrationDetailsDeleteTest(OrganizationIntegrationDetailsTes
         assert ScheduledDeletion.objects.filter(
             model_name="OrganizationIntegration", object_id=org_integration.id
         )
+
+    def test_integration_admin_token(self) -> None:
+        response = self.request_with_token("delete", "integration:admin")
+        assert response.status_code == 204, response.content
+        org_integration = OrganizationIntegration.objects.get(
+            integration=self.integration, organization_id=self.organization.id
+        )
+        assert ScheduledDeletion.objects.filter(
+            model_name="OrganizationIntegration", object_id=org_integration.id
+        ).exists()
+
+    def test_integration_write_token_cannot_remove(self) -> None:
+        response = self.request_with_token("delete", "integration:write")
+        assert response.status_code == 403
 
     def test_delete_disabled_integration(self) -> None:
         org_integration = OrganizationIntegration.objects.get(

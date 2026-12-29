@@ -138,7 +138,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -174,7 +173,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -212,7 +210,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -236,7 +233,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -285,7 +281,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -330,7 +325,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -393,7 +387,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -467,7 +460,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -547,7 +539,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -632,7 +623,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -672,7 +662,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -699,7 +688,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -742,7 +730,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -792,7 +779,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -827,7 +813,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -880,7 +865,6 @@ describe('add to dashboard modal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         widgets={[widget]}
@@ -937,7 +921,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={[textWidget]}
@@ -969,7 +952,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={[textWidget]}
@@ -1011,7 +993,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={[textWidget]}
@@ -1052,7 +1033,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={[textWidget]}
@@ -1133,7 +1113,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={multipleWidgets}
@@ -1156,7 +1135,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={multipleWidgets}
@@ -1183,7 +1161,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={multipleWidgets}
@@ -1210,7 +1187,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={multipleWidgets}
@@ -1250,7 +1226,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={multipleWidgets}
@@ -1301,7 +1276,6 @@ describe('add to dashboard modal', () => {
           Header={stubEl}
           Footer={stubEl as ModalRenderProps['Footer']}
           Body={stubEl as ModalRenderProps['Body']}
-          CloseButton={stubEl}
           closeModal={() => {}}
           organization={initialData.organization}
           widgets={multipleWidgets}

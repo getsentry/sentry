@@ -17,7 +17,9 @@ import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {displayPlanName, getTrialDaysLeft} from 'getsentry/utils/billing';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
-type Props = Pick<ModalRenderProps, 'closeModal'> & {organization: Organization};
+type Props = Pick<ModalRenderProps, 'closeModal' | 'Header'> & {
+  organization: Organization;
+};
 
 function WarningItem(text: string, index: number) {
   return (
@@ -38,7 +40,7 @@ function UpgradeItem(text: string, index: number) {
 }
 
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
-export default function TrialEndingModal({organization, closeModal}: Props) {
+export default function TrialEndingModal({organization, closeModal, Header}: Props) {
   const subscription = useSubscription({organization});
 
   if (!subscription) {
@@ -83,13 +85,13 @@ export default function TrialEndingModal({organization, closeModal}: Props) {
         t('Access all features & integrations'),
       ];
 
+  const title = tn('Trial Ends in %s Day', 'Trial Ends in %s Days', daysLeft);
+
   return (
     <div data-test-id="trial-ending-modal">
+      <Header title={title} />
       <div>
         <TrialEndInfo>
-          <h2 data-test-id="trial-end-header">
-            {tn('Trial Ends in %s Day', 'Trial Ends in %s Days', daysLeft)}
-          </h2>
           <p data-test-id="trial-end-body">
             {tct(
               `Time flies when you're squashing bugs! Unless you say otherwise, we'll switch your account back to a
@@ -149,10 +151,6 @@ const TrialEndInfo = styled('div')`
   p {
     font-size: ${p => p.theme.font.size.lg};
     margin: 0;
-  }
-
-  h2 {
-    font-size: 1.5em;
   }
 `;
 

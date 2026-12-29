@@ -24,6 +24,7 @@ import type {MetricDetectorFormData} from './metricFormFields';
 export const METRIC_DETECTOR_DRAFT_SCHEMA: DetectorDraftSchema<MetricDetectorFormData> = z
   .object({
     aggregateFunction: draftField(z.string()),
+    classifierId: draftField(z.number()),
     conditionComparisonAgo: draftField(z.number()),
     conditionType: draftField(
       z.enum([DataConditionType.GREATER, DataConditionType.LESS])

@@ -4,7 +4,6 @@ from unittest.mock import MagicMock, patch
 from scm.types import CreatePullRequestCommentProtocol
 
 from sentry.seer.agent.client_models import RepoPRState, SeerRunState
-from sentry.seer.autofix.pr_iteration.out_of_credits import OUT_OF_CREDITS_EXTRA
 from sentry.seer.autofix.pr_iteration.out_of_credits_comment import (
     OUT_OF_CREDITS_COMMENT_EXTRA,
     clear_out_of_credits_comment,
@@ -13,6 +12,7 @@ from sentry.seer.autofix.pr_iteration.out_of_credits_comment import (
     queue_out_of_credits_comment,
 )
 from sentry.seer.autofix.pr_iteration.pause import PAUSED_EXTRA
+from sentry.seer.autofix.pr_iteration.run_markers import OUT_OF_CREDITS_EXTRA
 from sentry.seer.models.run import SeerRun
 from sentry.seer.webhooks import sentry_command
 from sentry.testutils.cases import TestCase

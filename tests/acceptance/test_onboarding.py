@@ -564,9 +564,9 @@ class OnboardingTest(AcceptanceTestCase):
         input_el = self.browser.element('input[aria-autocomplete="list"]')
         input_el.send_keys("Browser JavaScript")
         self.click_platform_option("Browser JavaScript")
-        self.browser.wait_until(xpath='//h6[text()="Do you use a framework?"]')
+        self.browser.wait_until(xpath='//h2[text()="Do you use a framework?"]')
         self.browser.click('[aria-label="Close Modal"]')
-        self.browser.wait_until_not(xpath='//h6[text()="Do you use a framework?"]')
+        self.browser.wait_until_not(xpath='//h2[text()="Do you use a framework?"]')
 
         input_el = self.browser.element('input[aria-autocomplete="list"]')
         input_el.clear()

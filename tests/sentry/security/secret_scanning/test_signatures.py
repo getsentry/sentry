@@ -72,6 +72,21 @@ class VerifyPartnerSignatureTest(TestCase):
             self.verify(self.key.sign(PAYLOAD), other.key_id)
 
     @responses.activate
+    def test_accepts_key_whose_id_is_not_its_hash_when_ids_are_not_checked(self) -> None:
+        publish_keys(KEYS_URL, self.key.entry(key_id="key-1"))
+
+        verify_partner_signature(
+            PAYLOAD,
+            self.key.sign(PAYLOAD),
+            "key-1",
+            KEYS_URL,
+            headers={"Authorization": "Basic abc"},
+            check_key_ids=False,
+        )
+
+        assert responses.calls[0].request.headers["Authorization"] == "Basic abc"
+
+    @responses.activate
     def test_unknown_key_refetches_at_most_once_a_minute(self) -> None:
         with freeze_time("2024-03-01 12:00:00") as frozen:
             publish_keys(KEYS_URL, self.key.entry())

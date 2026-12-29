@@ -6,10 +6,10 @@ import type {
   InvestigationExecutionDetail,
   InvestigationHypothesis,
   InvestigationListItem,
-  InvestigationOrchestration,
   InvestigationQueryOutput,
   InvestigationTranscriptBlock,
   InvestigationVerificationStep,
+  WorkflowReport,
 } from 'sentry/views/investigations/types';
 
 export function InvestigationListItemFixture(
@@ -28,9 +28,6 @@ export function InvestigationListItemFixture(
     isFavorited: false,
     summary: null,
     summaryDescription: null,
-    // Manual by default: an agentic investigation carries a summary here, and
-    // that is what gates the hypothesis row.
-    orchestration: null,
     ...overrides,
   };
 }
@@ -148,31 +145,9 @@ export function InvestigationDetailFixture(
     parameters: [],
     projectIds: [],
     source: {type: 'manual', ref: {}, revision: null},
-    // Manual by default: an agentic investigation carries a summary here, and
-    // that is what gates the hypothesis row.
-    orchestration: null,
     ...detailOverrides,
     blocks,
   };
-}
-
-/**
- * An investigation with an agentic run behind it. `orchestration` being present
- * is what tells the detail view to render the hypothesis row, so a fixture
- * without it exercises the manual path instead.
- */
-export function InvestigationAgenticDetailFixture(
-  overrides: Partial<InvestigationDetail> = {}
-): InvestigationDetail & {blocks: InvestigationBlock[]} {
-  return InvestigationDetailFixture({
-    orchestration: {
-      phase: 'investigating',
-      status: 'processing',
-      heartbeatAt: '2026-08-27T11:06:30Z',
-      notebookRevision: 5,
-    },
-    ...overrides,
-  });
 }
 
 export function InvestigationTranscriptBlockFixture(
@@ -506,7 +481,6 @@ export function InvestigationHypothesisFixture(
     effectiveStatus: 'supported',
     decisionSource: 'agent',
     confidence: 0.86,
-    attempt: 0,
     verificationSteps: [
       InvestigationVerificationStepFixture(),
       InvestigationVerificationStepFixture({
@@ -535,7 +509,6 @@ export function InvestigationHypothesisFixture(
       remainingGaps: [],
     },
     evidence: [],
-    toolActivity: [],
     error: null,
     ...overrides,
   };
@@ -622,46 +595,19 @@ export function InvestigationHypothesesFixture(): InvestigationHypothesis[] {
   ];
 }
 
-export function InvestigationOrchestrationFixture(
-  overrides: Partial<InvestigationOrchestration> = {}
-): InvestigationOrchestration {
+export function InvestigationWorkflowReportFixture(
+  overrides: Partial<WorkflowReport> = {}
+): WorkflowReport {
   return {
-    runId: '9001',
-    investigationId: 'investigation-1',
-    workflowVersion: 4,
-    generation: 1,
-    notebookRevision: 5,
-    phase: 'reporting',
-    status: 'processing',
-    sourceType: 'breached_metric',
-    broadScan: {
-      status: 'completed',
-      summary: 'FCP regressed on organization login pages across every active release.',
-      toolActivity: [],
-      error: null,
-    },
+    runId: 'run-1',
+    active: false,
+    status: 'succeeded',
+    phase: 'completed',
+    activity: [],
     hypotheses: InvestigationHypothesesFixture(),
-    report: {
-      status: 'composing',
-      revision: 2,
-      notebookRevision: 5,
-      currentBlockKey: null,
-      includedHypothesisIds: ['hypothesis-1', 'hypothesis-3'],
-      primaryHypothesisId: 'hypothesis-1',
-      error: null,
-      metadata: {
-        status: 'completed',
-        title: 'Why did FCP spike on organization login pages?',
-        summary: 'A cache regression slowed organization lookups',
-        summaryDescription:
-          'Cache misses exposed a much slower organization lookup, delaying the server response.',
-        error: null,
-      },
-    },
-    pendingInput: null,
-    errors: [],
-    heartbeatAt: '2026-08-27T11:06:30Z',
-    updatedAt: '2026-08-27T11:06:30Z',
+    hypothesisBlockKeys: [],
+    primaryHypothesisId: 'hypothesis-1',
+    summary: null,
     ...overrides,
   };
 }

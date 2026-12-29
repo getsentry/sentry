@@ -410,11 +410,11 @@ export class MutableSearch {
     }
 
     this.addOp('(');
-    for (let i = 0; i < values.length; i++) {
+    for (const [i, value] of values.entries()) {
       if (i > 0) {
         this.addOp('OR');
       }
-      this.addFilterValue(key, values[i]!);
+      this.addFilterValue(key, value);
     }
     this.addOp(')');
     return this;

@@ -73,6 +73,7 @@ dummy_endpoint = DummyEndpoint.as_view()
 
 
 @no_silo_test
+@override_settings(SENTRY_API_DEPRECATION_BROWNOUTS=True)
 class TestDeprecationDecorator(APITestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -613,7 +614,7 @@ brownout_start = next(CronSim("0 12 * * *", test_date))
 
 
 @no_silo_test
-@override_settings(SENTRY_SELF_HOSTED=False)
+@override_settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True)
 class TestDeprecatedFieldsBrownout(APITestCase):
     def _resolved_request(self, method: str) -> HttpRequest:
         """A request convert_args has resolved self.organization for, as every endpoint base does

@@ -64,7 +64,7 @@ function UsageBreakdownField({
 }: {
   field: React.ReactNode;
   value: React.ReactNode;
-  help?: React.ReactNode;
+  help?: string;
 }) {
   return (
     <Stack gap="sm">
@@ -166,9 +166,9 @@ function UsageBreakdownInfo({
                   )}
                 </Fragment>
               }
-              help={tct(
-                "The amount of [budgetTerm] you've used so far on this product in the current month.",
-                {budgetTerm: displayBudgetName(plan)}
+              help={t(
+                "The amount of %s you've used so far on this product in the current month.",
+                displayBudgetName(plan)
               )}
             />
           )}

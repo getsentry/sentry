@@ -217,7 +217,6 @@ export function useSpansSeriesQuery(
       pageFilters,
       DiscoverDatasets.SPANS,
       {
-        organization,
         referrer: getReferrer(filteredWidget.displayType),
         widgetInterval,
         sampling: samplingMode,

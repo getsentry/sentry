@@ -61,7 +61,7 @@ export function InvestigationHighlight({
     query.requestsQuery &&
     getDetectorOpenInDestination({...scope, snubaQuery: query.requestsQuery});
   return (
-    <Container borderColor="primary" radius="md" padding="lg">
+    <Container background="primary" borderColor="primary" radius="md" padding="lg">
       <Flex align="center" gap="sm" justify="between">
         <Heading as="h2" size="md">
           {title}

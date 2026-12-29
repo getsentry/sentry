@@ -1,4 +1,3 @@
-import base64
 from datetime import datetime
 
 from google.cloud import storage_transfer_v1
@@ -6,7 +5,6 @@ from google.cloud.storage_transfer_v1 import (
     CreateTransferJobRequest,
     GcsData,
     NotificationConfig,
-    RunTransferJobRequest,
     Schedule,
     TransferJob,
     TransferSpec,
@@ -16,9 +14,7 @@ from google.type import date_pb2
 from sentry.replays.data_export import (
     create_transfer_job,
     export_replay_blob_data,
-    retry_transfer_job_run,
 )
-from sentry.utils import json
 
 
 def test_export_blob_data() -> None:
@@ -77,26 +73,6 @@ def test_export_blob_data() -> None:
             ),
         )
     )
-
-
-def test_retry_export_blob_data() -> None:
-    job_name = "job-name"
-    job_project_id = "project-name"
-
-    transfer_operation = {
-        "transferOperation": {
-            "status": "FAILED",
-            "transferJobName": job_name,
-            "projectId": job_project_id,
-        }
-    }
-
-    result = retry_transfer_job_run(
-        {"data": base64.b64encode(json.dumps(transfer_operation).encode()).decode("utf-8")},
-        lambda request: request,
-    )
-
-    assert result == RunTransferJobRequest(job_name=job_name, project_id=job_project_id)
 
 
 def test_export_replay_blob_data() -> None:

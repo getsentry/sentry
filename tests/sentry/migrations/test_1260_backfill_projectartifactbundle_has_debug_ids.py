@@ -1,3 +1,4 @@
+from datetime import date
 import importlib
 from unittest import mock
 
@@ -15,6 +16,7 @@ migration = importlib.import_module(
 
 class BackfillProjectArtifactBundleHasDebugIdsTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 11, 27)
     migrate_from = "1259_add_projectartifactbundle_has_debug_ids"
     migrate_to = "1260_backfill_projectartifactbundle_has_debug_ids"
 

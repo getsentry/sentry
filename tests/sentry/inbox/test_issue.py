@@ -18,7 +18,7 @@ from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_typ
 from sentry.inbox.types import InboxActor
 from sentry.issues.comments import create_comment, update_comment
 from sentry.models.activity import Activity, ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus
 from sentry.models.groupowner import GroupOwnerType
@@ -46,7 +46,9 @@ class IssueItemTypeTest(TestCase):
 
     def test_subjects(self) -> None:
         project = self.create_project(slug="test-project")
-        first = self.create_group(project=project, short_id=1, data={"title": "First issue"})
+        first = self.create_group(
+            project=project, short_id=1, data={"title": "First issue"}, status=GroupStatus.IGNORED
+        )
         other = self.create_group(
             project=self.create_project(organization=self.create_organization()),
             data={"title": "Other organization"},
@@ -66,6 +68,7 @@ class IssueItemTypeTest(TestCase):
                 id=first.id,
                 title="First issue",
                 short_id="TEST-PROJECT-1",
+                status="ignored",
                 project_id=project.id,
                 project_slug="test-project",
             ),
@@ -73,14 +76,23 @@ class IssueItemTypeTest(TestCase):
 
     def test_subject_serialize(self) -> None:
         subject = IssueSubject(
-            id=1, title="First issue", short_id="WEB-1", project_id=2, project_slug="web"
+            id=1,
+            title="First issue",
+            short_id="WEB-1",
+            status="resolved",
+            project_id=2,
+            project_slug="web",
         )
 
         assert subject.serialize() == {
             "id": "1",
             "type": "issue",
             "title": "First issue",
-            "metadata": {"shortId": "WEB-1", "project": {"id": "2", "slug": "web"}},
+            "metadata": {
+                "shortId": "WEB-1",
+                "status": "resolved",
+                "project": {"id": "2", "slug": "web"},
+            },
         }
 
     def test_url(self) -> None:
@@ -610,7 +622,7 @@ class IssueProducerRecordingTest(TestCase):
         self.create_member(organization=self.organization, user=mentioned)
 
         with patch(
-            "sentry.inbox.types.InboxItemEvent.objects.get_or_create",
+            "sentry.inbox.types.InboxItemEvent.objects.bulk_create",
             side_effect=IntegrityError("write failed"),
         ):
             note = create_comment(

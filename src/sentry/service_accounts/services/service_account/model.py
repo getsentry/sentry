@@ -20,6 +20,9 @@ class RpcServiceAccount(RpcModel):
     # Ignored when `all_projects` is set. May briefly include a deleted project until the
     # tombstone cascade runs, so callers must still check the project.
     project_ids: list[int] = Field(default_factory=list)
+    # None from a control silo that predates this field.
+    date_added: datetime.datetime | None = None
+    public_user_id: int | None = None
 
 
 class RpcServiceAccountToken(RpcModel):

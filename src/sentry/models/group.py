@@ -411,6 +411,8 @@ def get_recommended_event(
     end: datetime | None = None,
     verify_replay_exists: bool = False,
 ) -> GroupEvent | None:
+    from sentry.utils.snuba import QueryOutsideRetentionError
+
     if group.issue_category == GroupCategory.ERROR:
         dataset = Dataset.Events
     else:
@@ -446,19 +448,26 @@ def get_recommended_event(
         else RECOMMENDED_EVENT_INNER_LIMIT
     )
 
-    events = eventstore.backend.get_events_snql(
-        organization_id=group.project.organization_id,
-        group_id=group.id,
-        start=resolved_start,
-        end=resolved_end,
-        conditions=all_conditions,
-        limit=limit,
-        orderby=EventOrdering.RECOMMENDED.value,
-        referrer="Group.get_helpful",
-        dataset=dataset,
-        tenant_ids={"organization_id": group.project.organization_id},
-        inner_limit=inner_limit,
-    )
+    try:
+        events = eventstore.backend.get_events_snql(
+            organization_id=group.project.organization_id,
+            group_id=group.id,
+            start=resolved_start,
+            end=resolved_end,
+            conditions=all_conditions,
+            limit=limit,
+            orderby=EventOrdering.RECOMMENDED.value,
+            referrer="Group.get_helpful",
+            dataset=dataset,
+            tenant_ids={"organization_id": group.project.organization_id},
+            inner_limit=inner_limit,
+        )
+    except QueryOutsideRetentionError:
+        if start is not None or end is not None:
+            raise
+        # The default window can expire after the check above. Let the caller
+        # fall back to the latest event with the original filters.
+        return None
 
     if not events:
         return None

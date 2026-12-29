@@ -27,6 +27,8 @@ export function OrganizationFixture(params: Partial<Organization> = {}): Organiz
       'team:admin',
       'alerts:read',
       'alerts:write',
+      'attachment:read',
+      'attachment:write',
       'replay:read',
       'replay:write',
     ],

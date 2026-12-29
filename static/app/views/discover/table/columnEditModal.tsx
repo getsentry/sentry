@@ -3,7 +3,6 @@ import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
@@ -131,9 +130,7 @@ export function ColumnEditModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Edit Columns')}</h4>
-      </Header>
+      <Header title={t('Edit Columns')} />
       <Body>
         <Instruction>
           {tct(
@@ -164,14 +161,12 @@ export function ColumnEditModal(props: Props) {
         />
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <LinkButton variant="secondary" href={DISCOVER2_DOCS_URL} external>
-            {t('Read the Docs')}
-          </LinkButton>
-          <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
-            {t('Apply')}
-          </Button>
-        </Grid>
+        <LinkButton variant="secondary" href={DISCOVER2_DOCS_URL} external>
+          {t('Read the Docs')}
+        </LinkButton>
+        <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
+          {t('Apply')}
+        </Button>
       </Footer>
     </Fragment>
   );

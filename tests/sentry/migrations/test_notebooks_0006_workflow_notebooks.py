@@ -1,3 +1,4 @@
+from datetime import date
 from django.db.migrations.state import StateApps
 
 from sentry.silo.safety import unguarded_write
@@ -6,6 +7,7 @@ from sentry.testutils.cases import TestMigrations
 
 class WorkflowEvidenceMigrationTest(TestMigrations):
     app = "notebooks"
+    run_until = date(2026, 12, 15)
     migrate_from = "0005_add_comment_mentions"
     migrate_to = "0006_workflow_notebooks"
 

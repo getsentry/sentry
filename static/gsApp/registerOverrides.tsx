@@ -63,7 +63,6 @@ import {getOrgRoles} from 'getsentry/overrides/organizationRoles';
 import {OrgStatsBanner} from 'getsentry/overrides/orgStatsBanner';
 import {OrgStatsProfilingBanner} from 'getsentry/overrides/orgStatsProfilingBanner';
 import {rootRoutes} from 'getsentry/overrides/rootRoutes';
-import {ScmGithubMultiOrgInstall} from 'getsentry/overrides/scmGithubMultiOrgInstall';
 import {
   seerSettingsRoutes,
   seerProjectSettingsRoutes,
@@ -78,6 +77,7 @@ import {useExperiment} from 'getsentry/overrides/useExperiment';
 import {useMetricDetectorLimit} from 'getsentry/overrides/useMetricDetectorLimit';
 import {useReplayForCriticalFlow} from 'getsentry/overrides/useReplayForCriticalFlow';
 import {useScmFeatureMeta} from 'getsentry/overrides/useScmFeatureMeta';
+import {useTracingByDefaultEligibility} from 'getsentry/overrides/useTracingByDefaultEligibility';
 import {rawTrackAnalyticsEvent} from 'getsentry/utils/rawTrackAnalyticsEvent';
 import SeerAutomationTrial from 'getsentry/views/seerAutomation/trial';
 
@@ -235,7 +235,6 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'component:first-party-integration-alert': () => FirstPartyIntegrationAlertHook,
   'component:first-party-integration-additional-cta': () =>
     FirstPartyIntegrationAdditionalCTA,
-  'component:scm-github-multi-org-install': () => ScmGithubMultiOrgInstall,
   'component:replay-settings-alert': () => ReplaySettingsAlert,
   'component:product-unavailable-cta': () => ProductUnavailableCTA,
   'component:product-selection-availability': () => ProductSelectionAvailability,
@@ -253,6 +252,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'react-hook:use-experiment': useExperiment,
   'react-hook:use-replay-for-critical-flow': useReplayForCriticalFlow,
   'react-hook:use-scm-feature-meta': useScmFeatureMeta,
+  'react-hook:use-tracing-by-default-eligibility': useTracingByDefaultEligibility,
   'component:partnership-agreement': p => (
     <LazyLoad LazyComponent={PartnershipAgreement} {...p} />
   ),

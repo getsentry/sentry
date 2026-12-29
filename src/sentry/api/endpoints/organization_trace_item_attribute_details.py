@@ -3,6 +3,7 @@ from copy import copy
 from functools import partial
 from typing import Annotated, Any, NotRequired, TypedDict
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -12,9 +13,10 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.organization_trace_item_attributes import (
     POSSIBLE_ATTRIBUTE_TYPES,
-    OrganizationTraceItemAttributesEndpoint,
+    OrganizationTraceItemAttributesEndpointBase,
     build_sentry_convention_context,
     get_column_definitions,
     get_sentry_convention_metadata,
@@ -31,8 +33,21 @@ from sentry.api.endpoints.organization_trace_item_attributes_merged import (
 from sentry.api.endpoints.organization_trace_item_attributes_types import (
     TraceItemAttributeContext,
 )
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.apidocs.response_types import as_validation_errors
+from sentry.apidocs.examples.trace_item_attribute_examples import TraceItemAttributeExamples
+from sentry.apidocs.parameters import GlobalParams, OrganizationParams
+from sentry.apidocs.response_types import (
+    DetailResponse,
+    ValidationErrorResponse,
+    as_validation_errors,
+)
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.exceptions import InvalidSearchQuery
 from sentry.explore.models import TraceItemAttributeTypes
 from sentry.models.organization import Organization
@@ -53,16 +68,31 @@ from sentry.search.events.types import SnubaParams
 
 
 class OrganizationTraceItemAttributeDetailsEndpointSerializer(serializers.Serializer):
-    attributeName = serializers.CharField(source="attribute_name", trim_whitespace=False)
+    attributeName = serializers.CharField(
+        source="attribute_name",
+        trim_whitespace=False,
+        help_text="The display name of the attribute, as returned in `name` by the attribute list.",
+    )
     attributeType = serializers.ChoiceField(
-        choices=POSSIBLE_ATTRIBUTE_TYPES, source="attribute_type"
+        choices=POSSIBLE_ATTRIBUTE_TYPES,
+        source="attribute_type",
+        help_text="The type of the attribute.",
     )
     attributeSource = serializers.ChoiceField(
         choices=[source.value for source in AttributeSourceType],
         required=False,
         source="attribute_source",
+        help_text=(
+            "Only match the attribute from this source: `sentry` for attributes Sentry "
+            "defines, or `user` for custom attributes. When omitted and both exist, the "
+            "`sentry` attribute is returned."
+        ),
     )
-    dataset = serializers.MultipleChoiceField(choices=MERGEABLE_DATASETS, required=False)
+    dataset = serializers.MultipleChoiceField(
+        choices=MERGEABLE_DATASETS,
+        required=False,
+        help_text="The trace item datasets to look in. Repeat for several. Defaults to all.",
+    )
 
 
 class TraceItemAttributeChangelogEntry(TypedDict):
@@ -214,13 +244,52 @@ def _is_listable_sentry_column(name: str, attribute_type: str, datasets: Iterabl
     return False
 
 
+@extend_schema(tags=["Explore"])
 @cell_silo_endpoint
-class OrganizationTraceItemAttributeDetailsEndpoint(OrganizationTraceItemAttributesEndpoint):
+class OrganizationTraceItemAttributeDetailsEndpoint(OrganizationTraceItemAttributesEndpointBase):
+    # It takes several datasets, all of them telemetry.
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
-        "GET": ApiPublishStatus.PRIVATE,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
 
-    def get(self, request: Request, organization: Organization) -> Response:
+    @extend_schema(
+        operation_id="retrieveOrganizationTraceItemAttributeDetails",
+        summary="Retrieve a Trace Item Attribute's Details",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            OrganizationParams.PROJECT,
+            GlobalParams.ENVIRONMENT,
+            GlobalParams.STATS_PERIOD,
+            GlobalParams.START,
+            GlobalParams.END,
+            OrganizationTraceItemAttributeDetailsEndpointSerializer,
+        ],
+        responses={
+            200: inline_sentry_response_serializer(
+                "TraceItemAttributeDetailsResponse", TraceItemAttributeDetails
+            ),
+            400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+        examples=TraceItemAttributeExamples.RETRIEVE_TRACE_ITEM_ATTRIBUTE_DETAILS,
+    )
+    def get(
+        self, request: Request, organization: Organization
+    ) -> (
+        Response[TraceItemAttributeDetails]
+        | Response[DetailResponse]
+        | Response[ValidationErrorResponse]
+    ):
+        """
+        Retrieve one attribute of the spans, logs, and trace metrics in the selected projects:
+        the datasets it was found in, its metadata, whether its context can be edited, and,
+        for each dataset, when it was last seen and roughly how many distinct values it had in
+        the time window. Attributes are matched by display name and type. Returns `404` when
+        no matching attribute was found in the window.
+        """
         if not features.has(
             "organizations:attribute-management", organization, actor=request.user
         ) or not self.has_feature(organization, request):

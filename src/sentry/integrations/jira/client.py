@@ -6,8 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from requests import PreparedRequest, Response
 
-from sentry import options
 from sentry.integrations.client import ApiClient
+from sentry.integrations.jira.forge.rollout import in_forge_rollout
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
@@ -42,8 +42,8 @@ def _usable_forge_token(integration: RpcIntegration | Integration) -> dict[str, 
     if not forge:
         return None
     # Forge-only integrations can't use the Connect JWT, so they aren't gated.
-    if "shared_secret" in integration.metadata and integration.id not in options.get(
-        "jira.forge.integration-ids"
+    if "shared_secret" in integration.metadata and not in_forge_rollout(
+        integration.id, "jira.forge.integration-ids", "jira.forge.outbound-rollout-rate"
     ):
         return None
     expires_at = datetime.datetime.fromtimestamp(forge["system_token_expires_at"], datetime.UTC)
@@ -80,7 +80,7 @@ class JiraCloudClient(ApiClient):
     PROPERTIES_URL = "/rest/api/3/issue/%s/properties/%s"
 
     integration_name = IntegrationProviderSlug.JIRA.value
-    # Configures `get_with_pagination`, used by the paginated `get_project_statuses`.
+    # Configures `get_with_pagination`, used by `get_project_statuses`.
     page_size = STATUS_SEARCH_PAGE_SIZE
     page_number_limit = STATUS_SEARCH_MAX_PAGES
 
@@ -300,13 +300,7 @@ class JiraCloudClient(ApiClient):
             self.AUTOCOMPLETE_URL, params={"fieldName": jql_name, "fieldValue": value}
         )
 
-    def get_project_statuses(self, project_id: str, paginate: bool = False) -> dict[str, Any]:
-        if not paginate:
-            # TODO: Remove this after rolling out lazy status feature flag fully
-            return dict(
-                self.get_cached_mapping(self.STATUS_SEARCH_URL, params={"projectId": project_id})
-            )
-
+    def get_project_statuses(self, project_id: str) -> dict[str, Any]:
         values = self.get_with_pagination(
             self.STATUS_SEARCH_URL,
             gen_params=lambda page_num, page_size: {

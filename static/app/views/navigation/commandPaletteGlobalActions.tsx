@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {useLocation} from 'react-router';
 import {SentryGlobalSearch} from '@sentry-internal/global-search';
 import {IconAdd} from '@sentry/icons/add';
 import {IconAllProjects} from '@sentry/icons/allProjects';
@@ -15,6 +16,7 @@ import {IconList} from '@sentry/icons/list';
 import {IconLock} from '@sentry/icons/lock';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSearch} from '@sentry/icons/search';
+import {IconSeer} from '@sentry/icons/seer';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
 import {IconStar} from '@sentry/icons/star';
@@ -66,12 +68,13 @@ import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
+import {useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {useGetStarredDashboards} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
 import {DEFAULT_PREBUILT_SORT} from 'sentry/views/dashboards/manage/settings';
 import {DashboardFilter} from 'sentry/views/dashboards/types';
@@ -258,6 +261,7 @@ export function GlobalCommandPaletteActions() {
   const {mutateAsync: mutateUserOptions} = useMutation(useUserOptionsMutationOptions());
   const {starredViews} = useStarredIssueViews();
   const {data: starredDashboards = []} = useGetStarredDashboards();
+  const classifiersEnabled = useClassifiersEnabled();
   const {mutate: exitSuperuser} = useMutation({
     mutationFn: () =>
       fetchMutation({url: getApiUrl('/auth/superuser/'), method: 'DELETE'}),
@@ -368,6 +372,15 @@ export function GlobalCommandPaletteActions() {
           </CMDKAction>
         </CMDKAction>
 
+        {classifiersEnabled && (
+          <CMDKAction display={{label: t('Seer'), icon: <IconSeer />}}>
+            <CMDKAction
+              display={{label: t('Classifiers')}}
+              to={`${prefix}/seer/classifiers/`}
+            />
+          </CMDKAction>
+        )}
+
         <CMDKAction display={{label: t('Explore'), icon: <IconCompass />}} limit={4}>
           <CMDKAction
             display={{label: t('Traces')}}
@@ -406,7 +419,10 @@ export function GlobalCommandPaletteActions() {
           />
           <CMDKAction
             display={{label: t('Agents')}}
-            to={`${prefix}/explore/${EXPLORE_AGENTS_SUB_PATH}/?referrer=cmdk`}
+            to={{
+              pathname: `${prefix}/explore/${EXPLORE_AGENTS_SUB_PATH}/`,
+              search: qs.stringifySearch({referrer: 'cmdk'}),
+            }}
           />
           <CMDKAction
             display={{label: t('Saved Queries')}}
@@ -429,7 +445,13 @@ export function GlobalCommandPaletteActions() {
           {hasPrebuiltDashboards && (
             <CMDKAction
               display={{label: t('Sentry Built')}}
-              to={`${prefix}/dashboards/?filter=${DashboardFilter.ONLY_PREBUILT}&sort=${DEFAULT_PREBUILT_SORT}`}
+              to={{
+                pathname: `${prefix}/dashboards/`,
+                search: qs.stringifySearch({
+                  filter: DashboardFilter.ONLY_PREBUILT,
+                  sort: DEFAULT_PREBUILT_SORT,
+                }),
+              }}
             />
           )}
           {starredDashboards.length > 0 && (
@@ -971,7 +993,10 @@ export function GlobalCommandPaletteActions() {
                   icon: <ProjectAvatar project={project} size={16} />,
                 },
                 keywords: [project.name, project.slug],
-                to: `/organizations/${organization.slug}/issues/?project=${project.id}`,
+                to: {
+                  pathname: `/organizations/${organization.slug}/issues/`,
+                  search: qs.stringifySearch({project: project.id}),
+                },
               })),
             enabled: state === 'selected',
             staleTime: Infinity,

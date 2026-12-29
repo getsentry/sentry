@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import type {Location} from 'history';
 import {parseAsJson} from 'nuqs';
 import {z} from 'zod';
@@ -61,8 +62,7 @@ export function decodeMetricsQueryParams(value: string): BaseMetricQuery | null 
   const json = parseAsMetricQuery.parse(value);
   if (!json) {
     // Surfaces encoding regressions that would otherwise silently drop a metric.
-    // eslint-disable-next-line no-console
-    console.warn('[decodeMetricsQueryParams] Failed to parse metric URL param:', value);
+    Sentry.logger.warn('Failed to parse metric URL param');
     return null;
   }
 

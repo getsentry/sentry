@@ -1,4 +1,4 @@
-import {Outlet} from 'react-router';
+import {Outlet, useLocation} from 'react-router';
 import {IconSettings} from '@sentry/icons/settings';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -11,7 +11,6 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -41,7 +40,7 @@ export default function SeerAutomationProjects() {
             icon={<IconSettings />}
             to={{
               pathname: `/settings/${organization.slug}/seer/projects/defaults/`,
-              query: location.query,
+              search: location.search,
             }}
           >
             {t('Defaults')}

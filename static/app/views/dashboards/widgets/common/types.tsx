@@ -244,6 +244,11 @@ export interface HeatMapItem {
    * The Z-axis value. This can be null if the value is missing.
    */
   zAxis: number | null;
+  /**
+   * Confidence of the item's X-axis bucket. `'low'` where the bucket's data is
+   * extrapolated from too few samples to be reliable
+   */
+  confidence?: Confidence;
 }
 
 interface BoundedMeta {

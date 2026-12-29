@@ -16,6 +16,7 @@ export interface WidgetDescriptionProps {
 export function WidgetDescription(props: WidgetDescriptionProps) {
   return (
     <Tooltip
+      aria-label={t('Widget description')}
       title={
         <Stack gap="xs" maxHeight="33vh" overflow="hidden">
           {props.title && <TooltipTitle>{props.title}</TooltipTitle>}

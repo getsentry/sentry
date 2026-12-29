@@ -58,7 +58,7 @@ class AccountSettingsWithoutOrganizationTest(AcceptanceTestCase):
                 ("security", "Security"),
                 ("notifications", "Notifications"),
                 ("emails", "Email Addresses"),
-                ("subscriptions", "Subscriptions"),
+                ("subscriptions", "Marketing Emails"),
                 ("authorizations", "Authorized Applications"),
                 ("identities", "Identities"),
                 ("close-account", "Close Account"),

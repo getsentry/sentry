@@ -1,8 +1,11 @@
+import {ConversationFixture} from 'sentry-fixture/conversation';
+
 import {annotate} from '@sentry/scraps/markdown/annotation';
 
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {
+  attachSubConversations,
   buildConversationTurns,
   callContainsNode,
   embeddingSpansToMessages,
@@ -784,7 +787,7 @@ describe('conversationMessages utilities', () => {
         nodeId: 'extract-1',
         duration: 500,
       });
-      expect(message?.extraction?.input?.source).toBe('Invoice INV-2291');
+      expect(message?.extraction?.source).toBe('Invoice INV-2291');
       expect(message?.extraction?.answers?.map(answer => answer.key)).toEqual([
         'invoice_number',
         'po_number',
@@ -1590,7 +1593,7 @@ describe('conversationMessages utilities', () => {
         ],
         users: 2,
       },
-    ])('user-message dedup end to end: $name', ({input2, users}) => {
+    ])('message dedup end to end: $name', ({input2, users}) => {
       const node1 = createMockNode({
         id: 'span-1',
         startTimestamp: 1000,
@@ -1606,13 +1609,45 @@ describe('conversationMessages utilities', () => {
         startTimestamp: 2000,
         attributes: {
           [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify(input2),
-          [SpanFields.GEN_AI_RESPONSE_TEXT]: 'R2',
+          [SpanFields.GEN_AI_RESPONSE_TEXT]: 'R1',
         },
       });
 
       const messages = extractMessagesFromNodes([node1, node2] as any);
 
       expect(messages.filter(m => m.role === 'user')).toHaveLength(users);
+      expect(messages.filter(m => m.role === 'assistant')).toHaveLength(users);
+    });
+
+    it('keeps an assistant reply that repeats an earlier reply after another turn', () => {
+      const history = [
+        {role: 'user', content: 'Please send a reminder.'},
+        {role: 'assistant', content: 'I will send it.'},
+        {role: 'user', content: 'Has it been sent?'},
+        {role: 'assistant', content: 'Not yet.'},
+        {role: 'user', content: 'Please send it now.'},
+        {role: 'assistant', content: 'I will send it.'},
+      ];
+      const nodes = [0, 2, 4].map((index, turn) =>
+        createMockNode({
+          id: `span-${turn}`,
+          startTimestamp: (turn + 1) * 1000,
+          attributes: {
+            [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify(
+              history.slice(0, index + 1)
+            ),
+            [SpanFields.GEN_AI_RESPONSE_TEXT]: history[index + 1]!.content,
+          },
+        })
+      );
+
+      const messages = extractMessagesFromNodes(nodes as any);
+
+      expect(messages.filter(m => m.role === 'assistant').map(m => m.content)).toEqual([
+        'I will send it.',
+        'Not yet.',
+        'I will send it.',
+      ]);
     });
 
     it('keeps repeated user messages from non-cumulative inputs with a system prompt', () => {
@@ -1805,6 +1840,21 @@ describe('conversationMessages utilities', () => {
 
       expect(messagesToMarkdown(messages)).toBe(
         '### Extraction\n\n> Invoice INV-2291\n\n- invoice_number: INV-2291'
+      );
+    });
+
+    it('formats extractions from files with the file count', () => {
+      const node = createMockExtractionNode({id: 'extract-1'});
+      node.attributes[SpanFields.GEN_AI_INPUT_MESSAGES] = JSON.stringify([
+        {
+          documents: ['[Blob substitute]'],
+          images: ['[Blob substitute]', '[Blob substitute]'],
+          fields: {invoice_number: {type: 'text'}},
+        },
+      ]);
+
+      expect(messagesToMarkdown(extractionSpansToMessages([node as any]))).toBe(
+        '### Extraction\n\nAttached files: 1 document, 2 images\n\n- invoice_number: INV-2291'
       );
     });
 
@@ -2731,5 +2781,90 @@ describe('hasCapturedMessageContent', () => {
       llmCall,
     ] as any);
     expect(hasCapturedMessageContent(messages)).toBe(true);
+  });
+});
+
+describe('attachSubConversations', () => {
+  function generation(id: string, start: number, end: number, output: string) {
+    return createSpan({
+      id,
+      opType: 'ai_client',
+      startTimestamp: start,
+      endTimestamp: end,
+      attributes: {
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          {role: 'user', content: `Question for ${id}`},
+        ]),
+        [SpanFields.GEN_AI_RESPONSE_TEXT]: output,
+      },
+    });
+  }
+
+  // A reply ends at 11.4s; the next turn's `task` tool starts the sub-conversation
+  // at 11.6s, which the list reports as 11s.
+  const nodes = [
+    generation('g1', 0, 11.4, 'Delegating'),
+    createSpan({
+      id: 't1',
+      opType: 'tool',
+      startTimestamp: 11.5,
+      endTimestamp: 40,
+      attributes: {[SpanFields.GEN_AI_TOOL_NAME]: 'task'},
+    }),
+    generation('g2', 41, 60, 'Done'),
+  ];
+
+  function subConversation(startTimestamp: number) {
+    return ConversationFixture({
+      conversationId: 'child',
+      flow: ['researcher'],
+      startTimestamp,
+      endTimestamp: startTimestamp + 2000,
+      timeSpan: 2000,
+      errors: 1,
+    });
+  }
+
+  it('joins the turn whose tool call started it, after that tool call', () => {
+    const messages = attachSubConversations(
+      extractMessagesFromNodes(nodes),
+      [subConversation(11_000)],
+      nodes
+    );
+
+    const turns = messages.filter(message => message.role === 'assistant');
+    expect(turns.map(turn => turn.toolCalls?.map(call => call.nodeId))).toEqual([
+      undefined,
+      ['t1', 'subconversation-child'],
+    ]);
+    expect(turns[1]?.toolCalls?.[1]).toMatchObject({
+      kind: 'subconversation',
+      name: 'researcher',
+      hasError: true,
+      duration: 2,
+      conversation: {conversationId: 'child'},
+    });
+  });
+
+  it('becomes its own message when no turn follows it', () => {
+    const messages = attachSubConversations(
+      extractMessagesFromNodes(nodes),
+      [subConversation(70_000)],
+      nodes
+    );
+
+    expect(messages.at(-1)).toMatchObject({
+      id: 'subconversation-child',
+      role: 'subconversation',
+      subConversation: {conversation: {conversationId: 'child'}},
+    });
+    expect(messagesToMarkdown(messages)).toContain(
+      '### Sub-conversation: researcher (child)'
+    );
+  });
+
+  it('leaves the transcript alone without sub-conversations', () => {
+    const messages = extractMessagesFromNodes(nodes);
+    expect(attachSubConversations(messages, [], nodes)).toBe(messages);
   });
 });

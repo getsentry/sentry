@@ -15,7 +15,7 @@ describe('SingleRunStopNotice', () => {
     );
 
     const notice = screen.getByTestId('autofix-single-run-stop');
-    expect(notice).toHaveTextContent('Seer stopped here');
+    expect(notice).toHaveTextContent('Seer stopped early');
     expect(notice).toHaveTextContent('Next step: Ignore the issue until it escalates.');
     expect(notice).toHaveTextContent('The error comes from a flaky upstream.');
     expect(screen.queryByText(/so no code change helps/)).not.toBeInTheDocument();

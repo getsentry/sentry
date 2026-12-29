@@ -33,8 +33,7 @@ export function submitRules(api: Client, endpoint: string, rules: Rule[]) {
   const applications: Applications = {};
   const submitFormatRules: Record<string, PiiConfig> = {};
 
-  for (let i = 0; i < rules.length; i++) {
-    const rule = rules[i]!;
+  for (const [i, rule] of rules.entries()) {
     const ruleId = String(i);
     submitFormatRules[ruleId] = getSubmitFormatRule(rule);
 

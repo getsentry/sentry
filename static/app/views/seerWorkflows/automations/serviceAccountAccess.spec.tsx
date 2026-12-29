@@ -9,9 +9,12 @@ import {ProjectsStore} from 'sentry/stores/projectsStore';
 
 import {
   getMonitorScopeProjects,
+  getPermissionLevel,
   getServiceAccountProjectIds,
+  PERMISSIONS,
   ProjectSelector,
   type ProjectSelection,
+  ServiceAccountPermissions,
 } from './serviceAccountAccess';
 
 type SelectorProps = React.ComponentProps<typeof ProjectSelector>;
@@ -165,6 +168,57 @@ describe('ProjectSelector', () => {
   });
 });
 
+describe('ServiceAccountPermissions', () => {
+  const organization = OrganizationFixture({
+    access: ['event:read', 'event:write', 'seer:read', 'seer:write'],
+  });
+
+  function ExamplePermissions({initialValue}: {initialValue: string[]}) {
+    const [value, setValue] = useState(initialValue);
+    return (
+      <ServiceAccountPermissions
+        disabled={false}
+        requiredScopes={['seer:write']}
+        value={value}
+        onChange={setValue}
+      />
+    );
+  }
+
+  it('locks only the permission that grants a required scope', async () => {
+    render(<ExamplePermissions initialValue={['event:read', 'seer:write']} />, {
+      organization,
+    });
+
+    const seer = screen.getByRole('button', {name: 'Seer permission'});
+    expect(seer).toHaveTextContent('Read & Write');
+    await userEvent.click(seer);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    await userEvent.hover(seer);
+    expect(
+      await screen.findByText('Automations need this to run investigations.')
+    ).toBeInTheDocument();
+
+    const event = screen.getByRole('button', {name: 'Issue & Event permission'});
+    await userEvent.click(event);
+    await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
+    expect(event).toHaveTextContent('Read & Write');
+  });
+
+  it('lets a missing required scope be granted', async () => {
+    render(<ExamplePermissions initialValue={['seer:read']} />, {organization});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Seer permission'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
+
+    const seer = screen.getByRole('button', {name: 'Seer permission'});
+    expect(seer).toHaveTextContent('Read & Write');
+    await userEvent.click(seer);
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+  });
+});
+
 describe('getServiceAccountProjectIds', () => {
   it('combines scope and manually added projects in ID order', () => {
     expect(
@@ -207,5 +261,34 @@ describe('getMonitorScopeProjects', () => {
       ])
     ).toEqual({allProjects: false, projectIds: ['1', '2']});
     expect(getMonitorScopeProjects([])).toEqual({allProjects: false, projectIds: []});
+  });
+});
+
+describe('getPermissionLevel', () => {
+  it("treats a resource's highest scope as implying the lower ones", () => {
+    const scopes = new Set([
+      'event:write',
+      'org:admin',
+      'seer:write',
+      'project:releases',
+    ]);
+    const levels = Object.fromEntries(
+      PERMISSIONS.map(permission => [
+        permission.resource,
+        getPermissionLevel(permission, scopes),
+      ])
+    );
+
+    expect(levels).toEqual({
+      Event: 'write',
+      Alerts: 'no-access',
+      Project: 'no-access',
+      Release: 'admin',
+      Organization: 'admin',
+      Team: 'no-access',
+      Member: 'no-access',
+      Distribution: 'no-access',
+      Seer: 'write',
+    });
   });
 });

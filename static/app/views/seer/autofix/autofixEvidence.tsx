@@ -22,6 +22,7 @@ import {getShortEventId} from 'sentry/utils/events';
 import {getShortCommitHash} from 'sentry/utils/git/getShortCommitHash';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {resolveLink, subjectFromToolLink} from 'sentry/views/seerExplorer/links';
+import {parseToolArgs} from 'sentry/views/seerExplorer/toolParams';
 import type {ToolCall, ToolLink} from 'sentry/views/seerExplorer/types';
 
 interface AutofixEvidenceProps {
@@ -37,6 +38,9 @@ export function AutofixEvidence({
 }: AutofixEvidenceProps) {
   const organization = useOrganization();
   const {prefix, suffix, label, icon, tooltip, ...rest} = evidenceButtonProps;
+  const tooltipProps = tooltip
+    ? {'aria-label': t('Evidence details'), title: tooltip}
+    : undefined;
 
   const handleClick = () => {
     trackAnalytics('autofix.evidence.clicked', {
@@ -54,7 +58,7 @@ export function AutofixEvidence({
         to={rest.to}
         openInNewTab
         onClick={handleClick}
-        tooltipProps={tooltip ? {title: tooltip} : undefined}
+        tooltipProps={tooltipProps}
       >
         {prefix}
         {': '}
@@ -72,7 +76,7 @@ export function AutofixEvidence({
         href={rest.href}
         external
         onClick={handleClick}
-        tooltipProps={tooltip ? {title: tooltip} : undefined}
+        tooltipProps={tooltipProps}
       >
         {prefix}
         {': '}
@@ -85,12 +89,7 @@ export function AutofixEvidence({
   // A tool that produced no navigable resource (e.g. a bash command) renders as a
   // plain chip rather than a link, so the reader still sees it happened.
   return (
-    <Button
-      disabled
-      icon={icon}
-      size="zero"
-      tooltipProps={tooltip ? {title: tooltip} : undefined}
-    >
+    <Button disabled icon={icon} size="zero" tooltipProps={tooltipProps}>
       {prefix}
       {': '}
       {truncateText(label)}
@@ -156,7 +155,7 @@ function getTelemetryEvidenceProps({
     return null;
   }
 
-  const {question} = parseArgs(toolCall);
+  const {question} = parseToolArgs(toolCall.args);
   const {dataset} = toolLink.params ?? {};
   const label = getTelemetryEvidenceLabel(
     typeof dataset === 'string' ? dataset : undefined
@@ -167,7 +166,7 @@ function getTelemetryEvidenceProps({
     icon: <IconCompass />,
     prefix: t('Query'),
     label,
-    tooltip: question,
+    tooltip: typeof question === 'string' ? question : undefined,
   };
 }
 
@@ -320,7 +319,7 @@ function getCodeSearchEvidenceProps({
   toolCall,
   toolLink,
 }: GetEvidencePropsPayload): EvidenceButtonProps | null {
-  const {mode, path} = parseArgs(toolCall);
+  const {mode, path} = parseToolArgs(toolCall.args);
 
   if (mode === 'read_file') {
     if (typeof path !== 'string') {
@@ -351,11 +350,12 @@ function getGitSearchEvidenceProps({
     file_path,
     provider,
   } = toolLink?.params ?? {};
+  const repoProvider = typeof provider === 'string' ? provider : 'integrations:github';
 
   if (typeof commit_url === 'string' && typeof sha === 'string') {
     return {
       href: commit_url,
-      icon: <RepoProviderIcon provider={provider ?? 'integrations:github'} />,
+      icon: <RepoProviderIcon provider={repoProvider} />,
       prefix: t('Commit'),
       label: getShortCommitHash(sha),
       tooltip: sha,
@@ -372,7 +372,7 @@ function getGitSearchEvidenceProps({
       typeof file_path === 'string' ? extractFileName(file_path) : undefined;
     return {
       href: commits_url,
-      icon: <RepoProviderIcon provider={provider ?? 'integrations:github'} />,
+      icon: <RepoProviderIcon provider={repoProvider} />,
       prefix: t('Commits'),
       label: fileName ? fileName : repo_name,
       tooltip: (
@@ -394,7 +394,7 @@ function getReadFileEvidenceProps({
   toolCall,
   toolLink,
 }: GetEvidencePropsPayload): EvidenceButtonProps | null {
-  const {path} = parseArgs(toolCall);
+  const {path} = parseToolArgs(toolCall.args);
   if (typeof path !== 'string') {
     return null;
   }
@@ -418,7 +418,7 @@ function getBashEvidenceProps({
   // The bash tool emits no navigable resource — its tool link only carries a
   // description — so evidence is the command itself, rendered as a plain chip
   // with the full command in the tooltip.
-  const {description, command} = parseArgs(toolCall);
+  const {description, command} = parseToolArgs(toolCall.args);
   const descriptionText =
     typeof description === 'string' && description ? description : undefined;
   const commandText = typeof command === 'string' && command ? command : undefined;
@@ -508,15 +508,6 @@ export const AUTOFIX_EVIDENCE_PROPS_RESOLVER: Record<
   read_file: getReadFileEvidenceProps,
   bash: getBashEvidenceProps,
 };
-
-function parseArgs(toolCall: ToolCall): any {
-  try {
-    const parsed = JSON.parse(toolCall.args);
-    return defined(parsed) && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
 
 function extractFileName(filePath: string): string | undefined {
   return filePath.split('/').pop();

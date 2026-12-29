@@ -117,7 +117,6 @@ class OrganizationSummarySerializerTest(TestCase):
             "integrations-incident-management",
             "integrations-issue-basic",
             "integrations-issue-sync",
-            "integrations-scm-multi-org",
             "integrations-stacktrace-link",
             "integrations-ticket-rules",
             "integrations-vercel",
@@ -274,6 +273,16 @@ class OrganizationSerializerTest(TestCase):
         result = _serialize_organization(organization, user, serializer, acc)
 
         assert result["experiments"] == {}
+
+    def test_org_is_test(self) -> None:
+        user = self.create_user()
+        organization = self.create_organization(owner=user, is_test=True)
+        acc = access.from_user(user, organization)
+
+        serializer = OrganizationSerializer()
+        result = _serialize_organization(organization, user, serializer, acc)
+
+        assert result["isTest"] is True
 
     def test_experiments_field_populated_from_entity_handler(self) -> None:
         user = self.create_user()

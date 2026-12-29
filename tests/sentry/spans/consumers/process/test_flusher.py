@@ -406,12 +406,15 @@ def test_flusher_retries_redis_connect_errors_on_first_flush() -> None:
 
     buffer.flush_segments.side_effect = flush_segments
 
-    with mock.patch("sentry.spans.consumers.process.flusher.time.sleep") as mock_sleep:
+    # Patch the module's own `time` reference. Patching `time.sleep` would also record the sleeps of
+    # every other thread in the test process.
+    with mock.patch("sentry.spans.consumers.process.flusher.time") as mock_time:
+        mock_time.time.side_effect = time.time
         SpanFlusher.main(buffer, **args)
 
     assert calls == 3
     assert args["healthy_since"].value != 0
-    assert [c.args[0] for c in mock_sleep.call_args_list[:2]] == [1.0, 2.0]
+    assert [c.args[0] for c in mock_time.sleep.call_args_list[:2]] == [1.0, 2.0]
 
 
 @override_options(DEFAULT_OPTIONS)

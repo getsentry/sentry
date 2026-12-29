@@ -64,4 +64,4 @@ These suites cover the same code with mocks. They are not claim proofs, but run 
 
 - `pnpm test-ci static/app/views/onboarding/ static/app/components/agentHandoff/ static/app/views/projectInstall/`
 - `.venv/bin/pytest tests/sentry/agent_handoff/ tests/sentry/api/endpoints/test_organization_agentic_onboarding.py`
-- `.venv/bin/pytest tests/acceptance/test_onboarding.py tests/acceptance/test_create_project.py` (needs Chrome and a matching chromedriver). Several of these assert today's delete-on-back behavior; see `navigation-state.md` Gotchas.
+- `.venv/bin/pytest tests/acceptance/test_onboarding.py tests/acceptance/test_create_project.py` (needs the pinned Chrome for Testing that `devenv sync` installs). Several of these assert today's delete-on-back behavior; see `navigation-state.md` Gotchas.

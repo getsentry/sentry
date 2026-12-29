@@ -121,7 +121,9 @@ def check_single_auth_identity(auth_identity_id: int) -> None:
 
     provider = auth_provider.get_provider()
     try:
-        provider.refresh_identity(auth_identity)
+        # Providers can save refreshed tokens; leave replicating them to the async drain too.
+        with outbox_context(flush=False):
+            provider.refresh_identity(auth_identity)
     except IdentityNotValid as exc:
         if prev_is_valid:
             logger.warning(
@@ -131,27 +133,26 @@ def check_single_auth_identity(auth_identity_id: int) -> None:
                 exc_info=True,
             )
             metrics.incr("auth.identities.invalidated", skip_internal=False)
-        is_linked = False
         is_valid = False
     except Exception as exc:
-        # to ensure security we count any kind of error as an invalidation
-        # event
+        # We couldn't tell whether the identity is still valid. Leave the member flags and
+        # last_verified alone, so that access ends if no check succeeds within a week.
         metrics.incr("auth.identities.refresh_error", skip_internal=False)
         logger.exception(
             "AuthIdentity(id=%s) returned an error during validation: %s",
             auth_identity_id,
             str(exc),
         )
-        is_linked = True
-        is_valid = False
+        with outbox_context(flush=False):
+            auth_identity.update(last_synced=timezone.now())
+        return
     else:
-        is_linked = True
         is_valid = True
 
-    if getattr(om.flags, "sso:linked") != is_linked:
+    if getattr(om.flags, "sso:linked") != is_valid or prev_is_valid != is_valid:
         with unguarded_write(using=router.db_for_write(OrganizationMemberMapping)):
             # flags are not replicated, so it's ok not to create outboxes here.
-            setattr(om.flags, "sso:linked", is_linked)
+            setattr(om.flags, "sso:linked", is_valid)
             setattr(om.flags, "sso:invalid", not is_valid)
             organization_service.update_membership_flags(organization_member=om)
 

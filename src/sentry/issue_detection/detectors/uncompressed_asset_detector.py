@@ -9,6 +9,9 @@ from sentry.models.project import Project
 
 from ..base import DetectorType, PerformanceDetector
 from ..detectors.utils import (
+    RESPONSE_BODY_DECODED_SIZE_KEYS,
+    RESPONSE_BODY_SIZE_KEYS,
+    RESPONSE_SIZE_KEYS,
     fingerprint_resource_span,
     get_browser_name,
     get_notification_attachment_body,
@@ -54,23 +57,21 @@ class UncompressedAssetSpanDetector(PerformanceDetector):
         if op not in allowed_span_ops:
             return
 
-        # TODO(nar): The sentence-style keys can be removed once SDK adoption has increased and
-        # we are receiving snake_case keys consistently, likely beyond October 2023
         transfer_size = get_numeric_value_from_span(
             span,
-            keys=["http.response_transfer_size", "Transfer Size"],
+            keys=RESPONSE_SIZE_KEYS,
             detector="uncompressed_asset",
             number_type=int,
         )
         encoded_body_size = get_numeric_value_from_span(
             span,
-            keys=["http.response_content_length", "Encoded Body Size"],
+            keys=RESPONSE_BODY_SIZE_KEYS,
             detector="uncompressed_asset",
             number_type=int,
         )
         decoded_body_size = get_numeric_value_from_span(
             span,
-            keys=["http.decoded_response_content_length", "Decoded Body Size"],
+            keys=RESPONSE_BODY_DECODED_SIZE_KEYS,
             detector="uncompressed_asset",
             number_type=int,
         )

@@ -778,6 +778,38 @@ describe('CompactSelect', () => {
         }
       });
 
+      it('preserves the active search when late options trigger virtualization', async () => {
+        const options = [
+          {value: 'a', label: 'Apple'},
+          {value: 'b', label: 'Banana'},
+        ];
+        const props = {
+          search: true,
+          virtualizeThreshold: 1,
+          value: undefined,
+          onChange: jest.fn(),
+        };
+        const {rerender} = render(
+          <CompactSelect {...props} options={options.slice(0, 1)} />,
+          {wrapper: ThemeWrapper}
+        );
+
+        await userEvent.click(screen.getByRole('button'));
+        const search = screen.getByRole('searchbox');
+        await waitFor(() => expect(search).toHaveFocus());
+        await userEvent.keyboard('app');
+
+        rerender(<CompactSelect {...props} options={options} />);
+
+        expect(search).toHaveFocus();
+        expect(search).toHaveValue('app');
+        expect(screen.getByRole('option', {name: 'Apple'})).toBeInTheDocument();
+        expect(screen.queryByRole('option', {name: 'Banana'})).not.toBeInTheDocument();
+
+        await userEvent.clear(search);
+        expect(screen.getByRole('option', {name: 'Banana'})).toBeInTheDocument();
+      });
+
       it('renders only the options near the viewport inside their section', async () => {
         render(
           <CompactSelect
@@ -1209,7 +1241,7 @@ describe('CompactSelect', () => {
       expect(screen.queryByRole('option', {name: 'Option One'})).not.toBeInTheDocument(); // score 1, hidden
     });
 
-    it('passes option and search string to searchMatcher', async () => {
+    it('scores each option once per search query', async () => {
       const searchMatcher = jest.fn().mockReturnValue({score: 1});
 
       render(
@@ -1229,6 +1261,9 @@ describe('CompactSelect', () => {
       await userEvent.click(screen.getByPlaceholderText('Search here…'));
       await userEvent.keyboard('test');
 
+      expect(
+        searchMatcher.mock.calls.filter(([, query]) => query === 'test')
+      ).toHaveLength(2);
       expect(searchMatcher).toHaveBeenCalledWith(
         expect.objectContaining({value: 'opt_one', label: 'Option One'}),
         'test'

@@ -6,7 +6,7 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {DemoHeader} from 'sentry/components/demo/demoHeader';
 import {useFeatureFlagOnboardingDrawer} from 'sentry/components/events/featureFlags/onboarding/featureFlagOnboardingSidebar';
-import {useFeedbackOnboardingDrawer} from 'sentry/components/feedback/feedbackOnboarding/sidebar';
+import {useFeedbackOnboardingDrawer} from 'sentry/components/feedback/feedbackOnboarding/useFeedbackOnboardingDrawer';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {Override} from 'sentry/components/override';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';

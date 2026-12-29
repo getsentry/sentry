@@ -1,4 +1,3 @@
-import time
 from collections import OrderedDict
 from collections.abc import Callable
 from threading import Lock
@@ -51,56 +50,6 @@ class BoundedFifoCache(CacheProtocol[T, U]):
             self.cache[key] = value
             if len(self.cache) > self.maxlen:
                 self.cache.popitem(last=False)
-
-
-class BoundedLRUCache(BoundedFifoCache[T, U]):
-    """
-    Thread-safe bounded least-recently-used cache implementation.
-    """
-
-    def __getitem__(self, key: T) -> U:
-        with self.lock:
-            self.cache.move_to_end(key)
-            return self.cache[key]
-
-
-class TimeLimitedCache(CacheProtocol[T, U]):
-    """
-    Time limited cache implementation. Not thread-safe.
-    """
-
-    def __init__(
-        self,
-        cache: CacheProtocol[T, tuple[int, U]],
-        maxage: int = 60,
-    ) -> None:
-        self.cache = cache
-        self.lock = Lock()
-        self.maxage = maxage
-
-    def __contains__(self, key: T) -> bool:
-        try:
-            self[key]
-        except KeyError:
-            return False
-        else:
-            return True
-
-    def __len__(self) -> int:
-        return len(self.cache)
-
-    def __delitem__(self, key: T) -> None:
-        del self.cache[key]
-
-    def __setitem__(self, key: T, value: U) -> None:
-        self.cache[key] = (int(time.time()), value)
-
-    def __getitem__(self, key: T) -> U:
-        cached_at, value = self.cache[key]
-        if (cached_at + self.maxage) <= int(time.time()):
-            del self[key]
-            raise KeyError(key)
-        return value
 
 
 class AutoCache(CacheProtocol[T, U]):

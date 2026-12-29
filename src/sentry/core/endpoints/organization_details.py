@@ -14,6 +14,7 @@ from django.utils import timezone as django_timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import BasePermission
 from sentry_sdk import capture_exception
 
 from bitfield.types import BitHandler
@@ -21,7 +22,7 @@ from sentry import analytics, audit_log, features, roles
 from sentry.analytics.events.organization_removed import OrganizationRemoved
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ONE_DAY, cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.bases.organization import OrganizationEndpoint, OrganizationMetaPermission
 from sentry.api.decorators import sudo_required
 from sentry.api.exceptions import UserRequired
 from sentry.api.fields import AvatarField
@@ -818,9 +819,11 @@ class OrganizationSerializer(BaseOrganizationSerializer):
                         changed_data[f] = f"to {v}"
 
         # Control reads require_2fa to stop members removing their last authenticator.
+        # The org switcher reads the name from control, so a rename gets its own drain task.
         with outbox_context(
             transaction.atomic(router.db_for_write(Organization)),
             flush=True if org.flags.require_2fa.is_set != require_2fa_before else None,
+            drain_soon=has_changed(org, "name"),
         ):
             org.save()
 
@@ -1131,6 +1134,7 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
     }
     project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
+    permission_classes: tuple[type[BasePermission], ...] = (OrganizationMetaPermission,)
 
     @extend_schema(
         operation_id="getOrganization",
@@ -1167,7 +1171,11 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
 
         serializer = org_serializers.OrganizationSummarySerializer
 
-        if request.access.has_scope("org:read") or is_active_staff(request):
+        if (
+            request.access.has_scope("org:read")
+            or request.access.has_scope("organization_meta:read")
+            or is_active_staff(request)
+        ):
             is_detailed = request.GET.get("detailed", "1") != "0"
 
             serializer = org_serializers.OrganizationSerializer

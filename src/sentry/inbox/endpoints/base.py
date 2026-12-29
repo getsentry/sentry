@@ -23,7 +23,6 @@ class OrganizationInboxPermission(OrganizationPermission):
     scope_map = {
         "GET": ["inbox:read"],
         "PUT": ["inbox:write"],
-        "DELETE": ["inbox:write"],
     }
 
     def has_permission(self, request: Request, view: APIView) -> bool:

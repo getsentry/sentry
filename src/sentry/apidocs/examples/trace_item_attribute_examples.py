@@ -8,6 +8,7 @@ from sentry.api.endpoints.organization_trace_item_attributes_types import (
     TraceItemAttributeValidateResponse,
 )
 from sentry.api.serializers.models.trace_item_attribute_context import (
+    TraceItemAttributeContextDeleteResponse,
     TraceItemAttributeContextListResponse,
     TraceItemAttributeContextResponse,
 )
@@ -49,6 +50,10 @@ PAYMENT_PROVIDER_CONTEXTS: TraceItemAttributeContextListResponse = {
     ]
 }
 
+DELETED_PAYMENT_PROVIDER_CONTEXTS: TraceItemAttributeContextDeleteResponse = {
+    "missingDatasets": ["logs"],
+}
+
 CHECKOUT_DURATION_CONTEXT: TraceItemAttributeValueContextResponse = {
     "id": "7",
     "attributeName": "metric.name",
@@ -59,6 +64,29 @@ CHECKOUT_DURATION_CONTEXT: TraceItemAttributeValueContextResponse = {
     "additionalContext": None,
     "dateCreated": datetime.fromisoformat("2026-09-01T12:00:00.000000Z"),
     "dateUpdated": datetime.fromisoformat("2026-09-01T12:00:00.000000Z"),
+}
+
+PAYMENT_PROVIDER_DETAILS = {
+    "name": "payment.provider",
+    "attributeType": "string",
+    "attributeSource": {"source_type": "user"},
+    "datasets": ["spans", "logs"],
+    "context": {
+        "isCustom": True,
+        "brief": "The payment processor that handled the checkout request.",
+        "details": ["Only set on spans emitted by the checkout service."],
+        "examples": ["stripe", "adyen", "paypal"],
+    },
+    "stats": {
+        "spans": {
+            "lastSeen": "2026-09-02T08:30:00+00:00",
+            "cardinality": 3,
+            "modifiedCount": 0,
+        },
+        "logs": {"lastSeen": "2026-09-02T08:29:12+00:00", "cardinality": 2},
+    },
+    "lastSeen": "2026-09-02T08:30:00+00:00",
+    "isEditable": True,
 }
 
 VALIDATED_ATTRIBUTES: TraceItemAttributeValidateResponse = {
@@ -149,12 +177,30 @@ class TraceItemAttributeExamples:
         ),
     ]
 
+    DELETE_TRACE_ITEM_ATTRIBUTE_CONTEXT = [
+        OpenApiExample(
+            "Delete context for a custom attribute that some requested datasets lack",
+            value=DELETED_PAYMENT_PROVIDER_CONTEXTS,
+            response_only=True,
+            status_codes=["200"],
+        )
+    ]
+
     UPDATE_TRACE_ITEM_METRIC_CONTEXT = [
         OpenApiExample(
             "Create or update the context for a trace metric",
             value=CHECKOUT_DURATION_CONTEXT,
             response_only=True,
             status_codes=["200", "201"],
+        )
+    ]
+
+    RETRIEVE_TRACE_ITEM_ATTRIBUTE_DETAILS = [
+        OpenApiExample(
+            "Retrieve the details of a custom attribute",
+            value=PAYMENT_PROVIDER_DETAILS,
+            response_only=True,
+            status_codes=["200"],
         )
     ]
 

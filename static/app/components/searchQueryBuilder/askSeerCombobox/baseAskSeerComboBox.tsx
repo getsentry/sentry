@@ -86,9 +86,6 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
   const {strategy} = useAiQueryContext();
   const {projects} = useProjects();
 
-  const transformationsEnabled = organization.features.includes(
-    'explore-interpolation-and-smoothing'
-  );
   const getUnsupportedReason = useCallback(
     (query: T) => {
       if (query.unsupportedReason) {
@@ -97,11 +94,7 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
       if (!query.visualizations?.some(viz => viz.transformations?.length)) {
         return null;
       }
-      if (
-        !transformationsEnabled ||
-        !strategy ||
-        !['Traces', 'Logs', 'Metrics'].includes(strategy)
-      ) {
+      if (!strategy || !['Traces', 'Logs', 'Metrics'].includes(strategy)) {
         return t('Chart transformations are not available for this search.');
       }
       if (
@@ -121,7 +114,7 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
       }
       return null;
     },
-    [strategy, transformationsEnabled]
+    [strategy]
   );
 
   const {queries, unsupportedReason: suggestionUnsupportedReason} = useMemo(() => {

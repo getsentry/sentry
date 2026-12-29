@@ -5,6 +5,7 @@ from django.http.request import HttpRequest
 from django.http.response import HttpResponseBase
 
 from sentry.auth.staff import Staff, logger
+from sentry.utils.http import absolute_uri_for_logging
 
 
 class StaffMiddleware:
@@ -28,7 +29,7 @@ class StaffMiddleware:
             logger.info(
                 "staff.request",
                 extra={
-                    "url": request.build_absolute_uri(),
+                    "url": absolute_uri_for_logging(request),
                     "method": request.method,
                     "ip_address": request.META["REMOTE_ADDR"],
                     "user_id": request.user.id,

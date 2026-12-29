@@ -60,7 +60,7 @@ from sentry.integrations.utils.scope import bind_org_context_from_integration
 from sentry.issues.action_log import ActionSource, GroupActionActor, action_context_scope
 from sentry.locks import locks
 from sentry.models.activity import ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
 from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.tracking import (
@@ -99,6 +99,9 @@ UNLINK_IDENTITY_MESSAGE = (
 
 NO_ACCESS_MESSAGE = "You do not have access to the organization for the invitation."
 NO_PROJECT_ACCESS_MESSAGE = "You do not have access to this project."
+NOT_MANUALLY_RESOLVABLE_MESSAGE = (
+    "You can't do that, because this issue's monitor decides when it resolves and reopens."
+)
 NO_PERMISSION_MESSAGE = "You do not have permission to approve member invitations."
 NO_IDENTITY_MESSAGE = "Identity not linked for user."
 ENABLE_SLACK_SUCCESS_MESSAGE = "Slack notifications have been enabled."
@@ -127,6 +130,19 @@ def has_project_write_access(user: RpcUser, group: Group) -> bool:
     """Whether the user can act on the group's project (event:write or event:admin)."""
     return from_user(user, group.organization).has_any_project_scope(
         group.project, ("event:write", "event:admin")
+    )
+
+
+def is_blocked_status_change(group: Group, action: MessageAction | BlockKitMessageAction) -> bool:
+    """Whether the action changes a status that only the issue's monitor can change."""
+    if group.issue_type.enable_user_resolution:
+        return False
+    if action.name == "resolve_dialog":
+        return True
+    if action.name not in ("status", "unresolved:ongoing", "archive_dialog"):
+        return False
+    return (
+        group.status == GroupStatus.RESOLVED or (action.value or "").split(":", 1)[0] == "resolved"
     )
 
 
@@ -362,7 +378,9 @@ class SlackActionEndpoint(Endpoint):
         elif resolve_type == "inCurrentRelease":
             status.update({"statusDetails": {"inRelease": "latest"}})
 
-        update_group(group, user, status, request)
+        response = update_group(group, user, status, request)
+        if response.status_code >= 400:
+            raise client.ApiError(status_code=response.status_code, body=response.data)
 
         analytics.record(
             SlackIntegrationStatus(
@@ -426,6 +444,12 @@ class SlackActionEndpoint(Endpoint):
                 if dialog := _DIALOGS.get(action.name):
                     dialog.show_error(slack_request, NO_PROJECT_ACCESS_MESSAGE)
             return self.respond_ephemeral(NO_PROJECT_ACCESS_MESSAGE)
+
+        if any(is_blocked_status_change(group, action) for action in action_list):
+            for action in action_list:
+                if dialog := _DIALOGS.get(action.name):
+                    dialog.show_error(slack_request, NOT_MANUALLY_RESOLVABLE_MESSAGE)
+            return self.respond_ephemeral(NOT_MANUALLY_RESOLVABLE_MESSAGE)
 
         original_tags_from_request = slack_request.get_tags()
 

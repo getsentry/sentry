@@ -4,6 +4,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import type {JsonPathOpTreeNode} from 'sentry/views/detectors/components/uptime/assertions/assertionFailure/models/jsonPathOpTreeNode';
 import {
   getJsonPathCombinedLabelAndTooltip,
@@ -34,6 +35,7 @@ export function JsonPathOpRow({node}: {node: JsonPathOpTreeNode}) {
 
   return (
     <InfoText
+      aria-label={t('JSON path check')}
       title={<Text variant="muted">{content}</Text>}
       mode="overflowOnly"
       variant="muted"

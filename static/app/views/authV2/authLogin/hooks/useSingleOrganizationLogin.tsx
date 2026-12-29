@@ -1,8 +1,8 @@
 import {useEffect} from 'react';
+import {useNavigate} from 'react-router';
 import {useStore} from 'zustand';
 
 import {ConfigStore} from 'sentry/stores/configStore';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 interface UseSingleOrganizationLoginOptions {
   organizationSlug: string | undefined;

@@ -11,6 +11,7 @@ import {useAutofixCreatePrGate} from 'sentry/components/events/autofix/useAutofi
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {OpenSeerButton} from './openSeerButton';
@@ -40,7 +41,11 @@ function NextActionButton({
   sectionKey: ActionableSectionKey;
 }) {
   const {config, isDispatched, trigger} = useNextAction({run, sectionKey});
-  const {permissionsTarget, isPending: isCreatePrGatePending} = useAutofixCreatePrGate({
+  const {
+    permissionsTarget,
+    readOnlyReason,
+    isPending: isCreatePrGatePending,
+  } = useAutofixCreatePrGate({
     group: {id: run.groupId},
     enabled: sectionKey === 'code_changes_ready',
   });
@@ -72,7 +77,8 @@ function NextActionButton({
       size="xs"
       variant="secondary"
       busy={isDispatched}
-      disabled={isDispatched || isCreatePrGatePending}
+      disabled={isDispatched || isCreatePrGatePending || defined(readOnlyReason)}
+      tooltipProps={readOnlyReason ? {title: readOnlyReason} : undefined}
       icon={<config.Icon />}
       onClick={trigger}
     >

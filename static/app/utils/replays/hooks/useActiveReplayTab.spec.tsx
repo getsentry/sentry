@@ -137,7 +137,10 @@ describe('useActiveReplayTab', () => {
           pathname: '/mock-pathname/',
           query: {
             query: 'click.tag:button',
-            f_c_logLevel: ['error'],
+            project: ['1', '2'],
+            environment: ['test', 'prod'],
+            referrer: 'issueReplays',
+            f_c_logLevel: ['error', 'warning'],
             f_n_search: 'pokemon',
             n_detail_row: '0',
             n_detail_tab: 'response',
@@ -153,6 +156,9 @@ describe('useActiveReplayTab', () => {
       expect(router.location.query).toEqual({
         query: 'click.tag:button',
         t_main: 'network',
+        project: ['1', '2'],
+        environment: ['test', 'prod'],
+        referrer: 'issueReplays',
       });
     });
   });
@@ -179,7 +185,7 @@ describe('useActiveReplayTab', () => {
     expect(onUrlUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         queryString: '?t_main=network',
-        options: expect.objectContaining({shallow: true}),
+        options: expect.objectContaining({history: 'replace', shallow: true}),
       })
     );
   });

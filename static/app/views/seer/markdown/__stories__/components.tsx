@@ -26,6 +26,26 @@ export function BasicDemo() {
   return <SeerMarkdown raw={BASIC_MD} />;
 }
 
+const DIFF_MD = `\`\`\`diff
+--- a/src/auth.py
++++ b/src/auth.py
+@@ -1,3 +1,3 @@
+ def validate_token(token):
+-    now = datetime.now()
++    now = datetime.now(timezone.utc)
+     return token.expires_at > now
+\`\`\`
+
+\`\`\`diff
+ def validate_token(token):
+...
++    return token.expires_at > now
+\`\`\``;
+
+export function DiffDemo() {
+  return <SeerMarkdown raw={DIFF_MD} />;
+}
+
 const LINKIFY_MD = `The issue SENTRY-1234 was caused by a race condition in the auth flow. Related issues include \`PROJECT-5678\` and BACKEND-9012.
 
 See the [documentation](https://docs.sentry.io) for more details.`;

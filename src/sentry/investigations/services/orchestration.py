@@ -7,10 +7,8 @@ from copy import deepcopy
 from typing import Any, Literal
 
 from django.db import router, transaction
-from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services.actor_access import (
     resolve_investigation_service_account,
     user_can_investigate,
@@ -24,38 +22,25 @@ from sentry.investigations.services.issue_links import record_investigation_star
 from sentry.models.organization import Organization
 from sentry.notebooks.models import (
     Notebook,
-    NotebookBlockExecution,
-    NotebookBlockExecutionStatus,
     NotebookSourceType,
-    NotebookStatus,
 )
 from sentry.notebooks.services.notebooks import (
-    NotebookConflictError,
-    NotebookSourceNotFound,
     NotebookValidationError,
     _validate_project_ids,
-    archive_notebook_row,
     create_notebook,
     default_notebook_title,
     get_or_create_source_notebook,
-    update_notebook_row,
 )
 from sentry.users.services.user.service import user_service
 from sentry.viewer_context import ActorId, ActorType
 
 logger = logging.getLogger(__name__)
 
-_CONTROL_KEY = "_sentryControl"
-
-
 __all__ = [
     "agentic_breached_metric_source_key",
-    "archive_investigation_with_orchestration",
     "breached_metric_orchestration_source",
     "create_agentic_breached_metric_investigation",
-    "get_orchestration_projection",
     "start_investigation",
-    "update_investigation_with_orchestration",
 ]
 
 
@@ -79,113 +64,6 @@ def _validate_creation_actor(
         resolve_investigation_service_account(
             organization=organization, account_id=creator.id, project_ids=project_ids
         )
-
-
-def archive_investigation_with_orchestration(
-    *, investigation: Notebook, expected_version: int, actor: ActorId
-) -> Notebook:
-    user_id = actor.id if actor.type == ActorType.USER else None
-    service_account_id = actor.id if actor.type == ActorType.SERVICE_ACCOUNT else None
-    database = router.db_for_write(InvestigationOrchestrationRun)
-    with transaction.atomic(using=database):
-        try:
-            locked_investigation = Notebook.objects.select_for_update().get(id=investigation.id)
-        except Notebook.DoesNotExist:
-            raise NotebookSourceNotFound
-        run = (
-            InvestigationOrchestrationRun.objects.select_for_update()
-            .filter(investigation=locked_investigation)
-            .get_or_none()
-        )
-        if run is not None and user_id is None and service_account_id is None:
-            raise PermissionDenied
-        archive_version = expected_version
-        if run is None:
-            if locked_investigation.version != expected_version:
-                raise NotebookConflictError("Investigation has changed.")
-        else:
-            if expected_version > locked_investigation.version:
-                raise NotebookConflictError("Investigation has changed.")
-            archive_version = locked_investigation.version
-        if locked_investigation.status == NotebookStatus.ARCHIVED:
-            return locked_investigation
-        if run is not None:
-            control = run.projection.setdefault(_CONTROL_KEY, {})
-            assert isinstance(control, dict)
-            control["notebookWriteFenceGeneration"] = run.generation
-            run.date_updated = timezone.now()
-            run.save(update_fields=["projection", "date_updated"])
-            now = timezone.now()
-            NotebookBlockExecution.objects.filter(
-                block__notebook=locked_investigation,
-                status__in=(
-                    NotebookBlockExecutionStatus.PENDING,
-                    NotebookBlockExecutionStatus.RUNNING,
-                    NotebookBlockExecutionStatus.AWAITING_INPUT,
-                    NotebookBlockExecutionStatus.STOPPING,
-                ),
-            ).update(
-                status=NotebookBlockExecutionStatus.CANCELLED,
-                error={
-                    "code": "investigation_archived",
-                    "message": "The investigation was archived.",
-                },
-                completed_at=now,
-                date_updated=now,
-            )
-        return archive_notebook_row(
-            notebook=locked_investigation,
-            expected_version=archive_version,
-        )
-
-
-def update_investigation_with_orchestration(
-    *,
-    investigation: Notebook,
-    expected_version: int,
-    fields: dict[str, Any],
-    project_ids: list[int] | None,
-) -> Notebook:
-    database = router.db_for_write(InvestigationOrchestrationRun)
-    with transaction.atomic(using=database):
-        try:
-            locked_investigation = Notebook.objects.select_for_update().get(id=investigation.id)
-        except Notebook.DoesNotExist:
-            raise NotebookSourceNotFound
-        run = (
-            InvestigationOrchestrationRun.objects.select_for_update()
-            .filter(investigation=locked_investigation)
-            .get_or_none()
-        )
-        if (
-            run is not None
-            and locked_investigation.status == NotebookStatus.ACTIVE
-            and set(fields) == {"title"}
-            and project_ids is None
-        ):
-            control = run.projection.get(_CONTROL_KEY, {})
-            assert isinstance(control, dict)
-            if control.get("manualTitleOverride") is not True:
-                expected_version = locked_investigation.version
-        updated = update_notebook_row(
-            notebook=locked_investigation,
-            expected_version=expected_version,
-            fields=fields,
-            project_ids=project_ids,
-        )
-        if run is not None and "title" in fields:
-            control = run.projection.setdefault(_CONTROL_KEY, {})
-            assert isinstance(control, dict)
-            control.update(
-                {
-                    "manualTitleOverride": True,
-                    "titleBuffer": updated.title,
-                    "titleStarted": True,
-                }
-            )
-            run.date_updated = timezone.now()
-            run.save(update_fields=["projection", "date_updated"])
-        return updated
 
 
 def _manual_orchestration_source(source: dict[str, Any]) -> dict[str, Any]:
@@ -407,43 +285,3 @@ def start_investigation(
         project_ids=project_ids,
     )
     return notebook, True
-
-
-def _serialize_orchestration_run(run: InvestigationOrchestrationRun) -> dict[str, Any]:
-    """Overlay projection JSON with the run's authoritative scalar fields."""
-
-    projection = deepcopy(run.projection)
-    projection.pop(_CONTROL_KEY, None)
-    projection.update(
-        {
-            "runId": (
-                str(run.seer_run.seer_run_state_id)
-                if run.seer_run is not None and run.seer_run.seer_run_state_id is not None
-                else None
-            ),
-            "investigationId": str(run.investigation_id),
-            "workflowVersion": run.workflow_version,
-            "generation": run.generation,
-            "phase": run.phase,
-            "status": run.status,
-            "notebookRevision": run.notebook_revision,
-            "heartbeatAt": run.heartbeat_at,
-            "updatedAt": run.date_updated,
-            # This must be fresh on every read, even when the stored projection has not changed.
-            "serverTime": timezone.now(),
-        }
-    )
-    report = projection["report"]
-    assert isinstance(report, dict)
-    report["notebookRevision"] = run.notebook_revision
-    return projection
-
-
-def get_orchestration_projection(investigation: Notebook) -> dict[str, Any]:
-    try:
-        run = InvestigationOrchestrationRun.objects.select_related("seer_run").get(
-            investigation=investigation
-        )
-    except InvestigationOrchestrationRun.DoesNotExist:
-        raise NotebookSourceNotFound
-    return _serialize_orchestration_run(run)

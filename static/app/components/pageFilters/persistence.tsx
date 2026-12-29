@@ -146,7 +146,7 @@ function decodePageFilter(key: string): StoredObject | null {
     return decodedValue;
   } catch (err) {
     Sentry.captureException(err);
-    console.error(err); // eslint-disable-line no-console
+    Sentry.logger.error('Failed to parse stored page filters');
 
     return null;
   }

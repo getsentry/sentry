@@ -172,7 +172,7 @@ export function ScmRepoSelector({
       inputValue={search}
       onInputChange={setSearch}
       noOptionsMessage={noOptionsMessage}
-      isLoading={isFetching || busy}
+      loading={isFetching || busy}
       blurInputOnSelect={false}
       clearable
       searchable

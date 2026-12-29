@@ -11,6 +11,7 @@ from sentry.ai_monitoring.endpoints.organization_ai_conversation_details import 
     PARENT_SPAN_ATTRIBUTES,
     OrganizationAIConversationDetailsEndpoint,
 )
+from sentry.analytics.events.ai_conversation_tree_returned import AIConversationTreeReturnedEvent
 from sentry.issues.grouptype import PerformanceFileIOMainThreadGroupType
 from sentry.issues.ingest import save_issue_occurrence
 from sentry.issues.issue_occurrence import IssueOccurrence
@@ -18,7 +19,12 @@ from sentry.models.project import Project
 from sentry.search.events.types import SnubaParams
 from sentry.services.eventstore.models import Event
 from sentry.snuba.spans_rpc import Spans
+from sentry.testutils.cases import EnrichmentAttributesTestCase
 from sentry.testutils.helpers import parse_link_header
+from sentry.testutils.helpers.analytics import (
+    assert_analytics_events_recorded,
+    assert_not_analytics_event,
+)
 from sentry.testutils.helpers.datetime import before_now
 from sentry.utils import json
 from sentry.utils.samples import load_data
@@ -382,7 +388,9 @@ def test_parent_repair_stops_on_missing_parents_and_cycles() -> None:
     mock_distribution.assert_not_called()
 
 
-class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase):
+class OrganizationAIConversationDetailsEndpointTest(
+    BaseAIConversationsTestCase, EnrichmentAttributesTestCase
+):
     view = "sentry-api-0-organization-ai-conversation-details"
 
     def test_agents_conversation_details_url(self) -> None:
@@ -1555,6 +1563,14 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert occurrence_issue["issue_id"] == group_info.group.id
         assert occurrence_issue["description"] == "File IO on Main Thread"
 
+        # Issue occurrences are telemetry, so a telemetry:read token gets them too.
+        token = self.create_user_auth_token(user=self.user, scope_list=["telemetry:read"])
+        response = self.do_request(
+            conversation_id, query, HTTP_AUTHORIZATION=f"Bearer {token.token}"
+        )
+        assert response.status_code == 200
+        assert response.data["spans"][0]["occurrences"] == span_data["occurrences"]
+
     def test_response_envelope_shape(self) -> None:
         now = before_now(days=5).replace(microsecond=0)
         conversation_id = uuid4().hex
@@ -1572,17 +1588,105 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert response.status_code == 200
         assert set(response.data) == {
             "conversationId",
+            "conversationTree",
             "projects",
             "spans",
             "stats",
             "title",
             "webUrl",
         }
+        assert response.data["conversationTree"] is None
         assert response.data["conversationId"] == conversation_id
         assert response.data["projects"] == [
             {"id": self.project.id, "name": self.project.name, "slug": self.project.slug}
         ]
         assert len(response.data["spans"]) == 1
+
+    @patch("sentry.analytics.record")
+    def test_returns_conversation_tree_on_first_page(self, record: MagicMock) -> None:
+        now = before_now(days=5).replace(microsecond=0)
+        root, conversation_id = uuid4().hex, uuid4().hex
+        tree = f"{root}~{conversation_id}"
+        # The tree is set on the agent span only.
+        self.store_ai_span(
+            conversation_id=conversation_id,
+            timestamp=now,
+            op="gen_ai.invoke_agent",
+            operation_type="agent",
+            conversation_tree=tree,
+        )
+        self.store_ai_span(
+            conversation_id=conversation_id,
+            timestamp=now + timedelta(seconds=1),
+            op="gen_ai.chat",
+            operation_type="ai_client",
+            request_model="gpt-4o",
+            response_model="gpt-4o",
+        )
+
+        query: dict[str, Any] = {
+            "project": [self.project.id],
+            "per_page": "1",
+            "start": (now - timedelta(hours=1)).isoformat(),
+            "end": (now + timedelta(hours=1)).isoformat(),
+        }
+        response = self.do_request(conversation_id, query)
+        assert response.status_code == 200, response.data
+        assert response.data["conversationTree"] == tree
+
+        links = parse_link_header(response.headers["Link"])
+        query["cursor"] = next(link for link in links.values() if link["rel"] == "next")["cursor"]
+        response = self.do_request(conversation_id, query)
+        assert response.status_code == 200, response.data
+        assert len(response.data["spans"]) == 1
+        assert response.data["conversationTree"] is None
+
+        assert_analytics_events_recorded(
+            record,
+            [
+                AIConversationTreeReturnedEvent(
+                    organization_id=self.organization.id,
+                    user_id=self.user.id,
+                    endpoint="details",
+                    conversation_count=1,
+                    project_ids=[self.project.id],
+                    tree_lookup=False,
+                )
+            ],
+        )
+
+    @patch("sentry.analytics.record")
+    def test_conversation_without_tree_is_not_recorded(self, record: MagicMock) -> None:
+        now = before_now(days=5).replace(microsecond=0)
+        conversation_id = uuid4().hex
+        self._store_conversation_span(conversation_id, now)
+
+        response = self.do_request(
+            conversation_id,
+            {
+                "project": [self.project.id],
+                "start": (now - timedelta(hours=1)).isoformat(),
+                "end": (now + timedelta(hours=1)).isoformat(),
+            },
+        )
+        assert response.status_code == 200, response.data
+        assert response.data["conversationTree"] is None
+        assert_not_analytics_event(record, AIConversationTreeReturnedEvent)
+
+    def test_returns_classifiers(self) -> None:
+        now = before_now(hours=1).replace(microsecond=0)
+        self.create_telemetry_classifier(result_attribute="refused")
+        self._store_conversation_span("conversation", now)
+        result = self.create_enrichment_attributes(
+            {"sentry.enrichment.refused": 0.1}, timestamp=now, conversation_id="conversation"
+        )
+        self.store_eap_items([result])
+
+        with self.feature("organizations:classifiers-ui"):
+            response = self.do_request("conversation", {"project": [self.project.id]})
+
+        assert response.status_code == 200, response.data
+        assert [c["label"] for c in response.data["classifiers"]] == ["false"]
 
     def test_returns_stored_title(self) -> None:
         now = before_now(days=5).replace(microsecond=0)
@@ -1606,43 +1710,6 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert response.status_code == 200
         assert response.data["title"] == "Refund a duplicate charge"
         assert len(response.data["spans"]) == 1
-
-    def test_title_is_null_without_metadata(self) -> None:
-        now = before_now(days=5).replace(microsecond=0)
-        conversation_id = uuid4().hex
-
-        self._store_conversation_span(conversation_id, now)
-
-        query = {
-            "project": [self.project.id],
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        response = self.do_request(conversation_id, query)
-        assert response.status_code == 200
-        assert response.data["title"] is None
-
-    def test_title_is_null_when_row_is_untitled(self) -> None:
-        now = before_now(days=5).replace(microsecond=0)
-        conversation_id = uuid4().hex
-
-        self._store_conversation_span(conversation_id, now)
-        self.create_ai_conversation_metadata(
-            project=self.project,
-            conversation_id=conversation_id,
-            title=None,
-        )
-
-        query = {
-            "project": [self.project.id],
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        response = self.do_request(conversation_id, query)
-        assert response.status_code == 200
-        assert response.data["title"] is None
 
     def test_title_not_taken_from_unrelated_project(self) -> None:
         """A same-named conversation in a project without spans must not supply the title."""
@@ -1706,69 +1773,3 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
             {"id": self.project.id, "name": self.project.name, "slug": self.project.slug}
         ]
         assert response.data["webUrl"].endswith(f"/{conversation_id}/?project={self.project.id}")
-
-    def test_paginates_with_title(self) -> None:
-        now = before_now(days=5).replace(microsecond=0)
-        conversation_id = uuid4().hex
-        trace_id = uuid4().hex
-
-        for i in range(3):
-            self.store_ai_span(
-                conversation_id=conversation_id,
-                timestamp=now - timedelta(seconds=i),
-                op="gen_ai.chat",
-                operation_type="ai_client",
-                trace_id=trace_id,
-            )
-        self.create_ai_conversation_metadata(
-            project=self.project,
-            conversation_id=conversation_id,
-            title="Long conversation",
-            title_source_timestamp=now,
-        )
-
-        query: dict[str, Any] = {
-            "project": [self.project.id],
-            "per_page": "2",
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        response = self.do_request(conversation_id, query)
-        assert response.status_code == 200
-        assert response.data["title"] == "Long conversation"
-        assert len(response.data["spans"]) == 2
-
-        links = parse_link_header(response.headers["Link"])
-        next_link = next(link for link in links.values() if link["rel"] == "next")
-        assert next_link["results"] == "true"
-
-        query["cursor"] = next_link["cursor"]
-        response = self.do_request(conversation_id, query)
-        assert response.status_code == 200
-        assert response.data["title"] == "Long conversation"
-        assert len(response.data["spans"]) == 1
-
-    @patch(
-        "sentry.ai_monitoring.endpoints.organization_ai_conversation_details.fetch_conversation_title",
-        side_effect=Exception("metadata unavailable"),
-    )
-    def test_survives_a_failing_title_lookup(
-        self, mock_fetch_conversation_title: MagicMock
-    ) -> None:
-        now = before_now(days=5).replace(microsecond=0)
-        conversation_id = uuid4().hex
-
-        self._store_conversation_span(conversation_id, now)
-
-        query = {
-            "project": [self.project.id],
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        response = self.do_request(conversation_id, query)
-        assert response.status_code == 200
-        assert response.data["title"] is None
-        assert len(response.data["spans"]) == 1
-        assert mock_fetch_conversation_title.call_count == 1

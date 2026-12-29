@@ -9,8 +9,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {FormField} from 'sentry/components/forms/formField';
 import {FormFieldControlState} from 'sentry/components/forms/formField/controlState';
 import {t} from 'sentry/locale';
-import type {Choices} from 'sentry/types/core';
-import {convertFromSelect2Choices} from 'sentry/utils/convertFromSelect2Choices';
 
 // XXX(epurkhiser): This is wrong, it should not be inheriting these props
 import type {InputFieldProps} from './inputField';
@@ -46,16 +44,14 @@ interface BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>>
    * Should the select allow empty values?
    */
   allowEmpty?: boolean;
-  choices?: Choices | ((props: SelectFieldProps<TValue, TOption>) => Choices);
   /**
    * Allow specific options to be 'confirmed' with a confirmation message.
    *
    * The key is the value that should be confirmed, the value is the message
    * to display in the confirmation modal.
    *
-   * XXX: This only works when using the new-style options format, and _only_
-   * if the value object has a `value` attribute in the option. The types do
-   * not correctly reflect this so be careful!
+   * XXX: This only works if the value object has a `value` attribute in the
+   * option. The types do not correctly reflect this so be careful!
    */
   confirm?: Record<string, React.ReactNode>;
   creatable?: boolean;
@@ -72,20 +68,6 @@ export type SelectFieldProps<
     'menuFooter' | 'menuPortalTarget' | 'openMenuOnFocus' | 'searchable'
   >;
 
-function getChoices<TValue, TOption extends SelectValue<TValue>>(
-  props: SelectFieldProps<TValue, TOption>
-): Choices {
-  const choices = props.choices;
-  if (typeof choices === 'function') {
-    return choices(props as any);
-  }
-  if (choices === undefined) {
-    return [];
-  }
-
-  return choices;
-}
-
 /**
  * Required to type guard for readonly T[] which is a readonly Array
  */
@@ -96,7 +78,9 @@ function isArray<TOption>(
 }
 
 function defaultFormatMessageValue(value: any, props: any) {
-  return (getChoices(props).find(choice => choice[0] === value) || [null, value])[1];
+  const options: ReadonlyArray<SelectValue<unknown>> | undefined = props.options;
+  const option = options?.find(selectOption => selectOption.value === value);
+  return option ? option.label : value;
 }
 
 export function SelectField<
@@ -157,7 +141,6 @@ export function SelectField<
           model,
           name,
           placeholder,
-          choices,
           options,
           ...props
         } = fieldProps;
@@ -172,13 +155,7 @@ export function SelectField<
           <Tooltip title={disabledReason} disabled={!disabled}>
             <Select
               {...props}
-              options={
-                options ??
-                convertFromSelect2Choices(
-                  typeof choices === 'function' ? choices(fieldProps) : choices
-                ) ??
-                []
-              }
+              options={options ?? []}
               value={value}
               placeholder={placeholder}
               disabled={disabled}
@@ -204,8 +181,7 @@ export function SelectField<
                     return;
                   }
 
-                  // Support 'confirming' selections. This only works with
-                  // `val` objects that use the new-style options format
+                  // Support 'confirming' selections
                   const previousValue = props.value?.toString();
                   // `val` may be null if clearing the select for an optional field
                   const newValue = val?.value?.toString();

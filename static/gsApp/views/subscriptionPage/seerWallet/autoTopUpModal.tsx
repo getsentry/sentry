@@ -11,7 +11,7 @@ import {InputGroup} from '@sentry/scraps/input';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 
@@ -129,23 +129,6 @@ function AutoTopUpModal(props: AutoTopUpModalProps) {
     return <AutoTopUpContactAdmin {...props} />;
   }
   return <AutoTopUpSettingsLoader {...props} />;
-}
-
-function AutoTopUpHeader({Header}: Pick<ModalRenderProps, 'Header'>) {
-  return (
-    <Header closeButton>
-      <Stack gap="xs">
-        <Heading as="h2" size="xl">
-          {t('Auto-reload credit')}
-        </Heading>
-        <Text size="lg" variant="muted">
-          {t(
-            'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
-          )}
-        </Text>
-      </Stack>
-    </Header>
-  );
 }
 
 // Members can't read auto-reload, so the message says only what stopped Seer.
@@ -292,17 +275,15 @@ function ContactAdminContent({
         )}
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button onClick={closeModal}>{t('Close')}</Button>
-          {escalation === 'request' && !isLoading && !isPending && !isAvailable && (
-            <SeerContactAdminButton
-              variant="primary"
-              onRequestCredits={handleContactAdmin}
-              isRequestingCredits={isRechecking || isRequesting}
-              hasRequestedCredits={hasRequested}
-            />
-          )}
-        </Grid>
+        <Button onClick={closeModal}>{t('Close')}</Button>
+        {escalation === 'request' && !isLoading && !isPending && !isAvailable && (
+          <SeerContactAdminButton
+            variant="primary"
+            onRequestCredits={handleContactAdmin}
+            isRequestingCredits={isRechecking || isRequesting}
+            hasRequestedCredits={hasRequested}
+          />
+        )}
       </Footer>
     </Fragment>
   );
@@ -319,7 +300,7 @@ function AutoTopUpContactAdmin(props: AutoTopUpModalProps) {
   // button while the subscription loads or if it fails to.
   return (
     <Fragment>
-      <AutoTopUpHeader Header={props.Header} />
+      <props.Header title={t('Auto-reload credit')} />
       <ContactAdminContent {...props} />
     </Fragment>
   );
@@ -358,11 +339,12 @@ function AutoTopUpSettingsLoader(props: AutoTopUpModalProps) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h2" size="xl">
-          {t('Auto-reload credit')}
-        </Heading>
-      </Header>
+      <Header
+        title={t('Auto-reload credit')}
+        description={t(
+          'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
+        )}
+      />
       <Body>
         {isError ? (
           <LoadingError
@@ -506,11 +488,11 @@ function AutoTopUpForm({
     };
     return (
       <Fragment>
-        <Header closeButton>
-          <Heading as="h2" size="xl">
-            {pendingPayment.verification ? t('Verify payment') : t('Pay for Seer credit')}
-          </Heading>
-        </Header>
+        <Header
+          title={
+            pendingPayment.verification ? t('Verify payment') : t('Pay for Seer credit')
+          }
+        />
         <Body>
           {pendingPayment.verification ? (
             <StripeWrapper>
@@ -541,34 +523,24 @@ function AutoTopUpForm({
   if (isConfirmingTurnOff) {
     return (
       <Fragment>
-        <Header closeButton>
-          <Heading as="h2" size="xl">
-            {t('Turn off auto-reload?')}
-          </Heading>
-        </Header>
+        <Header title={t('Turn off auto-reload?')} />
         <Body>
           <Text as="p" size="lg">
             <TurnOffMessage purchased={purchased} creditPriceCents={creditPriceCents} />
           </Text>
         </Body>
         <Footer>
-          <Grid flow="column" align="center" gap="md">
-            <Button
-              onClick={() => {
-                setIsEnabled(true);
-                setIsConfirmingTurnOff(false);
-              }}
-            >
-              {t('Keep it on')}
-            </Button>
-            <Button
-              variant="danger"
-              busy={isPending}
-              onClick={() => save(enteredSettings)}
-            >
-              {t('Turn off')}
-            </Button>
-          </Grid>
+          <Button
+            onClick={() => {
+              setIsEnabled(true);
+              setIsConfirmingTurnOff(false);
+            }}
+          >
+            {t('Keep it on')}
+          </Button>
+          <Button variant="danger" busy={isPending} onClick={() => save(enteredSettings)}>
+            {t('Turn off')}
+          </Button>
         </Footer>
       </Fragment>
     );
@@ -578,7 +550,12 @@ function AutoTopUpForm({
 
   return (
     <Fragment>
-      <AutoTopUpHeader Header={Header} />
+      <Header
+        title={t('Auto-reload credit')}
+        description={t(
+          'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
+        )}
+      />
       <Body>
         <Stack gap="2xl">
           {error && (
@@ -712,21 +689,19 @@ function AutoTopUpForm({
         </Stack>
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            variant="primary"
-            busy={isPending}
-            disabled={isAmountTooLow}
-            onClick={() =>
-              isTurningOff ? setIsConfirmingTurnOff(true) : save(enteredSettings)
-            }
-          >
-            {isChargedNow
-              ? tct('Save and pay [price] + tax', {price: amountPrice})
-              : t('Save')}
-          </Button>
-        </Grid>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          variant="primary"
+          busy={isPending}
+          disabled={isAmountTooLow}
+          onClick={() =>
+            isTurningOff ? setIsConfirmingTurnOff(true) : save(enteredSettings)
+          }
+        >
+          {isChargedNow
+            ? tct('Save and pay [price] + tax', {price: amountPrice})
+            : t('Save')}
+        </Button>
       </Footer>
     </Fragment>
   );

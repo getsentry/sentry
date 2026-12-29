@@ -1,5 +1,10 @@
 import type {SeriesOption} from 'echarts';
+import uniq from 'lodash/uniq';
 
+import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
+import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer';
+import {defined} from 'sentry/utils/defined';
+import {isEquation, stripEquationPrefix} from 'sentry/utils/discover/fields';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
@@ -18,6 +23,7 @@ import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesW
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
 import type {PlottableConfidence, PlottableTimeSeriesValueType} from './plottable';
 
@@ -58,10 +64,25 @@ export type ContinuousTimeSeriesPlottingOptions = {
    */
   yAxisPosition: 'left' | 'right';
   /**
+   * Hatches the plottable's low confidence marks with lines in a contrasting
+   * shade of the plottable's color
+   */
+  lowConfidenceStripes?: boolean;
+  /**
    * Which item properties get their own visual treatment (e.g., incomplete or low-confidence buckets). Defaults to `['completeness']`
    */
   segmentBy?: readonly TimeSeriesSegmentField[];
 };
+
+/**
+ * Whether an item gets the low confidence treatment. Incomplete buckets are
+ * partial, so they often have few samples, but they're drawn in the incomplete
+ * style, which hides low confidence, so they never count as low confidence.
+ * `isLowConfidenceDataPoint` applies the same rule to ECharts data points
+ */
+export function isMarkedLowConfidence(item: TimeSeriesItem): boolean {
+  return item.value !== null && !item.incomplete && isLowConfidenceTimeSeriesItem(item);
+}
 
 /**
  * `ContinuousTimeSeries` is a plottable that represents a continuous data time series. This is used for tasks like plotting a changing duration over time, for example. This is distinct from plotting items like sample series, threshold lines, etc. This ABC is inherited by specific plottable time series like `Line`, `Area`, and `Bars` to enforce the interface and share functionality.
@@ -92,6 +113,22 @@ export abstract class ContinuousTimeSeries<
     return this.config?.alias ?? formatTimeSeriesLabel(this.timeSeries);
   }
 
+  /**
+   * Names of the aggregate functions this series plots, e.g. `['p95']` for `p95(span.duration)`, or `['count', 'count_unique']` for `equation|count() / count_unique(user)`. Conditional aggregates report their base aggregate, so `count_unique_if(...)` is `count_unique`. Empty if the `yAxis` has no aggregates.
+   */
+  get aggregates(): string[] {
+    const {yAxis} = this.timeSeries;
+    const fields = isEquation(yAxis)
+      ? tokenizeExpression(stripEquationPrefix(yAxis))
+          .filter(isTokenFunction)
+          .map(token => token.text)
+      : [yAxis];
+
+    return uniq(
+      fields.map(field => parseConditionalAggregate(field)?.name).filter(defined)
+    );
+  }
+
   get labelSuffix(): string {
     return formatTimeSeriesTransformations(this.timeSeries.requestedTransformations);
   }
@@ -102,10 +139,8 @@ export abstract class ContinuousTimeSeries<
 
   get confidence(): PlottableConfidence {
     const values = this.timeSeries.values.filter(datum => datum.value !== null);
-    // Incomplete buckets are partial, so they often have few samples. Charts draw
-    // them in the incomplete style, which hides low confidence, so they don't count
     const completeValues = values.filter(datum => !datum.incomplete);
-    const lowCount = completeValues.filter(isLowConfidenceTimeSeriesItem).length;
+    const lowCount = values.filter(isMarkedLowConfidence).length;
 
     if (lowCount > 0) {
       return lowCount === completeValues.length ? 'low' : 'mixed';
@@ -120,20 +155,46 @@ export abstract class ContinuousTimeSeries<
    * buckets merge into one range. Incomplete buckets don't count, as in `confidence`
    */
   get lowConfidenceRanges(): TimeRange[] {
+    return this.#toBucketRanges(
+      this.#completeValues.filter(isLowConfidenceTimeSeriesItem)
+    );
+  }
+
+  /**
+   * Stretches of time covered by complete buckets, including empty ones, so
+   * sparse data doesn't make a few low confidence buckets look like most of the
+   * chart. Incomplete buckets don't count, as in `confidence`
+   */
+  get completeRanges(): TimeRange[] {
+    return this.#toBucketRanges(this.#completeBuckets);
+  }
+
+  /**
+   * Values from complete buckets that have data
+   */
+  get #completeValues(): TimeSeriesItem[] {
+    return this.#completeBuckets.filter(datum => datum.value !== null);
+  }
+
+  /**
+   * Incomplete buckets are partial and drawn in their own style, so confidence
+   * calculations skip them
+   */
+  get #completeBuckets(): TimeSeriesItem[] {
+    return this.timeSeries.values.filter(datum => !datum.incomplete);
+  }
+
+  /**
+   * Converts bucket items into the merged time ranges they span
+   */
+  #toBucketRanges(items: readonly TimeSeriesItem[]): TimeRange[] {
     const {interval} = this.timeSeries.meta;
 
     return mergeTimeRanges(
-      this.timeSeries.values
-        .filter(
-          datum =>
-            datum.value !== null &&
-            !datum.incomplete &&
-            isLowConfidenceTimeSeriesItem(datum)
-        )
-        .map(({timestamp}) => ({
-          start: timestamp - interval / 2,
-          end: timestamp + interval / 2,
-        }))
+      items.map(({timestamp}) => ({
+        start: timestamp - interval / 2,
+        end: timestamp + interval / 2,
+      }))
     );
   }
 

@@ -18,6 +18,21 @@ export const awsRoleSchema = z.object({
 
 export type AwsRoleInput = z.input<typeof awsRoleSchema>;
 
+/**
+ * Setup asks for the account the CloudFormation stack ran in; the backend derives the
+ * role's ARN from it, since the template names the role after the organization.
+ */
+export const awsAccountSchema = z.object({
+  accountId: z
+    .string()
+    // The AWS console shows account IDs with dashes, such as 1234-5678-9012.
+    .transform(value => value.replace(/[\s-]/g, ''))
+    .pipe(z.string().regex(/^\d{12}$/, t('Enter your 12-digit AWS account ID.'))),
+  region: z.string().min(1, t('Select an AWS MCP region.')),
+});
+
+export type AwsAccountInput = z.output<typeof awsAccountSchema>;
+
 interface AwsVerificationResponse {
   connectionStatus: 'connected' | 'error';
   errorDetail: string | null;

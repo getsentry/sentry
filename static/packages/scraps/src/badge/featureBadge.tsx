@@ -47,19 +47,20 @@ const iconMap: Record<FeatureBadgeProps['type'], React.ReactNode> = {
 
 export interface FeatureBadgeProps {
   type: 'alpha' | 'beta' | 'new' | 'experimental' | 'debug';
-  tooltipProps?: Omit<Partial<TooltipProps>, 'skipWrapper'>;
+  tooltipProps?: Omit<TooltipProps, 'skipWrapper' | 'title' | 'aria-label'> & {
+    title?: string;
+  };
 }
 
 export function FeatureBadge({type, tooltipProps}: FeatureBadgeProps) {
   const defaultTitle = useDefaultTitle(type);
-  const title = tooltipProps?.title ?? defaultTitle;
 
   const {ref, isInsideInteractiveElement, isInteractiveElementFocusVisible} =
     useIsInsideInteractiveElement<HTMLDivElement>(undefined);
 
   return (
     <Tooltip
-      title={title}
+      title={defaultTitle}
       position="right"
       {...tooltipProps}
       skipWrapper

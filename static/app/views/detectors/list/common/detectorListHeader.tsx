@@ -71,6 +71,7 @@ export function DetectorListHeader({
           size="md"
           disabled={!canCreateDetector}
           tooltipProps={{
+            'aria-label': t('Monitor permissions'),
             title: canCreateDetector
               ? undefined
               : getNoPermissionToCreateMonitorsTooltip(),

@@ -51,9 +51,12 @@ export function extractSpanURLString(
   span: SpanMetricInput,
   baseURL?: string
 ): URL | null {
-  let url = span?.data?.url;
+  // Prefer the older `url` to `url.full` because if both are present, `url` is the one sent by the
+  // SDK, whereas `url.full` is reconstructed by Relay. Newer SDKs send `url.full` directly and
+  // `url` is left unset.
+  let url = span?.data?.url ?? span?.data?.['url.full'];
   if (url) {
-    const query = span?.data?.['http.query'];
+    const query = span?.data?.['url.query'] ?? span?.data?.['http.query'];
     if (query) {
       url += `?${query}`;
     }

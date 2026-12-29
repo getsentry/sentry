@@ -1,7 +1,6 @@
 import {useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
-
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {TraceScheduler} from './traceRenderers/traceScheduler';
 import {TraceView} from './traceRenderers/traceView';
@@ -30,7 +29,7 @@ export function useTraceWaterfallModels() {
   }, []);
 
   // oxlint-disable-next-line react/immutability
-  viewManager.navigate = navigate;
+  viewManager.replaceUrl = url => navigate(url, {replace: true});
 
   return {traceView, traceScheduler, viewManager};
 }

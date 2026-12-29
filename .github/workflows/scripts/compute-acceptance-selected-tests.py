@@ -65,9 +65,11 @@ FULL_SUITE_TRIGGERS: list[str | re.Pattern[str]] = [
     # The acceptance scripts, including this one, and the scripts they use.
     re.compile(
         r"^\.github/workflows/scripts/([^/]*acceptance[^/]*|install-chrome-for-testing\.sh"
-        r"|bootstrap-snuba\.py|kafka-topics-healthcheck\.sh|monitor-resources\.py"
+        r"|warm-up-chrome\.sh|bootstrap-snuba\.py|kafka-topics-healthcheck\.sh|monitor-resources\.py"
         r"|list-pr-files\.py|count_test_items\.py|selected_tests_common\.py)$"
     ),
+    # The pinned Chrome for Testing build the tests run in.
+    re.compile(r"^tools/chrome_for_testing\.(py|json)$"),
     "Makefile",
     "setup.cfg",
     re.compile(r"^devservices/"),

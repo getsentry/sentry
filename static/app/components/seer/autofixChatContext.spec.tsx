@@ -1,4 +1,5 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -88,7 +89,10 @@ describe('AutofixChatProvider', () => {
     MockApiClient.addMockResponse({
       url: `${chatUrl}1/`,
       method: 'GET',
-      body: {session: {run_id: 1, blocks: [], status: 'completed', updated_at: ''}},
+      body: {
+        billing_feature: 1,
+        session: {run_id: 1, blocks: [], status: 'completed', updated_at: ''},
+      },
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/runs/`,
@@ -130,7 +134,10 @@ describe('AutofixChatProvider', () => {
     MockApiClient.addMockResponse({
       url: `${chatUrl}7/`,
       method: 'GET',
-      body: {session: {run_id: 7, blocks: [], status: 'completed', updated_at: ''}},
+      body: {
+        billing_feature: 1,
+        session: {run_id: 7, blocks: [], status: 'completed', updated_at: ''},
+      },
     });
     const postExisting = MockApiClient.addMockResponse({
       url: `${chatUrl}7/`,
@@ -158,7 +165,10 @@ describe('AutofixChatProvider', () => {
     MockApiClient.addMockResponse({
       url: `${chatUrl}7/`,
       method: 'GET',
-      body: {session: {run_id: 7, blocks: [], status: 'completed', updated_at: ''}},
+      body: {
+        billing_feature: 1,
+        session: {run_id: 7, blocks: [], status: 'completed', updated_at: ''},
+      },
     });
     const postExisting = MockApiClient.addMockResponse({
       url: `${chatUrl}7/`,
@@ -223,6 +233,14 @@ describe('AutofixChatProvider', () => {
     const creditsOrganization = OrganizationFixture({
       ...organization,
       features: [...organization.features, 'token-billed-seer-enabled'],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: SeerModelsFixture(),
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-model-selection/`,
+      body: {last_model_selection: null, default_model_selection: null},
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/credit-check/`,

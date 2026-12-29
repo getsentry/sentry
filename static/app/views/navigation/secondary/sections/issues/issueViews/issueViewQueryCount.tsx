@@ -1,6 +1,7 @@
+import {useLocation} from 'react-router';
+
 import type {PageFilterDatetime} from 'sentry/types/core';
 import {getUtcDateString} from 'sentry/utils/dates';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {createIssueViewFromUrl} from 'sentry/views/issueList/issueViews/createIssueViewFromUrl';
 import {useFetchIssueCounts} from 'sentry/views/issueList/queries/useFetchIssueCounts';
@@ -30,9 +31,9 @@ interface IssueViewQueryCountProps {
 
 function IssueViewQueryCountImpl({view, isActive}: IssueViewQueryCountProps) {
   const organization = useOrganization();
-  const location = useLocation();
+  const {search} = useLocation();
 
-  const queryIssueViewParams = createIssueViewFromUrl({query: location.query});
+  const filters = isActive ? createIssueViewFromUrl(search, view.querySort) : view;
 
   const {
     data: queryCount,
@@ -40,12 +41,10 @@ function IssueViewQueryCountImpl({view, isActive}: IssueViewQueryCountProps) {
     isError,
   } = useFetchIssueCounts({
     orgSlug: organization.slug,
-    query: [isActive ? queryIssueViewParams.query : view.query],
-    project: isActive ? queryIssueViewParams.projects : view.projects,
-    environment: isActive ? queryIssueViewParams.environments : view.environments,
-    ...constructCountTimeFrame(
-      isActive ? queryIssueViewParams.timeFilters : view.timeFilters
-    ),
+    query: [filters.query],
+    project: filters.projects,
+    environment: filters.environments,
+    ...constructCountTimeFrame(filters.timeFilters),
   });
 
   // The endpoint's response type looks like this: { <query1>: <count>, <query2>: <count> }

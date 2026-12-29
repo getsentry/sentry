@@ -64,7 +64,6 @@ import {buildTraceItemColumnOptions} from './traceItemColumnOptions';
 import {
   NONE,
   _sortFn,
-  getColumnOptions,
   getAggregateValueKey,
   renderTag,
   LegendAliasInput,
@@ -158,14 +157,13 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
       equationSnapshot: {current: null},
     };
 
-  let hiddenKeys: string[] = [];
+  let hiddenKeys: string[] | undefined;
   if (state.dataset === WidgetType.TRACEMETRICS) {
     hiddenKeys = HiddenTraceMetricSearchFields;
   }
   const {traceItemType, ...traceItemOptions} = useWidgetBuilderTraceItemConfig();
   const transformationDataset =
     supportsWidgetTransformations(state.dataset, state.displayType) &&
-    organization.features.includes('explore-interpolation-and-smoothing') &&
     !isEquationMode &&
     (traceItemType === TraceItemDataset.SPANS ||
       traceItemType === TraceItemDataset.LOGS ||
@@ -610,33 +608,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                       state.dataset !== WidgetType.SPANS &&
                       state.dataset !== WidgetType.TRACEMETRICS;
 
-                    // Depending on the dataset and the display type, we use different options for
-                    // displaying in the column select.
-                    // For charts, we show aggregate parameter options for the y-axis as primary options.
-                    // For tables, we show all string tags and fields as primary options, as well
-                    // as aggregates that don't take parameters.
-                    const columnFilterMethod = isTimeSeriesWidget
-                      ? datasetConfig.filterYAxisAggregateParams?.(
-                          field,
-                          state.displayType ?? DisplayType.LINE
-                        )
-                      : field.kind === FieldValueKind.FUNCTION
-                        ? datasetConfig.filterAggregateParams
-                        : datasetConfig.filterTableOptions;
-                    const columnOptions =
-                      (state.dataset === WidgetType.SPANS ||
-                        state.dataset === WidgetType.LOGS ||
-                        state.dataset === WidgetType.TRACEMETRICS) &&
-                      field.kind !== FieldValueKind.FUNCTION
-                        ? traceItemColumnOptions
-                        : getColumnOptions(
-                            state.dataset ?? WidgetType.ERRORS,
-                            field,
-                            fieldOptions,
-                            // If no column filter method is provided, show all options
-                            columnFilterMethod ?? (() => true)
-                          );
-
                     let aggregateOptions: Array<
                       | {
                           label: string | React.ReactNode;
@@ -786,7 +757,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                               field={field}
                               index={index}
                               hasColumnParameter={hasColumnParameter}
-                              columnOptions={columnOptions}
+                              traceItemColumnOptions={traceItemColumnOptions}
                               aggregateOptions={aggregateOptions}
                               stringFields={stringFields}
                               error={error}
@@ -795,7 +766,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                               source={source}
                               isEditing={isEditing}
                               fieldOptions={fieldOptions}
-                              columnFilterMethod={columnFilterMethod}
                               aggregates={aggregates}
                               disabled={disableTransactionWidget}
                             />
@@ -959,7 +929,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                         field={field}
                                         index={index}
                                         hasColumnParameter={hasColumnParameter}
-                                        columnOptions={columnOptions}
+                                        traceItemColumnOptions={traceItemColumnOptions}
                                         aggregateOptions={aggregateOptions}
                                         stringFields={stringFields}
                                         error={error}
@@ -968,7 +938,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                         source={source}
                                         isEditing={isEditing}
                                         fieldOptions={fieldOptions}
-                                        columnFilterMethod={columnFilterMethod}
                                         aggregates={aggregates}
                                         disabled={disableTransactionWidget}
                                       />

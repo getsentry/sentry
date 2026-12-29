@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import patch
 
+from sentry.integrations.aws.client import AWS_ROLE_ACCESS_MESSAGE
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.services.integration import integration_service
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
@@ -27,7 +28,7 @@ _CONNECTED = {
 _DENIED = {
     "verified_principal_arn": _PRINCIPAL_ARN,
     "connection_status": "error",
-    "error_detail": "Could not assume the AWS role. Check the role ARN and trust policy, then try again.",
+    "error_detail": AWS_ROLE_ACCESS_MESSAGE,
 }
 
 

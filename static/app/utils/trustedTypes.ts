@@ -1,4 +1,7 @@
+import * as Sentry from '@sentry/react';
 import dompurify from 'dompurify';
+
+import {getErrorLogAttributes} from './getErrorLogAttributes';
 
 let sentryScriptUrlPolicy: Pick<TrustedTypePolicy, 'createScriptURL'> | null = null;
 
@@ -25,8 +28,10 @@ export function installTrustedTypesPolicies(): void {
     // than the first time something renders markdown.
     dompurify.sanitize('', {RETURN_TRUSTED_TYPE: true});
   } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error('Trusted Types: failed to warm the dompurify policy', err);
+    Sentry.logger.error(
+      'Trusted Types: failed to warm the dompurify policy',
+      getErrorLogAttributes(err)
+    );
   }
 
   try {
@@ -41,8 +46,10 @@ export function installTrustedTypesPolicies(): void {
   } catch (err) {
     // A name missing from the CSP `trusted-types` allowlist throws here. Let the
     // app boot; the sinks that need the policy fall back to their raw string.
-    // eslint-disable-next-line no-console
-    console.error('Trusted Types: failed to create sentry-script-url policy', err);
+    Sentry.logger.error(
+      'Trusted Types: failed to create sentry-script-url policy',
+      getErrorLogAttributes(err)
+    );
   }
 }
 

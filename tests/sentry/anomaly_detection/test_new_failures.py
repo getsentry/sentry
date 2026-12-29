@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from unittest import mock
 
-from snuba_sdk import And, Column, Condition, Direction, Function, Op, OrderBy, Query
+from snuba_sdk import And, Column, Condition, Direction, Function, Limit, Op, Or, OrderBy, Query
 
 from sentry.anomaly_detection.contracts import (
     ChangeType,
@@ -22,6 +22,7 @@ from sentry.models.group import Group, GroupStatus
 from sentry.snuba.referrer import Referrer
 from sentry.testutils.cases import TestCase
 from sentry.types.group import GroupSubStatus
+from sentry.utils.snuba import UnqualifiedQueryError
 
 START = utc_minute(2025, 10, 1)
 MINUTE = timedelta(minutes=1)
@@ -342,6 +343,112 @@ class TestNewFailures(TestCase):
             )
             in onsets.where
         )
+
+    def test_regression_after_the_scan_keeps_other_new_groups(self) -> None:
+        end = START + MINUTE
+        # A run closes minutes behind the clock, so a group can regress after
+        # the last event time the run scans.
+        regressed_at = (
+            end + new_failures._MAX_FUTURE_SKEW + timedelta(seconds=42, microseconds=673010)
+        )
+        regressed = self._group(
+            START - timedelta(days=3),
+            status=GroupStatus.UNRESOLVED,
+            substatus=GroupSubStatus.REGRESSED,
+            active_at=regressed_at,
+            last_seen=regressed_at,
+        )
+        new = self._group(START - 5 * MINUTE, "Payment failed")
+        discovered = [
+            # Discovery sees the regressed group's errors from before it was resolved.
+            {**_new(regressed, events=50), "onset": (START - 100 * MINUTE).isoformat()},
+            _new(new, events=20),
+        ]
+        with mock.patch.object(
+            new_failures,
+            "run_errors",
+            side_effect=[
+                discovered,
+                # Snuba rejects a time range that starts after it ends.
+                UnqualifiedQueryError("invalid time conditions on entity events"),
+            ],
+        ) as query:
+            groups = new_failures._new_groups(self.organization, self.project, START, end)
+        # The regression has no episode yet, and its older errors do not make it new.
+        assert groups == [new_failures.NewGroup(new.id, new.message, START - 5 * MINUTE, False)]
+        assert query.call_count == 1
+
+    def test_skips_regression_onsets_no_scanned_event_can_start(self) -> None:
+        end = START + MINUTE
+        scan_end = end + new_failures._MAX_FUTURE_SKEW
+        lookback_start = START - new_failures._GROUP_LOOKBACK
+        with mock.patch.object(new_failures, "run_errors") as query:
+            # Event times are whole seconds, and the scan ends before scan_end.
+            at_scan_end = new_failures._regressed_rows(
+                self.organization,
+                self.project,
+                {1: scan_end + timedelta(microseconds=999_999)},
+                lookback_start,
+                end,
+            )
+            after_scan_end = new_failures._regressed_rows(
+                self.organization,
+                self.project,
+                {1: scan_end + timedelta(seconds=132), 2: scan_end + timedelta(seconds=1)},
+                lookback_start,
+                end,
+            )
+        assert at_scan_end == []
+        assert after_scan_end == []
+        query.assert_not_called()
+
+    def test_queries_regression_onsets_a_scanned_event_can_start(self) -> None:
+        end = START + MINUTE
+        scan_end = end + new_failures._MAX_FUTURE_SKEW
+        lookback_start = START - new_failures._GROUP_LOOKBACK
+        last_second = scan_end - timedelta(seconds=1)
+        early = START - 30 * MINUTE
+        late = scan_end + timedelta(seconds=42)
+        rows = [{"group_id": 1, "onset": early.isoformat(), "events": 3, "first_title": "Oops"}]
+        with mock.patch.object(new_failures, "run_errors", return_value=rows) as query:
+            last_second_rows = new_failures._regressed_rows(
+                self.organization,
+                self.project,
+                {1: last_second + timedelta(microseconds=999_999)},
+                lookback_start,
+                end,
+            )
+            # One regression the scan can reach keeps the query, unchanged.
+            mixed_rows = new_failures._regressed_rows(
+                self.organization, self.project, {2: late, 1: early}, lookback_start, end
+            )
+        assert last_second_rows == rows
+        assert mixed_rows == rows
+        (_, in_last_second, _), (_, mixed, _) = (call.args for call in query.call_args_list)
+        assert [condition.rhs for condition in _where_all(in_last_second, Column("timestamp"))] == [
+            last_second,
+            scan_end,
+        ]
+        assert [condition.rhs for condition in _where_all(mixed, Column("timestamp"))] == [
+            early,
+            scan_end,
+        ]
+        assert _where(mixed, Column("group_id")).rhs == [1, 2]
+        assert (
+            Or(
+                [
+                    And(
+                        [
+                            Condition(Column("group_id"), Op.EQ, group_id),
+                            Condition(Column("timestamp"), Op.GTE, at),
+                        ]
+                    )
+                    for group_id, at in ((1, early), (2, late))
+                ]
+            )
+            in mixed.where
+        )
+        assert mixed.limit == Limit(2)
 
     def test_title_onset_does_not_depend_on_which_members_have_errors(self) -> None:
         lead = self._group(START - 30 * MINUTE)

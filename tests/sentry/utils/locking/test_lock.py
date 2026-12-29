@@ -110,16 +110,17 @@ class LockTestCase(unittest.TestCase):
             def incr(cls, delta: float) -> None:
                 cls.time += delta
 
-        with (
-            patch("sentry.utils.locking.lock.time.monotonic", side_effect=lambda: MockTime.time),
-            patch("sentry.utils.locking.lock.time.sleep", side_effect=MockTime.incr) as mock_sleep,
-        ):
+        # Patch the module's own `time` reference. Patching `time.sleep` would also advance the
+        # mock clock for the sleeps of every other thread in the test process.
+        with patch("sentry.utils.locking.lock.time") as mock_time:
+            mock_time.monotonic.side_effect = lambda: MockTime.time
+            mock_time.sleep.side_effect = MockTime.incr
             with pytest.raises(UnableToAcquireLock):
                 lock.blocking_acquire(initial_delay=0.1, timeout=1, exp_base=2)
 
             # 0.0, 0.05, 0.15, 0.35, 0.75
             assert len(mock_acquire.mock_calls) == 5
-            assert mock_sleep.mock_calls == [call(0.05), call(0.1), call(0.2), call(0.4)]
+            assert mock_time.sleep.mock_calls == [call(0.05), call(0.1), call(0.2), call(0.4)]
 
         with patch("sentry.utils.locking.lock.Lock._acquire_once", return_value="foo"):
             # Success case:
@@ -144,7 +145,10 @@ class LockMetricsTestCase(unittest.TestCase):
         backend = mock.Mock(spec=LockBackend)
         lock = Lock(backend, "lock:123", 60, name="my_lock")
 
-        with patch("sentry.utils.locking.lock.time.monotonic", side_effect=[10.0, 12.5]):
+        # Patch the module's own `time` reference. Patching `time.monotonic` would let other threads
+        # in the test process use up the mocked readings.
+        with patch("sentry.utils.locking.lock.time") as mock_time:
+            mock_time.monotonic.side_effect = [10.0, 12.5]
             with lock.acquire():
                 pass
 
@@ -181,12 +185,9 @@ class LockMetricsTestCase(unittest.TestCase):
 
         with (
             patch("sentry.utils.locking.lock.random.random", return_value=0.5),
-            patch("sentry.utils.locking.lock.time.sleep"),
-            patch(
-                "sentry.utils.locking.lock.time.monotonic",
-                side_effect=[0.0, 0.0, 0.0, 0.5, 0.5, 0.75],
-            ),
+            patch("sentry.utils.locking.lock.time") as mock_time,
         ):
+            mock_time.monotonic.side_effect = [0.0, 0.0, 0.0, 0.5, 0.5, 0.75]
             lock.blocking_acquire(initial_delay=1, timeout=5)
 
         tags = {"lock_name": "my_lock", "mode": "blocking", "result": "acquired"}

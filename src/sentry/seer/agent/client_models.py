@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated, Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, NamedTuple, TypeVar
 
 from pydantic import BaseModel, Field, ValidationError, parse_obj_as, validator
 
@@ -404,6 +404,11 @@ class RunModelSelection(BaseModel):
     reasoning_effort: str
 
 
+class CodeChanges(NamedTuple):
+    has_changes: bool
+    all_changes_pushed: bool
+
+
 class SeerRunState(BaseModel):
     """State of a Seer Agent session."""
 
@@ -576,7 +581,7 @@ class SeerRunState(BaseModel):
                 return False
         return False
 
-    def has_code_changes(self) -> tuple[bool, bool]:
+    def has_code_changes(self) -> CodeChanges:
         """
         Check if there are code changes and if all have been pushed to PRs.
 
@@ -589,11 +594,11 @@ class SeerRunState(BaseModel):
         has_changes = len(repos) > 0
 
         if not has_changes:
-            return (False, True)
+            return CodeChanges(has_changes=False, all_changes_pushed=True)
 
         # Check if all repos with changes are synced
         all_changes_pushed = all(self._is_repo_synced(repo) for repo in repos)
-        return (has_changes, all_changes_pushed)
+        return CodeChanges(has_changes, all_changes_pushed)
 
 
 class AgentRun(BaseModel):

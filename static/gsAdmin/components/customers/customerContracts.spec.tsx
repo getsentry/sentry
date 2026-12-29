@@ -21,7 +21,11 @@ describe('CustomerContracts', () => {
               userConfig: [
                 {
                   specificItems: {uids: ['errors']},
-                  reservation: {numReservedUnits: '100000', reservedPriceCents: '2900'},
+                  reservation: {numReservedUnits: '100000'},
+                },
+                {
+                  specificItems: {uids: ['ui_profile_hours']},
+                  reservation: {numReservedUnits: '900000000'},
                 },
                 {allItems: {}, paygBudget: {budgetCents: '5000'}},
               ],
@@ -34,8 +38,20 @@ describe('CustomerContracts', () => {
             flexibleBasePriceCents: {base: '2600'},
             lineItemConfigs: [
               {
-                lineItem: {uid: 'errors', customerFacingName: 'Errors'},
+                lineItem: {
+                  uid: 'errors',
+                  customerFacingName: 'Errors',
+                  units: {fullName: 'count', multiplier: 1},
+                },
                 numReservedUnits: '50000',
+              },
+              {
+                lineItem: {
+                  uid: 'ui_profile_hours',
+                  customerFacingName: 'UI Profile Hours',
+                  units: {fullName: 'hours', multiplier: 3600000},
+                },
+                numReservedUnits: '0',
               },
             ],
           },
@@ -47,12 +63,14 @@ describe('CustomerContracts', () => {
 
     expect(await screen.findByText('42')).toBeInTheDocument();
     expect(screen.getByText('Credit Card, Monthly')).toBeInTheDocument();
-    expect(screen.getByText('Errors: Reserved 100,000 for $29.00')).toBeInTheDocument();
+    expect(screen.getByText('Errors: Reserved 100,000')).toBeInTheDocument();
+    expect(screen.getByText('UI Profile Hours: Reserved 250 hours')).toBeInTheDocument();
     expect(screen.getByText('All line items: PAYG budget $50.00')).toBeInTheDocument();
     expect(screen.getByText('Organization retention: 90 days')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'AM3 Team ($26.00)'}));
     expect(screen.getByText('Errors: 50,000 included')).toBeInTheDocument();
+    expect(screen.getByText('UI Profile Hours: 0 hours included')).toBeInTheDocument();
   });
 
   it('flags a contract whose package is unknown', async () => {
