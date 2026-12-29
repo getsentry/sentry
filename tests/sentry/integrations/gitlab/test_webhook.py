@@ -3,6 +3,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import meteorjson as orjson
+from django.db import connections, router
+from django.test.utils import CaptureQueriesContext
 
 from fixtures.gitlab import (
     EXTERNAL_ID,
@@ -610,6 +612,74 @@ class WebhookTest(GitLabWebhookTestCase):
             "1234-jordi@users.noreply.example.gitlab.com": "gitlab:jordi",
             "5678-jordi@users.noreply.example.gitlab.com": None,
         }
+
+        # Later pushes must not try the update again, as it would fail every time.
+        with CaptureQueriesContext(connections[router.db_for_write(CommitAuthor)]) as queries:
+            self._post_push_event_from("5678-jordi@users.noreply.example.gitlab.com")
+        assert not [
+            query["sql"]
+            for query in queries.captured_queries
+            if query["sql"].startswith('UPDATE "sentry_commitauthor"')
+        ]
+
+    def _create_second_integration(self, base_url: str) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.create_integration(
+                organization=self.organization,
+                provider="gitlab",
+                external_id="second-gitlab:group-y",
+                metadata={"base_url": base_url},
+            )
+
+    def test_push_event_noreply_email_with_several_gitlab_hosts(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        self._create_second_integration("https://gitlab.com")
+        self.create_external_user(
+            user=self.user,
+            organization=self.organization,
+            integration=self.integration,
+            provider=ExternalProviders.GITLAB.value,
+            external_name="@jordi",
+        )
+
+        self._post_push_event_from("1234-jordi@users.noreply.example.gitlab.com")
+
+        author = CommitAuthor.objects.get()
+        assert author.external_id is None
+        assert get_author_users_by_external_actors([author], self.organization.id) == ({}, [author])
+
+    def test_push_event_noreply_email_after_adding_a_second_gitlab_host(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        email = "1234-jordi@users.noreply.example.gitlab.com"
+        self._post_push_event_from(email)
+        assert CommitAuthor.objects.get().external_id == "gitlab:jordi"
+
+        self._create_second_integration("https://gitlab.com")
+        self._post_push_event_from(email)
+
+        assert CommitAuthor.objects.get().external_id is None
+
+    def test_push_event_noreply_email_with_several_integrations_on_one_host(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        self._create_second_integration("https://Example.gitlab.com/")
+
+        self._post_push_event_from("1234-jordi@users.noreply.example.gitlab.com")
+
+        assert CommitAuthor.objects.get().external_id == "gitlab:jordi"
+
+    def test_push_event_noreply_email_ignores_hosts_of_other_organizations(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.create_integration(
+                organization=self.create_organization(),
+                provider="gitlab",
+                external_id="gitlab.com:group-z",
+                metadata={"base_url": "https://gitlab.com"},
+            )
+
+        self._post_push_event_from("1234-jordi@users.noreply.example.gitlab.com")
+
+        assert CommitAuthor.objects.get().external_id == "gitlab:jordi"
 
     def test_push_event_other_emails_get_no_external_id(self) -> None:
         self.create_gitlab_repo("getsentry/sentry")

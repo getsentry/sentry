@@ -168,6 +168,17 @@ def get_commit_author_external_id(integration: RpcIntegration, email: str) -> st
     return external_id
 
 
+def has_multiple_gitlab_hosts(organization_id: int) -> bool:
+    integrations = integration_service.get_integrations(
+        organization_id=organization_id, providers=[IntegrationProviderSlug.GITLAB.value]
+    )
+    hosts = {
+        urlparse(integration.metadata.get("base_url") or "").netloc.lower()
+        for integration in integrations
+    }
+    return len(hosts) > 1
+
+
 def get_or_create_commit_author(
     integration: RpcIntegration, organization: RpcOrganization, email: str, name: str | None
 ) -> CommitAuthor:
@@ -178,16 +189,36 @@ def get_or_create_commit_author(
     )[0]
 
     external_id = get_commit_author_external_id(integration, email)
-    if external_id is not None and author.external_id != external_id:
-        try:
-            with transaction.atomic(router.db_for_write(CommitAuthor)):
-                CommitAuthor.objects.filter(id=author.id).update(external_id=external_id)
-        except IntegrityError:
-            # Another author in this organization already has this username, for example
-            # from a second GitLab instance. Keep the commit's author without the username.
-            pass
-        else:
-            author.external_id = external_id
+    if external_id is None:
+        return author
+
+    # Neither the external_id nor the user mapping lookup includes the instance, so with several
+    # hosts a username could match another person. This also clears the external_id of an author
+    # who was saved before the organization added a second host.
+    if has_multiple_gitlab_hosts(organization.id):
+        external_id = None
+
+    if author.external_id == external_id:
+        return author
+
+    # Another author in this organization can already have this username, for example after a
+    # username was reused. Keep the commit's author without the username.
+    if (
+        external_id is not None
+        and CommitAuthor.objects.filter(
+            organization_id=organization.id, external_id=external_id
+        ).exists()
+    ):
+        return author
+
+    try:
+        with transaction.atomic(router.db_for_write(CommitAuthor)):
+            CommitAuthor.objects.filter(id=author.id).update(external_id=external_id)
+    except IntegrityError:
+        # A concurrent webhook gave the username to another author.
+        pass
+    else:
+        author.external_id = external_id
     return author
 
 
