@@ -182,7 +182,7 @@ def _expand_sso_required(
     ):
         return organizations
     requiring_sso = get_organization_ids_requiring_sso(
-        request, request.user.id, [int(str(org["id"])) for org in organizations]
+        request, require_user(request).id, [int(str(org["id"])) for org in organizations]
     )
     return [{**org, "ssoRequired": int(str(org["id"])) in requiring_sso} for org in organizations]
 
