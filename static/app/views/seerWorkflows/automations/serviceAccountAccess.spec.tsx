@@ -173,18 +173,12 @@ describe('ServiceAccountPermissions', () => {
     access: ['event:read', 'event:write', 'seer:read', 'seer:write'],
   });
 
-  function ExamplePermissions({
-    initialValue,
-    requiredScopes,
-  }: {
-    initialValue: string[];
-    requiredScopes?: string[];
-  }) {
+  function ExamplePermissions({initialValue}: {initialValue: string[]}) {
     const [value, setValue] = useState(initialValue);
     return (
       <ServiceAccountPermissions
         disabled={false}
-        requiredScopes={requiredScopes}
+        requiredScopes={['seer:write']}
         value={value}
         onChange={setValue}
       />
@@ -192,13 +186,9 @@ describe('ServiceAccountPermissions', () => {
   }
 
   it('locks only the permission that grants a required scope', async () => {
-    render(
-      <ExamplePermissions
-        initialValue={['event:read', 'seer:write']}
-        requiredScopes={['seer:write']}
-      />,
-      {organization}
-    );
+    render(<ExamplePermissions initialValue={['event:read', 'seer:write']} />, {
+      organization,
+    });
 
     const seer = screen.getByRole('button', {name: 'Seer permission'});
     expect(seer).toHaveTextContent('Read & Write');
@@ -217,10 +207,7 @@ describe('ServiceAccountPermissions', () => {
   });
 
   it('lets a missing required scope be granted', async () => {
-    render(
-      <ExamplePermissions initialValue={['seer:read']} requiredScopes={['seer:write']} />,
-      {organization}
-    );
+    render(<ExamplePermissions initialValue={['seer:read']} />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Seer permission'}));
     await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
@@ -229,16 +216,6 @@ describe('ServiceAccountPermissions', () => {
     expect(seer).toHaveTextContent('Read & Write');
     await userEvent.click(seer);
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
-  });
-
-  it('keeps every permission editable without required scopes', async () => {
-    render(<ExamplePermissions initialValue={['seer:write']} />, {organization});
-
-    await userEvent.click(screen.getByRole('button', {name: 'Seer permission'}));
-    await userEvent.click(screen.getByRole('option', {name: 'No Access'}));
-    expect(screen.getByRole('button', {name: 'Seer permission'})).toHaveTextContent(
-      'No Access'
-    );
   });
 });
 

@@ -106,9 +106,6 @@ export const DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES = [
   'team:read',
 ];
 
-/**
- * The API rejects automations whose service account lacks these
- */
 export const REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES = ['seer:write'];
 
 const RESOURCE_ORDER = [
@@ -388,10 +385,6 @@ export function ServiceAccountPermissions({
   disabled: boolean;
   onChange: (scopes: string[]) => void;
   value: string[];
-  /**
-   * Scopes the automation can't run without. A permission locks once it grants
-   * one, so an account saved without it can still be fixed.
-   */
   requiredScopes?: string[];
 }) {
   const organization = useOrganization();
@@ -415,10 +408,9 @@ export function ServiceAccountPermissions({
           choices.flatMap(([, choice]) => choice.scopes)
         );
         const level = getPermissionLevel(permission, selected);
-        const isRequired =
-          permission.choices[level]?.scopes.some(scope =>
-            requiredScopes.includes(scope)
-          ) ?? false;
+        const isRequired = permission.choices[level]?.scopes.some(scope =>
+          requiredScopes.includes(scope)
+        );
         return (
           <Table.Row key={permission.resource}>
             <Table.RowCell>
@@ -464,14 +456,13 @@ export function ServiceAccountPermissions({
                     {...triggerProps}
                     aria-label={t('%s permission', label)}
                     icon={isRequired ? <IconLock locked /> : undefined}
-                    // A disabled button with a tooltip stays focusable, so the
-                    // arrow keys would still open the menu
+                    // Arrow keys open the menu even when the button is disabled
                     onKeyDown={isRequired ? undefined : triggerProps.onKeyDown}
-                    tooltipProps={{
-                      title: isRequired
-                        ? t('Automations need this to run investigations.')
-                        : undefined,
-                    }}
+                    tooltipProps={
+                      isRequired
+                        ? {title: t('Automations need this to run investigations.')}
+                        : undefined
+                    }
                   />
                 )}
               />
