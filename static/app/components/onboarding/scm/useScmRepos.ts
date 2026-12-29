@@ -9,7 +9,7 @@ export function useScmRepos(integrationId: string, selectedRepo?: Repository) {
   const organization = useOrganization();
 
   const reposQuery = useQuery({
-    ...apiOptions(
+    ...apiOptions.query(
       '/organizations/$organizationIdOrSlug/integrations/$integrationId/repos/',
       {path: {organizationIdOrSlug: organization.slug, integrationId}, staleTime: 0}
     ),

@@ -270,7 +270,7 @@ function LinkCodeOwners({
     isPending,
     isError,
   } = useQuery(
-    apiOptions('/organizations/$organizationIdOrSlug/integrations/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/integrations/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {features: ['codeowners']},
       staleTime: Infinity,

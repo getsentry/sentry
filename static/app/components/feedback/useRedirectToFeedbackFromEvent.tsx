@@ -15,14 +15,17 @@ export function useRedirectToFeedbackFromEvent() {
   const [projectSlug] = useQueryState('projectSlug', parseAsString);
 
   const {data: event} = useQuery({
-    ...apiOptions('/projects/$organizationIdOrSlug/$projectIdOrSlug/events/$eventId/', {
-      path: {
-        organizationIdOrSlug: organization.slug,
-        projectIdOrSlug: projectSlug ?? '',
-        eventId: eventId ?? '',
-      },
-      staleTime: Infinity,
-    }),
+    ...apiOptions.query(
+      '/projects/$organizationIdOrSlug/$projectIdOrSlug/events/$eventId/',
+      {
+        path: {
+          organizationIdOrSlug: organization.slug,
+          projectIdOrSlug: projectSlug ?? '',
+          eventId: eventId ?? '',
+        },
+        staleTime: Infinity,
+      }
+    ),
     enabled: Boolean(eventId) && Boolean(projectSlug),
   });
 

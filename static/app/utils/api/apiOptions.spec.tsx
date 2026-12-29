@@ -16,7 +16,7 @@ type QueryFunctionResult<T> = Promisable<ApiResponse<T>>;
 
 describe('apiOptions', () => {
   it('infers the response type from the published API contract', () => {
-    const options = apiOptions('/organizations/$organizationIdOrSlug/teams/', {
+    const options = apiOptions.query('/organizations/$organizationIdOrSlug/teams/', {
       staleTime: 0,
       path: {organizationIdOrSlug: 'org-slug'},
     });
@@ -27,7 +27,7 @@ describe('apiOptions', () => {
   });
 
   it('infers the response type of an unpublished route from the internal contract', () => {
-    const options = apiOptions('/auth-v2/csrf/', {staleTime: 0});
+    const options = apiOptions.query('/auth-v2/csrf/', {staleTime: 0});
 
     type Expected = InternalApiRoutes['/auth-v2/csrf/']['GET']['responses'][200];
     expectTypeOf(options.queryFn).returns.toEqualTypeOf<QueryFunctionResult<Expected>>();
@@ -35,7 +35,7 @@ describe('apiOptions', () => {
 
   it('rejects routes without a GET contract', () => {
     // @ts-expect-error `/api-tokens/` declares no schema, so it isn't in either spec
-    apiOptions('/api-tokens/', {staleTime: 0});
+    apiOptions.query('/api-tokens/', {staleTime: 0});
   });
 
   it('maps every contract route onto a known frontend route', () => {

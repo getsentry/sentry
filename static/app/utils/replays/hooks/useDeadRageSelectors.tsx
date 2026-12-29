@@ -13,7 +13,7 @@ export function useDeadRageSelectors(params: DeadRageSelectorQueryParams) {
   const {query} = location;
 
   const {isPending, isError, error, data} = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/replay-selectors/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/replay-selectors/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {
         query: '!count_dead_clicks:0',

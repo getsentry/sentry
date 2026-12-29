@@ -98,7 +98,7 @@ export function UsageStatsProjects({
     error,
     isPending: loading,
   } = useQuery(
-    apiOptions('/organizations/$organizationIdOrSlug/stats_v2/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/stats_v2/', {
       path: {organizationIdOrSlug: organization.slug},
       // We do not need more granularity in the data so interval is '1d'
       query: endpointQuery,

@@ -39,7 +39,7 @@ export function SetupMessagingIntegrationButton({analyticsView, variant}: Props)
   };
 
   const messagingIntegrationsQuery = useQuery(
-    apiOptions('/organizations/$organizationIdOrSlug/integrations/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/integrations/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {integrationType: 'messaging'},
       staleTime: Infinity,

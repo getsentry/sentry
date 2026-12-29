@@ -61,15 +61,18 @@ async function fetchTraceMetaInBatches(
       batch.map(trace =>
         queryClient
           .fetchQuery({
-            ...apiOptions('/organizations/$organizationIdOrSlug/trace-meta/$traceId/', {
-              path: {organizationIdOrSlug: organizationSlug, traceId: trace.traceSlug},
-              method: 'GET',
-              data: {
-                include_uptime: '1',
-                ...(trace.timestamp ? {timestamp: trace.timestamp} : range),
-              },
-              staleTime: 0,
-            }),
+            ...apiOptions.query(
+              '/organizations/$organizationIdOrSlug/trace-meta/$traceId/',
+              {
+                path: {organizationIdOrSlug: organizationSlug, traceId: trace.traceSlug},
+                method: 'GET',
+                data: {
+                  include_uptime: '1',
+                  ...(trace.timestamp ? {timestamp: trace.timestamp} : range),
+                },
+                staleTime: 0,
+              }
+            ),
             retry: false,
           })
           .then(response => response.json)

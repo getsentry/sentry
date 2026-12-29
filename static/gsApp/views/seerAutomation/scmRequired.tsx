@@ -48,7 +48,7 @@ export default function SeerAutomationSCMRequired() {
     isError,
     isPending,
   } = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/integrations/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/integrations/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {integrationType: 'source_code_management'},
       staleTime: 0,

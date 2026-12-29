@@ -12,7 +12,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 export function useIntegrationInstallation(provider_key: string) {
   const organization = useOrganization();
   const {data, isPending} = useQuery(
-    apiOptions('/organizations/$organizationIdOrSlug/integrations/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/integrations/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {includeConfig: 0, provider_key},
       staleTime: 0,
