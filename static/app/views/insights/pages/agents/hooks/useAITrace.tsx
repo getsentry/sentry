@@ -1,5 +1,6 @@
-import {useEffect, useState} from 'react';
+import {useMemo} from 'react';
 
+import type {Organization} from 'sentry/types/organization';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getIsAiNode} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
@@ -48,51 +49,44 @@ export const AI_TRACE_BASE_ATTRIBUTES = [
   'gen_ai.tool.output',
 ];
 
-export function useAITrace(traceSlug: string): UseAITraceResult {
-  const [nodes, setNodes] = useState<AITraceSpanNode[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(false);
+function getAITraceNodes(
+  trace: TraceTree.EAPTrace,
+  organization: Organization
+): AITraceSpanNode[] | null {
+  try {
+    const tree = TraceTree.FromTrace(trace, {
+      replay: null,
+      preferences: DEFAULT_TRACE_VIEW_PREFERENCES,
+      organization,
+    });
 
+    tree.build();
+
+    return tree.root.findAllChildren<AITraceSpanNode>(
+      (node): node is AITraceSpanNode => isEAPSpanNode(node) && getIsAiNode(node)
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function useAITrace(traceSlug: string): UseAITraceResult {
   const organization = useOrganization();
 
-  const trace = useTrace({traceSlug, additionalAttributes: AI_TRACE_BASE_ATTRIBUTES});
+  const {data, status} = useTrace({
+    traceSlug,
+    additionalAttributes: AI_TRACE_BASE_ATTRIBUTES,
+  });
 
-  useEffect(() => {
-    if (trace.status !== 'success' || !trace.data) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setError(trace.status === 'error');
-      setIsLoading(trace.status === 'pending');
-      return;
-    }
+  // Null when the tree can't be built from the loaded trace.
+  const nodes = useMemo(
+    () => (status === 'success' ? getAITraceNodes(data, organization) : []),
+    [status, data, organization]
+  );
 
-    const loadAllSpans = () => {
-      setIsLoading(true);
-      setError(false);
-      setNodes([]);
-
-      try {
-        const tree = TraceTree.FromTrace(trace.data, {
-          replay: null,
-          preferences: DEFAULT_TRACE_VIEW_PREFERENCES,
-          organization,
-        });
-
-        tree.build();
-
-        const flattenedNodes = tree.root.findAllChildren<AITraceSpanNode>(
-          (node): node is AITraceSpanNode => isEAPSpanNode(node) && getIsAiNode(node)
-        );
-
-        setNodes(flattenedNodes);
-        setIsLoading(false);
-      } catch {
-        setError(true);
-        setIsLoading(false);
-      }
-    };
-
-    loadAllSpans();
-  }, [trace.status, trace.data, organization]);
-
-  return {nodes, isLoading, error};
+  return {
+    nodes: nodes ?? [],
+    isLoading: status === 'pending',
+    error: status === 'error' || nodes === null,
+  };
 }
