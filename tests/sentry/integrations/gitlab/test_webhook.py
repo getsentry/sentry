@@ -593,11 +593,15 @@ class WebhookTest(GitLabWebhookTestCase):
             email="1234-jordi@users.noreply.example.gitlab.com",
             name="Jordi",
         )
+        [cached_author] = CommitAuthor.objects.get_many_from_cache([author.id])
+        assert cached_author.external_id is None
 
         self._post_push_event_from(author.email)
 
         author.refresh_from_db()
         assert author.external_id == "gitlab:jordi"
+        [cached_author] = CommitAuthor.objects.get_many_from_cache([author.id])
+        assert cached_author.external_id == "gitlab:jordi"
 
     def test_push_event_noreply_email_with_taken_username(self) -> None:
         self.create_gitlab_repo("getsentry/sentry")
@@ -652,12 +656,31 @@ class WebhookTest(GitLabWebhookTestCase):
         self.create_gitlab_repo("getsentry/sentry")
         email = "1234-jordi@users.noreply.example.gitlab.com"
         self._post_push_event_from(email)
-        assert CommitAuthor.objects.get().external_id == "gitlab:jordi"
+        author_id = CommitAuthor.objects.get().id
+        [cached_author] = CommitAuthor.objects.get_many_from_cache([author_id])
+        assert cached_author.external_id == "gitlab:jordi"
 
         self._create_second_integration("https://gitlab.com")
         self._post_push_event_from(email)
 
         assert CommitAuthor.objects.get().external_id is None
+        [cached_author] = CommitAuthor.objects.get_many_from_cache([author_id])
+        assert cached_author.external_id is None
+
+    def test_push_event_looks_up_gitlab_hosts_once(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+
+        with patch(
+            "sentry.integrations.gitlab.webhooks.has_multiple_gitlab_hosts", return_value=False
+        ) as mock_has_multiple_hosts:
+            self._post_push_event_from("jordi@example.org")
+            mock_has_multiple_hosts.assert_not_called()
+
+            self._post_push_event_from(
+                "1234-jordi@users.noreply.example.gitlab.com",
+                "5678-alex@users.noreply.example.gitlab.com",
+            )
+            mock_has_multiple_hosts.assert_called_once_with(self.organization.id)
 
     def test_push_event_noreply_email_with_several_integrations_on_one_host(self) -> None:
         self.create_gitlab_repo("getsentry/sentry")

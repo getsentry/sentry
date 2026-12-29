@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import functools
 import inspect
 import logging
 import re
 from abc import ABC
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import timezone
 from typing import Any, Protocol
 from urllib.parse import urlparse
@@ -180,7 +181,11 @@ def has_multiple_gitlab_hosts(organization_id: int) -> bool:
 
 
 def get_or_create_commit_author(
-    integration: RpcIntegration, organization: RpcOrganization, email: str, name: str | None
+    integration: RpcIntegration,
+    organization: RpcOrganization,
+    email: str,
+    name: str | None,
+    has_multiple_hosts: Callable[[int], bool] = has_multiple_gitlab_hosts,
 ) -> CommitAuthor:
     author = CommitAuthor.objects.get_or_create(
         organization_id=organization.id,
@@ -195,7 +200,7 @@ def get_or_create_commit_author(
     # Neither the external_id nor the user mapping lookup includes the instance, so with several
     # hosts a username could match another person. This also clears the external_id of an author
     # who was saved before the organization added a second host.
-    if has_multiple_gitlab_hosts(organization.id):
+    if has_multiple_hosts(organization.id):
         external_id = None
 
     if author.external_id == external_id:
@@ -213,12 +218,13 @@ def get_or_create_commit_author(
 
     try:
         with transaction.atomic(router.db_for_write(CommitAuthor)):
-            CommitAuthor.objects.filter(id=author.id).update(external_id=external_id)
+            author.update(external_id=external_id)
     except IntegrityError:
         # A concurrent webhook gave the username to another author.
         pass
     else:
-        author.external_id = external_id
+        # CommitAuthor has no cache_fields, so update() doesn't refresh its cached copy.
+        CommitAuthor.objects.uncache_object(author.id)
     return author
 
 
@@ -778,6 +784,8 @@ class PushEventWebhook(GitlabWebhook):
         self.update_repo_data(repo, event)
 
         authors = {}
+        # Looked up at most once per push, and only for private commit emails.
+        has_multiple_hosts = functools.cache(has_multiple_gitlab_hosts)
 
         # TODO: gitlab only sends a max of 20 commits. If a push contains
         # more commits they provide a total count and require additional API
@@ -794,7 +802,11 @@ class PushEventWebhook(GitlabWebhook):
                 author = None
             elif author_email not in authors:
                 authors[author_email] = author = get_or_create_commit_author(
-                    integration, organization, email=author_email, name=commit["author"]["name"]
+                    integration,
+                    organization,
+                    email=author_email,
+                    name=commit["author"]["name"],
+                    has_multiple_hosts=has_multiple_hosts,
                 )
                 # Only look up users once per unique author, not once per commit.
                 author.preload_users()
