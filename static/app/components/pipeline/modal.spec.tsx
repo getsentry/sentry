@@ -143,6 +143,72 @@ describe('PipelineModal', () => {
     await waitFor(() => expect(onError).toHaveBeenCalledWith('Installation failed'));
   });
 
+  describe('rejected initial data', () => {
+    const rejectedMessage = 'Get a new link.';
+
+    function mockInitialize(statusCode: number, body: unknown = ['Invalid link.']) {
+      MockApiClient.addMockResponse({
+        url: API_URL,
+        method: 'POST',
+        statusCode,
+        body,
+        match: [MockApiClient.matchData({action: 'initialize', provider: 'dummy'})],
+      });
+    }
+
+    it('shows the caller message, with no way to start over, when initialize returns 400', async () => {
+      mockInitialize(400);
+      renderGlobalModal({organization});
+
+      act(() =>
+        openPipelineModal({
+          type: 'integration',
+          provider: 'dummy',
+          rejectedInitialDataMessage: rejectedMessage,
+        })
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(rejectedMessage);
+      expect(
+        screen.queryByText(/pipeline\/integration_pipeline/)
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Start over'})).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['a 400 the server explains', 400],
+      ['a 403', 403],
+      ['a 500', 500],
+    ])('keeps the server error and starting over for %s', async (_label, statusCode) => {
+      mockInitialize(statusCode, {detail: 'Server error'});
+      renderGlobalModal({organization});
+
+      act(() =>
+        openPipelineModal({
+          type: 'integration',
+          provider: 'dummy',
+          rejectedInitialDataMessage: rejectedMessage,
+        })
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Server error');
+      expect(screen.queryByText(rejectedMessage)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Start over'})).toBeInTheDocument();
+    });
+
+    it('keeps the usual error and starting over for a 400 without a caller message', async () => {
+      mockInitialize(400);
+      renderGlobalModal({organization});
+
+      act(() => openPipelineModal({type: 'integration', provider: 'dummy'}));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /pipeline\/integration_pipeline/
+      );
+      expect(screen.getByRole('button', {name: 'Start over'})).toBeInTheDocument();
+    });
+  });
+
   it('runs in place inside a host modal and hands control back when it finishes', async () => {
     MockApiClient.addMockResponse({
       url: API_URL,

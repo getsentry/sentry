@@ -24,8 +24,9 @@ export interface AddIntegrationParams {
     referrer?: string;
   };
   /**
-   * Overrides for the install modal: its copy and organization, which are
-   * passed straight through, and where it opens.
+   * Overrides for the install modal: its copy, organization and the message
+   * for rejected initial data, which are passed straight through, and where it
+   * opens.
    */
   modalParams?: {
     description?: React.ReactNode;
@@ -38,6 +39,10 @@ export interface AddIntegrationParams {
      * Runs the flow in this organization instead of the active one.
      */
     organization?: Organization;
+    /**
+     * Shown instead of the error when the flow's `urlParams` are rejected.
+     */
+    rejectedInitialDataMessage?: React.ReactNode;
     title?: string;
   };
   onCancel?: () => void;

@@ -39,6 +39,12 @@ interface PipelineModalProps<
   onBack?: () => void;
   onComplete?: (data: CompletionDataFor<T, P>) => void;
   onError?: (error: string) => void;
+  /**
+   * Shown in place of the error, with no way to start over, when the initialize
+   * call rejects `initialData`. For a flow started from data that can expire,
+   * such as a signed link.
+   */
+  rejectedInitialDataMessage?: React.ReactNode;
   /** Overrides the header title (defaults to the pipeline's `actionTitle`). */
   title?: string;
 }
@@ -83,6 +89,7 @@ export function PipelineModal<
   onBack,
   onComplete,
   onError,
+  rejectedInitialDataMessage,
   title,
   description,
 }: PipelineModalProps<T, P>) {
@@ -97,7 +104,9 @@ export function PipelineModal<
     description,
   });
   const {stepDefinition} = pipeline;
-  const canRestart = pipeline.definition.restartable !== false;
+  const initialDataRejected =
+    pipeline.isInitialDataRejected && rejectedInitialDataMessage !== undefined;
+  const canRestart = pipeline.definition.restartable !== false && !initialDataRejected;
   // Keeps `onError` out of the deps below. Every distinct error is reported, so a
   // retry that fails again reports again.
   const reportError = useEffectEvent((error: string) => {
@@ -186,7 +195,7 @@ export function PipelineModal<
                 )
               }
             >
-              {pipeline.error}
+              {initialDataRejected ? rejectedInitialDataMessage : pipeline.error}
             </Alert>
           )}
           {pipeline.view}
@@ -212,6 +221,7 @@ export interface OpenPipelineModalOptions<
    * that installs into an organization the user isn't browsing.
    */
   organization?: Organization;
+  rejectedInitialDataMessage?: React.ReactNode;
   title?: string;
 }
 
@@ -226,6 +236,7 @@ export function openPipelineModal<
   onClose,
   onError,
   organization,
+  rejectedInitialDataMessage,
   title,
   description,
 }: OpenPipelineModalOptions<T, P>) {
@@ -239,6 +250,7 @@ export function openPipelineModal<
           initialData={initialData}
           onComplete={onComplete}
           onError={onError}
+          rejectedInitialDataMessage={rejectedInitialDataMessage}
           title={title}
           description={description}
         />

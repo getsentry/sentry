@@ -385,6 +385,49 @@ describe('IntegrationOrganizationLink', () => {
     expect(initialize).toHaveBeenCalledTimes(1);
   });
 
+  function renderBitbucketLinkWithInitializeError(statusCode: number, body: unknown) {
+    mockBitbucketProvider(org2);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org2.slug}/pipeline/integration_pipeline/`,
+      method: 'POST',
+      statusCode,
+      body,
+      match: [MockApiClient.matchData({action: 'initialize', provider: 'bitbucket'})],
+    });
+
+    render(<IntegrationOrganizationLink />, {
+      organization: org2,
+      initialRouterConfig: {
+        location: {
+          pathname: '/extensions/bitbucket/link/',
+          query: {signed_params: 'signed-blob', organization: org2.slug},
+        },
+        route: '/extensions/:integrationSlug/link/',
+      },
+    });
+    renderGlobalModal({organization: org2});
+  }
+
+  it('tells the user to get a new link when the Bitbucket link is rejected', async () => {
+    renderBitbucketLinkWithInitializeError(400, ['Installation link expired']);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      "This link has expired or isn't valid. Get a new link from the Sentry page in your Bitbucket workspace's settings."
+    );
+    expect(alert).not.toHaveTextContent(/integration_pipeline/);
+    expect(screen.queryByRole('button', {name: 'Start over'})).not.toBeInTheDocument();
+  });
+
+  it('does not blame the Bitbucket link for a server error', async () => {
+    renderBitbucketLinkWithInitializeError(500, {detail: 'Internal error'});
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Internal error');
+    expect(alert).not.toHaveTextContent(/This link has expired/);
+    expect(screen.getByRole('button', {name: 'Start over'})).toBeInTheDocument();
+  });
+
   it('does not open a Bitbucket link without permission to install', async () => {
     const memberOrg = OrganizationFixture({...org2, access: ['org:read']});
     mockBitbucketProvider(memberOrg);

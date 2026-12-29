@@ -384,8 +384,16 @@ export default function IntegrationOrganizationLink() {
       onInstall,
       urlParams,
       // A Bitbucket link installs into the organization it names, which may not
-      // be the one the user is browsing.
-      modalParams: isBitbucketLink ? {organization} : undefined,
+      // be the one the user is browsing. Its signed params expire, and a
+      // rejected link can only be replaced, not retried.
+      modalParams: isBitbucketLink
+        ? {
+            organization,
+            rejectedInitialDataMessage: t(
+              "This link has expired or isn't valid. Get a new link from the Sentry page in your Bitbucket workspace's settings."
+            ),
+          }
+        : undefined,
     });
   }, [
     provider,
