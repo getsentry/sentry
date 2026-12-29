@@ -205,7 +205,14 @@ class Serializer(Generic[T]):
         try:
             return self.serialize(obj, attrs, user, **kwargs)
         except Exception:
-            logger.exception("Failed to serialize", extra={"instance": obj})
+            # Not the object itself: its repr can hold a credential.
+            logger.exception(
+                "Failed to serialize",
+                extra={
+                    "instance_type": type(obj).__name__,
+                    "instance_id": getattr(obj, "id", None),
+                },
+            )
             return None  # type: ignore[return-value]
 
     def serialize(

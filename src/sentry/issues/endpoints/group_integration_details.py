@@ -41,7 +41,7 @@ from sentry.integrations.api.serializers.models.integration import (
     IntegrationSerializerResponse,
 )
 from sentry.integrations.base import IntegrationFeatures
-from sentry.integrations.mixins.issues import IssueBasicIntegration
+from sentry.integrations.mixins.issues import IssueBasicIntegration, add_user_attribution
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.project_management.metrics import (
@@ -344,7 +344,10 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
             )
 
             try:
-                data = installation.create_issue(request.data)
+                issue_data = request.data.copy()
+                if description := issue_data.get("description"):
+                    issue_data["description"] = add_user_attribution(description, request.user)
+                data = installation.create_issue(issue_data)
             except IntegrationConfigurationError as exc:
                 lifecycle.record_halt(exc)
                 return Response({"non_field_errors": [str(exc)]}, status=400)
@@ -591,6 +594,8 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
                         installation.store_issue_last_defaults(
                             group.project, request.user, link_data
                         )
+                        if comment := link_data.get("comment"):
+                            link_data["comment"] = add_user_attribution(comment, request.user)
                         installation.after_link_issue(external_issue, data=link_data)
                         _, changed = GroupLink.objects.get_or_create(
                             group_id=group.id,

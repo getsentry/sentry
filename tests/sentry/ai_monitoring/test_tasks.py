@@ -752,8 +752,9 @@ class DetectDeprecatedAIModelsForOrganizationTest(TestCase, SnubaTestCase, SpanT
         assert occurrence.project_id == self.project.id
         assert occurrence.fingerprint == ["deprecated-ai-model:openai:gpt-4-0613"]
         assert occurrence.culprit == "gpt-4-0613"
+        shutdown = self.today + timedelta(days=5)
         assert occurrence.issue_title == (
-            f"Agent calls gpt-4-0613 through OpenAI, which shuts down on {_in_days(self.today, 5)}"
+            f"gpt-4-0613 shuts down on {shutdown:%b} {shutdown.day}, {shutdown.year}"
         )
         assert occurrence.priority == PriorityLevel.HIGH
         assert occurrence.level == "fatal"
