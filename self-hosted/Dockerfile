@@ -42,7 +42,7 @@ ENV PATH="/.venv/bin:$PATH" UV_PROJECT_ENVIRONMENT=/.venv \
     PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 \
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f \
     /uv /usr/local/bin/uv
 
 # We don't want uv-managed python, we want to use python from the image.
@@ -62,7 +62,7 @@ COPY uv.lock pyproject.toml .
 RUN set -x \
   # --no-build: every locked dependency ships a wheel, so fail rather than
   # silently compile from source (the image has no compiler).
-  && uv sync --frozen --quiet --no-install-project --no-build \
+  && uv sync --locked --quiet --no-install-project --no-build \
   # Fully verify that the C extension is correctly installed, it unfortunately
   # requires a full check into maxminddb.extension.Reader
   && python -c 'import maxminddb.extension; maxminddb.extension.Reader' \

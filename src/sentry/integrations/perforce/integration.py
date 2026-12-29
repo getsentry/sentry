@@ -248,6 +248,10 @@ class PerforceIntegration(RepositoryIntegration[PerforceClient], CommitContextIn
                 isinstance(cause, OSError) and cause.errno in _UNREACHABLE_ERRNOS
             ):
                 return "host_unreachable"
+            # The server hung up, which can happen during login. It says nothing about whether the
+            # login is valid.
+            if isinstance(cause, P4Exception) and "closed the connection" in str(cause):
+                return "connection_reset"
             # The server rejects every command once the login ticket expires.
             if isinstance(cause, P4Exception) and any(
                 message in str(cause) for message in _EXPIRED_LOGIN_MESSAGES
