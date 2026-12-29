@@ -16,7 +16,7 @@ from sentry.notebooks.services.notebooks import (
     create_notebook,
     get_or_create_source_notebook,
 )
-from sentry.seer.anomaly_context import get_anomaly_context
+from sentry.seer.anomaly_context.context import get_anomaly_context
 from sentry.viewer_context import Actor, ActorId, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorType
@@ -69,7 +69,6 @@ def start_detector_investigation_workflow(
             project_ids=project_ids,
             environment=input["environment"],
             evidence=input["evidence"],
-            request_id=request_id,
         )
         response = start_workflow_run(
             {
