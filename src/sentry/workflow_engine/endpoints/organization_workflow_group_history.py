@@ -12,12 +12,14 @@ from sentry.api.serializers import serialize
 from sentry.api.utils import get_date_range_from_params
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
 from sentry.apidocs.parameters import GlobalParams, WorkflowParams
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.exceptions import InvalidParams
 from sentry.models.organization import Organization
 from sentry.workflow_engine.endpoints.organization_workflow_index import (
     OrganizationWorkflowEndpoint,
 )
 from sentry.workflow_engine.endpoints.serializers.workflow_group_history_serializer import (
+    WorkflowFireHistoryResponse,
     WorkflowGroupHistorySerializer,
     fetch_workflow_groups_paginated,
 )
@@ -38,7 +40,9 @@ class OrganizationWorkflowGroupHistoryEndpoint(OrganizationWorkflowEndpoint):
             WorkflowParams.WORKFLOW_ID,
         ],
         responses={
-            200: WorkflowGroupHistorySerializer,
+            200: inline_sentry_response_serializer(
+                "WorkflowGroupHistoryResponse", list[WorkflowFireHistoryResponse]
+            ),
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,

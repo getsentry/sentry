@@ -107,7 +107,10 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
         responses={
             200: inline_sentry_response_serializer(
                 "OrganizationEventsStatsResponse",
-                StatsTimeSeriesResult | dict[str, StatsTimeSeriesResult],
+                # One series, or one per yAxis or top event. With both, each top event has a
+                # series per yAxis, next to its `order`.
+                StatsTimeSeriesResult
+                | dict[str, StatsTimeSeriesResult | dict[str, StatsTimeSeriesResult | int]],
             ),
             400: RESPONSE_BAD_REQUEST,
             410: LEGACY_DATASETS_GONE_RESPONSE,

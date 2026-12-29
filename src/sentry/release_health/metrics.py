@@ -1156,7 +1156,8 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
                 assert len(groups) == 1
 
                 totals = groups[0]["totals"]
-                total = totals["total"]
+                # Counters come back as floats
+                total = int(totals["total"] or 0)
                 crashed = totals["crashed"]
                 return total, crashed
 
