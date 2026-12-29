@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -42,6 +43,8 @@ class NearbyDeploy(TypedDict):
     at: datetime
     minutes_before_start: float
     projects: list[str]
+    url: str | None
+    user_agent: str | None  # The client that recorded it, and the build plugin that ran it.
 
 
 class NearbyRelease(TypedDict):
@@ -128,19 +131,19 @@ class NearbyChanges:
                 date_finished__gte=period.start,
                 date_finished__lt=period.end,
             )
-            .values_list("release__version", "environment_id", "date_finished")
+            .values_list("release__version", "environment_id", "date_finished", "url", "user_agent")
             .order_by("-date_finished", "-id")[:_PAGE]
         )
         environments = dict(
             Environment.objects.filter(
                 organization_id=self.scope.organization.id,
-                id__in={env_id for _, env_id, _ in deploys},
+                id__in={env_id for _, env_id, *_ in deploys},
             ).values_list("id", "name")
         )
         environment = self.scope.environment
         here = []
         elsewhere: dict[str | None, NearbyDeploy] = {}
-        for version, env_id, finished in sorted(
+        for version, env_id, finished, url, user_agent in sorted(
             deploys, key=lambda row: self._nearest_first(row[2])
         ):
             name = environments.get(env_id)
@@ -150,6 +153,8 @@ class NearbyChanges:
                 at=finished,
                 minutes_before_start=self._minutes_before(finished),
                 projects=[project.slug],
+                url=url or None,
+                user_agent=_client_name(user_agent),
             )
             if name == environment:
                 here.append(nearby)
@@ -345,6 +350,16 @@ def _listed(items: Sequence[str]) -> str:
 def _when(minutes_before: float) -> str:
     side = "after" if minutes_before < 0 else "before"
     return f"{abs(minutes_before)} min {side} the start"
+
+
+def _client_name(user_agent: str | None) -> str | None:
+    """Keep the first two products of a user agent, without its comments.
+
+    A bundler plugin records its deploys through sentry-cli, during the build, and only the
+    second product says so: sentry-cli/2.58.5 vite-plugin/5.3.0.
+    """
+    products = re.sub(r"\([^)]*\)?", " ", user_agent or "").split()
+    return " ".join(products[:2]) or None
 
 
 def _describe_deploy(deploy: NearbyDeploy) -> str:

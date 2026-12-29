@@ -73,6 +73,29 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         assert summary.startswith("No deploy recorded. Nearest to other environments: ")
         assert deploy["environment"] == "production"
 
+    def test_deploys_say_where_they_went_and_what_recorded_them(self) -> None:
+        release = self.create_release(self.project, version="v1", environments=[self.production])
+        url = "https://storefront-abc123.vercel.app"
+        self._deploy(release, self.production, -1, url=url, user_agent="sentry_vercel/1.0")
+        self._deploy(release, self.production, -2, user_agent="sentry-cli/2.58.5 vite-plugin/5.3.0")
+        self._deploy(
+            release, self.production, -3, user_agent="python-requests/2.32.3 (linux; x64) a/1 b/2"
+        )
+        self._deploy(release, self.production, -4, user_agent="")
+        self._deploy(release, self.production, -5)
+        self._deploy(release, self.staging, -6, url=url, user_agent="sentry_vercel/1.0")
+
+        _, deploys = self.changes.deploys()
+
+        assert [(d["environment"], d["url"], d["user_agent"]) for d in deploys] == [
+            ("production", url, "sentry_vercel/1.0"),
+            ("production", None, "sentry-cli/2.58.5 vite-plugin/5.3.0"),
+            ("production", None, "python-requests/2.32.3 a/1"),
+            ("production", None, None),
+            ("production", None, None),
+            ("staging", url, "sentry_vercel/1.0"),
+        ]
+
     def test_flags_are_ranked_by_incident_errors_here(self) -> None:
         self._log("beta", {"environments": "staging, production"})
         self._log("elsewhere", {"environment": "staging"})
@@ -105,12 +128,21 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         assert flag["flag"] == "beta"
         assert flag["incident_errors_with_flag"] is None
 
-    def _deploy(self, release: Release, environment: Environment, offset: int) -> None:
+    def _deploy(
+        self,
+        release: Release,
+        environment: Environment,
+        offset: int,
+        url: str | None = None,
+        user_agent: str | None = None,
+    ) -> None:
         Deploy.objects.create(
             organization_id=self.organization.id,
             release=release,
             environment_id=environment.id,
             date_finished=self.start + timedelta(minutes=offset),
+            url=url,
+            user_agent=user_agent,
         )
 
     def _log(self, flag: str, tags: dict[str, str]) -> None:
