@@ -260,7 +260,7 @@ class InboxItemSerializerTest(TestCase):
 
 class TestNotebookEvents:
     @pytest.mark.parametrize(
-        "event_type,data,has_actor,expected_data,expected_summary",
+        "event_type,data,has_actor,expected_data,expected_summary,expected_query",
         [
             (
                 "notebook.completed",
@@ -268,6 +268,7 @@ class TestNotebookEvents:
                 False,
                 {"seerRunId": "123", "generation": 1},
                 "Seer completed the investigation",
+                "",
             ),
             (
                 "notebook.user_mentioned",
@@ -275,6 +276,7 @@ class TestNotebookEvents:
                 True,
                 {"commentId": "123", "blockId": None},
                 "Example User mentioned you",
+                "?comments=open&comment=123",
             ),
             (
                 "notebook.user_mentioned",
@@ -282,6 +284,7 @@ class TestNotebookEvents:
                 False,
                 {"commentId": "123", "blockId": "456"},
                 "Mentioned you",
+                "?comments=open&comment=123&commentsBlock=456",
             ),
             (
                 "notebook.team_mentioned",
@@ -289,6 +292,7 @@ class TestNotebookEvents:
                 False,
                 {"commentId": "123", "blockId": None},
                 "Mentioned your team",
+                "?comments=open&comment=123",
             ),
             (
                 "notebook.team_mentioned",
@@ -296,6 +300,7 @@ class TestNotebookEvents:
                 True,
                 {"commentId": "123", "blockId": "456"},
                 "Example User mentioned your team",
+                "?comments=open&comment=123&commentsBlock=456",
             ),
             (
                 "notebook.participant_added",
@@ -303,6 +308,7 @@ class TestNotebookEvents:
                 True,
                 {},
                 "Example User added you to the investigation",
+                "",
             ),
             (
                 "notebook.participant_added",
@@ -310,6 +316,7 @@ class TestNotebookEvents:
                 False,
                 {},
                 "Added you to the investigation",
+                "",
             ),
         ],
     )
@@ -326,6 +333,7 @@ class TestNotebookEvents:
         has_actor: bool,
         expected_data: dict[str, str | int | None],
         expected_summary: str,
+        expected_query: str,
     ) -> None:
         notebook = Factories.create_notebook(organization=default_organization, title="Notebook")
         event_type_definition = inbox_item_event_type_registry.get(event_type)
@@ -356,7 +364,7 @@ class TestNotebookEvents:
         )
         item_result = serialize(item, default_user, InboxItemSerializer())
         assert item_result is not None
-        assert item_result["url"] == expected_url
+        assert item_result["url"] == f"{expected_url}{expected_query}"
 
 
 class InboxItemEventSerializerTest(TestCase):

@@ -27,6 +27,7 @@ from sentry.notifications.platform.threading import INBOX_NOTEBOOK_THREAD_KEY, T
 from sentry.notifications.platform.types import NotificationSource
 from sentry.notifications.types import NotificationSettingEnum
 from sentry.users.services.user.service import user_service
+from sentry.utils.urls import add_params_to_url
 
 if TYPE_CHECKING:
     from sentry.notifications.platform.types import NotificationData, NotificationTarget
@@ -110,6 +111,13 @@ class NotebookMentionedData(InboxEventData):
             "commentId": str(self.comment_id),
             "blockId": str(self.block_id) if self.block_id is not None else None,
         }
+
+    def get_url(self, subject_url: str) -> str:
+        """Opens the comment, with the same parameters the investigation page uses for it."""
+        params = {"comments": "open", "comment": str(self.comment_id)}
+        if self.block_id is not None:
+            params["commentsBlock"] = str(self.block_id)
+        return add_params_to_url(subject_url, params)
 
 
 @dataclass(frozen=True, kw_only=True)
