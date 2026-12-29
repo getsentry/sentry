@@ -127,10 +127,10 @@ export function EmailAuth({
         ) : (
           <InputGroup>
             <InputGroup.Input
-              type="email"
+              type={isPasswordRecovery ? 'email' : 'text'}
               name="email"
               value={email}
-              autoComplete="email"
+              autoComplete={isPasswordRecovery ? 'email' : 'username'}
               disabled={isPending}
               placeholder={
                 isPasswordRecovery ? t('Email of account to recover') : t('Email')
