@@ -344,6 +344,9 @@ def finish_move_to_forge(org_integration_id: int) -> tuple[int, int] | None:
     delete_connect_repository_webhooks(
         org_integration.organization_id, connect_integration_id, org_integration.integration_id
     )
+    # Queued before the marker is cleared, so the hourly sync still uninstalls the Connect
+    # app if the task that does it is never queued. It stays installed while it's in use.
+    _set_connect_to_retire(org_integration.integration_id, connect_integration_id, add=True)
 
     config = {
         key: value

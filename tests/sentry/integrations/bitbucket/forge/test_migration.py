@@ -521,6 +521,23 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
         assert self.pending_retire() == []
 
     @responses.activate
+    def test_queues_the_uninstall_before_the_move_finishes(self) -> None:
+        responses.delete(WEBHOOK_URL, status=204)
+
+        with (
+            patch(
+                "sentry.integrations.bitbucket.forge.migration.outbox_context",
+                side_effect=Exception("worker died"),
+            ),
+            pytest.raises(Exception, match="worker died"),
+        ):
+            finish_move_to_forge(self.org_integration.id)
+
+        self.forge.refresh_from_db()
+        assert find_unfinished_moves(self.forge) == [self.org_integration.id]
+        assert find_connect_integrations_to_retire(self.forge) == [self.connect.id]
+
+    @responses.activate
     def test_another_workspaces_links_do_not_keep_connect(self) -> None:
         responses.delete(WEBHOOK_URL, status=204)
         responses.delete(ADDON_URL, status=204)
