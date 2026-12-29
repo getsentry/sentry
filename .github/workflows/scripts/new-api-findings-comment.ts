@@ -138,7 +138,7 @@ interface SyncArgs {
     repo: {owner: string; repo: string};
     serverUrl: string;
     runId: number;
-    payload: {pull_request: {number: number; head: {sha: string}}};
+    payload: {pull_request: {number: number; head: {sha: string; ref: string}}};
   };
   core: {info: (message: string) => void};
   // the tool whose findings these are, so only its section of the comment is rewritten
@@ -166,6 +166,8 @@ const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
 // the signatures a ping asked about, so it can be hidden once they're all fixed
 const PING_SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_PING_SIGNATURES: ';
 const MAX_PINGS = 3;
+// jr's fix PRs don't ping jr, but its other PRs come from the same bot and should, so this checks the branch
+const JR_FIX_BRANCH_PREFIX = 'jr-api-fix/';
 // turns the Junior pings off if its suggestions are bad. Signatures are still recorded
 // while it's off, so turning it back on doesn't ping old findings
 const JUNIOR_PINGS_ENABLED = true;
@@ -1079,6 +1081,10 @@ async function pingJunior(
   }
   if (!pingsEnabled) {
     core.info('Junior pings are off.');
+    return;
+  }
+  if (pr.head.ref.startsWith(JR_FIX_BRANCH_PREFIX)) {
+    core.info(`#${pr.number} is a jr fix PR, so it doesn't ping Junior.`);
     return;
   }
   let pings = 0;
