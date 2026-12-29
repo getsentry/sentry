@@ -124,6 +124,11 @@ class SeerContextOAuthApp(ABC):
         )
 
     @property
+    def no_organizations_error(self) -> str:
+        """The error when `organizations_url` lists no organizations."""
+        return self.response_error
+
+    @property
     def no_granted_organizations_error(self) -> str:
         """The error when `granted_organizations` keeps none of the listed organizations."""
         return self.permissions_error
@@ -338,7 +343,7 @@ class SeerContextOAuthApp(ABC):
             # An empty page ends the listing, so every page read adds to the count above.
             query = self.organizations_query(body) if page else None
         if not organizations:
-            raise IntegrationConfigurationError(self.response_error)
+            raise IntegrationConfigurationError(self.no_organizations_error)
         parsed: dict[str, SeerContextOrganization] = {}
         for organization in organizations:
             parsed_organization = (

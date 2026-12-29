@@ -41,6 +41,9 @@ Set `VERCEL_FOR_SEER_CLIENT_ID` and `VERCEL_FOR_SEER_CLIENT_SECRET` in Sentry's 
 configuration, and enable `organizations:integrations-vercelseer` and
 `organizations:seer-infra-telemetry`.
 
+Without API permissions the app can still sign a user in, but Vercel's authorization screen
+doesn't ask for a team, and `GET /v2/teams` returns an empty list instead of an error.
+
 Sentry refuses a token whose `scope` lists anything other than those two scopes and names that
 start with `read:`. Vercel doesn't document whether `scope` lists API permissions. If it
 doesn't, the app's own settings are all that keeps the connection read-only.
@@ -53,7 +56,8 @@ other Sentry organization uses the integration.
 
 ## Rollout Check
 
-This was built from Vercel's documentation and tested against mocked responses. Before enabling
+This was built from Vercel's documentation and tested against mocked responses. Signing in and
+the token response were also checked with a real Vercel App that had no API permissions. Before enabling
 it for customers, verify with a real Vercel App that:
 
 - a user in several teams can connect the one they select

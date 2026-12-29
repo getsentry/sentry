@@ -221,17 +221,24 @@ class TestFetchOrganizations:
         )
 
     @responses.activate
+    def test_rejects_an_empty_list_of_organizations(self, spec: ProviderSpec) -> None:
+        body = spec.wrap_organizations([])
+        responses.add(spec.organizations_method, spec.app.organizations_url, json=body)
+        with pytest.raises(IntegrationConfigurationError) as excinfo:
+            spec.app.fetch_organizations("token")
+        assert str(excinfo.value) == spec.app.no_organizations_error
+
+    @responses.activate
     @pytest.mark.parametrize(
         "organizations",
         [
-            lambda spec: [],
             lambda spec: [None],
             lambda spec: [{}],
             lambda spec: [{"name": "Example"}],
             lambda spec: [{spec.organization_id_field: spec.external_id}],
             lambda spec: [spec.organization(external_id="")],
         ],
-        ids=["empty", "null", "blank", "no-id", "no-name", "empty-id"],
+        ids=["null", "blank", "no-id", "no-name", "empty-id"],
     )
     def test_rejects_missing_organization(
         self, spec: ProviderSpec, organizations: Callable[[ProviderSpec], list[Any]]
