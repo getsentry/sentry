@@ -191,7 +191,10 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
             request.user,
             OrganizationMemberWithRolesSerializer(allowed_roles),
         )
-        return Response(body)
+        label = request.GET.get("label", "")
+        response = Response(body)
+        response["X-Demo-Label"] = label
+        return response
 
     @extend_schema(
         operation_id="updateOrganizationMember",
