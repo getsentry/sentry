@@ -40,7 +40,7 @@ describe('NewClassifier', () => {
     return render(<NewClassifier />, {
       organization,
       initialRouterConfig: {
-        location: {pathname: path, query: {dataset: 'conversation', ...query}},
+        location: {pathname: path, query},
         route: '/organizations/:orgId/seer/classifiers/new/',
       },
     });
@@ -74,13 +74,6 @@ describe('NewClassifier', () => {
       url: `/organizations/${organization.slug}/recent-searches/`,
       body: [],
     });
-  });
-
-  it('shows a coming soon message for the spans dataset', async () => {
-    renderPage({dataset: 'trace_spans'});
-
-    expect(await screen.findByText('Coming soon')).toBeInTheDocument();
-    expect(screen.queryByText('Filter conversation')).not.toBeInTheDocument();
   });
 
   it('keeps the project from the page filters', async () => {
