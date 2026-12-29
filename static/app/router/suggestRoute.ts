@@ -29,15 +29,19 @@ export function suggestRoute(
   known: KnownResources
 ): SuggestedRoute | null {
   const segments = pathname.split('/').filter(Boolean);
+  const patterns = getRoutePatterns(routeConfig);
   // Not normalizeUrl, which takes a mistyped `/settings/` page for an org slug.
   if (USING_CUSTOMER_DOMAIN && segments[1] === known.orgSlug) {
     if (segments[0] === 'organizations') {
       segments.splice(0, 2);
-    } else if (segments[0] === 'settings') {
+    } else if (
+      segments[0] === 'settings' &&
+      // A slug can also be the name of a settings page, such as `members`.
+      !patterns.some(([root, page]) => root === 'settings' && page === known.orgSlug)
+    ) {
       segments.splice(1, 1);
     }
   }
-  const patterns = getRoutePatterns(routeConfig);
 
   for (let depth = segments.length; depth > 0; depth--) {
     const prefix = segments.slice(0, depth);
@@ -101,7 +105,12 @@ function getLabel(path: string, {orgSlug, projectSlugs}: KnownResources): string
   if (parent === 'projects' && projectSlugs.has(name)) {
     return t('project');
   }
-  if ((parent === 'organizations' || parent === 'settings') && name === orgSlug) {
+  // Customer domains leave the organization out of the path.
+  if (
+    !USING_CUSTOMER_DOMAIN &&
+    (parent === 'organizations' || parent === 'settings') &&
+    name === orgSlug
+  ) {
     return t('organization');
   }
   return name.replaceAll('-', ' ');

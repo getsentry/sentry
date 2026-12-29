@@ -90,6 +90,17 @@ describe('suggestRoute', () => {
       '/settings/projects/web/keys/'
     );
   });
+
+  it('keeps a settings page named like the organization on customer domains', () => {
+    jest.spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get').mockReturnValue(true);
+
+    expect(
+      suggestRoute(buildRoutes(), '/settings/members/nope/deeper/', {
+        orgSlug: 'members',
+        projectSlugs: new Set(),
+      })
+    ).toEqual({label: 'members', path: '/settings/members/'});
+  });
 });
 
 it('keeps unknown account settings pages in account settings', () => {
