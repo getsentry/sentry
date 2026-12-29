@@ -1,8 +1,4 @@
-"""Find deploys, releases, feature flag changes and new issues near the incident start.
-
-Each lookup returns a short summary and the records behind it. If the service
-account cannot read one source, Seer still gets results from the others.
-"""
+"""Find deploys, releases, feature flag changes and new issues near the incident start."""
 
 from __future__ import annotations
 
@@ -27,7 +23,7 @@ from sentry.models.environment import Environment
 from sentry.models.release import Release, ReleaseStatus
 from sentry.models.releases.release_project import ReleaseProject
 from sentry.seer.anomaly_context.incident_windows import iso
-from sentry.seer.anomaly_context.investigation_scope import InvestigationScope, read_error
+from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.seer.anomaly_context.seer_payload import (
     FailedLookup,
     FlagChange,
@@ -74,7 +70,7 @@ class NearbyChanges:
                 summary, result = read()
             return Lookup(name=name, ok=True, summary=summary, error=None, result=result)
         except Exception as error:
-            return FailedLookup(name=name, ok=False, error=read_error(name, error))
+            return FailedLookup(name=name, ok=False, error=self.scope.report_failure(name, error))
 
     def deploys(self) -> tuple[str, list[NearbyDeploy]]:
         # Deploy tools may use a different environment name from events.
@@ -231,7 +227,7 @@ class NearbyChanges:
             return {flag.key: flag.count for flag in flags if flag.count is not None}
         except Exception as error:
             # An unavailable count doesn't invalidate the flag changes.
-            read_error("errors_by_flag", error)
+            self.scope.report_failure("errors_by_flag", error)
             return {}
 
     def new_issues(self) -> tuple[str, list[NewIssue]]:
@@ -252,7 +248,6 @@ class NearbyChanges:
             )
         )
         prefetch_related_objects(groups, "project")
-        # Only ask the issue stream for environment-scoped counts, including non-error issues.
         stats = StreamGroupSerializerSnuba(
             environment_ids=[environment.id],
             organization_id=self.scope.organization.id,
@@ -285,7 +280,7 @@ class NearbyChanges:
         return summary or "No issues first seen from 30 min before the start", issues
 
     def _nearest_first(self, at: datetime) -> tuple[bool, float]:
-        """Prioritize changes before the start, since those could have caused it."""
+        """Put changes before the start first, since those could have caused it."""
         start = self.scope.windows.incident.start
         return at > start, abs((start - at).total_seconds())
 

@@ -1,9 +1,4 @@
-"""Choose which series and event breakdowns to measure from the detector's evidence.
-
-For example, a spike in one endpoint's failure rate also calls for its traffic
-and latency. The release breakdown covers that endpoint, while the transaction
-breakdown compares failures across all endpoints.
-"""
+"""Choose which series and event breakdowns to measure from the detector's evidence."""
 
 from __future__ import annotations
 
@@ -16,10 +11,10 @@ from sentry.anomaly_detection.contracts import Metric
 from sentry.anomaly_detection.inputs.measurements import (
     AGGREGATES,
     REQUEST_QUERY,
+    FiringSeries,
     InventoryDataset,
     SeriesQuery,
 )
-from sentry.seer.anomaly_context.seer_payload import ContextSeries
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
@@ -32,8 +27,8 @@ _LATENCY = AGGREGATES[Metric.P95_DURATION]
 
 @dataclass(frozen=True)
 class MeasurementPlan:
-    series: list[ContextSeries]
-    breakdowns: dict[str, ContextSeries]
+    series: list[FiringSeries]
+    breakdowns: dict[str, FiringSeries]
 
     @classmethod
     def from_evidence(cls, evidence: AnomalyEvidence) -> MeasurementPlan:
@@ -47,7 +42,7 @@ class MeasurementPlan:
             firing["per"] = per
 
         if row.dataset == "spans":
-            # For failed requests per request, compare with traffic for the whole operation.
+            # A rate's denominator covers the whole operation, not only its failures.
             operation = EventSet.from_series(per) if per else row
             related = [
                 operation.series(aggregate)
@@ -55,7 +50,6 @@ class MeasurementPlan:
                 if per or aggregate != firing["aggregate"]
             ]
         else:
-            # Show both raw errors and errors per request.
             requests = EventSet("spans", REQUEST_QUERY)
             errors = row.series(_COUNT)
             if not per:
@@ -65,7 +59,7 @@ class MeasurementPlan:
         return cls.for_series([firing, *related], ["release", "transaction", "user.id"])
 
     @classmethod
-    def for_series(cls, series: list[ContextSeries], fields: Sequence[str]) -> MeasurementPlan:
+    def for_series(cls, series: list[FiringSeries], fields: Sequence[str]) -> MeasurementPlan:
         firing = series[0]
         row = EventSet.from_series(firing)
         aggregate = FAILURE_COUNT if firing["aggregate"] == _FAILURE_RATE else _COUNT
@@ -75,7 +69,7 @@ class MeasurementPlan:
         return cls(series, breakdowns)
 
     def aggregates_by_event_set(self) -> dict[EventSet, set[str]]:
-        """Group metrics, rate denominators and breakdown totals that can share a Snuba query."""
+        """Group the aggregates that can share a Snuba query."""
         axes: dict[EventSet, set[str]] = defaultdict(set)
         for series in self.series:
             axes[EventSet.from_series(series)].add(series["aggregate"])
@@ -87,7 +81,7 @@ class MeasurementPlan:
 
 
 class EventSet(NamedTuple):
-    """The events a query selects, independent of which metric we compute over them."""
+    """The events a query selects, whatever we measure over them."""
 
     dataset: InventoryDataset
     query: str
@@ -103,8 +97,8 @@ class EventSet(NamedTuple):
             dimension = field, value
         return cls(query["dataset"], query["query"], dimension)
 
-    def series(self, aggregate: str) -> ContextSeries:
-        result = ContextSeries(dataset=self.dataset, query=self.query, aggregate=aggregate)
+    def series(self, aggregate: str) -> FiringSeries:
+        result = FiringSeries(dataset=self.dataset, query=self.query, aggregate=aggregate)
         if self.dimension:
             result["group_by"], result["dimension_value"] = self.dimension
         return result

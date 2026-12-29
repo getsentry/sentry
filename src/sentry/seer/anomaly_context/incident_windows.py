@@ -1,8 +1,4 @@
-"""Set the time ranges for the incident, its baselines and nearby changes.
-
-The previous hour and the full 24 hours of history both end at the start
-of the first incident minute. That minute belongs to the incident.
-"""
+"""Set the time ranges for the incident, its baselines and nearby changes."""
 
 from __future__ import annotations
 
@@ -26,7 +22,7 @@ _NEW_ISSUE_LOOKBACK = timedelta(minutes=30)
 
 @dataclass(frozen=True)
 class Period:
-    """A UTC time range that includes its start and excludes its end."""
+    """A UTC time range that excludes its end."""
 
     start: datetime
     end: datetime
@@ -39,9 +35,9 @@ class Period:
 class IncidentWindows:
     now: datetime  # Ingestion completeness is relative to now, even for historical queries.
     incident: Period
-    recent: Period  # The incident's last 15 minutes.
+    recent: Period
     hour_before: Period
-    preceding_day: Period  # The 24 hours up to the start.
+    preceding_day: Period
     changes: Period
     deploys: Period
     new_issues: Period

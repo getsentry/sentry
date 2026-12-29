@@ -29,6 +29,10 @@ _TASK_READ_TIMEOUT = 30
 _API_READ_TIMEOUT = 20
 
 
+class InconsistentReadsError(ValueError):
+    """Two reads of the same events disagree because more arrived in between."""
+
+
 @dataclass(frozen=True)
 class InvestigationScope:
     project: Project
@@ -69,15 +73,25 @@ class InvestigationScope:
         with alarm:
             yield
 
+    def report_failure(self, part: str, error: Exception) -> str:
+        """Record why a part is missing and return the error type, which is all Seer sees."""
+        name = type(error).__name__
+        metrics.incr(
+            "seer.anomaly_context.part_failed", tags={"part": part, "error": name}, sample_rate=1
+        )
+        # Both are expected: accounts can lack some read permissions, and events can arrive late.
+        if not isinstance(error, (PermissionDenied, InconsistentReadsError)):
+            logger.error(
+                "seer.anomaly_context.part_failed",
+                extra={
+                    "part": part,
+                    "organization_id": self.project.organization_id,
+                    "project_id": self.project.id,
+                },
+                exc_info=error,
+            )
+        return name
+
 
 def _read_timeout(signum: int, frame: FrameType | None) -> None:
     raise TimeoutError("Anomaly context read budget exhausted")
-
-
-def read_error(part: str, error: Exception) -> str:
-    """Log unexpected failures locally and send only the error type to Seer."""
-    # An account can start investigations without permission to read every kind of context.
-    if not isinstance(error, PermissionDenied):
-        logger.warning("seer.anomaly_context.part_failed", extra={"part": part}, exc_info=True)
-        metrics.incr("seer.anomaly_context.part_failed", tags={"part": part}, sample_rate=1)
-    return type(error).__name__

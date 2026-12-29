@@ -31,11 +31,14 @@ def get_anomaly_context(
     environment: str,
     evidence: AnomalyEvidence,
 ) -> AnomalyContext | None:
-    """Return None when there's no context to send, so the investigation starts without it."""
+    """Return None on failure, so the investigation still starts without the context."""
+    log_extra = {"organization_id": project.organization_id, "project_id": project.id}
     try:
         with metrics.timer("seer.anomaly_context.duration"):
             windows = IncidentWindows.from_start(evidence["started_at"], now=datetime.now(UTC))
             if not windows.can_measure(project.organization):
+                logger.warning("seer.anomaly_context.history_unavailable", extra=log_extra)
+                metrics.incr("seer.anomaly_context.history_unavailable", sample_rate=1)
                 return None
             scope = InvestigationScope(
                 project=project,
@@ -46,7 +49,7 @@ def get_anomaly_context(
             )
             return assemble_context(scope, MeasurementPlan.from_evidence(evidence))
     except Exception:
-        logger.exception("seer.anomaly_context.failed")
+        logger.exception("seer.anomaly_context.failed", extra=log_extra)
         return None
 
 

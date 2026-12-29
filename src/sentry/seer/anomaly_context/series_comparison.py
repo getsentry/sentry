@@ -1,9 +1,4 @@
-"""Compare each metric during the incident with its recent history.
-
-Use the previous hour as the baseline and assess whether the readings support
-the change. Search the full 24 hours before the incident for earlier bursts
-comparable to the incident peak.
-"""
+"""Compare a series during the incident with the previous hour and the 24 hours before it."""
 
 from __future__ import annotations
 
@@ -14,12 +9,10 @@ from datetime import timedelta
 from operator import itemgetter
 
 from sentry.anomaly_detection.contracts import Metric, as_minute
-from sentry.anomaly_detection.inputs.measurements import AGGREGATES
+from sentry.anomaly_detection.inputs.measurements import AGGREGATES, FiringSeries
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, IncidentWindows, Period, iso
-from sentry.seer.anomaly_context.investigation_scope import read_error
 from sentry.seer.anomaly_context.seer_payload import (
     Burst,
-    ContextSeries,
     EarlierBursts,
     FailedComparison,
     SeriesComparison,
@@ -41,7 +34,7 @@ _METRICS = {aggregate: metric for metric, aggregate in AGGREGATES.items()}
 
 
 def compare_series(
-    measurements: SnubaMeasurements, series: ContextSeries
+    measurements: SnubaMeasurements, series: FiringSeries
 ) -> SeriesComparison | FailedComparison:
     try:
         numerator = measurements.minute_readings(series)
@@ -49,12 +42,14 @@ def compare_series(
         denominator = measurements.minute_readings(per) if per else None
         return MeasuredSeries(series, numerator, denominator).compare(measurements.scope.windows)
     except Exception as error:
-        return FailedComparison(series=series, ok=False, error=read_error("series", error))
+        return FailedComparison(
+            series=series, ok=False, error=measurements.scope.report_failure("series", error)
+        )
 
 
 @dataclass(frozen=True)
 class MeasuredSeries:
-    series: ContextSeries
+    series: FiringSeries
     readings: MinuteReadings
     per: MinuteReadings | None = None
 
@@ -111,12 +106,7 @@ class MeasuredSeries:
         return points
 
     def _significance(self, incident: _WindowStats, baseline: _WindowStats) -> Significance:
-        """Match the evidence check in Seer's get_anomaly_context fallback.
-
-        ADv2 scores the episode that triggered the investigation. Seer checks
-        each series over the incident so far. Counts must move beyond the
-        previous hour's expected range. For latency we only check sample size.
-        """
+        """Check the change against chance. For latency, only check the sample size."""
         if not incident.known:
             return _unknown("no complete incident buckets with usable data")
         metric = _METRICS[self.series["aggregate"]]
@@ -140,7 +130,7 @@ class MeasuredSeries:
         if not baseline.known:
             return _unknown("no complete previous-hour buckets to compare with")
 
-        # Estimate counts over equal time, or over equal traffic for a per-request rate.
+        # Scale to equal time, or to equal traffic for a rate.
         events = sum(self.readings[at].value or 0 for at in incident.known)
         before = sum(self.readings[at].value or 0 for at in baseline.known)
         total = None
@@ -155,7 +145,7 @@ class MeasuredSeries:
         samples = None
         stored_share = 1.0
         if self.series["dataset"] == "spans" and metric != Metric.COUNT_SAMPLE:
-            # Compare at the lower sampling fraction so sampling changes cannot mimic a spike.
+            # Use the lower sampling fraction, so a sampling change can't look like a spike.
             if any(
                 self.readings[at].value and self.readings[at].samples is None
                 for at in (*incident.known, *baseline.known)
@@ -172,7 +162,7 @@ class MeasuredSeries:
 
 
 class _WindowStats:
-    """A slice of the series. Missing minutes are gaps, measured zeroes are observations."""
+    """One window of the series. `known` leaves out minutes without a value."""
 
     def __init__(self, points: MinuteReadings, period: Period) -> None:
         self.start = period.start
@@ -214,7 +204,6 @@ class _WindowStats:
         high = incident_peak * _BURST_SHARE
         if typical >= high:
             return None
-        # A burst is a group of high minutes separated by at most five minutes.
         bursts: list[Burst] = []
         previous = None
         for at, value in sorted(self.known.items()):
