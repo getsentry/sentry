@@ -217,7 +217,7 @@ function CalendarCell({date, state, column}: CalendarCellProps) {
         isBetween={isBetween}
         isSelected={isSelectedDay}
       >
-        <DayNumber>{formattedDate}</DayNumber>
+        {formattedDate}
       </Day>
     </Cell>
   );
@@ -243,15 +243,6 @@ const Cell = styled('div')`
   }
 `;
 
-/**
- * Always as wide as two digits, so that the ones line up in each column.
- */
-const DayNumber = styled('span')`
-  width: 2ch;
-  font-family: ${p => p.theme.font.family.mono};
-  text-align: right;
-`;
-
 const Day = styled('div')<{isBetween: boolean; isSelected: boolean}>`
   ${selectableStyles}
   position: relative;
@@ -259,6 +250,7 @@ const Day = styled('div')<{isBetween: boolean; isSelected: boolean}>`
   place-items: center;
   aspect-ratio: 1;
   font-size: ${p => p.theme.font.size.md};
+  font-variant-numeric: tabular-nums;
 
   &[hidden] {
     visibility: hidden;

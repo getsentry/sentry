@@ -1,7 +1,7 @@
 import {css, type Theme} from '@emotion/react';
 
 /**
- * The states of anything that can be selected in a picker, such as a day or a timezone.
+ * The states of anything that can be selected in a picker, such as a day.
  */
 export function selectableStyles({
   theme,
@@ -31,8 +31,7 @@ export function selectableStyles({
       background: ${background.active};
     }
 
-    &:focus-visible,
-    &:has(:focus-visible) {
+    &:focus-visible {
       z-index: 1;
       ${theme.focusRing()}
     }
