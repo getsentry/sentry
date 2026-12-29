@@ -3032,8 +3032,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             ],
         }
 
-        with self.feature("organizations:tracemetrics-dashboard-table"):
-            response = self.do_request("post", self.url, data=data)
+        response = self.do_request("post", self.url, data=data)
 
         assert response.status_code == 400, response.data
         assert response.data["widgets"][0]["queries"] == [

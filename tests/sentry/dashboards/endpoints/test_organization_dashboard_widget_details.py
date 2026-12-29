@@ -1516,7 +1516,7 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
         assert response.status_code == 400, response.data
         assert "queries" in response.data, response.data
 
-    def test_widget_type_tracemetrics_rejects_table(self) -> None:
+    def test_widget_type_tracemetrics_allows_table(self) -> None:
         data = {
             "title": "Test Metrics Query",
             "widgetType": "tracemetrics",
@@ -1537,64 +1537,10 @@ class OrganizationDashboardWidgetDetailsTestCase(OrganizationDashboardWidgetTest
             self.url(),
             data=data,
         )
-        assert response.status_code == 400, response.data
-        assert "displayType" in response.data, response.data
-
-    def test_widget_type_tracemetrics_allows_table_with_feature_flag(self) -> None:
-        data = {
-            "title": "Test Metrics Query",
-            "widgetType": "tracemetrics",
-            "displayType": "table",
-            "queries": [
-                {
-                    "name": "",
-                    "conditions": "metric.name:foo",
-                    "fields": ["sum(value)"],
-                    "columns": [],
-                    "aggregates": ["sum(value)"],
-                },
-            ],
-        }
-
-        with self.feature("organizations:tracemetrics-dashboard-table"):
-            response = self.do_request(
-                "post",
-                self.url(),
-                data=data,
-            )
 
         assert response.status_code == 200, response.data
 
-    def test_widget_type_tracemetrics_allows_existing_table_without_feature_flag(self) -> None:
-        # Tracemetrics tables can't be created in the UI, but some existing
-        # widgets predate display-type validation and must still be saveable.
-        # Existing widgets are identified by the presence of an ``id``.
-        data = {
-            "id": "1",
-            "title": "Test Metrics Query",
-            "widgetType": "tracemetrics",
-            "displayType": "table",
-            "queries": [
-                {
-                    "name": "",
-                    "conditions": "metric.name:foo",
-                    "fields": ["sum(value)"],
-                    "columns": [],
-                    "aggregates": ["sum(value)"],
-                },
-            ],
-        }
-
-        response = self.do_request(
-            "post",
-            self.url(),
-            data=data,
-        )
-        assert response.status_code == 200, response.data
-
-    def test_existing_widget_still_rejects_other_unsupported_display_types(self) -> None:
-        # The grandfather exception only applies to tracemetrics tables. Other
-        # unsupported combinations are still rejected even for existing widgets.
+    def test_existing_widget_rejects_unsupported_display_type(self) -> None:
         data = {
             "id": "1",
             "title": "Table on preprod-app-size",

@@ -1195,9 +1195,6 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         self.assert_serialized_widget_query(data["widgets"][4]["queries"][0], queries[0])
 
     def test_save_dashboard_with_existing_tracemetrics_table_widget(self) -> None:
-        # Tracemetrics tables can't be created in the UI, but some existing
-        # widgets predate display-type validation. Saving a dashboard that
-        # contains one (without changing its display type) must still succeed.
         widget = DashboardWidget.objects.create(
             dashboard=self.dashboard,
             order=2,
