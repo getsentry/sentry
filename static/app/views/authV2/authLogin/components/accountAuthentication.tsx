@@ -11,9 +11,10 @@ import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {AuthConfig} from 'sentry/types/auth';
-import type {
-  EmailAuthResult,
-  EmailVerificationRequired,
+import {
+  type EmailAuthResult,
+  type EmailVerificationRequired,
+  submitEmailAuth,
 } from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
 import type {AuthenticatedResult, MfaMethod} from 'sentry/views/authV2/authLogin/types';
 
@@ -90,9 +91,10 @@ function AccountAuthenticationRoot({
   if (emailVerification) {
     return (
       <EmailVerification
-        credentials={emailVerification.credentials}
         maskedEmail={emailVerification.maskedEmail}
-        organizationSlug={organizationSlug}
+        requestCode={() =>
+          submitEmailAuth(emailVerification.credentials, organizationSlug)
+        }
         onAuthResult={handleAuthResult}
         onBack={() => setEmailVerification(undefined)}
       />

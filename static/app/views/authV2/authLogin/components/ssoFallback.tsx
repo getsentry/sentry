@@ -1,0 +1,54 @@
+import {useMutation} from '@tanstack/react-query';
+
+import {Alert} from '@sentry/scraps/alert';
+import {Button} from '@sentry/scraps/button';
+import {Container, Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
+
+import {t} from 'sentry/locale';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import type {
+  EmailAuthResult,
+  EmailCodeSent,
+} from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
+
+interface SsoFallbackProps {
+  onResult: (result: EmailAuthResult | EmailCodeSent) => void;
+  requestFallback: () => Promise<EmailAuthResult | EmailCodeSent>;
+}
+
+/**
+ * Lets an owner continue without SSO, such as when the identity provider is broken.
+ */
+export function SsoFallback({onResult, requestFallback}: SsoFallbackProps) {
+  const fallback = useMutation({mutationFn: requestFallback, onSuccess: onResult});
+
+  return (
+    <Stack gap="md" align="center">
+      {fallback.error && (
+        <Container width="100%">
+          <Alert role="alert" variant="danger" showIcon={false}>
+            {getRequestErrorUserMessage(
+              fallback.error,
+              t('Couldn’t continue without SSO. Try again.')
+            )}
+          </Alert>
+        </Container>
+      )}
+      <Button
+        analyticsEventKey="auth.login.sso_fallback_clicked"
+        analyticsEventName="Auth: Login SSO Fallback Clicked"
+        busy={fallback.isPending || fallback.isSuccess}
+        size="sm"
+        onClick={() => fallback.mutate()}
+      >
+        {t('Continue without SSO')}
+      </Button>
+      <Text as="p" align="center" size="sm" variant="muted">
+        {t(
+          'You can skip SSO because no owner has linked it yet. We’ll check that it’s you, then email all owners.'
+        )}
+      </Text>
+    </Stack>
+  );
+}

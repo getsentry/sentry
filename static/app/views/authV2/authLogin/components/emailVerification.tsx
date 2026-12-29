@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
+import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -10,32 +11,30 @@ import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {
-  type EmailAuthCredentials,
   type EmailAuthResult,
-  useEmailAuth,
+  type EmailCodeSent,
+  getEmailAuthErrorMessage,
   useEmailVerification,
 } from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
 interface EmailVerificationProps {
-  credentials: EmailAuthCredentials;
   maskedEmail: string;
   onAuthResult: (result: EmailAuthResult) => void;
   onBack: () => void;
-  organizationSlug?: string;
+  /** Emails a new code by repeating the request that sent the first one. */
+  requestCode: () => Promise<EmailAuthResult | EmailCodeSent>;
 }
 
 export function EmailVerification({
-  credentials,
   maskedEmail,
   onAuthResult,
   onBack,
-  organizationSlug,
+  requestCode,
 }: EmailVerificationProps) {
   const verification = useEmailVerification();
-  // Submitting the credentials again sends a new code
-  const resend = useEmailAuth(organizationSlug);
+  const resend = useMutation({mutationFn: requestCode});
   const [hasResent, setHasResent] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(RESEND_COOLDOWN_SECONDS);
   // Remounting the input empties and focuses it
@@ -64,7 +63,7 @@ export function EmailVerification({
   function sendNewCode() {
     verification.reset();
     setHasResent(false);
-    resend.authenticate(credentials, {
+    resend.mutate(undefined, {
       onSuccess: result => {
         if (result.status !== 'email-verification-required') {
           onAuthResult(result);
@@ -87,10 +86,11 @@ export function EmailVerification({
           </Alert>
         </Alert.Container>
       )}
-      {resend.errorMessage && (
+      {resend.error && (
         <Alert.Container>
           <Alert role="alert" variant="danger" showIcon={false}>
-            {resend.errorMessage} {t('Already have a code? Enter it below.')}
+            {getEmailAuthErrorMessage(resend.error)}{' '}
+            {t('Already have a code? Enter it below.')}
           </Alert>
         </Alert.Container>
       )}

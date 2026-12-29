@@ -19,6 +19,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {AuthPageLoadingProvider} from 'sentry/views/authV2/useAuthPageLoading';
 
+import type {AuthOrganization} from './hooks/useAuthOrganization';
 import AuthLogin from './index';
 import type {AuthenticatedResult} from './types';
 
@@ -483,6 +484,147 @@ describe('AuthLogin', () => {
       screen.queryByRole('button', {name: 'Clear organization login context'})
     ).not.toBeInTheDocument();
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+  });
+
+  describe('continuing without SSO', () => {
+    function renderOwnerLogin({canSkipSso = true}: {canSkipSso?: boolean} = {}) {
+      MockApiClient.addMockResponse({
+        url: '/auth/config/',
+        body: {nextUri: '/organizations/acme/issues/'},
+      });
+      MockApiClient.addMockResponse({
+        url: '/auth/organizations/acme/config/',
+        body: {
+          authenticated: true,
+          memberAuthenticated: false,
+          canRegister: false,
+          canSkipSso,
+          joinRequestUrl: null,
+          loginMethod: 'sso',
+          ssoRequired: true,
+          organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+          provider: {key: 'saml2', name: 'SAML'},
+          warnings: [],
+        } satisfies AuthOrganization,
+      });
+      render(<AuthLogin />, {
+        initialRouterConfig: {
+          location: {pathname: '/auth/login/acme/', query: {next: '/settings/acme/'}},
+          route: '/auth/login/:orgSlug/',
+        },
+      });
+    }
+
+    function mockFallback(response: {body: unknown; statusCode?: number}) {
+      return MockApiClient.addMockResponse({
+        url: '/auth/organizations/acme/sso-fallback/',
+        method: 'POST',
+        ...response,
+      });
+    }
+
+    async function continueWithoutSso() {
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Continue without SSO'})
+      );
+    }
+
+    it('is only offered to owners who can skip SSO', async () => {
+      renderOwnerLogin({canSkipSso: false});
+
+      expect(await screen.findByRole('button', {name: 'SSO'})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Continue without SSO'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('asks for the emailed code', async () => {
+      const fallback = mockFallback({
+        statusCode: 202,
+        body: {emailVerificationRequired: true, maskedEmail: 'o***@example.com'},
+      });
+      const verify = MockApiClient.addMockResponse({
+        url: '/auth/login/verify/',
+        method: 'POST',
+        body: {nextUri: '/settings/acme/', user: UserFixture()},
+      });
+      renderOwnerLogin();
+
+      await continueWithoutSso();
+
+      expect(await screen.findByText('o***@example.com')).toBeInTheDocument();
+      expect(fallback).toHaveBeenCalledWith(
+        '/auth/organizations/acme/sso-fallback/',
+        expect.objectContaining({data: {next: '/settings/acme/'}})
+      );
+      expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+
+      await userEvent.type(
+        await screen.findByRole('textbox', {name: 'Code from your email'}),
+        '12345678'
+      );
+
+      await waitFor(() =>
+        expect(testableWindowLocation.assign).toHaveBeenCalledWith('/settings/acme/')
+      );
+      expect(verify).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns to SSO from the emailed code', async () => {
+      mockFallback({
+        statusCode: 202,
+        body: {emailVerificationRequired: true, maskedEmail: 'o***@example.com'},
+      });
+      renderOwnerLogin();
+
+      await continueWithoutSso();
+      await userEvent.click(await screen.findByRole('button', {name: 'Back to Login'}));
+
+      expect(await screen.findByRole('button', {name: 'SSO'})).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Continue without SSO'})).toBeEnabled();
+    });
+
+    it('asks for the second factor', async () => {
+      mockFallback({
+        statusCode: 202,
+        body: {mfaRequired: true, mfaMethods: [{id: 'totp'}]},
+      });
+      MockApiClient.addMockResponse({
+        url: '/auth/2fa/',
+        body: {mfaRequired: true, mfaMethods: [{id: 'totp'}]},
+      });
+      renderOwnerLogin();
+
+      await continueWithoutSso();
+
+      expect(
+        await screen.findByRole('textbox', {name: 'One-time password'})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'SSO'})).not.toBeInTheDocument();
+    });
+
+    it('continues when there is nothing to verify', async () => {
+      mockFallback({body: {nextUri: '/settings/acme/', user: UserFixture()}});
+      renderOwnerLogin();
+
+      await continueWithoutSso();
+
+      await waitFor(() =>
+        expect(testableWindowLocation.assign).toHaveBeenCalledWith('/settings/acme/')
+      );
+    });
+
+    it('shows why the owner cannot continue', async () => {
+      mockFallback({statusCode: 403, body: {detail: 'Sign in with SSO to continue.'}});
+      renderOwnerLogin();
+
+      await continueWithoutSso();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Sign in with SSO to continue.'
+      );
+      expect(screen.getByRole('button', {name: 'Continue without SSO'})).toBeEnabled();
+    });
   });
 
   it('shows Django messages, such as SSO failures, to logged-out users', async () => {

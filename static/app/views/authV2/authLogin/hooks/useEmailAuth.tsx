@@ -16,15 +16,22 @@ export type EmailAuthResult =
   | {methods: MfaMethod[]; status: 'mfa-required'}
   | (AuthenticatedResult & {status: 'authenticated'});
 
-export interface EmailVerificationRequired {
-  credentials: EmailAuthCredentials;
+export interface EmailCodeSent {
   maskedEmail: string;
   status: 'email-verification-required';
+}
+
+export interface EmailVerificationRequired extends EmailCodeSent {
+  credentials: EmailAuthCredentials;
 }
 
 type EmailAuthResponse =
   | {mfaMethods: MfaMethod[]; mfaRequired: true}
   | AuthenticatedResult;
+
+type EmailCodeResponse =
+  | EmailAuthResponse
+  | {emailVerificationRequired: true; maskedEmail: string};
 
 function getEmailAuthResult(response: EmailAuthResponse): EmailAuthResult {
   if ('mfaRequired' in response) {
@@ -34,34 +41,62 @@ function getEmailAuthResult(response: EmailAuthResponse): EmailAuthResult {
   return {status: 'authenticated', nextUri: response.nextUri, user: response.user};
 }
 
+function getEmailCodeResult(
+  response: EmailCodeResponse
+): EmailAuthResult | EmailCodeSent {
+  if ('emailVerificationRequired' in response) {
+    return {status: 'email-verification-required', maskedEmail: response.maskedEmail};
+  }
+
+  return getEmailAuthResult(response);
+}
+
 /**
  * Authenticate with an email address and password. The organization slug is a hint
  * for the post-authentication destination; organization SSO requirements may send
  * the user elsewhere.
  */
+export async function submitEmailAuth(
+  {email, password}: EmailAuthCredentials,
+  organizationSlug?: string
+): Promise<EmailAuthResult | EmailCodeSent> {
+  return getEmailCodeResult(
+    await fetchMutation<EmailCodeResponse>({
+      url: getApiUrl('/auth/login/'),
+      method: 'POST',
+      data: {username: email, password, orgSlug: organizationSlug ?? null},
+    })
+  );
+}
+
+/**
+ * Ask to continue to an organization without SSO. The owner has to verify that it's
+ * them first, unless they have no way to.
+ */
+export async function submitSsoFallback(
+  organizationSlug: string,
+  nextUri?: string
+): Promise<EmailAuthResult | EmailCodeSent> {
+  return getEmailCodeResult(
+    await fetchMutation<EmailCodeResponse>({
+      url: getApiUrl('/auth/organizations/$organizationIdOrSlug/sso-fallback/', {
+        path: {organizationIdOrSlug: organizationSlug},
+      }),
+      method: 'POST',
+      data: {next: nextUri ?? null},
+    })
+  );
+}
+
 export function useEmailAuth(organizationSlug?: string) {
   const mutation = useMutation({
     mutationFn: async (
       credentials: EmailAuthCredentials
     ): Promise<EmailAuthResult | EmailVerificationRequired> => {
-      const {email, password} = credentials;
-      const response = await fetchMutation<
-        EmailAuthResponse | {emailVerificationRequired: true; maskedEmail: string}
-      >({
-        url: getApiUrl('/auth/login/'),
-        method: 'POST',
-        data: {username: email, password, orgSlug: organizationSlug ?? null},
-      });
-
-      if ('emailVerificationRequired' in response) {
-        return {
-          status: 'email-verification-required',
-          credentials,
-          maskedEmail: response.maskedEmail,
-        };
-      }
-
-      return getEmailAuthResult(response);
+      const result = await submitEmailAuth(credentials, organizationSlug);
+      return result.status === 'email-verification-required'
+        ? {...result, credentials}
+        : result;
     },
   });
 
@@ -103,7 +138,7 @@ export function useEmailVerification() {
   };
 }
 
-function getEmailAuthErrorMessage(error: Error): string {
+export function getEmailAuthErrorMessage(error: Error): string {
   if (error instanceof RequestError) {
     const errors = error.responseJSON?.errors;
 
