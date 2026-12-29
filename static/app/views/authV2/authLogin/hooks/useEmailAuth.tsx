@@ -93,7 +93,7 @@ export function useEmailVerification() {
     errorMessage: mutation.error
       ? getRequestErrorUserMessage(
           mutation.error,
-          t('Unable to verify the code. Please try again.')
+          t('Couldn’t check your code. Try again.')
         )
       : null,
     isPending: mutation.isPending,

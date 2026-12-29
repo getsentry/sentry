@@ -23,6 +23,7 @@ from sentry.integrations.base import (
     IntegrationMetadata,
     IntegrationProvider,
 )
+from sentry.integrations.gitlab.constants import GITLAB_CLOUD_BASE_URL
 from sentry.integrations.gitlab.types import GitLabIssueStatus
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.integration_external_project import IntegrationExternalProject
@@ -186,6 +187,9 @@ class GitlabIntegration(
         if "error" in data:
             return data["error"]
         return None
+
+    def is_customer_hosted(self) -> bool:
+        return self.model.metadata.get("base_url", "").rstrip("/") != GITLAB_CLOUD_BASE_URL
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
         # GitLab's get_repositories does not wrap errors in IntegrationError,

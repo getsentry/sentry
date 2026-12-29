@@ -237,6 +237,31 @@ describe('parseEvaluationInput', () => {
     );
   });
 
+  it('leaves the settings of extract questions out', () => {
+    const raw = JSON.stringify([
+      {
+        questions: {
+          total: {
+            type: 'extract_number',
+            instructions: 'Amount due',
+            criteria: {unit: 'USD', decimals: 2, integer: false},
+          },
+          contacts: {type: 'multi_extract_text', criteria: {null_threshold: 0.5}},
+        },
+      },
+    ]);
+
+    expect(parseEvaluationInput(raw)?.questions).toEqual([
+      {
+        key: 'total',
+        kind: 'question',
+        type: 'extract_number',
+        instructions: 'Amount due',
+      },
+      {key: 'contacts', kind: 'question', type: 'multi_extract_text'},
+    ]);
+  });
+
   it('returns null for invalid JSON', () => {
     expect(parseEvaluationInput('[{"state":"text"')).toBeNull();
     expect(parseEvaluationInput(undefined)).toBeNull();
@@ -289,6 +314,45 @@ describe('parseEvaluationOutput', () => {
         confidence: 0.24,
       },
       {kind: 'refusal', key: 'tone'},
+    ]);
+  });
+
+  it('parses box, multi choice and extract answers', () => {
+    const box = {top: 12, left: 40, bottom: 96, right: 210};
+    const raw = JSON.stringify([
+      {
+        answers: {
+          isRefund: {type: 'noul', noul: 0.92, confidence: 0.8},
+          signature: {type: 'box', box, confidence: 0.9},
+          topics: {
+            type: 'multi_choice',
+            choices: ['billing', true],
+            probabilities: {billing: 0.9},
+          },
+          total: {type: 'extract_number', value: 1080, confidence: 0.99, p_null: 0.01},
+          contacts: {type: 'multi_extract_text', value: ['Dana', 'Priya']},
+        },
+      },
+    ]);
+
+    expect(parseEvaluationOutput(raw)).toEqual([
+      {kind: 'boolean', key: 'isRefund', probability: 0.92, confidence: 0.8},
+      {kind: 'box', key: 'signature', box, confidence: 0.9},
+      {kind: 'multi_choice', key: 'topics', choices: ['billing', 'true']},
+      {
+        kind: 'extract',
+        key: 'total',
+        type: 'extract_number',
+        value: 1080,
+        confidence: 0.99,
+        nullProbability: 0.01,
+      },
+      {
+        kind: 'extract',
+        key: 'contacts',
+        type: 'multi_extract_text',
+        value: ['Dana', 'Priya'],
+      },
     ]);
   });
 
@@ -535,5 +599,34 @@ describe('getEvaluationResults', () => {
         {key: 'department', answer: extraAnswer},
       ]
     );
+  });
+});
+
+describe('getAnswerLabel for value answers', () => {
+  const extract = {kind: 'extract' as const, key: 'field', nullProbability: undefined};
+
+  it.each([
+    {
+      answer: {kind: 'multi_choice' as const, key: 'topics', choices: ['billing', 'bug']},
+      label: 'billing, bug',
+    },
+    {answer: {kind: 'multi_choice' as const, key: 'topics', choices: []}, label: 'None'},
+    {
+      answer: {
+        kind: 'box' as const,
+        key: 'signature',
+        box: {top: 0.12345, left: 40, bottom: 96, right: 210},
+      },
+      label: 'top 0.123, left 40, bottom 96, right 210',
+    },
+    {answer: {...extract, type: 'extract_number', value: 0}, label: '0'},
+    {
+      answer: {...extract, type: 'multi_extract_text', value: ['Dana', 'Priya']},
+      label: 'Dana, Priya',
+    },
+    {answer: {...extract, type: 'multi_extract_text', value: []}, label: 'None'},
+    {answer: {...extract, type: 'extract_text', value: null}, label: null},
+  ])('labels a $answer.kind answer as $label', ({answer, label}) => {
+    expect(getAnswerLabel(answer)).toBe(label);
   });
 });

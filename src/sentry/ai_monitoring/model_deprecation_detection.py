@@ -121,16 +121,13 @@ def get_severity(deprecation: Deprecation, today: date) -> tuple[PriorityLevel, 
     return PriorityLevel.LOW, "warning"
 
 
-def build_title_and_subtitle(deprecation: Deprecation, today: date) -> tuple[str, str]:
-    shutdown = deprecation.shutdown.isoformat()
-    days = (deprecation.shutdown - today).days
-    title = (
-        f"Agent calls {deprecation.model_id} through {deprecation.provider}, "
-        f"which shuts down on {shutdown}"
-    )
-    subtitle = f"It shuts down on {shutdown}, in {days} day{'' if days == 1 else 's'}."
+def build_title_and_subtitle(deprecation: Deprecation) -> tuple[str, str]:
+    provider = deprecation.provider
+    shutdown = deprecation.shutdown
+    title = f"{deprecation.model_id} shuts down on {shutdown:%b} {shutdown.day}, {shutdown.year}"
+    subtitle = f"{provider} requests to this model will fail after that date."
     if deprecation.replacement:
-        subtitle += f" Recommended replacement: {deprecation.replacement}."
+        subtitle += f" Switch to {deprecation.replacement}, {provider}'s recommended replacement."
     return title, subtitle
 
 
@@ -165,7 +162,7 @@ def send_deprecated_model_occurrence(usage: DeprecatedModelUsage, now: datetime)
     deprecation = usage.deprecation
     today = now.date()
     priority, level = get_severity(deprecation, today)
-    title, subtitle = build_title_and_subtitle(deprecation, today)
+    title, subtitle = build_title_and_subtitle(deprecation)
 
     event_id = uuid4().hex
     event_data: dict[str, Any] = {

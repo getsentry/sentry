@@ -591,6 +591,23 @@ class ExpiryDeletionsCodePathTest(TestCase):
         models = [m for m, _, _ in expiry_deletes]
         assert EventAttachment in models
 
+    def test_integration_health_in_expiry_path(self) -> None:
+        from sentry.integrations.models.integration_health import IntegrationHealth
+
+        models = [m for m, _, _ in models_which_use_expiry_deletions()]
+        assert IntegrationHealth in models
+
+    def test_project_scoped_expiry_path_skips_models_without_a_project(self) -> None:
+        from sentry.integrations.models.integration_health import IntegrationHealth
+        from sentry.models.eventattachment import EventAttachment
+        from sentry.runner.commands.cleanup import remove_cross_project_expiry_models
+
+        models = [
+            m for m, _, _ in remove_cross_project_expiry_models(models_which_use_expiry_deletions())
+        ]
+        assert EventAttachment in models
+        assert IntegrationHealth not in models
+
     def test_event_attachment_not_in_age_based_path(self) -> None:
         from sentry.models.eventattachment import EventAttachment
         from sentry.runner.commands.cleanup import models_which_use_deletions_code_path

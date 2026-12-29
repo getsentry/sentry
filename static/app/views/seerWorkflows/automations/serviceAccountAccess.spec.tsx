@@ -14,6 +14,7 @@ import {
   PERMISSIONS,
   ProjectSelector,
   type ProjectSelection,
+  ServiceAccountPermissions,
 } from './serviceAccountAccess';
 
 type SelectorProps = React.ComponentProps<typeof ProjectSelector>;
@@ -164,6 +165,57 @@ describe('ProjectSelector', () => {
     });
     await userEvent.click(screen.getByRole('checkbox', {name: 'All projects'}));
     expect(screen.getByRole('checkbox', {name: 'All projects'})).toBeChecked();
+  });
+});
+
+describe('ServiceAccountPermissions', () => {
+  const organization = OrganizationFixture({
+    access: ['event:read', 'event:write', 'seer:read', 'seer:write'],
+  });
+
+  function ExamplePermissions({initialValue}: {initialValue: string[]}) {
+    const [value, setValue] = useState(initialValue);
+    return (
+      <ServiceAccountPermissions
+        disabled={false}
+        requiredScopes={['seer:write']}
+        value={value}
+        onChange={setValue}
+      />
+    );
+  }
+
+  it('locks only the permission that grants a required scope', async () => {
+    render(<ExamplePermissions initialValue={['event:read', 'seer:write']} />, {
+      organization,
+    });
+
+    const seer = screen.getByRole('button', {name: 'Seer permission'});
+    expect(seer).toHaveTextContent('Read & Write');
+    await userEvent.click(seer);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    await userEvent.hover(seer);
+    expect(
+      await screen.findByText('Automations need this to run investigations.')
+    ).toBeInTheDocument();
+
+    const event = screen.getByRole('button', {name: 'Issue & Event permission'});
+    await userEvent.click(event);
+    await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
+    expect(event).toHaveTextContent('Read & Write');
+  });
+
+  it('lets a missing required scope be granted', async () => {
+    render(<ExamplePermissions initialValue={['seer:read']} />, {organization});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Seer permission'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
+
+    const seer = screen.getByRole('button', {name: 'Seer permission'});
+    expect(seer).toHaveTextContent('Read & Write');
+    await userEvent.click(seer);
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
   });
 });
 
