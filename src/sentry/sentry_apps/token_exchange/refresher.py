@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from django.db import router, transaction
 from django.utils.functional import cached_property
@@ -34,7 +34,7 @@ class Refresher:
     """
 
     install: SentryAppInstallation
-    refresh_token: str
+    refresh_token: str = field(repr=False)
     client_id: str
     user: User
 

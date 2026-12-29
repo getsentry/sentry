@@ -54,6 +54,19 @@ describe('Subscription > Overview', () => {
     SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}));
   });
 
+  it('renders the redesigned page with the redesign flag', async () => {
+    const org = OrganizationFixture({
+      access: ['org:billing'],
+      features: ['subscription-page-redesign'],
+    });
+
+    render(<Overview />, {organization: org});
+
+    expect(
+      await screen.findByText('Manage your plan, usage, and payment settings')
+    ).toBeInTheDocument();
+  });
+
   describe('Pending Changes', () => {
     const subscription = SubscriptionFixture({
       organization,

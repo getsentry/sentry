@@ -477,7 +477,6 @@ class IntegrationPipeline(Pipeline[Never, PipelineSessionStore]):
                 "success": success,
                 "organization_id": self.organization.id if self.organization else None,
                 "provider_key": self.provider.key,
-                "dialog": data,
             },
         )
         return render_to_response("sentry/integrations/dialog-complete.html", context, self.request)
