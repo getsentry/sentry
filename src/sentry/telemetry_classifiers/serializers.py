@@ -34,6 +34,7 @@ from sentry.users.services.user.model import RpcUser
 from sentry.users.services.user.service import user_service
 
 RESULT_ATTRIBUTE_PATTERN = re.compile(r"\A[a-z0-9_]+(\.[a-z0-9_]+)*\Z")
+CUSTOM_CLASSIFIER_DATASETS = [Dataset.CONVERSATION.value]
 
 
 class TelemetryClassifierResponse(TypedDict):
@@ -212,6 +213,27 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
             **validated_data,
             created_by_id=acting_user_id(self.context["request"].user),
         )
+
+
+class CompileClassifierResponse(TypedDict):
+    compileId: str
+    outputType: TelemetryClassifierOutputType
+    name: str
+    resultAttribute: str
+
+
+class CompileClassifierRequestSerializer(CamelSnakeSerializer[Any]):
+    project = ProjectField(
+        # Any member who can read the project may create a classifier on it for now.
+        scope="project:read",
+        id_allowed=True,
+        help_text="The ID or slug of the project the classifier will run on.",
+    )
+    dataset = serializers.ChoiceField(choices=CUSTOM_CLASSIFIER_DATASETS)
+    natural_language_prompt = serializers.CharField(
+        max_length=2_000,
+        help_text="Describes what the classifier should match, in the customer's own words.",
+    )
 
 
 class TelemetryClassifierUpdateRequestSerializer(CamelSnakeSerializer[TelemetryClassifier]):
