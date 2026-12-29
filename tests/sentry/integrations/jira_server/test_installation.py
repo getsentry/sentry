@@ -288,6 +288,34 @@ class JiraServerApiPipelineTest(APITestCase):
         assert identity.data["private_key"] == EXAMPLE_PRIVATE_KEY
 
     @responses.activate
+    def test_full_pipeline_identity_linked_to_different_user(self) -> None:
+        self._stub_request_token()
+        self._stub_access_token()
+        self._stub_install_endpoints()
+        external_id = "jira.example.com:sentry-bot"
+        original_installer = self.create_user()
+        idp = self.create_identity_provider(type="jira_server", external_id=external_id)
+        identity = self.create_identity(
+            user=original_installer, identity_provider=idp, external_id=external_id
+        )
+
+        self._initialize()
+        self._submit_config()
+        resp = self._advance({"oauthToken": "callback-token"})
+
+        assert resp.status_code == 400
+        assert resp.data["status"] == "error"
+        assert (
+            "The provided Jira Server account is linked to a different Sentry user."
+            in resp.data["data"]["detail"]
+        )
+        identity.refresh_from_db()
+        assert identity.user_id == original_installer.id
+        assert not OrganizationIntegration.objects.filter(
+            organization_id=self.organization.id
+        ).exists()
+
+    @responses.activate
     def test_full_pipeline_truncates_external_id(self) -> None:
         self._stub_request_token()
         self._stub_access_token()
