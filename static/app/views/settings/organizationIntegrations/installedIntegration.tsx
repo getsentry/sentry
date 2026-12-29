@@ -8,13 +8,14 @@ import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Access} from 'sentry/components/acl/access';
 import {t} from 'sentry/locale';
 import type {ObjectStatus} from 'sentry/types/core';
 import type {
+  Integration,
   IntegrationProvider,
   OrganizationIntegration,
 } from 'sentry/types/integrations';
@@ -25,17 +26,21 @@ import {getIntegrationStatus, getReconnectLabel} from 'sentry/utils/integrationU
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 
 import {AddIntegrationButton} from './addIntegrationButton';
+import {IntegrationHealthAlert} from './integrationHealthAlert';
 import {IntegrationItem} from './integrationItem';
+import {isIntegrationBroken, type IntegrationHealth} from './useIntegrationHealth';
 
 type Props = {
   integration: OrganizationIntegration;
   onDisable: (integration: OrganizationIntegration) => void;
+  onInstall: (integration: Integration) => void;
   onRemove: (integration: OrganizationIntegration) => void;
   organization: Organization;
   provider: IntegrationProvider;
   trackIntegrationAnalytics: (
     eventKey: 'integrations.uninstall_clicked' | 'integrations.uninstall_completed'
   ) => void; // analytics callback
+  health?: IntegrationHealth;
   requiresUpgrade?: boolean;
 };
 
@@ -55,8 +60,10 @@ function getRemovalBodyAndText(aspects: OrganizationIntegration['provider']['asp
 }
 
 export function InstalledIntegration({
+  health,
   integration,
   onDisable,
+  onInstall,
   onRemove,
   organization,
   provider,
@@ -64,6 +71,7 @@ export function InstalledIntegration({
   requiresUpgrade,
 }: Props) {
   const integrationStatus = getIntegrationStatus(integration);
+  const isBroken = isIntegrationBroken(integration, health);
 
   const handleUninstallClick = () => {
     trackIntegrationAnalytics('integrations.uninstall_clicked');
@@ -131,106 +139,119 @@ export function InstalledIntegration({
           getReconnectLabel(provider.key) !== null;
         const isPendingDeletion = integrationStatus === 'pending_deletion';
         return (
-          <Fragment>
-            <IntegrationItemBox>
-              <IntegrationItem
-                integration={integration}
-                requiresUpgrade={requiresUpgrade}
-              />
-            </IntegrationItemBox>
-            <div>
-              {requiresUpgrade && (
-                <Tooltip
-                  disabled={canUpdate}
-                  position="left"
-                  title={t(
-                    'You must be an organization owner, manager or admin to update'
-                  )}
-                >
-                  {provider.key === 'github' ? (
-                    <Button
-                      data-test-id="integration-upgrade-button"
-                      disabled={disableAction}
-                      icon={<IconWarning />}
-                      onClick={handleUpdatePermissionsClick}
-                      variant="primary"
-                      size="sm"
-                    >
-                      {t('Update Now')}
-                    </Button>
-                  ) : (
-                    <AddIntegrationButton
-                      analyticsParams={{
-                        view: 'integrations_directory_integration_detail',
-                        already_installed: true,
-                      }}
-                      modalParams={
-                        provider.key === 'slack'
-                          ? getSlackUpgradeModalParams(integration.missingFeatures)
-                          : undefined
-                      }
-                      buttonText={t('Update %s', provider.name)}
-                      data-test-id="integration-upgrade-button"
-                      disabled={disableAction}
-                      onAddIntegration={() => {}}
-                      organization={organization}
-                      provider={provider}
-                      variant="primary"
-                      size="sm"
-                    />
-                  )}
-                </Tooltip>
-              )}
-              {!provider.metadata.aspects?.directEnable && (
-                <Tooltip
-                  disabled={allowMemberConfiguration || hasAccess || superuser}
-                  position="left"
-                  title={t(
-                    'You must be an organization owner, manager or admin to configure'
-                  )}
-                >
-                  <StyledLinkButton
-                    variant="transparent"
-                    icon={<IconSettings />}
-                    disabled={!allowMemberConfiguration && !canConfigure && !canReconnect}
-                    to={`/settings/${organization.slug}/integrations/${provider.key}/${integration.id}/`}
-                    data-test-id="integration-configure-button"
+          <Stack gap="lg" flex={1} minWidth={0}>
+            <Flex>
+              <IntegrationItemBox>
+                <IntegrationItem
+                  integration={integration}
+                  isBroken={isBroken}
+                  requiresUpgrade={requiresUpgrade}
+                />
+              </IntegrationItemBox>
+              <div>
+                {requiresUpgrade && (
+                  <Tooltip
+                    disabled={canUpdate}
+                    position="left"
+                    title={t(
+                      'You must be an organization owner, manager or admin to update'
+                    )}
                   >
-                    {t('Configure')}
-                  </StyledLinkButton>
-                </Tooltip>
-              )}
-            </div>
-            <div>
-              <Tooltip
-                disabled={hasAccess}
-                title={t(
-                  'You must be an organization owner, manager or admin to uninstall'
+                    {provider.key === 'github' ? (
+                      <Button
+                        data-test-id="integration-upgrade-button"
+                        disabled={disableAction}
+                        icon={<IconWarning />}
+                        onClick={handleUpdatePermissionsClick}
+                        variant="primary"
+                        size="sm"
+                      >
+                        {t('Update Now')}
+                      </Button>
+                    ) : (
+                      <AddIntegrationButton
+                        analyticsParams={{
+                          view: 'integrations_directory_integration_detail',
+                          already_installed: true,
+                        }}
+                        modalParams={
+                          provider.key === 'slack'
+                            ? getSlackUpgradeModalParams(integration.missingFeatures)
+                            : undefined
+                        }
+                        buttonText={t('Update %s', provider.name)}
+                        data-test-id="integration-upgrade-button"
+                        disabled={disableAction}
+                        onAddIntegration={() => {}}
+                        organization={organization}
+                        provider={provider}
+                        variant="primary"
+                        size="sm"
+                      />
+                    )}
+                  </Tooltip>
                 )}
-              >
-                <Confirm
-                  priority="danger"
-                  onConfirming={handleUninstallClick}
-                  disabled={!hasAccess || isPendingDeletion}
-                  {...removeConfirmProps}
-                >
-                  <Button
-                    disabled={!hasAccess || isPendingDeletion}
-                    variant="transparent"
-                    icon={<IconDelete />}
-                    data-test-id="integration-remove-button"
+                {!provider.metadata.aspects?.directEnable && (
+                  <Tooltip
+                    disabled={allowMemberConfiguration || hasAccess || superuser}
+                    position="left"
+                    title={t(
+                      'You must be an organization owner, manager or admin to configure'
+                    )}
                   >
-                    {t('Uninstall')}
-                  </Button>
-                </Confirm>
-              </Tooltip>
-            </div>
-            <IntegrationStatus
-              status={integrationStatus}
-              // Let the hook handle the alert for disabled org integrations
-              hideTooltip={integration.organizationIntegrationStatus === 'disabled'}
+                    <StyledLinkButton
+                      variant="transparent"
+                      icon={<IconSettings />}
+                      disabled={
+                        !allowMemberConfiguration && !canConfigure && !canReconnect
+                      }
+                      to={`/settings/${organization.slug}/integrations/${provider.key}/${integration.id}/`}
+                      data-test-id="integration-configure-button"
+                    >
+                      {t('Configure')}
+                    </StyledLinkButton>
+                  </Tooltip>
+                )}
+              </div>
+              <div>
+                <Tooltip
+                  disabled={hasAccess}
+                  title={t(
+                    'You must be an organization owner, manager or admin to uninstall'
+                  )}
+                >
+                  <Confirm
+                    priority="danger"
+                    onConfirming={handleUninstallClick}
+                    disabled={!hasAccess || isPendingDeletion}
+                    {...removeConfirmProps}
+                  >
+                    <Button
+                      disabled={!hasAccess || isPendingDeletion}
+                      variant="transparent"
+                      icon={<IconDelete />}
+                      data-test-id="integration-remove-button"
+                    >
+                      {t('Uninstall')}
+                    </Button>
+                  </Confirm>
+                </Tooltip>
+              </div>
+              <IntegrationStatus
+                status={integrationStatus}
+                isBroken={isBroken}
+                // Let the hook handle the alert for disabled org integrations
+                hideTooltip={integration.organizationIntegrationStatus === 'disabled'}
+              />
+            </Flex>
+            <IntegrationHealthAlert
+              health={health}
+              integration={integration}
+              onInstall={onInstall}
+              organization={organization}
+              provider={provider}
             />
-          </Fragment>
+          </Stack>
         );
       }}
     </Access>
@@ -248,12 +269,19 @@ const IntegrationItemBox = styled('div')`
 function IntegrationStatus({
   status,
   hideTooltip,
+  isBroken,
 }: {
   status: ObjectStatus;
   hideTooltip?: boolean;
+  isBroken?: boolean;
 }) {
+  const activeLabel = isBroken ? (
+    <Tag variant="danger">{t('not working')}</Tag>
+  ) : (
+    <Tag variant="success">{t('enabled')}</Tag>
+  );
   const label = {
-    active: <Tag variant="success">{t('enabled')}</Tag>,
+    active: activeLabel,
     pending_deletion: <Tag variant="info">{t('pending deletion')}</Tag>,
     disabled: <Tag variant="muted">{t('disabled')}</Tag>,
     deletion_in_progress: <Tag variant="muted">{t('unknown')}</Tag>,

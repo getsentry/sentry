@@ -33,6 +33,7 @@ type Props = {
   publishStatus: SentryAppStatus;
   slug: string;
   type: 'firstParty' | 'sentryApp' | 'docIntegration';
+  brokenConfigurations?: number;
   customAlert?: React.ReactNode;
   customIcon?: React.ReactNode;
   disabledConfigurations?: number;
@@ -61,6 +62,7 @@ function IntegrationStatusContent({
 
 function IntegrationDetailsContent({
   baseUrl,
+  brokenConfigurations,
   configurations,
   disabledConfigurations,
   publishStatus,
@@ -70,6 +72,7 @@ function IntegrationDetailsContent({
   configurations: number;
   publishStatus: SentryAppStatus;
   type: Props['type'];
+  brokenConfigurations?: number;
   disabledConfigurations?: number;
 }) {
   if (type === 'sentryApp') {
@@ -86,6 +89,11 @@ function IntegrationDetailsContent({
       <StyledLink to={`${baseUrl}?tab=configurations`}>
         {tn('%s Configuration', '%s Configurations', configurations)}
       </StyledLink>
+      {brokenConfigurations ? (
+        <Tag variant="danger">
+          {tn('%s not working', '%s not working', brokenConfigurations)}
+        </Tag>
+      ) : null}
       {disabledConfigurations ? (
         <Tag variant="warning">
           {tn('%s disabled', '%s disabled', disabledConfigurations)}
@@ -105,6 +113,7 @@ export function IntegrationRow(props: Props) {
     publishStatus,
     configurations,
     categories,
+    brokenConfigurations = 0,
     outdatedConfigurations = 0,
     customAlert,
     customIcon,
@@ -182,6 +191,9 @@ export function IntegrationRow(props: Props) {
           <TitleContainer>
             <Flex gap="xs" align="center">
               <IntegrationName to={baseUrl}>{displayName}</IntegrationName>
+              {brokenConfigurations > 0 && (
+                <IconWarning variant="danger" aria-label={t('Not working')} />
+              )}
               {outdatedConfigurations > 0 && (
                 <Tooltip
                   containerDisplayMode="flex"
@@ -196,6 +208,7 @@ export function IntegrationRow(props: Props) {
               <IntegrationStatusContent baseUrl={baseUrl} status={status} />
               <IntegrationDetailsContent
                 baseUrl={baseUrl}
+                brokenConfigurations={brokenConfigurations}
                 configurations={configurations}
                 disabledConfigurations={disabledConfigurations}
                 publishStatus={publishStatus}

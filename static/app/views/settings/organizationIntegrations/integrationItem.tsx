@@ -11,9 +11,13 @@ import {getIntegrationNoun} from 'sentry/utils/integrationUtil';
 
 import {IntegrationIcon} from './integrationIcon';
 
-type Props = {integration: Integration; requiresUpgrade?: boolean | undefined};
+type Props = {
+  integration: Integration;
+  isBroken?: boolean;
+  requiresUpgrade?: boolean | undefined;
+};
 
-export function IntegrationItem({integration, requiresUpgrade}: Props) {
+export function IntegrationItem({integration, isBroken, requiresUpgrade}: Props) {
   return (
     <Flex align="center">
       <div>
@@ -24,6 +28,7 @@ export function IntegrationItem({integration, requiresUpgrade}: Props) {
           <Text size="md" bold>
             {integration.name}
           </Text>
+          {isBroken && <IconWarning variant="danger" aria-label={t('Not working')} />}
           {requiresUpgrade && (
             <Tooltip
               containerDisplayMode="flex"
