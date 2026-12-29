@@ -209,7 +209,14 @@ describe('AutomationDetail', () => {
   });
 
   it('shows who created and who last updated the automation', async () => {
-    mockConfig(SeerWorkflowConfigFixture({id: '42', createdBy: '7', updatedBy: '8'}));
+    mockConfig(
+      SeerWorkflowConfigFixture({
+        id: '42',
+        createdBy: '7',
+        updatedBy: '8',
+        dateUpdated: '2026-10-02T00:00:00Z',
+      })
+    );
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/users/7/`,
       body: UserFixture({id: '7', name: 'Jane Doe'}),
@@ -223,6 +230,51 @@ describe('AutomationDetail', () => {
     expect(await screen.findByTitle('John Smith')).toBeInTheDocument();
     expect(screen.getByText('Created by')).toBeInTheDocument();
     expect(screen.getByText('Last updated by')).toBeInTheDocument();
+  });
+
+  it('shows only the times when no user created or updated the automation', async () => {
+    mockConfig(
+      SeerWorkflowConfigFixture({id: '42', dateUpdated: '2026-10-02T00:00:00Z'})
+    );
+    renderDetail();
+    expect(await screen.findByText('Created')).toBeInTheDocument();
+    expect(screen.getByText('Last updated')).toBeInTheDocument();
+    expect(screen.queryByText('Created by')).not.toBeInTheDocument();
+    expect(screen.queryByText('Last updated by')).not.toBeInTheDocument();
+  });
+
+  it('shows only the times when the users cannot be found', async () => {
+    mockConfig(
+      SeerWorkflowConfigFixture({
+        id: '42',
+        createdBy: '7',
+        updatedBy: 'bot',
+        dateUpdated: '2026-10-02T00:00:00Z',
+      })
+    );
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/users/7/`,
+      statusCode: 404,
+      body: {},
+    });
+    renderDetail();
+    expect(await screen.findByText('Created')).toBeInTheDocument();
+    expect(screen.getByText('Last updated')).toBeInTheDocument();
+    expect(screen.queryByText('7')).not.toBeInTheDocument();
+    expect(screen.queryByText('bot')).not.toBeInTheDocument();
+  });
+
+  it('hides the last updated time of an automation that was never updated', async () => {
+    mockConfig(
+      SeerWorkflowConfigFixture({
+        id: '42',
+        dateAdded: '2026-10-01T00:00:00.100Z',
+        dateUpdated: '2026-10-01T00:00:00.900Z',
+      })
+    );
+    renderDetail();
+    expect(await screen.findByText('Created')).toBeInTheDocument();
+    expect(screen.queryByText(/Last updated/)).not.toBeInTheDocument();
   });
 
   it('pauses and resumes the automation', async () => {
