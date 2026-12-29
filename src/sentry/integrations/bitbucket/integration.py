@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from typing import Any, cast
 
 from django.http.request import HttpRequest
@@ -57,6 +57,7 @@ from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient, BitbucketConnectAuth
 from .forge.migration import (
+    MOVED_FROM_INTEGRATION_KEY,
     MoveOutcome,
     find_connect_org_integration_for_organization,
     is_linked_through_forge,
@@ -159,6 +160,14 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     def error_message_from_json(self, data: Mapping[str, object]) -> object:
         error = cast(Mapping[str, object], data.get("error", {}))
         return error.get("message", "unknown error")
+
+    def update_organization_config(
+        self, data: MutableMapping[str, Any]
+    ) -> Mapping[str, Any] | None:
+        # The Forge move sets this in the same config; it isn't a setting.
+        return super().update_organization_config(
+            {key: value for key, value in data.items() if key != MOVED_FROM_INTEGRATION_KEY}
+        )
 
     # RepositoryIntegration methods
 

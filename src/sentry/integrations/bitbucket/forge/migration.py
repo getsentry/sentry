@@ -13,9 +13,7 @@ and the repository webhooks the Connect app created for it are deleted.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from enum import StrEnum
-from typing import Any
 from urllib.parse import quote
 
 from django.db import IntegrityError, router, transaction
@@ -42,9 +40,6 @@ PROVIDER = IntegrationProviderSlug.BITBUCKET.value
 # integration it moved from. Holds that integration's ID.
 MOVED_FROM_INTEGRATION_KEY = "forge_moved_from_integration_id"
 LINKED_STATUSES = (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
-# Set in a Forge integration's debug data once the moves of the organizations linked
-# through Connect are queued.
-CONNECT_MOVES_QUEUED_KEY = "connect_moves_queued"
 REPOSITORY_PROVIDER = f"integrations:{PROVIDER}"
 DELETING_STATUSES = (ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS)
 
@@ -78,13 +73,19 @@ def is_linked_through_forge(workspace_uuid: object, organization_id: int) -> boo
     return org_integration is not None and org_integration.status in LINKED_STATUSES
 
 
-def _is_connect_integration_of(integration: Integration, workspace_uuid: str) -> bool:
+def _was_connect_integration_of(integration: Integration, workspace_uuid: str) -> bool:
+    """Like `_is_connect_integration_of`, but also for an integration being deleted."""
     return (
         integration.provider == PROVIDER
         and integration.external_id != workspace_uuid
         and integration.metadata.get("forge") is None
-        and integration.status not in DELETING_STATUSES
         and braced_uuid(integration.metadata.get("uuid")) == workspace_uuid
+    )
+
+
+def _is_connect_integration_of(integration: Integration, workspace_uuid: str) -> bool:
+    return integration.status not in DELETING_STATUSES and _was_connect_integration_of(
+        integration, workspace_uuid
     )
 
 
@@ -136,40 +137,6 @@ def find_connect_org_integration_for_organization(
 
 def is_migration_enabled() -> bool:
     return options.get("bitbucket.forge.connect-migration.enabled")
-
-
-def update_debug_data(
-    integration_id: int, change: Callable[[dict[str, Any]], dict[str, Any]]
-) -> bool:
-    """Applies `change` to an integration's debug data, only if nothing changed it since
-    it was read. Returns whether it was saved."""
-    for _attempt in range(3):
-        integration = Integration.objects.get_or_none(id=integration_id)
-        if integration is None:
-            return False
-        current = integration.debug_data or {}
-        if Integration.objects.filter(id=integration_id, debug_data=integration.debug_data).update(
-            debug_data=change(dict(current))
-        ):
-            return True
-    logger.warning(
-        "bitbucket.forge.move.debug_data_contended", extra={"integration_id": integration_id}
-    )
-    return False
-
-
-def set_connect_moves_queued(forge_integration_id: int, queued: bool) -> None:
-    """Whether the moves of the organizations linked through Connect are queued. Until
-    they are, every installation sync looks for them."""
-
-    def change(debug_data: dict[str, Any]) -> dict[str, Any]:
-        if queued:
-            debug_data[CONNECT_MOVES_QUEUED_KEY] = True
-        else:
-            debug_data.pop(CONNECT_MOVES_QUEUED_KEY, None)
-        return debug_data
-
-    update_debug_data(forge_integration_id, change)
 
 
 def find_unfinished_moves(forge_integration: Integration) -> list[int]:
@@ -309,6 +276,21 @@ def finish_move_to_forge(org_integration_id: int) -> bool:
     # Runs while moves are paused too: the link has already moved, so the
     # organization's data has to follow.
     if not isinstance(connect_integration_id, int):
+        return False
+    # Gone if it was deleted since the link moved. The organization's data still follows.
+    connect_integration = Integration.objects.get_or_none(id=connect_integration_id)
+    if connect_integration is not None and not _was_connect_integration_of(
+        connect_integration, org_integration.integration.external_id
+    ):
+        logger.warning(
+            "bitbucket.forge.move.unexpected_marker",
+            extra={
+                "org_integration_id": org_integration.id,
+                "organization_id": org_integration.organization_id,
+                "connect_integration_id": connect_integration_id,
+            },
+        )
+        metrics.incr("bitbucket.forge.move.unexpected_marker")
         return False
 
     result = repository_service.repoint_organization_integration_data(

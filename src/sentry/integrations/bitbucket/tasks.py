@@ -3,11 +3,12 @@ from __future__ import annotations
 import logging
 from typing import Any, Protocol
 
+from django.core.cache import cache
 from scm import actions as scm_actions
 from scm.errors import SCMCodedError
 from scm.types import CompareCommitsProtocol, GetCommitsProtocol
 from taskbroker_client.retry import Retry
-from taskbroker_client.state import current_task
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry import options
 from sentry.constants import ObjectStatus
@@ -22,14 +23,12 @@ from sentry.integrations.atlassian_forge.installation import (
 from sentry.integrations.base import IntegrationDomain
 from sentry.integrations.bitbucket.client import BitbucketApiClient
 from sentry.integrations.bitbucket.forge.migration import (
-    CONNECT_MOVES_QUEUED_KEY,
     MoveOutcome,
     find_connect_org_integrations,
     find_unfinished_moves,
     finish_move_to_forge,
     is_migration_enabled,
     move_org_integration_to_forge,
-    set_connect_moves_queued,
 )
 from sentry.integrations.bitbucket.repository import bitbucket_scm
 from sentry.integrations.bitbucket.webhook import store_commits, update_repo_name
@@ -66,6 +65,8 @@ logger = logging.getLogger(__name__)
 
 PROVIDER = IntegrationProviderSlug.BITBUCKET.value
 REPOSITORY_PROVIDER = f"integrations:{PROVIDER}"
+# How often a Forge installation looks for organizations still linked through Connect.
+CONNECT_ORGS_SEARCH_INTERVAL_SECONDS = 6 * 60 * 60
 # Set on repos the integration can't reach, so the backfill stops retrying them.
 WEBHOOK_UNAVAILABLE_KEY = "webhook_backfill_skipped"
 BACKFILL_CURSOR_KEY = "bitbucket:webhook-backfill:cursor"
@@ -80,6 +81,8 @@ BACKFILL_SCAN_WINDOW = 100_000
     # Atlassian grants an installation's API access a little after the install event.
     retry=Retry(times=5, delay=60, on=(ApiError,)),
     expires=FORGE_INSTALLATION_PAYLOAD_TTL,
+    # A Bitbucket request can take up to 30 seconds.
+    processing_deadline_duration=2 * 60,
     silo_mode=SiloMode.CONTROL,
 )
 def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
@@ -127,17 +130,17 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
         identity_key="workspace_uuid",
     )
 
-    # Move the organizations that had the workspace through Connect. Only until their
-    # moves are queued: finding them reads every Bitbucket integration named like the
-    # workspace. Later Connect links move when linked from the Forge app instead.
-    if is_migration_enabled() and not (integration.debug_data or {}).get(CONNECT_MOVES_QUEUED_KEY):
-        # Set before queuing, so a move that clears it (paused, or out of retries) can't
-        # be overwritten by this.
-        set_connect_moves_queued(integration.id, queued=True)
+    # Move the organizations that had the workspace through Connect. Finding them reads
+    # every Bitbucket integration named like the workspace, so only look every few hours.
+    # Looking again is what recovers a move that was paused, lost or out of retries.
+    searched_key = f"bitbucket:forge:connect-orgs-searched:{integration.id}"
+    if is_migration_enabled() and not cache.get(searched_key):
         for org_integration in find_connect_org_integrations(integration):
             move_connect_link_to_forge.delay(
                 org_integration_id=org_integration.id, forge_integration_id=integration.id
             )
+        # Only once every move is queued, so a run that dies before that starts over.
+        cache.set(searched_key, True, CONNECT_ORGS_SEARCH_INTERVAL_SECONDS)
     # Every run, including the hourly one, picks up moves whose cell data didn't follow.
     for org_integration_id in find_unfinished_moves(integration):
         finish_move_to_forge_task.delay(org_integration_id=org_integration_id)
@@ -146,27 +149,20 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
 @instrumented_task(
     name="sentry.integrations.bitbucket.tasks.move_connect_link_to_forge",
     namespace=integrations_control_tasks,
-    retry=Retry(times=5, delay=60, on=(Exception,)),
+    # ProcessingDeadlineExceeded isn't an Exception.
+    retry=Retry(times=5, delay=60, on=(Exception, ProcessingDeadlineExceeded)),
+    # It calls Bitbucket, which can take up to 30 seconds, then the cell.
+    processing_deadline_duration=2 * 60,
     silo_mode=SiloMode.CONTROL,
 )
 def move_connect_link_to_forge(org_integration_id: int, forge_integration_id: int) -> None:
     """Moves one organization's link from a workspace's Connect integration to its Forge
     integration, then its cell data."""
-    try:
-        outcome = move_org_integration_to_forge(
-            org_integration_id, forge_integration_id, verify_connect=True
-        )
-    except Exception:
-        task = current_task()
-        if task is None or not task.retries_remaining:
-            # Look for the organization again on the next sync.
-            set_connect_moves_queued(forge_integration_id, queued=False)
-        raise
+    outcome = move_org_integration_to_forge(
+        org_integration_id, forge_integration_id, verify_connect=True
+    )
     if outcome in (MoveOutcome.MOVED, MoveOutcome.ALREADY_MOVED):
         finish_move_to_forge_task.delay(org_integration_id=org_integration_id)
-    elif outcome == MoveOutcome.PAUSED:
-        # Look for the organizations again once moves resume.
-        set_connect_moves_queued(forge_integration_id, queued=False)
 
 
 @instrumented_task(

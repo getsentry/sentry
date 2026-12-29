@@ -230,6 +230,41 @@ class MoveOrgIntegrationToForgeTest(ForgeMigrationTestCase):
 
         assert find_unfinished_moves(self.forge) == [self.org_integration.id]
 
+    def test_ignores_a_marker_for_another_workspaces_integration(self) -> None:
+        other = self.create_connect_integration(
+            "connect:other", name="other", workspace_uuid=OTHER_WORKSPACE_UUID
+        )
+        move_org_integration_to_forge(self.org_integration.id, self.forge.id, verify_connect=False)
+        self.org_integration.update(config={MOVED_FROM_INTEGRATION_KEY: other.id})
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.repo.update(integration_id=other.id)
+
+        assert not finish_move_to_forge(self.org_integration.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Repository.objects.get(id=self.repo.id).integration_id == other.id
+
+    def test_finishes_after_the_connect_integration_was_deleted(self) -> None:
+        move_org_integration_to_forge(self.org_integration.id, self.forge.id, verify_connect=False)
+        self.connect.delete()
+
+        assert finish_move_to_forge(self.org_integration.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Repository.objects.get(id=self.repo.id).integration_id == self.forge.id
+
+    def test_organization_settings_cannot_change_the_marker(self) -> None:
+        installation = self.forge.get_installation(organization_id=self.organization.id)
+        move_org_integration_to_forge(self.org_integration.id, self.forge.id, verify_connect=False)
+
+        installation.update_organization_config({MOVED_FROM_INTEGRATION_KEY: 1, "setting": "new"})
+
+        self.org_integration.refresh_from_db()
+        assert self.org_integration.config == {
+            "setting": "new",
+            MOVED_FROM_INTEGRATION_KEY: self.connect.id,
+        }
+
     def test_leaves_an_org_already_linked_to_the_forge_integration(self) -> None:
         self.forge.add_organization(self.organization, self.user)
 

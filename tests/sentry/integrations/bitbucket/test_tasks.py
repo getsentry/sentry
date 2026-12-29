@@ -9,6 +9,7 @@ from cryptography.fernet import Fernet
 from django.core.cache import cache
 from requests.exceptions import ReadTimeout
 from responses import matchers
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.atlassian_forge.installation import (
@@ -16,11 +17,11 @@ from sentry.integrations.atlassian_forge.installation import (
     uninstalled_cache_key,
 )
 from sentry.integrations.bitbucket.forge.migration import (
-    CONNECT_MOVES_QUEUED_KEY,
     MOVED_FROM_INTEGRATION_KEY,
 )
 from sentry.integrations.bitbucket.tasks import (
     BACKFILL_CURSOR_KEY,
+    CONNECT_ORGS_SEARCH_INTERVAL_SECONDS,
     backfill_repository_webhooks,
     move_connect_link_to_forge,
     store_forge_push_commits,
@@ -34,6 +35,7 @@ from sentry.models.repository import Repository
 from sentry.shared_integrations.exceptions import ApiError, ApiTimeoutError, ApiUnauthorized
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import (
     assume_test_silo_mode,
@@ -188,8 +190,11 @@ class SyncForgeInstallationTest(TestCase):
         self.sync()
 
         mock_move.assert_not_called()
-        forge = Integration.objects.get(provider="bitbucket", external_id=WORKSPACE_UUID)
-        assert CONNECT_MOVES_QUEUED_KEY not in (forge.debug_data or {})
+
+        with override_options(MIGRATION_ENABLED):
+            self.sync()
+
+        mock_move.assert_called_once()
 
     @override_options(MIGRATION_ENABLED)
     @responses.activate
@@ -223,57 +228,65 @@ class SyncForgeInstallationTest(TestCase):
             org_integration_id=org_integration.id, forge_integration_id=forge.id
         )
 
-    def test_a_paused_move_looks_for_the_organizations_again(self) -> None:
-        forge = self.create_provider_integration(
+    @override_options(MIGRATION_ENABLED)
+    @patch("sentry.integrations.bitbucket.tasks.move_connect_link_to_forge.delay")
+    def test_looks_again_later_for_organizations_that_did_not_move(
+        self, mock_move: MagicMock
+    ) -> None:
+        self.create_provider_integration(
             provider="bitbucket",
             external_id=WORKSPACE_UUID,
             name="acme",
             metadata={"forge": self.forge_metadata()},
         )
-        forge.update(debug_data={CONNECT_MOVES_QUEUED_KEY: True, "other": 1})
         connect = self.create_provider_integration(
             provider="bitbucket",
             external_id="connect:acme",
             name="acme",
             metadata={"uuid": WORKSPACE_UUID, "shared_secret": "secret"},
         )
-        org_integration = connect.add_organization(self.organization, self.user)
-        assert org_integration is not None
+        connect.add_organization(self.organization, self.user)
 
-        move_connect_link_to_forge(
-            org_integration_id=org_integration.id, forge_integration_id=forge.id
-        )
+        with freeze_time() as frozen_time:
+            self.sync()
+            frozen_time.shift(CONNECT_ORGS_SEARCH_INTERVAL_SECONDS - 60)
+            self.sync()
+            assert mock_move.call_count == 1
 
-        forge.refresh_from_db()
-        assert forge.debug_data == {"other": 1}
+            frozen_time.shift(120)
+            self.sync()
+            assert mock_move.call_count == 2
 
-    @patch("sentry.integrations.bitbucket.tasks.current_task")
-    @patch(
-        "sentry.integrations.bitbucket.tasks.move_org_integration_to_forge",
-        side_effect=ApiError("unavailable", code=503),
-    )
-    def test_a_move_out_of_retries_looks_for_the_organizations_again(
-        self, mock_move: MagicMock, mock_current_task: MagicMock
+    @override_options(MIGRATION_ENABLED)
+    @patch("sentry.integrations.bitbucket.tasks.move_connect_link_to_forge.delay")
+    def test_looks_again_right_away_when_queuing_the_moves_failed(
+        self, mock_move: MagicMock
     ) -> None:
-        forge = self.create_provider_integration(
+        self.create_provider_integration(
             provider="bitbucket",
             external_id=WORKSPACE_UUID,
             name="acme",
             metadata={"forge": self.forge_metadata()},
         )
-        forge.update(debug_data={CONNECT_MOVES_QUEUED_KEY: True})
+        connect = self.create_provider_integration(
+            provider="bitbucket",
+            external_id="connect:acme",
+            name="acme",
+            metadata={"uuid": WORKSPACE_UUID, "shared_secret": "secret"},
+        )
+        connect.add_organization(self.organization, self.user)
+        mock_move.side_effect = [ProcessingDeadlineExceeded(), None]
 
-        mock_current_task.return_value = MagicMock(retries_remaining=True)
-        with pytest.raises(ApiError):
-            move_connect_link_to_forge(org_integration_id=1, forge_integration_id=forge.id)
-        forge.refresh_from_db()
-        assert forge.debug_data == {CONNECT_MOVES_QUEUED_KEY: True}
+        with pytest.raises(ProcessingDeadlineExceeded):
+            self.sync()
+        self.sync()
 
-        mock_current_task.return_value = MagicMock(retries_remaining=False)
-        with pytest.raises(ApiError):
-            move_connect_link_to_forge(org_integration_id=1, forge_integration_id=forge.id)
-        forge.refresh_from_db()
-        assert forge.debug_data == {}
+        assert mock_move.call_count == 2
+
+    def test_a_move_that_runs_out_of_time_is_retried(self) -> None:
+        retry = move_connect_link_to_forge.retry
+        assert retry is not None
+        assert retry.should_retry(retry.initial_state(), ProcessingDeadlineExceeded())
 
     @override_options(MIGRATION_ENABLED)
     @patch("sentry.integrations.bitbucket.tasks.move_connect_link_to_forge.delay")
@@ -287,7 +300,6 @@ class SyncForgeInstallationTest(TestCase):
             name="acme",
             metadata={"domain_name": "bitbucket.org/acme", "forge": self.forge_metadata()},
         )
-        forge.update(debug_data={CONNECT_MOVES_QUEUED_KEY: True})
         unfinished = forge.add_organization(self.organization, self.user)
         assert unfinished is not None
         unfinished.update(config={MOVED_FROM_INTEGRATION_KEY: 1})
