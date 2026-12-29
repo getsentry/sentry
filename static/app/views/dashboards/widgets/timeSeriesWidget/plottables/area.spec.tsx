@@ -148,7 +148,7 @@ describe('Area', () => {
           color: '#7553ff',
           unit: area.timeSeries.meta.valueUnit,
           yAxisPosition: 'right',
-          lowConfidenceStripes: true,
+          showConfidence: true,
           yAxisOffsets,
         })
         .find((series): series is CustomSeriesOption => series.type === 'custom');
@@ -232,7 +232,7 @@ describe('Area', () => {
         color: '#7553ff',
         unit: meta.valueUnit,
         yAxisPosition: 'left',
-        lowConfidenceStripes: true,
+        showConfidence: true,
         bounds: {start: 0, end: 100},
       });
 
@@ -377,7 +377,7 @@ describe('Area', () => {
         color: '#7553ff',
         unit: lowTimeSeries.meta.valueUnit,
         yAxisPosition: 'left',
-        lowConfidenceStripes: true,
+        showConfidence: true,
       });
 
       expect(series.length).toBeGreaterThan(0);

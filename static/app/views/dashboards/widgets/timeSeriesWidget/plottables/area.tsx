@@ -109,8 +109,8 @@ export class Area extends ContinuousTimeSeries implements Plottable {
       }
     });
 
-    const {lowConfidenceStripes} = plottingOptions;
-    if (lowConfidenceStripes && color) {
+    const {showConfidence} = plottingOptions;
+    if (showConfidence && color) {
       plottableSeries.push(
         this.lowConfidenceStripesSeries(plottingOptions, markLineColor(color))
       );

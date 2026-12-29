@@ -63,11 +63,9 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
     const colorObject = color(colorValue);
     const scaledTimeSeries = this.scaleToUnit(plottingOptions.unit);
 
-    const {lowConfidenceStripes} = plottingOptions;
+    const {showConfidence} = plottingOptions;
     const stripesDecal =
-      lowConfidenceStripes && colorValue
-        ? hatchLinesDecal(markLineColor(colorValue))
-        : null;
+      showConfidence && colorValue ? hatchLinesDecal(markLineColor(colorValue)) : null;
 
     return [
       createBarSeries({
