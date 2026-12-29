@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import NamedTuple, assert_never
@@ -15,6 +16,7 @@ from snuba_sdk import (
     Granularity,
     Limit,
     Op,
+    Or,
     OrderBy,
     Query,
 )
@@ -25,6 +27,7 @@ from sentry.anomaly_detection.inputs.measurements import (
     AGGREGATES,
     ERROR_RELEASE,
     ERROR_USER,
+    InventoryDataset,
     SeriesQuery,
     Window,
 )
@@ -47,6 +50,8 @@ from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
 from sentry.utils.snuba import get_snuba_column_name
 
+# Snuba returns at most this many rows.
+_MAX_ROWS = 10_000
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _COUNT = AGGREGATES[Metric.COUNT]
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
@@ -61,11 +66,7 @@ class MinuteReading(NamedTuple):
 
 
 type MinuteReadings = dict[Minute, MinuteReading]
-
-
-class ValueCount(NamedTuple):
-    value: str | int | float | None
-    events: int
+type FieldValue = str | int | float | None
 
 
 @dataclass
@@ -92,7 +93,7 @@ class SnubaMeasurements:
 
     def top_values(
         self, field: str, query: SeriesQuery, period: Period, rows: int
-    ) -> list[ValueCount]:
+    ) -> list[FieldValue]:
         """Rank the field's values by the number of matching events in this period."""
         events = EventSet.from_series(query)
         aggregate = query["aggregate"]
@@ -113,7 +114,7 @@ class SnubaMeasurements:
                         ),
                         _REFERRER,
                     )
-                    return [ValueCount(row[column], int(row[_COUNT])) for row in values]
+                    return [row[column] for row in values]
                 case "spans":
                     response = Spans.run_table_query(
                         params=SnubaParams(
@@ -131,21 +132,62 @@ class SnubaMeasurements:
                         config=self._span_filters(events),
                         sampling_mode="HIGHEST_ACCURACY",
                     )
-                    return [ValueCount(row[field], int(row[aggregate])) for row in response["data"]]
+                    return [row[field] for row in response["data"]]
                 case _:
                     assert_never(events.dataset)
 
+    def value_minutes(
+        self, field: str, query: SeriesQuery, values: list[FieldValue]
+    ) -> dict[FieldValue, MinuteReadings]:
+        """The full time series of each of these values of the field."""
+        if not values:
+            return {}
+        events = EventSet.from_series(query)
+        aggregate = query["aggregate"]
+        rows: dict[FieldValue, list[SnubaRow]] = {value: [] for value in values}
+        with self.scope.read(OrganizationTelemetryPermission):
+            match events.dataset:
+                case "errors":
+                    column = get_snuba_column_name(field)
+                    for row in self._error_minutes(events, {aggregate}, column, values):
+                        rows[row[column]].append(row)
+                case "spans":
+                    results = Spans.run_top_events_timeseries_query(
+                        params=self._spans_params,
+                        query_string=events.query,
+                        y_axes=[aggregate, _SAMPLES],
+                        raw_groupby=[field],
+                        orderby=None,
+                        limit=len(values),
+                        include_other=False,
+                        referrer=_REFERRER,
+                        config=replace(
+                            self._span_filters(events), stable_timestamp_quantization=True
+                        ),
+                        sampling_mode="HIGHEST_ACCURACY",
+                        top_events={
+                            "data": [{field: value} for value in values],
+                            "meta": {"fields": {}},
+                            "confidence": [],
+                        },
+                    )
+                    for result in results.values():
+                        rows[values[result.data["order"]]] = result.data["data"]
+                case _:
+                    assert_never(events.dataset)
+            return {
+                value: self._readings(events.dataset, {aggregate}, minutes)[aggregate]
+                for value, minutes in rows.items()
+            }
+
     def _timeseries(self, events: EventSet) -> dict[str, MinuteReadings]:
         axes = self.aggregates[events]
-        period = self.scope.windows.timeseries
-        window = self._window
         match events.dataset:
             case "errors":
                 rows = self._error_minutes(events, axes)
-                complete_through = period.end.timestamp() - INGESTION_DELAY
             case "spans":
                 result = Spans.run_timeseries_query(
-                    params=replace(window.timeseries_params(), end=period.end),
+                    params=self._spans_params,
                     query_string=events.query,
                     y_axes=sorted(axes | {_SAMPLES}),
                     referrer=_REFERRER,
@@ -153,22 +195,25 @@ class SnubaMeasurements:
                     sampling_mode="HIGHEST_ACCURACY",
                 )
                 rows = result.data["data"]
-                complete_through = self._spans_complete_through
             case _:
                 assert_never(events.dataset)
+        return self._readings(events.dataset, axes, rows)
 
+    def _readings(
+        self, dataset: InventoryDataset, axes: set[str], rows: list[SnubaRow]
+    ) -> dict[str, MinuteReadings]:
+        window = self._window
+        period = self.scope.windows.timeseries
         boundaries = BucketBoundaries(
             now=period.end.timestamp(),
             query_start=period.start.timestamp(),
             query_end=period.end.timestamp(),
-            complete_through=complete_through,
+            complete_through=(
+                self._spans_complete_through
+                if dataset == "spans"
+                else period.end.timestamp() - INGESTION_DELAY
+            ),
         )
-        return self._readings(events, rows, boundaries)
-
-    def _readings(
-        self, events: EventSet, rows: list[SnubaRow], boundaries: BucketBoundaries
-    ) -> dict[str, MinuteReadings]:
-        window = self._window
         points = {}
         for row in rows:
             if window.contains(utc(row["time"])):
@@ -177,9 +222,8 @@ class SnubaMeasurements:
                     raise ValueError("Duplicate minute in anomaly series")
                 points[at] = row
 
-        axes = self.aggregates[events]
         series: dict[str, MinuteReadings] = {axis: {} for axis in axes}
-        selected = axes | {_SAMPLES} if events.dataset == "spans" else axes
+        selected = axes | {_SAMPLES} if dataset == "spans" else axes
         for at in window.buckets():
             incomplete = (
                 boundaries.incomplete_reason(at.timestamp(), window.granularity_secs) is not None
@@ -188,7 +232,7 @@ class SnubaMeasurements:
             # Only a fully empty bucket means zero traffic. A missing metric stays unknown.
             empty = not row or all(axis in row and row[axis] is None for axis in selected)
             samples = None
-            if events.dataset == "spans":
+            if dataset == "spans":
                 samples = 0.0 if empty else number(row.get(_SAMPLES))
             for axis in axes:
                 value = 0.0 if empty else number(row.get(axis))
@@ -200,7 +244,6 @@ class SnubaMeasurements:
     @cached_property
     def _window(self) -> Window[Minute]:
         period = self.scope.windows.timeseries
-        # Include the current partial minute in breakdown totals but not in comparisons.
         end = period.end.replace(second=0, microsecond=0)
         return Window(
             organization=self.scope.organization,
@@ -210,6 +253,10 @@ class SnubaMeasurements:
             step=ONE_MINUTE,
             bucket=as_minute,
         )
+
+    @cached_property
+    def _spans_params(self) -> SnubaParams:
+        return replace(self._window.timeseries_params(), end=self.scope.windows.timeseries.end)
 
     @cached_property
     def _spans_complete_through(self) -> float:
@@ -226,23 +273,43 @@ class SnubaMeasurements:
             filters.append((field, (value,)))
         return ScopedSpans(filters=tuple(filters))
 
-    def _error_minutes(self, events: EventSet, axes: set[str]) -> list[SnubaRow]:
+    def _error_minutes(
+        self,
+        events: EventSet,
+        axes: set[str],
+        column: str | None = None,
+        values: Sequence[FieldValue] = (),
+    ) -> list[SnubaRow]:
+        """Count errors per minute, split by these values of the column if there is one."""
         window = self._window
         select = [Function("count", [])]
         if _USERS in axes:
             select.append(Function("uniq", [Column(ERROR_USER)], _USERS))
-        return run_errors(
-            self.scope.organization,
-            Query(
-                match=Entity("events"),
-                select=select,
-                where=self._error_conditions(events, self.scope.windows.timeseries),
-                groupby=[Column("time")],
-                granularity=Granularity(window.granularity_secs),
-                limit=Limit(len(window.buckets())),
-            ),
-            _REFERRER,
-        )
+        groupby = [Column("time")]
+        split: list[Condition | Or] = []
+        if column:
+            groupby.append(Column(column))
+            split.append(_matches_any(Column(column), values))
+        # Read long incidents in parts, so the row limit never cuts off minutes.
+        step = _MAX_ROWS // max(1, len(values)) * ONE_MINUTE
+        rows: list[SnubaRow] = []
+        start, end = window.start, self.scope.windows.timeseries.end
+        while start < end:
+            period = Period(start, min(start + step, end))
+            rows += run_errors(
+                self.scope.organization,
+                Query(
+                    match=Entity("events"),
+                    select=select,
+                    where=[*self._error_conditions(events, period), *split],
+                    groupby=groupby,
+                    granularity=Granularity(window.granularity_secs),
+                    limit=Limit(_MAX_ROWS),
+                ),
+                _REFERRER,
+            )
+            start = period.end
+        return rows
 
     def _error_conditions(self, events: EventSet, period: Period) -> list[Condition]:
         if events.query:
@@ -261,3 +328,12 @@ class SnubaMeasurements:
             case _:
                 raise ValueError("Unsupported error dimension")
         return conditions
+
+
+def _matches_any(column: Column, values: Sequence[FieldValue]) -> Condition | Or:
+    conditions: list[Condition] = []
+    if present := [value for value in values if value is not None]:
+        conditions.append(Condition(column, Op.IN, present))
+    if None in values:
+        conditions.append(Condition(Function("isNull", [column]), Op.EQ, 1))
+    return Or(conditions) if len(conditions) > 1 else conditions[0]

@@ -1,21 +1,19 @@
-"""Compare each field's top values during the incident with the previous hour."""
+"""Compare each field's top values during the incident with the 24 hours before it."""
 
 from __future__ import annotations
 
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows, Period
-from sentry.seer.anomaly_context.investigation_scope import InconsistentReadsError
 from sentry.seer.anomaly_context.measurement_plan import FAILURE_COUNT
 from sentry.seer.anomaly_context.seer_payload import Breakdown, BreakdownRow, FailedBreakdown
 from sentry.seer.anomaly_context.snuba_measurements import (
+    FieldValue,
     MinuteReadings,
     SnubaMeasurements,
-    ValueCount,
 )
+from sentry.seer.anomaly_context.window_stats import WindowStats
 
-INCIDENT_ROWS = 5
-# Deeper, so a value that ranked lower before the incident still gets its count.
-BASELINE_ROWS = 100
+_TOP_VALUES = 5
 _ROWS_IN_SUMMARY = 3
 
 
@@ -24,12 +22,13 @@ def read_event_breakdown(
 ) -> Breakdown | FailedBreakdown:
     windows = measurements.scope.windows
     try:
-        return compare_event_shares(
+        totals = measurements.minute_readings(query)
+        values = measurements.top_values(field, query, windows.incident, _TOP_VALUES)
+        return compare_values(
             field,
             query["aggregate"],
-            readings=measurements.minute_readings(query),
-            incident=measurements.top_values(field, query, windows.incident, INCIDENT_ROWS),
-            baseline=measurements.top_values(field, query, windows.hour_before, BASELINE_ROWS),
+            values=measurements.value_minutes(field, query, values),
+            totals=totals,
             windows=windows,
         )
     except Exception as error:
@@ -38,31 +37,36 @@ def read_event_breakdown(
         )
 
 
-def compare_event_shares(
+def compare_values(
     field: str,
     aggregate: str,
     *,
-    incident: list[ValueCount],
-    baseline: list[ValueCount],
-    readings: MinuteReadings,
+    values: dict[FieldValue, MinuteReadings],
+    totals: MinuteReadings,
     windows: IncidentWindows,
 ) -> Breakdown:
-    """Use the full time series for each total, including values outside the top rows."""
-    incident_total = _total(readings, windows.incident)
-    baseline_total = _total(readings, windows.hour_before)
-    counts_before = dict(baseline)
-    # A value missing from a full page may only have ranked lower.
-    missing = None if len(baseline) == BASELINE_ROWS else 0
+    """Compare each value's share of all events, and its peak with its earlier ones."""
+    incident_total = _complete(totals, windows.incident)
+    baseline_total = _complete(totals, windows.hour_before)
+    history_total = _complete(totals, windows.preceding_day)
     rows = []
-    for value, count in incident:
-        before = counts_before.get(value, missing)
+    for value, readings in values.items():
+        incident = _complete(readings, windows.incident)
+        baseline = _complete(readings, windows.hour_before)
+        history = _complete(readings, windows.preceding_day)
         rows.append(
             BreakdownRow(
                 value=value,
-                incident=count,
-                incidentShare=_share(count, incident_total),
-                baseline=before,
-                baselineShare=_share(before, baseline_total) if before is not None else None,
+                incident=_count(incident),
+                incidentShare=_share(incident, incident_total),
+                incidentMean=incident.mean,
+                incidentPeak=incident.peak,
+                baseline=_count(baseline),
+                baselineShare=_share(baseline, baseline_total),
+                preceding24hShare=_share(history, history_total),
+                preceding24hMean=history.mean,
+                preceding24hPeak=history.peak,
+                earlierBursts=history.bursts(incident.peak),
             )
         )
     shown = "; ".join(_describe(row) for row in rows[:_ROWS_IN_SUMMARY])
@@ -76,22 +80,32 @@ def compare_event_shares(
     )
 
 
-def _total(readings: MinuteReadings, period: Period) -> float:
-    # Include incomplete minutes, as the top values do.
-    return sum(p.value for at, p in readings.items() if at in period and p.value is not None)
+def _complete(readings: MinuteReadings, period: Period) -> WindowStats:
+    complete = {at: reading for at, reading in readings.items() if not reading.incomplete}
+    return WindowStats(complete, period)
 
 
-def _share(count: int, total: float) -> float:
-    if count > total:
-        raise InconsistentReadsError("Breakdown exceeds the measured total")
-    return count / total if total else 0.0
+def _count(stats: WindowStats) -> int | None:
+    return None if stats.total is None else round(stats.total)
+
+
+def _share(stats: WindowStats, total: WindowStats) -> float | None:
+    if stats.total is None or not total.total:
+        return None
+    # The total is a separate, earlier read that can miss late events.
+    return min(1.0, stats.total / total.total)
 
 
 def _describe(row: BreakdownRow) -> str:
-    share = row["baselineShare"]
-    before = (
-        f"{row['baseline']} ({share:.0%})"
-        if share is not None
-        else f"unknown (outside the top {BASELINE_ROWS})"
+    text = (
+        f"{row['value']}: {row['incident']} ({_percent(row['incidentShare'])}) "
+        f"vs {row['baseline']} ({_percent(row['baselineShare'])}) in the previous hour "
+        f"and {_percent(row['preceding24hShare'])} of the preceding 24h"
     )
-    return f"{row['value']}: {row['incident']} ({row['incidentShare']:.0%}) vs baseline {before}"
+    if bursts := row["earlierBursts"]:
+        text += f", with {bursts['count']} earlier bursts near its incident peak"
+    return text
+
+
+def _percent(share: float | None) -> str:
+    return "unknown share" if share is None else f"{share:.0%}"
