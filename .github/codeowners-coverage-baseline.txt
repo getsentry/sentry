@@ -739,7 +739,6 @@ static/app/components/layouts/thirds.tsx
 static/app/components/lazyLoad.spec.tsx
 static/app/components/lazyLoad.tsx
 static/app/components/lazyRender.tsx
-static/app/components/links/externalLink.tsx
 static/app/components/links/listLink.tsx
 static/app/components/list/index.tsx
 static/app/components/list/listItem.tsx
