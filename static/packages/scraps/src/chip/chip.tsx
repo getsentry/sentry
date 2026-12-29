@@ -18,6 +18,16 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text, type TextProps} from '@sentry/scraps/text';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
+/**
+ * How focus is managed across the chip's interactive sections.
+ * - `auto` (default): the chip owns a roving tabindex — a single tab stop
+ *   enters the chip and Arrow/Home/End move between sections. Use standalone.
+ * - `manual`: the chip sets no tabindex and installs no key handling; each
+ *   section defers entirely to caller-supplied props. Use when an outer system
+ *   (e.g. the search query builder) already manages focus.
+ */
+type ChipFocus = 'auto' | 'manual';
+
 const SIZES = {
   xs: {height: '20px', radius: '2xs', pad: 'xs', font: 'sm', dismiss: '20px'},
   sm: {height: '24px', radius: 'xs', pad: 'sm', font: 'md', dismiss: '20px'},
@@ -161,6 +171,11 @@ function useChipSegment(interactive: boolean): ChipSegmentProps {
 interface ChipRootProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   /**
+   * How focus moves between the chip's interactive sections.
+   * @default 'auto'
+   */
+  focus?: ChipFocus;
+  /**
    * Renders a non-interactive summary: interactive sections fall back to inert
    * text and the dismiss affordance is suppressed.
    */
@@ -172,9 +187,15 @@ interface ChipRootProps extends React.HTMLAttributes<HTMLDivElement> {
  * The chonky-embossed container. Owns `size`, `readonly`, and focus management
  * for the sections composed inside it.
  */
-function ChipRoot({size = 'md', readonly = false, children, ...rest}: ChipRootProps) {
+function ChipRoot({
+  size = 'md',
+  readonly = false,
+  focus = 'auto',
+  children,
+  ...rest
+}: ChipRootProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const roving = useRovingController(!readonly, rootRef);
+  const roving = useRovingController(!readonly && focus === 'auto', rootRef);
 
   const context = useMemo<ChipContextValue>(
     () => ({size, readonly, roving}),
@@ -197,6 +218,13 @@ interface ChipSectionProps extends Omit<
   'children'
 > {
   children: React.ReactNode;
+  /**
+   * If true, the text will be truncated with an ellipsis, overflow will be
+   * hidden, and the section can shrink below its content width. Constrain the
+   * chip from its parent, for example with a `Container` that sets `maxWidth`.
+   * @default false
+   */
+  ellipsis?: TextProps<'span'>['ellipsis'];
   /**
    * Force interactive (button) rendering even without an `onClick`. Interactive
    * is otherwise inferred from the presence of `onClick`.
@@ -223,6 +251,7 @@ function ChipSection({
   tone,
   children,
   variant,
+  ellipsis,
   interactive,
   onClick,
   ref,
@@ -234,7 +263,11 @@ function ChipSection({
   const textVariant = variant ?? resolveTone(tone, readonly);
   const textSize = SIZES[size].font;
 
-  const content = (
+  const content = ellipsis ? (
+    <Text size={textSize} variant={textVariant} ellipsis>
+      {children}
+    </Text>
+  ) : (
     <Text size={textSize} variant={textVariant} wrap="nowrap">
       {children}
     </Text>
@@ -242,7 +275,7 @@ function ChipSection({
 
   if (!isInteractive) {
     return (
-      <Flex display="inline-flex" align="center">
+      <Flex display="inline-flex" align="center" minWidth={ellipsis ? '0' : undefined}>
         {content}
       </Flex>
     );
@@ -253,6 +286,7 @@ function ChipSection({
       ref={ref}
       type="button"
       data-chip-interactive=""
+      data-chip-ellipsis={ellipsis ? '' : undefined}
       // `segmentProps` comes last so the roving-managed tabIndex/handlers stay
       // authoritative over any caller-supplied `tabIndex`. In manual mode
       // `segmentProps` is empty, so caller props win there instead.
@@ -417,6 +451,7 @@ const ChipRootElement = styled('div')<{chipSize: ChipSize}>`
   display: inline-flex;
   align-items: stretch;
   box-sizing: border-box;
+  max-width: 100%;
   height: ${p => SIZES[p.chipSize].height};
   /* Inert layout: generous end padding, tight gap between the value parts. */
   gap: ${p => p.theme.space.xs};
@@ -500,6 +535,10 @@ const InteractiveSegment = styled('button')`
   color: inherit;
   cursor: pointer;
 
+  &[data-chip-ellipsis] {
+    min-width: 0;
+  }
+
   &:hover {
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
@@ -516,6 +555,7 @@ const InteractiveSegment = styled('button')`
 
 const DismissButton = styled(Button)<{chipSize: ChipSize}>`
   align-self: stretch;
+  flex-shrink: 0;
   width: ${p => SIZES[p.chipSize].dismiss};
   height: auto;
   min-height: 0;
