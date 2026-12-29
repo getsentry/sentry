@@ -2664,6 +2664,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
 
     def test_breached_metric_creates_with_monitors(self) -> None:
         monitors = [self.create_metric_monitor(self.create_project()) for _ in range(2)]
+        production = self.create_environment(name="production")
 
         response = self.get_success_response(
             self.organization.slug,
@@ -2677,10 +2678,11 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
 
         config = SeerWorkflowConfig.objects.get(id=response.data["id"])
         assert config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
-        assert config.filters == {"all_projects": False, "environments": ["production"]}
+        assert config.filters == {"all_projects": False, "environments": []}
         assert config.extras == {}
         assert config.version == 1
         assert config.backing_workflow is not None
+        assert config.backing_workflow.environment_id == production.id
         assert config.backing_workflow.enabled is True
         assert config.backing_workflow.name == "Latency breaches"
         assert config.backing_workflow.created_by_id == self.user.id
