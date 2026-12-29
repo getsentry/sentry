@@ -19,6 +19,8 @@ type BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>> = Distrib
 > &
   BaseFieldProps<HTMLInputElement> & {
     options: ReadonlyArray<TOption & SelectValue<TValue>>;
+    /** Shown in place of the field's validation errors. */
+    error?: string;
   };
 
 export type SelectFieldProps<
@@ -32,6 +34,7 @@ export function SelectField<
 >({
   onChange,
   disabled,
+  error,
   multiple,
   clearable,
   trailingItems,
@@ -54,7 +57,7 @@ export function SelectField<
   const isMenuOpenRef = useRef(false);
 
   return (
-    <BaseField disabled={disabled} ref={ref}>
+    <BaseField disabled={disabled} error={error} ref={ref}>
       {({id, ref: fieldRef, ...fieldProps}, {indicator}) => (
         <Container flex={1} minWidth={0}>
           <Select

@@ -1,13 +1,13 @@
-Enter this code to finish signing in to your Sentry account ({{ email }}):
+Enter this code to sign in to Sentry as {{ email }}:
 
 {{ code }}
 
-It works for {{ minutes_valid }} minutes, in the browser where you started signing in. If you have several codes, use the newest one. We ask once in each browser, and again after your password changes.
+It expires in {{ minutes_valid }} minutes and only works in the browser where you're signing in.
 
-The sign-in came from:
+Sign-in attempt from:
 
 IP address: {{ ip_address }}
 Date: {{ datetime|date:"N j, Y, P e" }}
 
-If this wasn't you, someone else knows your password. Don't share this code, and reset your password now:
+Not you? Someone has your password. Don't share this code, and reset your password now:
 {{ recover_url }}

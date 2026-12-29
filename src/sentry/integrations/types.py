@@ -244,9 +244,35 @@ HaltReason = Literal[
     "identity_not_valid",
     "installation_not_found",
     "installation_suspended",
+    "ip_allow_list",
     "not_found",
     "rate_limited",
     "too_many_redirects",
     "unauthorized",
     "unsupported_response",
 ]
+
+# Halt reasons the integration's owner has to fix on their side, such as a revoked login or a
+# server that's down. The others pass on their own, so they say nothing about whether the
+# integration works.
+# Sentry couldn't reach the provider's server. When Sentry is the provider's customer, such as on
+# github.com, that's the provider's outage, not something the customer can fix.
+HOST_HALT_REASONS: frozenset[HaltReason] = frozenset({"host_timeout", "host_unreachable"})
+
+CUSTOMER_FIXABLE_HALT_REASONS: frozenset[HaltReason] = frozenset(
+    {
+        "authorization_failed",
+        "configuration_error",
+        "host_timeout",
+        "host_unreachable",
+        "identity_not_found",
+        "identity_not_valid",
+        "installation_not_found",
+        "installation_suspended",
+        "ip_allow_list",
+        "not_found",
+        "too_many_redirects",
+        "unauthorized",
+        "unsupported_response",
+    }
+)

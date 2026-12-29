@@ -815,7 +815,7 @@ describe('ScmCreateProject', () => {
         'aria-busy',
         'true'
       );
-      expect(screen.queryByRole('checkbox', {name: /Tracing/})).not.toBeInTheDocument();
+      expect(screen.getByRole('checkbox', {name: /Tracing/})).not.toBeVisible();
       await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
       expect(createRequest).not.toHaveBeenCalled();
     });
