@@ -63,7 +63,7 @@ export function DeletableToken<T>({
   );
 
   return (
-    <Wrapper
+    <DeletableTokenWrapper
       {...rowProps}
       onClick={handleOnClick}
       onKeyDown={handleOnKeyDown}
@@ -72,8 +72,8 @@ export function DeletableToken<T>({
       ref={ref}
     >
       {children}
-      <HoverFocusBorder>
-        <FloatingCloseButton
+      <DeletableTokenHoverFocusBorder>
+        <DeletableTokenCloseButton
           {...gridCellProps}
           tabIndex={-1}
           aria-label={t('Delete %s', label)}
@@ -81,13 +81,13 @@ export function DeletableToken<T>({
         >
           <InteractionStateLayer />
           <IconClose legacySize="10px" />
-        </FloatingCloseButton>
-      </HoverFocusBorder>
-    </Wrapper>
+        </DeletableTokenCloseButton>
+      </DeletableTokenHoverFocusBorder>
+    </DeletableTokenWrapper>
   );
 }
 
-const FloatingCloseButton = styled('button')`
+export const DeletableTokenCloseButton = styled('button')`
   background: ${p => p.theme.tokens.background.primary};
   outline: none;
   user-select: none;
@@ -117,7 +117,7 @@ const FloatingCloseButton = styled('button')`
   }
 `;
 
-const Wrapper = styled('div')`
+export const DeletableTokenWrapper = styled('div')`
   position: relative;
   height: 24px;
   border-radius: 2px;
@@ -146,13 +146,13 @@ const Wrapper = styled('div')`
       color: ${p => p.theme.colors.red500};
     }
 
-    ${FloatingCloseButton} {
+    ${DeletableTokenCloseButton} {
       ${p => p.theme.visuallyHidden}
     }
   }
 `;
 
-const HoverFocusBorder = styled('div')`
+export const DeletableTokenHoverFocusBorder = styled('div')`
   position: absolute;
   top: 50%;
   left: 50%;
