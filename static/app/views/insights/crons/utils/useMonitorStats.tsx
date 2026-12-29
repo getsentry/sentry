@@ -16,6 +16,11 @@ interface Options {
    * The window configuration object
    */
   timeWindowConfig: TimeWindowConfig;
+  /**
+   * The environments to fetch stats for. Defaults to the page's environment
+   * filter. An empty list fetches every environment.
+   */
+  environment?: string[];
 }
 
 type Result = Record<string, MonitorBucket[]>;
@@ -23,7 +28,7 @@ type Result = Record<string, MonitorBucket[]>;
 /**
  * Fetches Monitor stats
  */
-export function useMonitorStats({monitors, timeWindowConfig}: Options) {
+export function useMonitorStats({monitors, timeWindowConfig, environment}: Options) {
   const {start, end, rollupConfig} = timeWindowConfig;
 
   const selectionQuery = {
@@ -33,12 +38,17 @@ export function useMonitorStats({monitors, timeWindowConfig}: Options) {
   };
 
   const organization = useOrganization();
-  const [{project, environment}] = useQueryStates(pageFilterParsers);
+  const [{project, environment: pageEnvironment}] = useQueryStates(pageFilterParsers);
 
   return useQuery({
     ...apiOptions.as<Result>()('/organizations/$organizationIdOrSlug/monitors-stats/', {
       path: {organizationIdOrSlug: organization.slug},
-      query: {monitor: monitors, project, environment, ...selectionQuery},
+      query: {
+        monitor: monitors,
+        project,
+        environment: environment ?? pageEnvironment,
+        ...selectionQuery,
+      },
       staleTime: 0,
     }),
     enabled: rollupConfig.totalBuckets > 0,
