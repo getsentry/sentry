@@ -1,5 +1,3 @@
-import pickBy from 'lodash/pickBy';
-
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
@@ -118,7 +116,6 @@ function LogsSearchBar({
   'widgetQuery' | 'onSearch' | 'portalTarget' | 'onClose'
 >) {
   const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   const {
     selection: {projects},
   } = usePageFilters();
@@ -129,20 +126,17 @@ function LogsSearchBar({
   const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
     useLogItemAttributes({enabled: isLogsEnabled(organization)}, 'boolean');
   const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
-    useLogItemAttributes(
-      {enabled: isLogsEnabled(organization) && supportsArrays},
-      'array'
-    );
+    useLogItemAttributes({enabled: isLogsEnabled(organization)}, 'array');
   return (
     <TraceItemSearchQueryBuilder
       initialQuery={widgetQuery.conditions}
       onSearch={onSearch}
       itemType={TraceItemDataset.LOGS}
-      arrayAttributes={supportsArrays ? arrayAttributes : {}}
+      arrayAttributes={arrayAttributes}
       booleanAttributes={booleanAttributes}
       numberAttributes={numberAttributes}
       stringAttributes={stringAttributes}
-      arraySecondaryAliases={supportsArrays ? arraySecondaryAliases : {}}
+      arraySecondaryAliases={arraySecondaryAliases}
       booleanSecondaryAliases={booleanSecondaryAliases}
       numberSecondaryAliases={numberSecondaryAliases}
       stringSecondaryAliases={stringSecondaryAliases}
@@ -159,7 +153,6 @@ function LogsSearchBar({
 function useLogsSearchBarDataProvider(props: SearchBarDataProviderProps): SearchBarData {
   const {filterKeySearch, pageFilters, widgetQuery} = props;
   const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   const logsEnabled = isLogsEnabled(organization);
   const attributeOptions = {
     enabled: logsEnabled,
@@ -186,10 +179,7 @@ function useLogsSearchBarDataProvider(props: SearchBarDataProviderProps): Search
     attributes: arrayAttributes,
     isLoading: arrayAttributesLoading,
     secondaryAliases: arraySecondaryAliases,
-  } = useLogItemAttributes(
-    {...attributeOptions, enabled: logsEnabled && supportsArrays},
-    'array'
-  );
+  } = useLogItemAttributes(attributeOptions, 'array');
   const isFetchingFilterKeys =
     stringAttributesLoading ||
     numberAttributesLoading ||
@@ -199,11 +189,11 @@ function useLogsSearchBarDataProvider(props: SearchBarDataProviderProps): Search
   const {filterKeys, filterKeySections, getTagValues} =
     useTraceItemSearchQueryBuilderProps({
       itemType: TraceItemDataset.LOGS,
-      arrayAttributes: supportsArrays ? arrayAttributes : {},
+      arrayAttributes,
       booleanAttributes,
       numberAttributes,
       stringAttributes,
-      arraySecondaryAliases: supportsArrays ? arraySecondaryAliases : {},
+      arraySecondaryAliases,
       booleanSecondaryAliases,
       numberSecondaryAliases,
       stringSecondaryAliases,
@@ -327,7 +317,11 @@ function getGroupByFieldOptions(organization: Organization, tags?: TagCollection
   const yAxisFilter = filterYAxisOptions();
   const filterGroupByOptions = (option: FieldValueOption) => !yAxisFilter(option);
 
-  return pickBy(primaryFieldOptions, filterGroupByOptions);
+  return Object.fromEntries(
+    Object.entries(primaryFieldOptions).filter(([, option]) =>
+      filterGroupByOptions(option)
+    )
+  );
 }
 
 // Filters the primary options in the sort by selector

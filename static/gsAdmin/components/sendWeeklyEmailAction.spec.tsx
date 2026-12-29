@@ -7,22 +7,17 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
+import {openModal} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import {SendWeeklyEmailAction} from 'admin/components/sendWeeklyEmailAction';
 
 describe('SendWeeklyEmailAction', () => {
   const organization = OrganizationFixture();
   const endpoint = `/customers/${organization.slug}/send-weekly-email/`;
 
-  function openModal() {
-    openAdminConfirmModal({
-      showAuditFields: false,
-      renderModalSpecificContent: deps => (
-        <SendWeeklyEmailAction orgId={organization.slug} {...deps} />
-      ),
-    });
+  function renderModal() {
+    openModal(deps => <SendWeeklyEmailAction {...deps} orgId={organization.slug} />);
     renderGlobalModal();
   }
 
@@ -35,7 +30,7 @@ describe('SendWeeklyEmailAction', () => {
     MockApiClient.asyncDelay = undefined;
   });
 
-  it('shows a success message after the modal closes when the request succeeds', async () => {
+  it('shows a success message and closes when the request succeeds', async () => {
     const successMessage = jest.spyOn(toast, 'success');
     const sendMock = MockApiClient.addMockResponse({
       url: endpoint,
@@ -44,14 +39,16 @@ describe('SendWeeklyEmailAction', () => {
       asyncDelay: 1,
     });
 
-    openModal();
+    renderModal();
     await userEvent.click(screen.getByRole('checkbox', {name: 'Dry Run'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Send'}));
 
     await waitFor(() => {
       expect(successMessage).toHaveBeenCalledWith('Email queued');
     });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
     expect(sendMock).toHaveBeenCalledWith(
       endpoint,
       expect.objectContaining({
@@ -68,11 +65,16 @@ describe('SendWeeklyEmailAction', () => {
       body: {},
     });
 
-    openModal();
-    const [targetInput, deliveryInput] = screen.getAllByRole('textbox');
-    await userEvent.type(targetInput!, 'target@example.com');
-    await userEvent.type(deliveryInput!, 'delivery@example.com');
-    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    renderModal();
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Target User Email'}),
+      'target@example.com'
+    );
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Delivery email address'}),
+      'delivery@example.com'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Send'}));
 
     await waitFor(() => {
       expect(sendMock).toHaveBeenCalledWith(
@@ -88,7 +90,7 @@ describe('SendWeeklyEmailAction', () => {
     });
   });
 
-  it('shows a membership error after the modal closes when the request returns 404', async () => {
+  it('shows a membership error and stays open when the request returns 404', async () => {
     MockApiClient.asyncDelay = 1;
     const errorMessage = jest.spyOn(toast, 'error');
     MockApiClient.addMockResponse({
@@ -98,19 +100,19 @@ describe('SendWeeklyEmailAction', () => {
       body: {},
     });
 
-    openModal();
+    renderModal();
     await userEvent.click(screen.getByRole('checkbox', {name: 'Dry Run'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Send'}));
 
     await waitFor(() => {
       expect(errorMessage).toHaveBeenCalledWith(
         'User is not a member of the organization!'
       );
     });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('shows the response text after the modal closes when the request fails with another status', async () => {
+  it('shows the response text and stays open when the request fails with another status', async () => {
     MockApiClient.asyncDelay = 1;
     const errorMessage = jest.spyOn(toast, 'error');
     MockApiClient.addMockResponse({
@@ -120,30 +122,44 @@ describe('SendWeeklyEmailAction', () => {
       body: {detail: 'Report generation failed'},
     });
 
-    openModal();
+    renderModal();
     await userEvent.click(screen.getByRole('checkbox', {name: 'Dry Run'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Send'}));
 
     await waitFor(() => {
       expect(errorMessage).toHaveBeenCalledWith('{"detail":"Report generation failed"}');
     });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('shows a validation error without sending when the delivery email is missing', async () => {
-    const errorMessage = jest.spyOn(toast, 'error');
-    const sendMock = MockApiClient.addMockResponse({
-      url: endpoint,
-      method: 'POST',
-      body: {},
-    });
+  it.each([
+    {name: 'the delivery email is missing', field: null},
+    {name: 'the delivery email is invalid', field: 'Delivery email address'},
+  ])('shows an error on the field without sending when $name', async ({field}) => {
+    const sendMock = MockApiClient.addMockResponse({url: endpoint, method: 'POST'});
 
-    openModal();
-    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    renderModal();
+    if (field) {
+      await userEvent.type(screen.getByRole('textbox', {name: field}), 'not-an-email');
+    }
+    await userEvent.click(screen.getByRole('button', {name: 'Send'}));
 
-    expect(errorMessage).toHaveBeenCalledWith(
-      'Delivery email address is required when dry run is disabled'
+    expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it('validates the optional target email when present', async () => {
+    const sendMock = MockApiClient.addMockResponse({url: endpoint, method: 'POST'});
+
+    renderModal();
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Target User Email'}),
+      'not-an-email'
     );
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Dry Run'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Send'}));
+
+    expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
     expect(sendMock).not.toHaveBeenCalled();
   });
 });

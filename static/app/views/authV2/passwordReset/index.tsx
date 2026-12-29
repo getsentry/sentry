@@ -1,8 +1,9 @@
 import {useEffect, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {useQuery} from '@tanstack/react-query';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -13,7 +14,6 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 

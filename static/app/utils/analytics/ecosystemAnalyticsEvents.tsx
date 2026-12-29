@@ -45,9 +45,6 @@ export type EcosystemEventParameters = {
     provider: string;
     view: StackTraceView;
   } & BaseEventAnalyticsParams;
-  'integrations.stacktrace_link_cta_dismissed': {
-    view: StackTraceView;
-  } & BaseEventAnalyticsParams;
   'integrations.stacktrace_manual_option_clicked': {
     provider: string;
     setup_type: SetupType;
@@ -82,8 +79,6 @@ export const ecosystemEventMap: Record<EcosystemEventKeys, string | null> = {
   'data_forwarding.setup_complete': 'Data Forwarding: Setup Complete',
   'integrations.stacktrace_complete_setup': 'Integrations: Stacktrace Complete Setup',
   'integrations.stacktrace_link_clicked': 'Integrations: Stacktrace Link Clicked',
-  'integrations.stacktrace_link_cta_dismissed':
-    'Integrations: Stacktrace Link CTA Dismissed',
   'integrations.stacktrace_manual_option_clicked':
     'Integrations: Stacktrace Manual Option Clicked',
   'integrations.stacktrace_start_setup': 'Integrations: Stacktrace Start Setup',

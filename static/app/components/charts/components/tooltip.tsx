@@ -462,12 +462,20 @@ export function computeChartTooltip(
       skipZeroValuedSubLabels,
     });
 
+  // A tooltip that is not portalled sits inside the chart, so any modal or
+  // drawer holding the chart already contains it. Keep it under those overlays,
+  // otherwise a tooltip that ECharts failed to hide covers a modal opened over
+  // the chart and can't be dismissed.
+  const zIndex = props.appendToBody
+    ? resolvedTheme.zIndex.tooltip
+    : resolvedTheme.zIndex.drawer - 1;
+
   return {
     show: true,
     trigger: 'item',
     backgroundColor: resolvedTheme.tokens.background.primary,
     borderWidth: 0,
-    extraCssText: `box-shadow: 0 0 0 1px ${resolvedTheme.tokens.border.transparent.neutral.muted}, ${resolvedTheme.shadow.high}; z-index: ${resolvedTheme.zIndex.tooltip} !important;`,
+    extraCssText: `box-shadow: 0 0 0 1px ${resolvedTheme.tokens.border.transparent.neutral.muted}, ${resolvedTheme.shadow.high}; z-index: ${zIndex} !important;`,
     transitionDuration: 0,
     padding: 0,
     className: 'tooltip-container',

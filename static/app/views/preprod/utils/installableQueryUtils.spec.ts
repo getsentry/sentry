@@ -1,4 +1,4 @@
-import {PreprodBuildsDisplay} from 'sentry/components/preprod/preprodBuildsDisplay';
+import {PreprodBuildsDisplay} from 'sentry/utils/preprod/preprodBuildsDisplay';
 
 import {
   addInstallableFilter,

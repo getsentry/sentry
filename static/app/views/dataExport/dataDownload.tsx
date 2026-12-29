@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconDownload} from '@sentry/icons/download';
 import {useQuery} from '@tanstack/react-query';
@@ -16,7 +17,7 @@ import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {isAggregateField} from 'sentry/utils/discover/fields';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {stringifySearch} from 'sentry/utils/url/qs';
 import {useParams} from 'sentry/utils/useParams';
 import {AuthLayoutContent as Layout} from 'sentry/views/auth/layout';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
@@ -290,12 +291,10 @@ export default function DataDownload() {
       query: {info},
     } = download;
 
-    const to = {
-      pathname: `/organizations/${orgSlug}/explore/discover/results/`,
-      query: info,
-    };
-
-    navigate(normalizeUrl(to));
+    navigate({
+      pathname: normalizeUrl(`/organizations/${orgSlug}/explore/discover/results/`),
+      search: stringifySearch({...info}),
+    });
   };
 
   const openInExplore = () => {
@@ -359,12 +358,13 @@ export default function DataDownload() {
 
     const samplesInfo = {mode, aggregateField: [], field: fields};
 
-    const to = {
-      pathname: `/organizations/${orgSlug}/explore/traces/`,
-      query: {...info, ...(mode === Mode.AGGREGATE ? aggregateInfo : samplesInfo)},
-    };
-
-    navigate(normalizeUrl(to));
+    navigate({
+      pathname: normalizeUrl(`/organizations/${orgSlug}/explore/traces/`),
+      search: stringifySearch({
+        ...info,
+        ...(mode === Mode.AGGREGATE ? aggregateInfo : samplesInfo),
+      }),
+    });
   };
 
   const {query} = download;

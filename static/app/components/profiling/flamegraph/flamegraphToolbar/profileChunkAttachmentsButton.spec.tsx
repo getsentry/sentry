@@ -108,9 +108,9 @@ describe('ProfileChunkAttachmentsButton', () => {
     expect(screen.getByText('22222 / thread.json')).toBeInTheDocument();
   });
 
-  it('disables download when the viewer lacks the attachments role', async () => {
+  it('disables download when the viewer lacks attachment:read', async () => {
     const restrictedOrg = initializeOrg({
-      organization: {orgRole: 'member', attachmentsRole: 'owner'},
+      organization: {orgRole: 'member', access: []},
     }).organization;
     MockApiClient.addMockResponse({url: attachmentsUrl, body: [makeAttachment()]});
 

@@ -62,6 +62,10 @@ export class TraceNode extends BaseNode<TraceTree.EAPTrace> {
     return false;
   }
 
+  setExpanded(_expanding: boolean): boolean {
+    return false;
+  }
+
   resolveValueFromSearchKey(_key: string): any | null {
     return null;
   }

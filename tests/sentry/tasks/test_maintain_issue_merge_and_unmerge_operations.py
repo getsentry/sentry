@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
+    OperationFailureReason,
     OperationStatus,
 )
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
@@ -50,6 +51,25 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         ):
             poll_issue_merge_operation("merge", operation.id, operation.project_id)
         timing.assert_not_called()
+
+    def test_stale_timeout_cannot_mark_a_completed_merge_as_failed(self) -> None:
+        operation = self.create_merge_for_polling()
+        operation.update(historical_cutoff=before_now(days=2))
+
+        def complete_during_check(merge: IssueMergeOperation) -> bool:
+            assert merge.on_snuba_completion()
+            return False
+
+        with patch.object(
+            IssueMergeOperation,
+            "check_for_snuba_completion",
+            autospec=True,
+            side_effect=complete_during_check,
+        ):
+            poll_issue_merge_operation("merge", operation.id, operation.project_id)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.COMPLETE
+        assert operation.failure_reason is None
 
     def test_pages_each_table_and_revisits_pending_rows(self) -> None:
         older = self.create_merge_for_polling()
@@ -225,6 +245,8 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         )
         merge.refresh_from_db()
         unmerge.refresh_from_db()
+        assert merge.failure_reason is None
+        assert unmerge.failure_reason is None
         assert merge.retries_without_progress == unmerge.retries_without_progress == 1
         assert unmerge.destination_group_id == 4
         lease = timedelta(minutes=10)
@@ -361,6 +383,23 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         assert refresh.retries_without_progress == 1
         assert refresh.status == OperationStatus.REFRESHING_SOURCE
 
+    def test_exhausted_queued_merge_and_source_refresh_record_distinct_reasons(self) -> None:
+        merge = self.create_issue_merge_operation([1], 2)
+        refresh = self.create_issue_unmerge_operation(
+            3, [], status=OperationStatus.REFRESHING_SOURCE
+        )
+        for operation in (merge, refresh):
+            operation.update(
+                date_updated=before_now(minutes=20), retries_without_progress=MAX_RECOVERY_ATTEMPTS
+            )
+        with self.options({"issues.merge-recovery.batch-size": 2}):
+            maintain_issue_merge_and_unmerge_operations()
+        merge.refresh_from_db()
+        refresh.refresh_from_db()
+        assert merge.status == refresh.status == OperationStatus.NEEDS_ATTENTION
+        assert merge.failure_reason == OperationFailureReason.MOVE_RETRIES_EXHAUSTED
+        assert refresh.failure_reason == OperationFailureReason.SOURCE_REFRESH_RETRIES_EXHAUSTED
+
     def test_unmerge_worker_dies_on_final_attempt(self) -> None:
         operation = self.create_issue_unmerge_operation(
             1, ["a" * 32], status=OperationStatus.MOVING
@@ -396,6 +435,7 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         )
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.failure_reason == OperationFailureReason.MOVE_RETRIES_EXHAUSTED
         assert operation.worker_token is None
         assert operation.lease_expires_at is None
 
@@ -431,4 +471,5 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         alert.assert_not_called()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.MOVING
+        assert operation.failure_reason is None
         assert operation.worker_token == token

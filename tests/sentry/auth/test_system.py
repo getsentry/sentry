@@ -1,5 +1,8 @@
 from unittest.mock import patch
 
+import pytest
+from django.core.exceptions import ImproperlyConfigured
+from django.http import HttpRequest
 from django.test import override_settings
 
 from sentry import options
@@ -15,6 +18,24 @@ class TestSystemAuth(TestCase):
         token = SystemToken()
         assert is_system_auth(token)
         assert not is_system_auth({})
+
+
+@override_settings(SENTRY_SELF_HOSTED=False, SENTRY_SYSTEM_TOKEN="configured-token")
+def test_saas_uses_deployment_token() -> None:
+    with patch("sentry.auth.system.options.get", side_effect=AssertionError):
+        assert get_system_token() == "configured-token"
+
+
+@override_settings(SENTRY_SELF_HOSTED=False, SENTRY_SYSTEM_TOKEN="")
+def test_unconfigured_saas_does_not_mint_or_accept_a_system_token() -> None:
+    with (
+        patch("sentry.auth.system.options.get", side_effect=AssertionError),
+        patch("sentry.auth.system.secrets.token_hex", side_effect=AssertionError),
+    ):
+        assert SystemToken.from_request(HttpRequest(), "") is None
+        assert SystemToken.from_request(HttpRequest(), "other-token") is None
+        with pytest.raises(ImproperlyConfigured, match="SENTRY_SYSTEM_TOKEN"):
+            get_system_token()
 
 
 @django_db_all

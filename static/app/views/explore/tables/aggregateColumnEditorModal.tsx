@@ -5,13 +5,12 @@ import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconDelete} from '@sentry/icons/delete';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
@@ -112,9 +111,7 @@ export function AggregateColumnEditorModal({
     <DragNDropContext columns={tempColumns} setColumns={setTempColumns}>
       {({insertColumn, updateColumnAtIndex, deleteColumnAtIndex, editableColumns}) => (
         <Fragment>
-          <Header closeButton data-test-id="editor-header">
-            <h4>{t('Edit Table')}</h4>
-          </Header>
+          <Header data-test-id="editor-header" title={t('Edit Table')} />
           <Body data-test-id="editor-body">
             {editableColumns.map((column, i) => {
               return (
@@ -172,14 +169,12 @@ export function AggregateColumnEditorModal({
             </RowContainer>
           </Body>
           <Footer data-test-id="editor-footer">
-            <Grid flow="column" align="center" gap="md">
-              <LinkButton variant="secondary" href={SPAN_PROPS_DOCS_URL} external>
-                {t('Read the Docs')}
-              </LinkButton>
-              <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
-                {t('Apply')}
-              </Button>
-            </Grid>
+            <LinkButton variant="secondary" href={SPAN_PROPS_DOCS_URL} external>
+              {t('Read the Docs')}
+            </LinkButton>
+            <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
+              {t('Apply')}
+            </Button>
           </Footer>
         </Fragment>
       )}
@@ -444,7 +439,7 @@ function AggregateSelector({
 
   const handleArgumentChange = (index: number, option: SelectOption<SelectKey>) => {
     if (typeof option.value === 'string') {
-      let args = cloneDeep(parsedFunction?.arguments);
+      let args = structuredClone(parsedFunction?.arguments);
       if (args) {
         args[index] = option.value;
       } else {

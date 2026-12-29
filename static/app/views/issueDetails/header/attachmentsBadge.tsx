@@ -1,9 +1,9 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconAttachment} from '@sentry/icons/attachment';
 import {keepPreviousData} from '@tanstack/react-query';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct, tn} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
@@ -32,24 +32,20 @@ export function AttachmentsBadge({group}: {group: Group}) {
   return (
     <Fragment>
       <Divider />
-      <AttachmentButton
+      <LinkButton
         type="button"
         variant="link"
-        icon={<IconAttachment size="xs" />}
+        icon={<IconAttachment size="xs" variant="muted" />}
         to={{pathname: `${baseUrl}${TabPaths[Tab.ATTACHMENTS]}`, query: location.query}}
         replace
         aria-label={t("View this issue's attachments")}
       >
-        {attachments.totalHits > MAX_ATTACHMENT_HEADER_COUNT
-          ? tct('[count]+ Attachments', {count: MAX_ATTACHMENT_HEADER_COUNT})
-          : tn('%s Attachment', '%s Attachments', attachments.totalHits)}
-      </AttachmentButton>
+        <Text variant="muted" underline="dotted">
+          {attachments.totalHits > MAX_ATTACHMENT_HEADER_COUNT
+            ? tct('[count]+ Attachments', {count: MAX_ATTACHMENT_HEADER_COUNT})
+            : tn('%s Attachment', '%s Attachments', attachments.totalHits)}
+        </Text>
+      </LinkButton>
     </Fragment>
   );
 }
-
-const AttachmentButton = styled(LinkButton)`
-  color: ${p => p.theme.tokens.content.secondary};
-  text-decoration: underline;
-  text-decoration-style: dotted;
-`;

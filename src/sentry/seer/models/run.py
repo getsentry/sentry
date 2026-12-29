@@ -142,6 +142,34 @@ class SeerRunPrIteration(DefaultFieldsModel):
 
 
 @cell_silo_model
+class SeerRunFeedbackReaction(DefaultFieldsModel):
+    __relocation_scope__ = RelocationScope.Excluded
+
+    seer_run = FlexibleForeignKey(
+        "seer.SeerRun", on_delete=models.CASCADE, related_name="feedback_reactions"
+    )
+    repository_id = BoundedBigIntegerField()
+    pr_number = BoundedBigIntegerField()
+    source_type = models.CharField(max_length=64)
+    source_id = models.CharField(max_length=64)
+    outcome = models.CharField(max_length=16, db_default="", default="")
+    reaction = models.CharField(max_length=16, db_default="", default="")
+    reaction_id = models.CharField(max_length=64, db_default="", default="")
+
+    class Meta:
+        app_label = "seer"
+        db_table = "seer_seerrunfeedbackreaction"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["seer_run", "source_type", "source_id"],
+                name="seer_runfeedbackreaction_unique_source",
+            ),
+        ]
+
+    __repr__ = sane_repr("seer_run_id", "source_type", "source_id", "outcome", "reaction")
+
+
+@cell_silo_model
 class SeerRunPullRequest(DefaultFieldsModel):
     """Links a Seer run to a pull request it opened.
 

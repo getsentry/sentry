@@ -1,10 +1,8 @@
 import {Fragment, useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectValue} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {IgnoredStatusDetails} from 'sentry/types/group';
@@ -51,11 +49,7 @@ export function CustomIgnoreCountModal(props: Props) {
 
   return (
     <Fragment>
-      <Header>
-        <Heading as="h4" size="xl">
-          {label}
-        </Heading>
-      </Header>
+      <Header title={label} />
       <Body>
         <NumberField
           inline={false}
@@ -83,12 +77,10 @@ export function CustomIgnoreCountModal(props: Props) {
         />
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button variant="primary" onClick={handleSubmit}>
-            {t('Ignore')}
-          </Button>
-        </Grid>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button variant="primary" onClick={handleSubmit}>
+          {t('Ignore')}
+        </Button>
       </Footer>
     </Fragment>
   );

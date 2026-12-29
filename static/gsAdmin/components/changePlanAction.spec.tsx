@@ -187,4 +187,25 @@ describe('ChangePlanAction', () => {
     const requestData = putMock.mock.calls[0][1].data;
     expect(requestData).toHaveProperty('plan', 'am3_business');
   });
+
+  it('rejects a ticket URL that is not http or https', async () => {
+    const putMock = MockApiClient.addMockResponse({
+      url: `/customers/${mockOrg.slug}/subscription/`,
+      method: 'PUT',
+      body: {success: true},
+    });
+
+    await openAndLoadModal();
+    await userEvent.click(await screen.findByRole('radio', {name: /am3_business\b/}));
+    const ticketUrl = screen.getByRole('textbox', {name: 'TicketUrl'});
+    await userEvent.type(ticketUrl, 'ttp://example.com');
+    await userEvent.click(screen.getByRole('button', {name: 'Change Plan'}));
+
+    expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+    expect(putMock).not.toHaveBeenCalled();
+
+    await userEvent.clear(ticketUrl);
+    await userEvent.type(ticketUrl, 'https://example.com/ticket');
+    expect(screen.queryByText('Invalid ticket URL')).not.toBeInTheDocument();
+  });
 });

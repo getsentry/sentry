@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, control_silo_endpoint
+from sentry.db.models.utils import fits_ascii_column
 from sentry.models.apitoken import ApiToken
 from sentry.users.models.useremail import UserEmail
 from sentry.web.decorators import ai_machine_readable
@@ -84,6 +85,9 @@ class OAuthUserInfoEndpoint(Endpoint):
             raise BearerTokenMissing()
 
         access_token = auth_header[1].decode("utf-8")
+        if not fits_ascii_column(ApiToken, "token", access_token):
+            raise BearerTokenInvalid()
+
         hashed_token = hashlib.sha256(access_token.encode()).hexdigest()
         try:
             token_details = ApiToken.objects.select_related("user", "application").get(

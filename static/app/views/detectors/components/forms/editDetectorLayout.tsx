@@ -27,7 +27,7 @@ import {useCanEditDetector} from 'sentry/views/detectors/utils/useCanEditDetecto
 
 import {DetectorFormBreadcrumbs} from './common/breadcrumbs';
 import {getSubmitButtonTitle} from './common/getSubmitButtonTitle';
-import {MonitorBuilderNode} from './common/monitorBuilderLLMContext';
+import {MonitorBuilderNodeDeprecated} from './common/monitorBuilderLLMContext';
 
 type EditDetectorLayoutProps<TDetector, TFormData, TUpdatePayload> = {
   children: React.ReactNode;
@@ -102,7 +102,7 @@ export function EditDetectorLayout<
         )}
       </EditLayoutDeprecated.Header>
 
-      <MonitorBuilderNode detector={detector} />
+      <MonitorBuilderNodeDeprecated detector={detector} />
 
       <EditLayoutDeprecated.Body maxWidth={maxWidth}>
         {children}

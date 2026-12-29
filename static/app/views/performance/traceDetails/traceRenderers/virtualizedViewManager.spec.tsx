@@ -563,6 +563,186 @@ describe('VirtualizedViewManger', () => {
     });
   });
 
+  describe('clock drift ghost', () => {
+    function makeManager() {
+      const manager = new VirtualizedViewManager(
+        {list: {width: 0}, span_list: {width: 1}},
+        new TraceScheduler(),
+        new TraceView(),
+        ThemeFixture()
+      );
+      manager.view.setTraceSpace([0, 0, 1000, 1]);
+      manager.view.setTracePhysicalSpace([0, 0, 1000, 1], [0, 0, 1000, 1]);
+      manager.recomputeSpanToPXMatrix();
+      return manager;
+    }
+
+    function drawGhost(
+      space: [number, number],
+      offsetMs: number,
+      manager = makeManager()
+    ) {
+      const ghost = {
+        ghostRef: document.createElement('div'),
+        connectorRef: document.createElement('div'),
+        hintRef: document.createElement('div'),
+        index: 0,
+        offsetMs,
+        space,
+      };
+      manager.registerClockDriftGhost(ghost);
+      return ghost;
+    }
+
+    function makeShiftedNode(manager: VirtualizedViewManager) {
+      const node = {
+        errors: new Set(),
+        occurrences: new Set(),
+        clockDriftOffsetMs: 700,
+        isClockDriftCorrectionRoot: true,
+        makeBarTextColor: () => '',
+      } as unknown as BaseNode;
+      manager.columns.list.column_nodes[0] = node;
+      return node;
+    }
+
+    it('connects the recorded position to the start of a span shifted later', () => {
+      const {ghostRef, connectorRef} = drawGhost([400, 50], 300);
+
+      expect(ghostRef).toHaveStyle({display: ''});
+      expect(ghostRef).toHaveStyle({transform: 'translateX(100px)'});
+      expect(ghostRef).toHaveStyle({width: '50px'});
+      expect(connectorRef).toHaveStyle({display: ''});
+      expect(connectorRef.dataset.direction).toBe('right');
+      expect(connectorRef.dataset.fade).toBe('none');
+      expect(connectorRef.dataset.targetClipped).toBe('false');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(150px)'});
+      expect(connectorRef).toHaveStyle({width: '250px'});
+    });
+
+    it('connects the recorded position to the end of a span shifted earlier', () => {
+      const {ghostRef, connectorRef} = drawGhost([100, 50], -300);
+
+      expect(ghostRef).toHaveStyle({transform: 'translateX(400px)'});
+      expect(connectorRef.dataset.direction).toBe('left');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(150px)'});
+      expect(connectorRef).toHaveStyle({width: '250px'});
+    });
+
+    it('only shows the recorded position if it is too close for a connector', () => {
+      const {ghostRef, connectorRef} = drawGhost([400, 50], 55);
+
+      expect(ghostRef).toHaveStyle({display: ''});
+      expect(connectorRef).toHaveStyle({display: 'none'});
+    });
+
+    it('fades in from the left edge if the span was recorded before the trace', () => {
+      const {ghostRef, connectorRef, hintRef} = drawGhost([400, 50], 2000);
+
+      expect(ghostRef).toHaveStyle({display: 'none'});
+      expect(connectorRef).toHaveStyle({display: ''});
+      expect(connectorRef.dataset.direction).toBe('right');
+      expect(connectorRef.dataset.fade).toBe('left');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(4px)'});
+      expect(connectorRef).toHaveStyle({width: '396px'});
+      // The faded end explains that the recorded position is out of reach
+      expect(hintRef).toHaveStyle({display: ''});
+      expect(hintRef).toHaveStyle({transform: 'translateX(4px)'});
+      expect(hintRef).toHaveStyle({width: '32px'});
+    });
+
+    it('fades in from the right edge if the span was recorded after the trace', () => {
+      const {ghostRef, connectorRef, hintRef} = drawGhost([100, 50], -5000);
+
+      expect(ghostRef).toHaveStyle({display: 'none'});
+      expect(connectorRef.dataset.direction).toBe('left');
+      expect(connectorRef.dataset.fade).toBe('right');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(150px)'});
+      expect(connectorRef).toHaveStyle({width: `${1000 - 4 - 150}px`});
+      expect(hintRef).toHaveStyle({display: ''});
+      expect(hintRef).toHaveStyle({transform: `translateX(${1000 - 4 - 32}px)`});
+    });
+
+    it('does not explain the faded end if zooming out shows the recorded position', () => {
+      const manager = makeManager();
+      manager.view.setTraceView({x: 500, width: 500});
+      manager.recomputeSpanToPXMatrix();
+
+      // Recorded at 300, inside the trace but left of the view
+      const {connectorRef, hintRef} = drawGhost([700, 50], 400, manager);
+
+      expect(connectorRef.dataset.fade).toBe('left');
+      expect(hintRef).toHaveStyle({display: 'none'});
+    });
+
+    it('hides the connector if a span shifted later was recorded past the right edge', () => {
+      // The span and where it was recorded are both later than the view
+      const {ghostRef, connectorRef} = drawGhost([1500, 50], 300);
+
+      expect(ghostRef).toHaveStyle({display: 'none'});
+      expect(connectorRef).toHaveStyle({display: 'none'});
+    });
+
+    it('hides the connector if a span shifted earlier was recorded past the left edge', () => {
+      // The span and where it was recorded are both earlier than the view
+      const {ghostRef, connectorRef} = drawGhost([-1500, 50], -300);
+
+      expect(ghostRef).toHaveStyle({display: 'none'});
+      expect(connectorRef).toHaveStyle({display: 'none'});
+    });
+
+    it('fades out the span end without an arrowhead if the span is out of view', () => {
+      const {ghostRef, connectorRef} = drawGhost([1500, 50], 1000);
+
+      expect(ghostRef).toHaveStyle({display: ''});
+      expect(connectorRef.dataset.direction).toBe('right');
+      // The arrowhead would sit next to the arrow that scrolls to the span
+      expect(connectorRef.dataset.fade).toBe('right');
+      expect(connectorRef.dataset.targetClipped).toBe('true');
+      expect(connectorRef).toHaveStyle({transform: 'translateX(550px)'});
+      expect(connectorRef).toHaveStyle({width: `${1000 - 4 - 550}px`});
+    });
+
+    it('ends the connector before the duration label of the span', () => {
+      const manager = makeManager();
+      const space: [number, number] = [800, 100];
+      const node = makeShiftedNode(manager);
+      manager.registerSpanBarTextRef(document.createElement('div'), '100.00ms', space, 0);
+
+      // The span is in the right half, so its duration label sits left of it
+      const [inside, textX] = manager.computeSpanTextPlacement(node, space, '100.00ms');
+      expect(inside).toBe(0);
+
+      const {connectorRef} = drawGhost(space, 700, manager);
+
+      expect(connectorRef).toHaveStyle({transform: 'translateX(200px)'});
+      expect(connectorRef).toHaveStyle({width: `${textX! - 4 - 200}px`});
+    });
+
+    it('ends the connector before a duration label registered after the ghost', () => {
+      const manager = makeManager();
+      const space: [number, number] = [800, 100];
+      const node = makeShiftedNode(manager);
+
+      // A row registers its ghost before its duration label
+      const {connectorRef} = drawGhost(space, 700, manager);
+      manager.registerSpanBarTextRef(document.createElement('div'), '100.00ms', space, 0);
+
+      const [, textX] = manager.computeSpanTextPlacement(node, space, '100.00ms');
+      expect(connectorRef).toHaveStyle({width: `${textX! - 4 - 200}px`});
+    });
+
+    it('keeps the ghost of the newly selected row when the previous row unregisters', () => {
+      const manager = makeManager();
+      const previous = drawGhost([400, 50], 300, manager);
+      const current = drawGhost([400, 50], 300, manager);
+
+      manager.unregisterClockDriftGhost(previous);
+
+      expect(manager.clock_drift_ghost).toBe(current);
+    });
+  });
+
   describe('isTimestampInsideCollapsedGap', () => {
     it('only treats timestamps inside collapsed gaps as hidden timeline intervals', () => {
       const manager = new VirtualizedViewManager(

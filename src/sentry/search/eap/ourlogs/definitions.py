@@ -9,10 +9,11 @@ from sentry.search.eap.ourlogs.attributes import (
     ourlog_custom_alias_to_column,
 )
 from sentry.search.eap.ourlogs.filter_aliases import OURLOG_FILTER_ALIAS_DEFINITIONS
+from sentry.search.eap.ourlogs.formulas import LOG_FORMULA_DEFINITIONS
 
 OURLOG_DEFINITIONS = ColumnDefinitions(
     aggregates=LOG_AGGREGATE_DEFINITIONS,
-    formulas={},
+    formulas=LOG_FORMULA_DEFINITIONS,
     columns=OURLOG_ATTRIBUTE_DEFINITIONS,
     contexts=OURLOG_VIRTUAL_CONTEXTS,
     trace_item_type=TraceItemType.TRACE_ITEM_TYPE_LOG,

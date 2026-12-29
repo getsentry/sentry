@@ -1,8 +1,9 @@
 import {act} from 'react';
-import {OrganizationFixture} from 'sentry-fixture/organization';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {ConfigStore} from 'sentry/stores/configStore';
 import {
   LLMContextProvider,
   useLLMContext,
@@ -17,8 +18,6 @@ function DummyWidget({title}: {title: string}) {
   return <div>{title}</div>;
 }
 const ContextWidget = registerLLMContext('widget', DummyWidget);
-
-const organization = OrganizationFixture({features: ['seer-xray']});
 
 function rect(overrides: Partial<DOMRect> = {}): DOMRect {
   return {
@@ -39,8 +38,10 @@ describe('SeerXRayOverlay', () => {
   // Captured so afterEach can put back the shared setup's stand-in instead of
   // leaking this stub to other spec files.
   const originalRangeGetBoundingClientRect = Range.prototype.getBoundingClientRect;
+  const originalUser = ConfigStore.get('user');
 
   beforeEach(() => {
+    ConfigStore.set('user', UserFixture({isStaff: true}));
     // jsdom does no real layout and doesn't even implement
     // Range#getBoundingClientRect (which the overlay uses to measure each
     // `display: contents` node anchor). Stub it so registered nodes aren't
@@ -59,6 +60,7 @@ describe('SeerXRayOverlay', () => {
     act(() => setXRayModeEnabled(false));
     jest.useRealTimers();
     Range.prototype.getBoundingClientRect = originalRangeGetBoundingClientRect;
+    act(() => ConfigStore.set('user', originalUser));
   });
 
   it('renders nothing when XRay mode is disabled', () => {
@@ -67,27 +69,44 @@ describe('SeerXRayOverlay', () => {
       <LLMContextProvider>
         <ContextWidget title="Error Rate" />
         <SeerXRayOverlay />
-      </LLMContextProvider>,
-      {organization}
+      </LLMContextProvider>
     );
 
     expect(screen.queryByText('widget')).not.toBeInTheDocument();
   });
 
-  it('stays off without the seer-xray feature, even if localStorage says enabled', () => {
+  it('stays off for non-staff users, even if localStorage says enabled', () => {
+    ConfigStore.set('user', UserFixture({isStaff: false}));
     setXRayModeEnabled(true);
-    const organizationWithoutFlag = OrganizationFixture({features: []});
     render(
       <LLMContextProvider>
         <ContextWidget title="Error Rate" />
         <SeerXRayOverlay />
-      </LLMContextProvider>,
-      {organization: organizationWithoutFlag}
+      </LLMContextProvider>
     );
 
-    // The cmd+k toggle is the only UI for turning this off, and it's hidden
-    // without the flag — so a stale localStorage value must not leave the
-    // overlay running with no way to disable it.
+    // The cmd+k toggle is the only UI for turning this off, and non-staff
+    // users can't see it, so a stale localStorage value must not leave the overlay
+    // running with no way to disable it.
+    expect(screen.queryByText('widget')).not.toBeInTheDocument();
+  });
+
+  it('stays off for non-staff Sentry employees', () => {
+    ConfigStore.set(
+      'user',
+      UserFixture({
+        isStaff: false,
+        emails: [{id: '1', email: 'employee@sentry.io', is_verified: true}],
+      })
+    );
+    setXRayModeEnabled(true);
+    render(
+      <LLMContextProvider>
+        <ContextWidget title="Error Rate" />
+        <SeerXRayOverlay />
+      </LLMContextProvider>
+    );
+
     expect(screen.queryByText('widget')).not.toBeInTheDocument();
   });
 
@@ -97,8 +116,7 @@ describe('SeerXRayOverlay', () => {
       <LLMContextProvider>
         <ContextWidget title="Error Rate" />
         <SeerXRayOverlay />
-      </LLMContextProvider>,
-      {organization}
+      </LLMContextProvider>
     );
 
     await waitFor(() => {
@@ -112,8 +130,7 @@ describe('SeerXRayOverlay', () => {
       <LLMContextProvider>
         <ContextWidget title="Error Rate" />
         <SeerXRayOverlay />
-      </LLMContextProvider>,
-      {organization}
+      </LLMContextProvider>
     );
 
     const label = await screen.findByText('widget');
@@ -130,8 +147,7 @@ describe('SeerXRayOverlay', () => {
       <LLMContextProvider>
         <ContextWidget title="Error Rate" />
         <SeerXRayOverlay />
-      </LLMContextProvider>,
-      {organization}
+      </LLMContextProvider>
     );
 
     const label = await screen.findByText('widget');
@@ -159,8 +175,7 @@ describe('SeerXRayOverlay', () => {
       <LLMContextProvider>
         <ContextWidget title="Error Rate" />
         <SeerXRayOverlay />
-      </LLMContextProvider>,
-      {organization}
+      </LLMContextProvider>
     );
     const flippedLabel = await screen.findByText('widget');
     const flippedClassName = flippedLabel.className;
@@ -174,8 +189,7 @@ describe('SeerXRayOverlay', () => {
       <LLMContextProvider>
         <ContextWidget title="Error Rate" />
         <SeerXRayOverlay />
-      </LLMContextProvider>,
-      {organization}
+      </LLMContextProvider>
     );
     const normalLabel = await screen.findByText('widget');
 
@@ -188,8 +202,7 @@ describe('SeerXRayOverlay', () => {
       <LLMContextProvider>
         <ContextWidget title="Error Rate" />
         <SeerXRayOverlay />
-      </LLMContextProvider>,
-      {organization}
+      </LLMContextProvider>
     );
 
     expect(screen.queryByText('widget')).not.toBeInTheDocument();

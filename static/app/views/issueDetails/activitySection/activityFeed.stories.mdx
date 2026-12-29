@@ -21,35 +21,37 @@ display content beneath its headline. Comments include editing and deletion cont
 
 export function ContentExample() {
   const user = useUser();
-  const [activities, setActivities] = useState([
-    {
-      id: 'note',
-      commentId: 'comment-1',
-      type: GroupActivityType.NOTE,
-      data: {text: 'I can reproduce this in the latest release.'},
-      dateCreated: '2026-10-01T12:05:00Z',
-      user,
-    },
-    {
-      id: 'reopened',
-      type: GroupActivityType.SET_UNRESOLVED,
-      data: {},
-      dateCreated: '2026-10-01T12:00:00Z',
-      user: null,
-    },
-    {
-      id: 'resolved',
-      type: GroupActivityType.SET_RESOLVED,
-      data: {},
-      dateCreated: '2026-10-01T11:00:00Z',
-      user: null,
-    },
-  ]);
-  const group = {
+  const [activities, setActivities] = useState(
+    /** @type {import('sentry/types/group').GroupActivity[]} */ ([
+      {
+        id: 'note',
+        commentId: 'comment-1',
+        type: GroupActivityType.NOTE,
+        data: {text: 'I can reproduce this in the latest release.'},
+        dateCreated: '2026-10-01T12:05:00Z',
+        user,
+      },
+      {
+        id: 'reopened',
+        type: GroupActivityType.SET_UNRESOLVED,
+        data: {},
+        dateCreated: '2026-10-01T12:00:00Z',
+        user: null,
+      },
+      {
+        id: 'resolved',
+        type: GroupActivityType.SET_RESOLVED,
+        data: {},
+        dateCreated: '2026-10-01T11:00:00Z',
+        user: null,
+      },
+    ])
+  );
+  const group = /** @type {import('sentry/types/group').Group} */ ({
     activity: activities,
     issueCategory: IssueCategory.ERROR,
     project: {id: '1', slug: 'example-project'},
-  };
+  });
   const items = buildActivityFeedItems({activities}).map(item =>
     item.activity.id === 'reopened'
       ? {

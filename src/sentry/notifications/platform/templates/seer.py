@@ -350,7 +350,9 @@ class SeerAgentWriteApprovalTemplate(NotificationTemplate[SeerAgentWriteApproval
 
 class SeerAutomationRunStarted(NotificationData):
     automation_name: str
+    automation_url: str
     runs_url: str
+    investigation_urls: list[str] = Field(default_factory=list)
     source: NotificationSource = NotificationSource.SEER_AUTOMATION_RUN_STARTED
 
 
@@ -360,15 +362,21 @@ class SeerAutomationRunStartedTemplate(NotificationTemplate[SeerAutomationRunSta
     example_data = SeerAutomationRunStarted(
         organization_id=1,
         automation_name="Latency investigation",
+        automation_url="https://example.sentry.io/seer/automations/1/",
         runs_url="https://example.sentry.io/seer/automations/1/runs/",
     )
     hide_from_debugger = True
 
     def render(self, data: SeerAutomationRunStarted) -> NotificationRenderedTemplate:
+        # With more than one investigation, the runs page lists them all.
+        if len(data.investigation_urls) == 1:
+            action = NotificationRenderedAction(
+                label="View investigation", link=data.investigation_urls[0]
+            )
+        else:
+            action = NotificationRenderedAction(label="View runs", link=data.runs_url)
         return NotificationRenderedTemplate(
-            subject=f"{data.automation_name} started a run",
-            body=[],
-            actions=[NotificationRenderedAction(label="View runs", link=data.runs_url)],
+            subject=f"{data.automation_name} started a run", body=[], actions=[action]
         )
 
 

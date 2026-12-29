@@ -9,7 +9,6 @@ from sentry.seer.agent.client_models import (
     SeerRunState,
 )
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
-    OUT_OF_CREDITS_EXTRA,
     OutOfCreditsMarker,
     PrIterationOutOfCredits,
     StrandedAction,
@@ -18,6 +17,7 @@ from sentry.seer.autofix.pr_iteration.out_of_credits import (
     pr_iteration_out_of_credits,
     take_out_of_credits,
 )
+from sentry.seer.autofix.pr_iteration.run_markers import OUT_OF_CREDITS_EXTRA
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.credits import SeerCreditDenialReason
 from sentry.testutils.cases import TestCase

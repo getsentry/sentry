@@ -33,8 +33,8 @@ PIPELINE_CLASSES = (IntegrationPipeline, IdentityPipeline)
 
 class PipelinePermission(OrganizationPermission):
     scope_map = {
-        "GET": ["org:read", "org:write", "org:admin", "org:integrations"],
-        "POST": ["org:write", "org:admin", "org:integrations"],
+        "GET": ["org:read", "org:write", "org:admin", "org:integrations", "integration:read"],
+        "POST": ["org:write", "org:admin", "org:integrations", "integration:write"],
     }
 
 

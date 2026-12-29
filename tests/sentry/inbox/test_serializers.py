@@ -17,7 +17,7 @@ from sentry.inbox.event_data import (
     NotebookMentionedDataResponse,
 )
 from sentry.inbox.issue import (
-    ISSUE_PR_READY_FOR_REVIEW,
+    ISSUE_USER_PR_READY_FOR_REVIEW,
     IssueAssignedData,
     IssueMentionedData,
     IssuePRReadyForReviewData,
@@ -34,7 +34,7 @@ from sentry.inbox.response_types import InboxItemEventResponse
 from sentry.inbox.serializers import InboxItemEventSerializer, InboxItemSerializer
 from sentry.inbox.types import SYSTEM_ACTOR, InboxActor
 from sentry.models.activity import ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.organization import Organization
 from sentry.notebooks.models import NotebookStatus
 from sentry.notifications.models.inboxitem import InboxItem
@@ -57,7 +57,7 @@ from sentry.utils.registry import NoRegistrationExistsError
         ("issue.user_assigned", {"activity_id": 789, "assignment_source": None}, "#activity-789"),
         ("issue.team_assigned", {"activity_id": 789, "assignment_source": None}, "#activity-789"),
         (
-            "issue.pr_ready_for_review",
+            "issue.user_pr_ready_for_review",
             {
                 "activity_id": 789,
                 "pr_urls": ["https://github.com/example/repo/pull/1"],
@@ -173,7 +173,9 @@ class InboxItemSerializerTest(TestCase):
     def test_bulk_summaries_and_unread_counts(self) -> None:
         first = self.create_group(project=self.project, data={"title": "First issue"})
         other_project = self.create_project()
-        second = self.create_group(project=other_project, data={"title": "Second issue"})
+        second = self.create_group(
+            project=other_project, data={"title": "Second issue"}, status=GroupStatus.RESOLVED
+        )
         older = before_now(minutes=5)
         item = self.create_inbox_item(subject_id=str(first.id), last_read_at=older)
         other = self.create_inbox_item(subject_id=str(second.id))
@@ -201,6 +203,7 @@ class InboxItemSerializerTest(TestCase):
             "title": "First issue",
             "metadata": {
                 "shortId": first.qualified_short_id,
+                "status": "unresolved",
                 "project": {"id": str(self.project.id), "slug": self.project.slug},
             },
         }
@@ -220,6 +223,7 @@ class InboxItemSerializerTest(TestCase):
             "title": "Second issue",
             "metadata": {
                 "shortId": second.qualified_short_id,
+                "status": "resolved",
                 "project": {"id": str(other_project.id), "slug": other_project.slug},
             },
         }
@@ -439,7 +443,7 @@ class InboxItemEventSerializerTest(TestCase):
         second = self.create_inbox_item_event(
             inbox_item=item,
             actor=actor,
-            type="issue.pr_ready_for_review",
+            type="issue.user_pr_ready_for_review",
             data={"activity_id": 34, "pr_urls": ["https://example.com/pr/1"], "seer_run_id": 12},
         )
         system = self.create_inbox_item_event(
@@ -595,7 +599,9 @@ def test_issue_mention_summary(event_type: str, expected_summary: str) -> None:
 )
 def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) -> None:
     data = IssuePRReadyForReviewData(activity_id=1, pr_urls=pr_urls, seer_run_id=2)
-    assert ISSUE_PR_READY_FOR_REVIEW.get_summary(data=data, actor_name=None) == expected_summary
+    assert (
+        ISSUE_USER_PR_READY_FOR_REVIEW.get_summary(data=data, actor_name=None) == expected_summary
+    )
 
 
 @pytest.mark.parametrize(
@@ -622,7 +628,7 @@ def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) 
             {"commentId": "123"},
         ),
         (
-            "issue.pr_ready_for_review",
+            "issue.team_pr_ready_for_review",
             {"activity_id": 123, "seer_run_id": 456, "pr_urls": ["https://example.com/pr/1"]},
             {"activityId": "123", "seerRunId": "456", "prUrls": ["https://example.com/pr/1"]},
         ),

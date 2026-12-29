@@ -214,34 +214,6 @@ def test_replica_write_records_error_and_reraises(mock_metrics: Mock) -> None:
 @django_db_all(transaction=True)
 @all_silo_test(cells=create_test_cells("us"))
 @patch("sentry.hybridcloud.services.replica.impl.metrics")
-def test_project_key_mapping_write_is_recorded(mock_metrics: Mock) -> None:
-    from sentry.hybridcloud.services.project_key_mapping import RpcProjectKeyMapping
-    from sentry.hybridcloud.services.replica import control_replica_service
-
-    with assume_test_silo_mode(SiloMode.CONTROL):
-        expected_silo = SiloMode.get_current_mode().value.lower()
-        assert control_replica_service.upsert_project_key_mapping(
-            project_key=RpcProjectKeyMapping(id=1, public_key="samekey", cell_name="us")
-        )
-        assert control_replica_service.upsert_project_key_mapping(
-            project_key=RpcProjectKeyMapping(id=1, public_key="samekey", cell_name="us")
-        )
-        # public_key is unique, so a different project key with the same public_key conflicts.
-        assert not control_replica_service.upsert_project_key_mapping(
-            project_key=RpcProjectKeyMapping(id=2, public_key="samekey", cell_name="us")
-        )
-
-    tags = {"silo": expected_silo, "category": "PROJECT_KEY_UPDATE"}
-    assert mock_metrics.incr.mock_calls == [
-        call("hybridcloud.replication.write", tags={**tags, "outcome": "created"}),
-        call("hybridcloud.replication.write", tags={**tags, "outcome": "updated"}),
-        call("hybridcloud.replication.write", tags={**tags, "outcome": "conflict"}),
-    ]
-
-
-@django_db_all(transaction=True)
-@all_silo_test(cells=create_test_cells("us"))
-@patch("sentry.hybridcloud.services.replica.impl.metrics")
 def test_organization_avatar_replica_write_is_recorded(mock_metrics: Mock) -> None:
     from sentry.hybridcloud.services.replica import control_replica_service
 

@@ -157,7 +157,6 @@ class GroupNotesDetailsTest(APITestCase):
         assert Activity.objects.filter(id=self.activity.id).exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_no_comments_to_edit_or_delete(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization,

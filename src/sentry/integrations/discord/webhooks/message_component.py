@@ -8,6 +8,7 @@ from rest_framework.response import Response
 
 from sentry import analytics
 from sentry.api.helpers.group_index.update import update_groups
+from sentry.auth.access import from_user
 from sentry.integrations.discord.analytics import DiscordIntegrationAssign, DiscordIntegrationStatus
 from sentry.integrations.discord.message_builder.base.base import DiscordMessageBuilder
 from sentry.integrations.discord.message_builder.base.component import (
@@ -28,7 +29,7 @@ from sentry.integrations.messaging.metrics import (
 )
 from sentry.issues.action_log import ActionSource, GroupActionActor, action_context_scope
 from sentry.models.activity import ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphistory import STATUS_TO_STRING_LOOKUP, GroupHistoryStatus
 from sentry.types.group import SUBSTATUS_TO_STR, GroupSubStatus
 from sentry.users.services.user.model import RpcUser
@@ -37,6 +38,7 @@ from ..utils import logger
 
 NO_IDENTITY = "You need to link your Discord account to your Sentry account to do that. You can do this with `/link`."
 NOT_IN_ORG = "You must be a member of the org this issue belongs to in order to act on it."
+NO_PROJECT_ACCESS = "You do not have access to this project."
 ASSIGNEE_UPDATED = "Assignee has been updated."
 RESOLVE_DIALOG_OPTIONS = [
     DiscordSelectMenuOption("Immediately", "immediately"),
@@ -46,6 +48,9 @@ RESOLVE_DIALOG_OPTIONS = [
 RESOLVED = "The issue has been resolved."
 RESOLVED_IN_NEXT_RELEASE = "The issue will be resolved in the next release."
 RESOLVED_IN_CURRENT_RELEASE = "The issue will be resolved in the current release."
+NOT_MANUALLY_RESOLVABLE = (
+    "You can't do that, because this issue's monitor decides when it resolves and reopens."
+)
 UNRESOLVED = "The issue has been unresolved."
 MARKED_ONGOING = "The issue has been marked as ongoing."
 ARCHIVE_UNTIL_ESCALATES = "The issue will be archived until it escalates."
@@ -92,6 +97,15 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
                 extra={"org_slug": self.group.organization.slug, **logging_data},
             )
             return self.send_message(NOT_IN_ORG)
+
+        if not from_user(self.user, self.group.organization).has_any_project_scope(
+            self.group.project, ("event:write", "event:admin")
+        ):
+            logger.warning(
+                "discord.interaction.component.no_project_access",
+                extra={"org_slug": self.group.organization.slug, **logging_data},
+            )
+            return self.send_message(NO_PROJECT_ACCESS)
 
         def record_event(interaction_type: MessagingInteractionType) -> MessagingInteractionEvent:
             return MessagingInteractionEvent(
@@ -190,6 +204,9 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(message, update=True)
 
     def resolve_dialog(self) -> Response:
+        if self.group and not self.group.issue_type.enable_user_resolution:
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         resolve_selector = DiscordSelectMenu(
             custom_id=f"{CustomIds.RESOLVE}:{self.group_id}",
             placeholder="Select the resolution target",
@@ -202,6 +219,9 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(message)
 
     def resolve(self) -> Response:
+        if self.group and not self.group.issue_type.enable_user_resolution:
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         status: dict[str, object] = {
             "status": STATUS_TO_STRING_LOOKUP[GroupHistoryStatus.RESOLVED],
         }
@@ -222,6 +242,13 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(message, update=self.request.is_select_component())
 
     def unresolve(self, from_mark_ongoing: bool = False) -> Response:
+        if (
+            self.group
+            and self.group.status == GroupStatus.RESOLVED
+            and not self.group.issue_type.enable_user_resolution
+        ):
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         self.update_group(
             {
                 "status": STATUS_TO_STRING_LOOKUP[GroupHistoryStatus.UNRESOLVED],
@@ -234,6 +261,13 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(UNRESOLVED)
 
     def archive(self) -> Response:
+        if (
+            self.group
+            and self.group.status == GroupStatus.RESOLVED
+            and not self.group.issue_type.enable_user_resolution
+        ):
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         self.update_group(
             {
                 "status": STATUS_TO_STRING_LOOKUP[GroupHistoryStatus.IGNORED],

@@ -1,7 +1,6 @@
-import omit from 'lodash/omit';
-
 import type {SessionApiResponse} from 'sentry/types/organization';
 import type {TableData} from 'sentry/utils/discover/discoverQuery';
+import {omit} from 'sentry/utils/object/omit';
 import type {DatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
 import type {WidgetQuery} from 'sentry/views/dashboards/types';
 import {transformSessionsResponseToSeries} from 'sentry/views/dashboards/utils/transformSessionsResponseToSeries';
@@ -40,8 +39,8 @@ export function transformSessionsResponseToTable(
 
   const singleRow = rows[0];
   const meta = {
-    ...changeObjectValuesToTypes(omit(singleRow, 'id')),
-    fields: changeObjectValuesToTypes(omit(singleRow, 'id')),
+    ...changeObjectValuesToTypes(omit(singleRow, ['id'])),
+    fields: changeObjectValuesToTypes(omit(singleRow, ['id'])),
   };
   return {meta, data: rows};
 }

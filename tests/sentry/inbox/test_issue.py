@@ -18,7 +18,7 @@ from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_typ
 from sentry.inbox.types import InboxActor
 from sentry.issues.comments import create_comment, update_comment
 from sentry.models.activity import Activity, ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus
 from sentry.models.groupowner import GroupOwnerType
@@ -46,7 +46,9 @@ class IssueItemTypeTest(TestCase):
 
     def test_subjects(self) -> None:
         project = self.create_project(slug="test-project")
-        first = self.create_group(project=project, short_id=1, data={"title": "First issue"})
+        first = self.create_group(
+            project=project, short_id=1, data={"title": "First issue"}, status=GroupStatus.IGNORED
+        )
         other = self.create_group(
             project=self.create_project(organization=self.create_organization()),
             data={"title": "Other organization"},
@@ -66,6 +68,7 @@ class IssueItemTypeTest(TestCase):
                 id=first.id,
                 title="First issue",
                 short_id="TEST-PROJECT-1",
+                status="ignored",
                 project_id=project.id,
                 project_slug="test-project",
             ),
@@ -73,14 +76,23 @@ class IssueItemTypeTest(TestCase):
 
     def test_subject_serialize(self) -> None:
         subject = IssueSubject(
-            id=1, title="First issue", short_id="WEB-1", project_id=2, project_slug="web"
+            id=1,
+            title="First issue",
+            short_id="WEB-1",
+            status="resolved",
+            project_id=2,
+            project_slug="web",
         )
 
         assert subject.serialize() == {
             "id": "1",
             "type": "issue",
             "title": "First issue",
-            "metadata": {"shortId": "WEB-1", "project": {"id": "2", "slug": "web"}},
+            "metadata": {
+                "shortId": "WEB-1",
+                "status": "resolved",
+                "project": {"id": "2", "slug": "web"},
+            },
         }
 
     def test_url(self) -> None:
@@ -148,7 +160,8 @@ class IssueItemTypeTest(TestCase):
         ("issue.team_assigned", IssueAssignedData),
         ("issue.user_mentioned", IssueMentionedData),
         ("issue.team_mentioned", IssueMentionedData),
-        ("issue.pr_ready_for_review", IssuePRReadyForReviewData),
+        ("issue.user_pr_ready_for_review", IssuePRReadyForReviewData),
+        ("issue.team_pr_ready_for_review", IssuePRReadyForReviewData),
     ],
 )
 def test_event_types(event_type: str, data_class: type[InboxEventData]) -> None:
@@ -413,7 +426,7 @@ class IssueProducerRecordingTest(TestCase):
 
         event = InboxItemEvent.objects.get()
         assert event.inbox_item.user_id == self.user.id
-        assert event.type == "issue.pr_ready_for_review"
+        assert event.type == "issue.user_pr_ready_for_review"
         assert event.data == {
             "activity_id": Activity.objects.get(
                 group=self.group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
@@ -451,8 +464,33 @@ class IssueProducerRecordingTest(TestCase):
             "https://github.com/example/repo/pull/1",
             "https://github.com/example/repo/pull/2",
         ]
-        events = InboxItemEvent.objects.values_list("inbox_item__user_id", "data__pr_urls")
-        assert sorted(events) == sorted([(self.user.id, pr_urls), (teammate.id, pr_urls)])
+        events = InboxItemEvent.objects.values_list("inbox_item__user_id", "type", "data__pr_urls")
+        assert sorted(events) == sorted(
+            [
+                (self.user.id, "issue.user_pr_ready_for_review", pr_urls),
+                (teammate.id, "issue.team_pr_ready_for_review", pr_urls),
+            ]
+        )
+
+    def test_pr_ready_for_team_assignee(self) -> None:
+        GroupAssignee.objects.assign(self.group, self.team)
+        with self.options({"issues.record-seer-actions-as-activities": True}):
+            record_seer_activity(
+                group=self.group,
+                event_type=SentryAppEventType.SEER_PR_READY_FOR_REVIEW,
+                event_payload={
+                    "run_id": 123,
+                    "pull_requests": [
+                        {"pull_request": {"pr_url": "https://github.com/example/repo/pull/1"}}
+                    ],
+                },
+            )
+
+        assert set(
+            InboxItemEvent.objects.filter(inbox_item__user_id=self.user.id).values_list(
+                "type", flat=True
+            )
+        ) == {"issue.team_assigned", "issue.team_pr_ready_for_review"}
 
     def test_pr_ready_records_each_run(self) -> None:
         self.create_group_owner(
@@ -584,7 +622,7 @@ class IssueProducerRecordingTest(TestCase):
         self.create_member(organization=self.organization, user=mentioned)
 
         with patch(
-            "sentry.inbox.types.InboxItemEvent.objects.get_or_create",
+            "sentry.inbox.types.InboxItemEvent.objects.bulk_create",
             side_effect=IntegrityError("write failed"),
         ):
             note = create_comment(

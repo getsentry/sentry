@@ -1,5 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
+import {IconAttachment} from '@sentry/icons/attachment';
 
 import {Tag} from '@sentry/scraps/badge';
 import {InfoText} from '@sentry/scraps/info';
@@ -8,7 +9,6 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t, tct} from 'sentry/locale';
-import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {
   formatExtractedValue,
   getExtractedValueLabels,
@@ -22,6 +22,8 @@ import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/trace
 
 import {
   ConfidenceBadge,
+  ExtractedList,
+  ExtractedValue,
   RawValue,
   TruncatedTag,
   UnrecognizedTag,
@@ -81,6 +83,17 @@ export function ExtractionSource({
   );
 }
 
+export function ExtractionAttachedFiles({label}: {label: string}) {
+  return (
+    <Flex align="center" gap="sm" background="secondary" radius="md" padding="md">
+      <IconAttachment size="sm" variant="muted" />
+      <Text size="sm" variant="muted">
+        {label}
+      </Text>
+    </Flex>
+  );
+}
+
 const Highlight = styled('mark')`
   color: inherit;
   background: ${p => p.theme.tokens.background.transparent.accent.muted};
@@ -101,15 +114,17 @@ const Highlight = styled('mark')`
  */
 export function ExtractionResults({
   rows,
+  source,
   activeKeys,
   onHoverKeys,
-}: HoverLinkProps & {rows: ExtractionRow[]}) {
+}: HoverLinkProps & {rows: ExtractionRow[]; source?: string}) {
   return (
     <Stack gap="md">
       {rows.map(row => (
         <ResultCard
           key={row.key}
           row={row}
+          source={source}
           isActive={activeKeys?.includes(row.key) ?? false}
           onHoverKeys={onHoverKeys}
         />
@@ -120,12 +135,14 @@ export function ExtractionResults({
 
 function ResultCard({
   row,
+  source,
   isActive,
   onHoverKeys,
 }: {
   isActive: boolean;
   row: ExtractionRow;
   onHoverKeys?: (keys: string[] | null) => void;
+  source?: string;
 }) {
   const {key, field, answer} = row;
   const validField = field?.kind === 'field' ? field : undefined;
@@ -162,7 +179,7 @@ function ResultCard({
                 </InfoText>
               </Container>
             ) : null}
-            {isInferredAnswer(answer) ? <InferredTag /> : null}
+            {isInferredAnswer(answer, source) ? <InferredTag /> : null}
           </Flex>
           <Flex flex="0 1 auto" minWidth="0" justify="end" align="center" gap="sm">
             <AnswerValue answer={answer} />
@@ -174,6 +191,7 @@ function ResultCard({
             {validField.instructions}
           </Text>
         ) : null}
+        {answer?.kind === 'answer' ? <ExtractedList value={answer.value} /> : null}
         <SourceWording answer={answer} />
         {field?.kind === 'invalid' ? <RawValue value={field.value} /> : null}
         {answer?.kind === 'invalid' ? <RawValue value={answer.value} /> : null}
@@ -213,32 +231,6 @@ function InferredTag() {
   );
 }
 
-function NotInSource({nullProbability}: {nullProbability: number | undefined}) {
-  if (nullProbability === undefined) {
-    return (
-      <Text size="sm" variant="muted">
-        {t('Not in source')}
-      </Text>
-    );
-  }
-  return (
-    <InfoText
-      title={t(
-        "%s confidence reported by the model that the source doesn't contain this field",
-        formatPercentage(nullProbability, 0)
-      )}
-      size="sm"
-      variant="muted"
-    >
-      {t('Not in source')}
-    </InfoText>
-  );
-}
-
-/**
- * The extracted value, with list items as tags that wrap within the value's
- * side of the card.
- */
 function AnswerValue({answer}: {answer: ExtractionAnswer | undefined}) {
   if (!answer) {
     return (
@@ -250,26 +242,7 @@ function AnswerValue({answer}: {answer: ExtractionAnswer | undefined}) {
   if (answer.kind === 'invalid') {
     return <UnrecognizedTag />;
   }
-  if (!hasValue(answer)) {
-    return <NotInSource nullProbability={answer.nullProbability} />;
-  }
-  if (Array.isArray(answer.value)) {
-    return (
-      <Flex wrap="wrap" justify="end" gap="xs" minWidth="0">
-        {answer.value.map((item, index) => (
-          <TruncatedTag key={index}>{formatExtractedValue(item)}</TruncatedTag>
-        ))}
-      </Flex>
-    );
-  }
-  const label = formatExtractedValue(answer.value);
-  return (
-    <Container flex="0 1 auto" minWidth="0">
-      <InfoText title={label} mode="overflowOnly" bold>
-        {label}
-      </InfoText>
-    </Container>
-  );
+  return <ExtractedValue value={answer.value} nullProbability={answer.nullProbability} />;
 }
 
 /**

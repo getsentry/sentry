@@ -1,5 +1,6 @@
 import {useCallback} from 'react';
-import styled from '@emotion/styled';
+
+import {Container} from '@sentry/scraps/layout';
 
 import type {SearchQueryBuilderProps} from 'sentry/components/searchQueryBuilder';
 import {t} from 'sentry/locale';
@@ -14,7 +15,7 @@ interface Props {
   portalTarget?: HTMLElement | null;
 }
 
-function IssuesSearchBar({onClose, widgetQuery, portalTarget}: Props) {
+export function IssuesSearchBar({onClose, widgetQuery, portalTarget}: Props) {
   const organization = useOrganization();
   const onChange = useCallback<NonNullable<SearchQueryBuilderProps['onChange']>>(
     (query, state) => {
@@ -24,19 +25,18 @@ function IssuesSearchBar({onClose, widgetQuery, portalTarget}: Props) {
   );
 
   return (
-    <StyledIssueListSearchQueryBuilder
-      searchSource="widget_builder"
-      organization={organization}
-      initialQuery={widgetQuery.conditions || ''}
-      onChange={onChange}
-      placeholder={t('Search for issues, status, assigned, and more')}
-      portalTarget={portalTarget}
-    />
+    <Container flexGrow={1}>
+      {props => (
+        <IssueListSearchBar
+          {...props}
+          searchSource="widget_builder"
+          organization={organization}
+          initialQuery={widgetQuery.conditions || ''}
+          onChange={onChange}
+          placeholder={t('Search for issues, status, assigned, and more')}
+          portalTarget={portalTarget}
+        />
+      )}
+    </Container>
   );
 }
-
-export {IssuesSearchBar};
-
-const StyledIssueListSearchQueryBuilder = styled(IssueListSearchBar)`
-  flex-grow: 1;
-`;

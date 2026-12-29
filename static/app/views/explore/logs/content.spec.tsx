@@ -186,7 +186,11 @@ describe('LogsPage', () => {
     jest
       .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
       .mockImplementation(() => {
-        return {project: onboardingProject, isProjectActive: true};
+        return {
+          project: onboardingProject,
+          isProjectActive: true,
+          isProjectUnavailable: false,
+        };
       });
 
     onboardingSetupPageFilters();

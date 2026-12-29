@@ -37,8 +37,59 @@ from sentry.shared_integrations.exceptions import (
     IntegrationError,
 )
 from sentry.testutils.cases import APITestCase, IntegrationTestCase, TestCase
+from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.testutils.silo import control_silo_test
+from sentry.users.models.identity import Identity
 from sentry.utils import json
+
+
+@django_db_all
+@responses.activate
+@pytest.mark.parametrize(
+    "token_response",
+    [
+        {"guild": {"id": "12345"}},
+        {"access_token": "token"},
+        {"access_token": "token", "guild": None},
+        {"access_token": "token", "guild": {}},
+        {"access_token": "token", "guild": {"id": 12345}},
+        {"access_token": "token", "guild": {"id": ""}},
+    ],
+)
+def test_rejects_invalid_authorization_response(token_response: dict[str, object]) -> None:
+    responses.add(responses.POST, f"{DISCORD_BASE_URL}/oauth2/token", json=token_response)
+
+    with pytest.raises(IntegrationError, match="Failed to verify Discord authorization"):
+        DiscordIntegrationProvider().build_integration({"guild_id": "12345", "code": "auth-code"})
+
+
+@django_db_all
+@responses.activate
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (404, "User does not have permissions"),
+        (403, "Failed to verify Discord server membership"),
+        (429, "Failed to verify Discord server membership"),
+        (500, "Failed to verify Discord server membership"),
+    ],
+)
+def test_rejects_failed_membership_check(status: int, message: str) -> None:
+    responses.add(
+        responses.POST,
+        f"{DISCORD_BASE_URL}/oauth2/token",
+        json={"access_token": "token", "guild": {"id": "12345"}},
+    )
+    responses.add(responses.GET, f"{DISCORD_BASE_URL}/users/@me", json={"id": "user_1234"})
+    responses.add(
+        responses.GET,
+        f"{DISCORD_BASE_URL}/users/@me/guilds/12345/member",
+        status=status,
+        json={"message": "Error"},
+    )
+
+    with pytest.raises(IntegrationError, match=message):
+        DiscordIntegrationProvider().build_integration({"guild_id": "12345", "code": "auth-code"})
 
 
 @override_settings(
@@ -76,9 +127,7 @@ class DiscordIntegrationTest(IntegrationTestCase):
         responses.add(
             responses.POST,
             url=self.token_url,
-            json={
-                "access_token": "access_token",
-            },
+            json={"access_token": "access_token", "guild": {"id": self.guild_id}},
         )
         responses.add(
             responses.GET, url=f"{DiscordClient.base_url}/users/@me", json={"id": "user_1234"}
@@ -92,33 +141,21 @@ class DiscordIntegrationTest(IntegrationTestCase):
 
         result = provider.build_integration({"guild_id": self.guild_id, "code": self.user_id})
         assert result["name"] == self.guild_name
+        assert result["user_identity"]["external_id"] == "user_1234"
 
-    @responses.activate
     def test_build_integration_no_code_in_state(self) -> None:
-        provider = self.provider()
-        responses.add(
-            responses.GET,
-            url=f"{DiscordClient.base_url}{GUILD_URL.format(guild_id=self.guild_id)}",
-            match=[header_matcher({"Authorization": f"Bot {self.bot_token}"})],
-            json={
-                "id": self.guild_id,
-                "name": self.guild_name,
-            },
-        )
-        with pytest.raises(IntegrationError):
-            provider.build_integration({"guild_id": "guild_id", "code": ""})
+        with pytest.raises(IntegrationError, match="Missing code from state"):
+            self.provider().build_integration({"guild_id": self.guild_id})
 
     @responses.activate
     def test_get_guild_name_failure(self) -> None:
         provider = self.provider()
 
-        (responses.add(responses.GET, f"{DISCORD_BASE_URL}/guilds/guild_name", status=500),)
+        responses.add(responses.GET, f"{DISCORD_BASE_URL}/guilds/{self.guild_id}", status=500)
         responses.add(
             responses.POST,
             url=self.token_url,
-            json={
-                "access_token": "access_token",
-            },
+            json={"access_token": "access_token", "guild": {"id": self.guild_id}},
         )
         responses.add(
             responses.GET, url=f"{DiscordClient.base_url}/users/@me", json={"id": self.user_id}
@@ -133,84 +170,19 @@ class DiscordIntegrationTest(IntegrationTestCase):
         assert result["name"] == self.guild_id
 
     @responses.activate
-    def test_get_user_insufficient_permission(self) -> None:
-        provider = self.provider()
-
-        responses.add(
-            responses.GET,
-            url=f"{DiscordClient.base_url}{GUILD_URL.format(guild_id=self.guild_id)}",
-            match=[header_matcher({"Authorization": f"Bot {self.bot_token}"})],
-            json={
-                "id": self.guild_id,
-                "name": self.guild_name,
-            },
-        )
-        responses.add(
-            responses.POST,
-            url=self.token_url,
-            json={
-                "access_token": "access_token",
-            },
-        )
-        responses.add(
-            responses.GET, url=f"{DiscordClient.base_url}/users/@me", json={"id": self.user_id}
-        )
-        responses.add(
-            responses.GET,
-            url=f"{DiscordClient.base_url}/users/@me/guilds/{self.guild_id}/member",
-            json={"code": 10004, "message": "Unknown guild"},
-            status=404,
-        )
-
-        with pytest.raises(IntegrationError):
-            provider.build_integration({"guild_id": self.guild_id, "code": self.user_id})
-
-    @responses.activate
-    def test_get_discord_user_id(self) -> None:
-        provider = self.provider()
-
-        responses.add(
-            responses.POST,
-            url=self.token_url,
-            json={
-                "access_token": "access_token",
-            },
-        )
-        responses.add(
-            responses.GET, url=f"{DiscordClient.base_url}/users/@me", json={"id": self.user_id}
-        )
-
-        result = provider._get_discord_user_id("auth_code", "1")
-
-        assert result == self.user_id
-
-    @responses.activate
-    def test_get_discord_user_id_oauth_failure(self) -> None:
+    def test_build_integration_oauth_failure(self) -> None:
         provider = self.provider()
         responses.add(responses.POST, url=self.token_url, status=500)
         with pytest.raises(IntegrationError):
-            provider._get_discord_user_id("auth_code", "1")
+            provider.build_integration({"guild_id": self.guild_id, "code": "auth_code"})
 
     @responses.activate
-    def test_get_discord_user_id_oauth_no_token(self) -> None:
+    def test_build_integration_user_id_request_fail(self) -> None:
         provider = self.provider()
         responses.add(
             responses.POST,
             url=self.token_url,
-            json={},
-        )
-        with pytest.raises(IntegrationError):
-            provider._get_discord_user_id("auth_code", "1")
-
-    @responses.activate
-    def test_get_discord_user_id_request_fail(self) -> None:
-        provider = self.provider()
-        responses.add(
-            responses.POST,
-            url=self.token_url,
-            json={
-                "access_token": "access_token",
-            },
+            json={"access_token": "access_token", "guild": {"id": self.guild_id}},
         )
         responses.add(
             responses.GET,
@@ -218,7 +190,7 @@ class DiscordIntegrationTest(IntegrationTestCase):
             status=401,
         )
         with pytest.raises(IntegrationError):
-            provider._get_discord_user_id("auth_code", "1")
+            provider.build_integration({"guild_id": self.guild_id, "code": "auth_code"})
 
     @responses.activate
     @mock.patch("sentry.integrations.discord.client.DiscordClient.set_application_command")
@@ -420,9 +392,7 @@ class DiscordApiPipelineTest(APITestCase):
         resp = self._advance_step({"code": "auth-code", "state": pipeline_signature})
         assert resp.status_code == 400
 
-    @responses.activate
-    @mock.patch("sentry.integrations.discord.client.DiscordClient.set_application_command")
-    def test_full_pipeline_flow(self, mock_set_application_command: mock.MagicMock) -> None:
+    def _mock_discord_install(self, authorized_guild_id: str) -> None:
         responses.add(
             responses.GET,
             url=f"{DiscordClient.base_url}{GUILD_URL.format(guild_id=self.guild_id)}",
@@ -438,7 +408,7 @@ class DiscordApiPipelineTest(APITestCase):
         responses.add(
             responses.POST,
             url=f"{DISCORD_BASE_URL}/oauth2/token",
-            json={"access_token": "access_token"},
+            json={"access_token": "access_token", "guild": {"id": authorized_guild_id}},
         )
         responses.add(
             responses.GET,
@@ -451,6 +421,45 @@ class DiscordApiPipelineTest(APITestCase):
             json={},
         )
 
+    def _assert_mismatched_guild_rejected(self, state: str) -> None:
+        integration, existing_link = self.create_provider_integration_for(
+            self.create_organization(),
+            None,
+            provider="discord",
+            external_id=self.guild_id,
+            name=self.guild_name,
+        )
+        self._mock_discord_install("9876543210")
+        resp = self._advance_step(
+            {"code": "discord-auth-code", "state": state, "guildId": self.guild_id}
+        )
+
+        assert resp.status_code == 400
+        assert resp.data["data"]["detail"] == "Discord authorized a different server."
+        assert len(responses.calls) == 1
+        assert OrganizationIntegration.objects.get(integration=integration) == existing_link
+        assert not Identity.objects.filter(user_id=self.user.id).exists()
+
+    @responses.activate
+    def test_rejects_mismatched_guild(self) -> None:
+        resp = self._initialize_pipeline()
+        self._assert_mismatched_guild_rejected(self._get_pipeline_signature(resp))
+
+    @responses.activate
+    def test_app_directory_rejects_mismatched_guild(self) -> None:
+        resp = self._initialize_pipeline(
+            initial_data={
+                "code": "discord-auth-code",
+                "guildId": self.guild_id,
+                "useConfigure": "1",
+            }
+        )
+        self._assert_mismatched_guild_rejected(resp.data["data"]["state"])
+
+    @responses.activate
+    @mock.patch("sentry.integrations.discord.client.DiscordClient.set_application_command")
+    def test_full_pipeline_flow(self, mock_set_application_command: mock.MagicMock) -> None:
+        self._mock_discord_install(self.guild_id)
         resp = self._initialize_pipeline()
         assert resp.data["step"] == "oauth_login"
         pipeline_signature = self._get_pipeline_signature(resp)
@@ -476,6 +485,28 @@ class DiscordApiPipelineTest(APITestCase):
         ).exists()
 
     @responses.activate
+    def test_authorized_guild_can_be_shared_by_organizations(self) -> None:
+        integration, existing_link = self.create_provider_integration_for(
+            self.create_organization(),
+            None,
+            provider="discord",
+            external_id=self.guild_id,
+            name=self.guild_name,
+        )
+        self._mock_discord_install(self.guild_id)
+        state = self._get_pipeline_signature(self._initialize_pipeline())
+        resp = self._advance_step(
+            {"code": "discord-auth-code", "state": state, "guildId": self.guild_id}
+        )
+
+        assert resp.data["status"] == "complete"
+        assert set(
+            OrganizationIntegration.objects.filter(integration=integration).values_list(
+                "organization_id", flat=True
+            )
+        ) == {existing_link.organization_id, self.organization.id}
+
+    @responses.activate
     def test_app_directory_initialize_returns_auto_advance_data(self) -> None:
         resp = self._initialize_pipeline(
             initial_data={
@@ -496,34 +527,7 @@ class DiscordApiPipelineTest(APITestCase):
     @responses.activate
     @mock.patch("sentry.integrations.discord.client.DiscordClient.set_application_command")
     def test_app_directory_full_flow(self, mock_set_application_command: mock.MagicMock) -> None:
-        responses.add(
-            responses.GET,
-            url=f"{DiscordClient.base_url}{GUILD_URL.format(guild_id=self.guild_id)}",
-            match=[header_matcher({"Authorization": f"Bot {self.bot_token}"})],
-            json={"id": self.guild_id, "name": self.guild_name},
-        )
-        responses.add(
-            responses.GET,
-            url=f"{DiscordClient.base_url}{APPLICATION_COMMANDS_URL.format(application_id=self.application_id)}",
-            match=[header_matcher({"Authorization": f"Bot {self.bot_token}"})],
-            json=COMMANDS,
-        )
-        responses.add(
-            responses.POST,
-            url=f"{DISCORD_BASE_URL}/oauth2/token",
-            json={"access_token": "access_token"},
-        )
-        responses.add(
-            responses.GET,
-            url=f"{DiscordClient.base_url}/users/@me",
-            json={"id": "user_1234"},
-        )
-        responses.add(
-            responses.GET,
-            url=f"{DiscordClient.base_url}/users/@me/guilds/{self.guild_id}/member",
-            json={},
-        )
-
+        self._mock_discord_install(self.guild_id)
         resp = self._initialize_pipeline(
             initial_data={
                 "code": "discord-auth-code",

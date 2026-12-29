@@ -1,6 +1,6 @@
 import {DiffFileType, DiffLineType} from 'sentry/components/events/autofix/types';
 
-import {parseFilePatch} from './filePatch';
+import {parseFilePatch, parseRepositoryFilePatch} from './filePatch';
 
 describe('parseFilePatch', () => {
   it('parses a modified patch into hunks with line numbers', () => {
@@ -126,5 +126,33 @@ describe('parseFilePatch', () => {
     });
 
     expect(result.hunks[0]!.lines.map(line => line.value)).toEqual(['a', 'b']);
+  });
+
+  it('counts the changed lines when the provider gives no totals', () => {
+    const result = parseFilePatch({
+      path: 'f',
+      patch: ['@@ -1 +1,2 @@', '-a', '+b', '+c', '@@ -9 +10 @@', '-d', '+e'].join('\n'),
+      changeType: 'MODIFIED',
+    });
+
+    expect(result).toMatchObject({added: 3, removed: 2});
+  });
+});
+
+describe('parseRepositoryFilePatch', () => {
+  it.each([
+    ['added', DiffFileType.ADDED],
+    ['removed', DiffFileType.DELETED],
+    ['renamed', DiffFileType.MODIFIED],
+    ['unknown', DiffFileType.MODIFIED],
+  ])('reads a file with the status "%s"', (status, type) => {
+    const result = parseRepositoryFilePatch({
+      path: 'f',
+      patch: '@@ -1 +1,2 @@\n-a\n+b\n+c',
+      previousPath: null,
+      status,
+    });
+
+    expect(result).toMatchObject({path: 'f', type, added: 2, removed: 1});
   });
 });

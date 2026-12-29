@@ -4,7 +4,6 @@ import type {LinkProps} from '@sentry/scraps/link';
 
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import type {EventView} from 'sentry/utils/discover/eventView';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {getExploreUrl} from 'sentry/views/explore/utils';
@@ -39,7 +38,6 @@ export function useTraceExploreTarget({
   replayId,
 }: UseTraceExploreTargetProps): TraceExploreTarget | null {
   const organization = useOrganization();
-  const location = useLocation();
 
   return useMemo(() => {
     if (!organization.features.includes('visibility-explore-view') || !traceSlug) {
@@ -83,14 +81,7 @@ export function useTraceExploreTarget({
 
     const target = getSearchInExploreTarget(
       organization,
-      {
-        ...location,
-        query: {
-          start,
-          end,
-          statsPeriod: start && end ? null : statsPeriod, // We don't want statsPeriod to have precedence over start and end
-        },
-      },
+      {start, end, statsPeriod: start && end ? null : statsPeriod},
       '-1',
       'trace',
       traceSlug,
@@ -108,5 +99,5 @@ export function useTraceExploreTarget({
           'toolbar_menu'
         ),
     };
-  }, [organization, location, traceSlug, traceEventView, source, replayId]);
+  }, [organization, traceSlug, traceEventView, source, replayId]);
 }

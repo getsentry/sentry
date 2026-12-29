@@ -1,64 +1,19 @@
 import {
-  StepType,
-  type OnboardingConfig,
-} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import {
-  getCrashReportApiIntroduction,
-  getCrashReportInstallDescription,
-} from 'sentry/components/onboarding/gettingStartedDoc/utils/feedbackOnboarding';
+  getFeedbackSnippet,
+  getServerFeedbackOnboarding,
+} from 'sentry/gettingStartedDocs/node/feedback';
 
-function getFeedbackSnippet(importPath: `@sentry/${string}/${string}`): string {
-  return `import * as Sentry from "${importPath}";
+import {platformOptions} from './utils';
 
-const userFeedback = {
-  name: "John Doe",
-  email: "john@doe.com",
-  message: "I really like your App, thanks!",
-};
-Sentry.captureFeedback(userFeedback);
-`;
-}
-
-export const feedback: OnboardingConfig = {
-  introduction: () => getCrashReportApiIntroduction(),
-  install: () => [
-    {
-      type: StepType.INSTALL,
-      content: [
-        {type: 'text', text: getCrashReportInstallDescription()},
-        {
-          type: 'code',
-          tabs: [
-            {
-              label: 'Cloudflare',
-              value: 'cloudflare',
-              language: 'javascript',
-              code: getFeedbackSnippet('@sentry/hono/cloudflare'),
-            },
-            {
-              label: 'Node',
-              value: 'node',
-              language: 'javascript',
-              code: getFeedbackSnippet('@sentry/hono/node'),
-            },
-            {
-              label: 'Bun',
-              value: 'bun',
-              language: 'javascript',
-              code: getFeedbackSnippet('@sentry/hono/bun'),
-            },
-            {
-              label: 'Deno',
-              value: 'deno',
-              language: 'javascript',
-              code: getFeedbackSnippet('@sentry/hono/deno'),
-            },
-          ],
-        },
-      ],
-    },
-  ],
-  configure: () => [],
-  verify: () => [],
-  nextSteps: () => [],
-};
+export const feedback = getServerFeedbackOnboarding({
+  userFeedback: {
+    type: 'code',
+    tabs: platformOptions.runtime.items.map(({label, value}) => ({
+      label,
+      language: 'javascript',
+      code: getFeedbackSnippet(`@sentry/hono/${value}`),
+    })),
+  },
+  agentDocs:
+    'https://docs.sentry.io/platforms/javascript/guides/node/mcp-monitoring/agent-feedback/#manual-setup',
+});

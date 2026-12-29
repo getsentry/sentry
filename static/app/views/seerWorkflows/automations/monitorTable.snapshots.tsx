@@ -155,6 +155,12 @@ describe('MonitorTable', () => {
 
   const wide = {viewport: 960, tags: SNAPSHOT_TAGS};
 
+  it.snapshot(
+    'grouped-by-project',
+    () => renderTable(960, {monitors: MONITORS, groupByProject: true}),
+    wide
+  );
+
   it.snapshot('pending-rows', () => renderTable(960, {pendingRows: 3}), wide);
 
   it.snapshot('empty', () => renderTable(960, {}), wide);

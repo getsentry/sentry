@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -8,12 +9,11 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {updateProjects} from 'sentry/components/pageFilters/actions';
 import {getAvailableEnvironments} from 'sentry/components/pageFilters/environment/getAvailableEnvironments';
 import {getPageFilterStorage} from 'sentry/components/pageFilters/persistence';
+import {useGetPageFilterSelection} from 'sentry/components/pageFilters/useGetPageFilterSelection';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
@@ -41,7 +41,7 @@ function findPreselectedProject(
  */
 export function ClassifierProjectSelect({resetParams}: {resetParams?: string[]}) {
   const organization = useOrganization();
-  const location = useLocation();
+  const getSelection = useGetPageFilterSelection();
   const navigate = useNavigate();
   const {projects} = useProjects();
   const {selection, isReady} = usePageFilters();
@@ -57,20 +57,24 @@ export function ClassifierProjectSelect({resetParams}: {resetParams?: string[]})
 
   const selectProject = useCallback(
     (projectId: number) => {
+      const current = getSelection();
+      if (!current) {
+        return;
+      }
       const availableEnvironments = getAvailableEnvironments(
         projects,
         new Set([projectId])
       );
-      updateProjects([projectId], location, navigate, {
+      updateProjects([projectId], () => current.location, navigate, {
         replace: true,
         save: false,
         resetParams,
-        environments: selection.environments.filter(environment =>
+        environments: current.environments.filter(environment =>
           availableEnvironments.has(environment)
         ),
       });
     },
-    [location, navigate, projects, resetParams, selection.environments]
+    [getSelection, navigate, projects, resetParams]
   );
 
   useEffect(() => {

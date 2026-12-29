@@ -10,7 +10,6 @@ from sentry.models.project import Project
 from sentry.silo.base import SiloMode
 from sentry.snuba import discover
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
@@ -72,7 +71,6 @@ class OrganizationProjectsTestBase(APITestCase):
         assert response.data == []
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_without_open_membership_sees_linked_projects(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
@@ -101,7 +99,6 @@ class OrganizationProjectsTestBase(APITestCase):
         assert response.data[0]["hasAccess"] is True
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_sees_projects_without_a_team(self) -> None:
         teamless = self.create_project(organization=self.organization, teams=[])
         service_account = self.create_service_account(
@@ -126,7 +123,6 @@ class OrganizationProjectsTestBase(APITestCase):
         assert teamless.id in [int(project["id"]) for project in response.data]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_is_member_of_no_projects(self) -> None:
         project = self.create_project(teams=[self.team])
         service_account = self.create_service_account(
@@ -495,7 +491,6 @@ class OrganizationProjectsCountTest(APITestCase):
         assert response.data == {"allProjects": 6, "myProjects": 4}
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_no_projects_of_its_own(self) -> None:
         project = self.create_project(teams=[self.team])
         service_account = self.create_service_account(

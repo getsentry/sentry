@@ -11,7 +11,6 @@ from sentry.data_export.base import ExportQueryType, ExportStatus
 from sentry.data_export.models import ExportedData
 from sentry.models.files.file import File
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
@@ -159,7 +158,6 @@ class DataExportDetailsTest(APITestCase):
         assert response.status_code == 404
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_access_members_export(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["event:read"]

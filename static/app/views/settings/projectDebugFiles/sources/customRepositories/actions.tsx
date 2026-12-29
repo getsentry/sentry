@@ -20,7 +20,7 @@ export function Actions({onEdit, onDelete, hasFeature, hasAccess}: Props) {
 
   return (
     <DropdownMenu
-      isDisabled={actionsDisabled}
+      disabled={actionsDisabled}
       trigger={triggerProps => (
         <OverlayTrigger.IconButton
           size="xs"

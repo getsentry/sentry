@@ -5,12 +5,16 @@ import {
 } from 'sentry/components/events/autofix/types';
 import type {PullRequestFileChangeType} from 'sentry/types/integrations';
 
+import type {RepositoryPullRequestFile} from './types';
+
 interface RawPullRequestFile {
-  additions: number;
   changeType: PullRequestFileChangeType | null;
-  deletions: number;
   patch: string | null;
   path: string;
+  /** Counted from the patch when omitted. */
+  additions?: number;
+  /** Counted from the patch when omitted. */
+  deletions?: number;
 }
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
@@ -19,6 +23,12 @@ const LINE_TYPE_BY_PREFIX: Record<string, DiffLineType> = {
   ' ': DiffLineType.CONTEXT,
   '+': DiffLineType.ADDED,
   '-': DiffLineType.REMOVED,
+};
+
+const CHANGE_TYPE_BY_STATUS: Record<string, PullRequestFileChangeType> = {
+  added: 'ADDED',
+  removed: 'DELETED',
+  renamed: 'RENAMED',
 };
 
 function toDiffFileType(changeType: PullRequestFileChangeType | null): DiffFileType {
@@ -87,13 +97,31 @@ export function parseFilePatch({
     }
   }
 
+  const countLines = (type: DiffLineType) =>
+    hunks.reduce(
+      (count, hunk) => count + hunk.lines.filter(line => line.line_type === type).length,
+      0
+    );
+
   return {
     path,
     source_file: path,
     target_file: path,
     type: toDiffFileType(changeType),
-    added: additions,
-    removed: deletions,
+    added: additions ?? countLines(DiffLineType.ADDED),
+    removed: deletions ?? countLines(DiffLineType.REMOVED),
     hunks,
   };
+}
+
+export function parseRepositoryFilePatch({
+  path,
+  patch,
+  status,
+}: RepositoryPullRequestFile): FilePatch {
+  return parseFilePatch({
+    path,
+    patch,
+    changeType: CHANGE_TYPE_BY_STATUS[status] ?? 'MODIFIED',
+  });
 }

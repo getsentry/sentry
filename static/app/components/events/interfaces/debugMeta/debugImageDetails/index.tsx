@@ -2,12 +2,11 @@ import {Fragment} from 'react';
 import {css, type Theme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
 import partition from 'lodash/partition';
-import sortBy from 'lodash/sortBy';
 
 import {LinkButton} from '@sentry/scraps/button';
-import {Container, Grid} from '@sentry/scraps/layout';
+import {Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getFileName} from 'sentry/components/events/interfaces/debugMeta/utils';
@@ -42,6 +41,26 @@ type DebugImageDetailsProps = ModalRenderProps & {
   onReprocessEvent?: () => void;
 };
 
+function compareOptionalStrings(a: string | undefined, b: string | undefined) {
+  if (a === b) {
+    return 0;
+  }
+  if (a === undefined) {
+    return 1;
+  }
+  if (b === undefined) {
+    return -1;
+  }
+  return a < b ? -1 : 1;
+}
+
+function compareCandidates(a: ImageCandidate, b: ImageCandidate) {
+  return (
+    compareOptionalStrings(a.source_name, b.source_name) ||
+    compareOptionalStrings(a.location, b.location)
+  );
+}
+
 function sortCandidates(
   candidates: ImageCandidates,
   unAppliedCandidates: ImageCandidates
@@ -72,13 +91,13 @@ function sortCandidates(
   );
 
   return [
-    ...sortBy(noPermissionCandidates, ['source_name', 'location']),
-    ...sortBy(malFormedCandidates, ['source_name', 'location']),
-    ...sortBy(errorCandidates, ['source_name', 'location']),
-    ...sortBy(okCandidates, ['source_name', 'location']),
-    ...sortBy(deletedCandidates, ['source_name', 'location']),
-    ...sortBy(unAppliedCandidates, ['source_name', 'location']),
-    ...sortBy(notFoundCandidates, ['source_name', 'location']),
+    ...noPermissionCandidates.toSorted(compareCandidates),
+    ...malFormedCandidates.toSorted(compareCandidates),
+    ...errorCandidates.toSorted(compareCandidates),
+    ...okCandidates.toSorted(compareCandidates),
+    ...deletedCandidates.toSorted(compareCandidates),
+    ...unAppliedCandidates.toSorted(compareCandidates),
+    ...notFoundCandidates.toSorted(compareCandidates),
   ];
 }
 
@@ -287,18 +306,7 @@ export function DebugImageDetails({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Container width="calc(100% - 40px)">
-          <Heading as="h2" size="xl" variant="inherit" wordBreak="break-all">
-            <Grid as="span" align="center" columns="max-content 1fr" gap="md">
-              {t('Image')}
-              <Text monospace size="xl">
-                {fileName ?? t('Unknown')}
-              </Text>
-            </Grid>
-          </Heading>
-        </Container>
-      </Header>
+      <Header title={t('Image %(fileName)s', {fileName: fileName ?? t('Unknown')})} />
       <Body>
         <Text size="md">
           {textProps => (

@@ -46,13 +46,13 @@ Pass an image or SVG element to the `illustration` prop.
       <Image
         src={bugIllo}
         alt="a bug pops out of a cardboard box with many code editor windows"
-        height={130}
+        height="130px"
       />
     }
     title="Connect a repository."
     description="Autofix requires you to have GitHub or GitLab repositories connected in order to run."
     action={
-      <Button priority="primary" icon={<IconAdd />}>
+      <Button variant="primary" icon={<IconAdd />}>
         Add a repository
       </Button>
     }
@@ -64,13 +64,13 @@ Pass an image or SVG element to the `illustration` prop.
     <Image
       src={bugIllo}
       alt="a bug pops out of a cardboard box with many code editor windows"
-      height={130}
+      height="130px"
     />
   }
   title="Connect a repository."
   description="Autofix requires you to have GitHub or GitLab repositories connected."
   action={
-    <Button priority="primary" icon={<IconAdd />}>
+    <Button variant="primary" icon={<IconAdd />}>
       Add a repository
     </Button>
   }
@@ -85,14 +85,14 @@ Pass any `ReactNode` to the `action` prop — typically a `Button`.
   <EmptyState
     title="No logs found yet."
     description="We scanned 2.4 MB of ~12 MB."
-    action={<Button priority="primary">Keep searching</Button>}
+    action={<Button variant="primary">Keep searching</Button>}
   />
 </Storybook.Demo>
 ```jsx
 <EmptyState
   title="No logs found yet."
   description="We scanned 2.4 MB of ~12 MB."
-  action={<Button priority="primary">Keep searching</Button>}
+  action={<Button variant="primary">Keep searching</Button>}
 />
 ```
 

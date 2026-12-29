@@ -5,7 +5,7 @@ import {IconSubtract} from '@sentry/icons/subtract';
 import {mat3, vec2} from 'gl-matrix';
 
 import {Button} from '@sentry/scraps/button';
-import {Container} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {ViewHierarchyWindow} from 'sentry/components/events/viewHierarchy';
@@ -36,7 +36,7 @@ type WireframeProps = {
   selectedNode?: ViewHierarchyWindow;
 };
 
-function Wireframe({
+export function Wireframe({
   hierarchy,
   selectedNode,
   onNodeSelect,
@@ -330,14 +330,14 @@ function Wireframe({
   return (
     <Container width="100%" height="100%" position="relative">
       <InteractionContainer>
-        <Controls>
+        <Stack position="absolute" top={theme.space.xl} right={theme.space.xl} gap="xs">
           <Button size="xs" ref={setZoomIn} aria-label={t('Zoom In on wireframe')}>
             <IconAdd size="xs" />
           </Button>
           <Button size="xs" ref={setZoomOut} aria-label={t('Zoom Out on wireframe')}>
             <IconSubtract size="xs" />
           </Button>
-        </Controls>
+        </Stack>
         <InteractionOverlayCanvas
           data-test-id="view-hierarchy-wireframe-overlay"
           ref={r => setOverlayRef(r)}
@@ -351,8 +351,6 @@ function Wireframe({
   );
 }
 
-export {Wireframe};
-
 const InteractionContainer = styled('div')`
   position: absolute;
   top: 0;
@@ -360,15 +358,6 @@ const InteractionContainer = styled('div')`
   height: 100%;
   width: 100%;
   cursor: pointer;
-`;
-
-const Controls = styled('div')`
-  position: absolute;
-  top: ${p => p.theme.space.xl};
-  right: ${p => p.theme.space.xl};
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.xs};
 `;
 
 const InteractionOverlayCanvas = styled('canvas')`

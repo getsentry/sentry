@@ -112,12 +112,16 @@ describe('trustedTypes', () => {
         throw new Error('refused by CSP');
       }),
     });
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
 
     const {installTrustedTypesPolicies, trustedScriptUrl} = await loadModule();
+    const {logger} = await import('@sentry/react');
+    const logError = jest.spyOn(logger, 'error');
     expect(() => installTrustedTypesPolicies()).not.toThrow();
     expect(trustedScriptUrl('/service-worker.js')).toBe('/service-worker.js');
-
-    consoleError.mockRestore();
+    expect(logError).toHaveBeenCalledWith(
+      'Trusted Types: failed to create sentry-script-url policy',
+      {'error.type': 'Error'}
+    );
+    logError.mockRestore();
   });
 });

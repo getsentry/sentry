@@ -21,7 +21,7 @@ import type {
 import type {Organization} from 'sentry/types/organization';
 import {getSlackUpgradeModalParams} from 'sentry/utils/integrations/slackUpgradeModalParams';
 import {openGithubPermissionsUpdateModal} from 'sentry/utils/integrations/useAutoOpenPermissionsModal';
-import {getIntegrationStatus} from 'sentry/utils/integrationUtil';
+import {getIntegrationStatus, getReconnectLabel} from 'sentry/utils/integrationUtil';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 
 import {AddIntegrationButton} from './addIntegrationButton';
@@ -122,6 +122,13 @@ export function InstalledIntegration({
         const canUpdate = hasAccess || superuser;
         const canConfigure = canUpdate && integrationStatus === 'active';
         const disableAction = !canConfigure;
+        // A rejected OAuth grant disables the integration, and authorizing again
+        // from its configure page is how to fix it, so keep that page reachable.
+        const canReconnect =
+          canUpdate &&
+          integration.status === 'disabled' &&
+          integration.organizationIntegrationStatus === 'active' &&
+          getReconnectLabel(provider.key) !== null;
         const isPendingDeletion = integrationStatus === 'pending_deletion';
         return (
           <Fragment>
@@ -185,7 +192,7 @@ export function InstalledIntegration({
                   <StyledLinkButton
                     variant="transparent"
                     icon={<IconSettings />}
-                    disabled={!allowMemberConfiguration && !canConfigure}
+                    disabled={!allowMemberConfiguration && !canConfigure && !canReconnect}
                     to={`/settings/${organization.slug}/integrations/${provider.key}/${integration.id}/`}
                     data-test-id="integration-configure-button"
                   >

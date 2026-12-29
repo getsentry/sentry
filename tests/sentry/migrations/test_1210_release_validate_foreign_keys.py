@@ -1,5 +1,5 @@
+from datetime import date
 from typing import Any
-import pytest
 from django.db import connection
 
 from sentry.testutils.cases import TestMigrations
@@ -19,11 +19,11 @@ def fetch_release_foreign_keys() -> list[tuple[Any, ...]]:
         return list(cursor.fetchall())
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class ValidateReleaseForeignKeysTest(TestMigrations):
     app = "sentry"
     # Starts before 1207 so its replay re-adds the keys NOT VALID; reversing 1210 cannot
     # unvalidate them.
+    run_until = date(2026, 10, 29)
     migrate_from = "1206_add_dashboard_create_scope"
     migrate_to = "1210_release_validate_foreign_keys"
 

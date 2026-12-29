@@ -1,6 +1,6 @@
 import {Fragment, useCallback, useMemo, useState} from 'react';
 import {IconChevron} from '@sentry/icons/chevron';
-import debounce from 'lodash/debounce';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 
 import {Button} from '@sentry/scraps/button';
 import {ExternalLink} from '@sentry/scraps/link';
@@ -257,10 +257,9 @@ function TraceRow({
 
 function Breakdown({trace}: {trace: TraceResult}) {
   const [highlightedSliceName, _setHighlightedSliceName] = useState('');
-  const setHighlightedSliceName = useMemo(
-    () =>
-      debounce(sliceName => _setHighlightedSliceName(sliceName), 100, {leading: true}),
-    [_setHighlightedSliceName]
+  const setHighlightedSliceName = useDebouncedCallback(
+    (sliceName: string) => _setHighlightedSliceName(sliceName),
+    {wait: 100, leading: true}
   );
 
   return (

@@ -1,7 +1,7 @@
 import moment from 'moment-timezone';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
@@ -45,4 +45,30 @@ it('starts absolute billing periods at local midnight', async () => {
   } finally {
     moment.tz.setDefault('UTC');
   }
+});
+
+it('keeps other filters when changing the period and restores the previous period on Back', async () => {
+  const {router} = render(
+    <CustomerStatsFilters
+      dataType={DataCategoryExact.ERROR}
+      onChange={() => {}}
+      organization={OrganizationFixture()}
+    />,
+    {
+      initialRouterConfig: {
+        location: {
+          pathname: '/customers/org/',
+          query: {statsPeriod: '30d', project: ['1', '2']},
+        },
+      },
+    }
+  );
+
+  await userEvent.click(screen.getByRole('button', {name: /30D/}));
+  await userEvent.click(screen.getByRole('option', {name: 'Last 7 days'}));
+  await waitFor(() =>
+    expect(router.location.query).toEqual({statsPeriod: '7d', project: ['1', '2']})
+  );
+  router.navigate(-1);
+  expect(router.location.query.statsPeriod).toBe('30d');
 });

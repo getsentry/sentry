@@ -1,12 +1,13 @@
 import type {Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
+import {InfoTip} from '@sentry/scraps/info';
 import {Flex, type FlexProps, Grid} from '@sentry/scraps/layout';
 
+import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 
 import {Panel} from './panels/panel';
-import {QuestionTooltip} from './questionTooltip';
 import {TextOverflow} from './textOverflow';
 
 type ScoreCardProps = {
@@ -39,7 +40,14 @@ export function ScoreCard({
           flow="column"
         >
           <Title>{title}</Title>
-          {help && <QuestionTooltip title={help} size="sm" position="top" />}
+          {help && (
+            <InfoTip
+              aria-label={t('Score details')}
+              title={help}
+              size="sm"
+              position="top"
+            />
+          )}
         </Grid>
       </Flex>
 

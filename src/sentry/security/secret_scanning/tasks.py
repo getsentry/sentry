@@ -32,11 +32,9 @@ def process_partner_findings(finding_ids: list[int], **kwargs: object) -> None:
 )
 def requeue_stale_partner_findings(**kwargs: object) -> None:
     now = timezone.now()
-    stale = findings.stale_finding_ids(now)
-    # A dry run checks each finding once, when it's delivered. The findings it
-    # leaves pending are revoked here once the dry run ends.
-    if not findings.is_dry_run():
-        queue_findings(stale)
+    # A dry run checks each finding once, when it's delivered; stale_finding_ids
+    # skips a source still in dry run, so its findings are swept once it ends.
+    queue_findings(findings.stale_finding_ids(now))
     findings.send_pending_notices(now)
 
 
@@ -48,8 +46,7 @@ def requeue_stale_partner_findings(**kwargs: object) -> None:
 )
 def report_overdue_partner_findings(**kwargs: object) -> None:
     now = timezone.now()
-    if not findings.is_dry_run():
-        queue_findings(findings.recheck_not_found_findings(now))
+    queue_findings(findings.recheck_not_found_findings(now))
     findings.report_overdue_findings(now)
 
 

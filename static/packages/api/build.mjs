@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import { cpSync, appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { emitDeclarations } from "./lib/emit-declarations.mjs";
 import { splitApiBasePath } from "./lib/api-base-path.mjs";
+import { extractDocs } from "./lib/docs-catalog.mjs";
 import { generateClient } from "./lib/hey-api.mjs";
 import { normalizeSpec } from "./lib/normalize-spec.mjs";
 import { specFiles } from "./lib/spec-files.mjs";
@@ -43,6 +43,8 @@ cpSync("lib/api-client", "src/api-client", { recursive: true });
 //    The generators are post-processors, not Hey API plugins, because the
 //    plugin API is documented as in-development and unstable.
 const sourceSpec = JSON.parse(readFileSync("./spec/openapi-derefed.json", "utf8"));
+// extractDocs reads the spec as Sentry publishes it, before its paths change.
+const docs = extractDocs(sourceSpec);
 const apiBasePath = splitApiBasePath(sourceSpec);
 const steps = [
   // Export the base path, and send every operation under it.
@@ -59,6 +61,8 @@ const steps = [
   "generate-error-results",
   // Error codes and their `extra` keys, from the spec's SentryApiErrorBody component.
   "generate-error-codes",
+  // Every token scope, from the spec's SentryApiScope component.
+  "generate-scopes",
   "generate-query-enum-types",
   // A type-only map from path and method to each operation's types.
   "generate-api-routes",
@@ -70,15 +74,14 @@ const steps = [
   "generate-operations",
   // API reference data (tags, parameters, bodies, responses) for docs sites.
   "generate-docs",
-  // Use Valibot's description action for the descriptions, which getDescription reads.
-  "describe-valibot-schemas",
   // Annotate schema constructors as pure and defer the default client so bundlers
-  // can drop unused exports and importing the package does no eager work.
+  // can drop unused exports and importing the package does no eager work. Also
+  // use Valibot's description action, which getDescription reads.
   "make-tree-shakeable",
 ];
 for (const name of steps) {
   const { emit } = await import(`./scripts/${name}.mjs`);
-  emit({ normalizedSpec, sourceSpec, apiBasePath });
+  emit({ normalizedSpec, sourceSpec, apiBasePath, docs });
 }
 
 // 4. Append re-exports to the generated index.ts so the pagination
@@ -94,6 +97,8 @@ appendFileSync(
     "export type { AuthChallengeDecision, AuthChallengeHandler, SentryAuthChallenge } from './auth-challenges.ts';",
     "export { parseSentryLinkHeader, parseSentryLinks, readSentryResponseHeaders, unwrapResult, unwrapPaginatedResult, fetchPage, paginateAll, paginateUpTo, consumePage } from './sentry-pagination.ts';",
     "export type { SentryLink, SentryResponseHeaders, UnwrappedResult, PaginatedResponse, PaginatedCollection, PaginateAllOptions, PaginateUpToOptions, PageFetcher, BudgetedPageFetcher, CollectionPage, CollectionPageFetcher, PagePosition, PaginationContinuation } from './sentry-pagination.ts';",
+    "export { SENTRY_SCOPES } from './scopes.gen.ts';",
+    "export type { SentryScope } from './scopes.gen.ts';",
     "export * from './error-results.gen.ts';",
     "export type * from './query-enums.gen.ts';",
     "export type { ApiRoutes } from './api-routes.gen.ts';",
@@ -116,13 +121,12 @@ writeFileSync("src/valibot.ts", 'export * from "./valibot.gen.ts";\n');
 writeFileSync("src/zod.ts", 'export * from "./zod.gen.ts";\n');
 writeFileSync("src/browser.ts", 'export * from "./browser-client.ts";\n');
 
-// 6. Bundle into JS files and emit type declarations, at the same time.
+// 6. Bundle into JS files. The build script then runs tsrs, which typechecks
+//    src/ and emits the declarations from tsconfig.json.
 //    The main entry stays self-contained (zero runtime deps).
 //    Validator entries externalise their peers; the root stays dependency-free.
 //    Runtime entries target the browser platform, so a Node built-in import
 //    fails the build. source-analysis is a Node build tool and keeps node:path.
-//    Declarations come from tsconfig.json; the validator schemas, which take
-//    most of the checking time, each get their own worker.
 const bundle = (entry, { external = [], platform = "browser" } = {}) =>
   build({
     entryPoints: [`src/${entry}.ts`],
@@ -145,5 +149,4 @@ await Promise.all([
   bundle("operations"),
   bundle("docs"),
   bundle("source-analysis", { external: ["typescript"], platform: "node" }),
-  emitDeclarations([["valibot.ts", "valibot.gen.ts"], ["zod.ts", "zod.gen.ts"]]),
 ]);

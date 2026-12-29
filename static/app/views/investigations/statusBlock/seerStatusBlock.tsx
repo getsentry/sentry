@@ -9,10 +9,10 @@ import {ThinkingBlock, type ToolCallStatus} from '@sentry/scraps/chat';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {t} from 'sentry/locale';
 import {ToolCallGroup} from 'sentry/views/investigations/toolCallGroup';
 import type {InvestigationToolActivity} from 'sentry/views/investigations/types';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 import {ThinkingProse} from 'sentry/views/seerExplorer/components/chat/responseGroup';
 import {CompactToolCall} from 'sentry/views/seerExplorer/components/chat/toolUse';
 
@@ -82,12 +82,8 @@ function StatusIcon({variant}: {variant: SeerStatusBlockVariant}) {
 }
 
 /**
- * An investigation call's status in the chat's tool-call vocabulary, so it gets
- * the same glyph and label as a call in the Seer agent. The agent works its
- * statuses out from its own blocks and call records, so this projection's
- * statuses have no other mapping to reuse. A queued call, or a status Seer adds
- * before this code knows the name, is shown as waiting: the call exists but
- * nothing has come of it yet.
+ * An investigation call's status in the chat's tool-call vocabulary. A queued call, or a
+ * status this code doesn't know yet, is shown as waiting.
  */
 function getToolCallStatus(status: InvestigationToolActivity['status']): ToolCallStatus {
   switch (status) {
@@ -213,11 +209,6 @@ type SeerStatusBlockProps = {
    * otherwise.
    */
   action?: ReactNode;
-  /**
-   * Content under the description that a plain sentence can't carry, such as
-   * the conclusion of a finished investigation.
-   */
-  children?: ReactNode;
   className?: string;
   /** The paragraph under the title. */
   description?: string;
@@ -237,10 +228,8 @@ type SeerStatusBlockProps = {
   /** The worker has not started the queued run yet. */
   showThinking?: boolean;
   /**
-   * When the run started working, on this browser's clock. A running block's
-   * thinking block counts up from it, so its clock is the run's rather than how
-   * long the page has been open. Left out when the projection can't say, and
-   * the clock then starts when the block appears.
+   * When the run started working, on this browser's clock. Without it, the clock starts
+   * when the block appears.
    */
   startTime?: Date;
   /**
@@ -259,20 +248,11 @@ type SeerStatusBlockProps = {
 };
 
 /**
- * The status line above an agentic investigation's hypotheses.
- *
- * One component covers the whole run lifecycle because the shape never changes
- * — icon, sentence, elapsed time — only the words and the colour do. That
- * is deliberate: the block sits in a fixed spot above the hypotheses panel, and a
- * reader who has learned where to look for "what is Seer doing" should not have
- * to relearn it when the run changes state.
- *
- * It is presentational and knows nothing about the projection, so it can be
- * driven from a story, a fixture, or the live run.
+ * The status line above an investigation's hypotheses, for the whole run lifecycle. It is
+ * presentational, so it can be driven from a story, a fixture, or the live run.
  */
 export function SeerStatusBlock({
   action,
-  children,
   className,
   description,
   elapsed,
@@ -340,8 +320,6 @@ export function SeerStatusBlock({
                 <SeerThinking startTime={startTime} toolActivity={toolActivity} />
               ) : null}
             </Stack>
-
-            {children}
 
             {action ? (
               <Container

@@ -3,12 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {OnDemandBudgetMode} from 'getsentry/types';
 import {SpendLimitsEditModal} from 'getsentry/views/spendLimits/editModal';
@@ -33,7 +28,6 @@ describe('SpendLimitsEditModal', () => {
       subscription,
       closeModal: jest.fn(),
       Body: ModalBody,
-      CloseButton: makeCloseButton(jest.fn()),
       Header: makeClosableHeader(jest.fn()),
       Footer: ModalFooter,
     };

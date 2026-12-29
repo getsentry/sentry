@@ -8,9 +8,9 @@ import {
   type AutofixSection,
   type useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {AutofixResetPrompt} from 'sentry/components/events/autofix/v3/autofixResetPrompt';
-import {useResetAutofixStep} from 'sentry/components/events/autofix/v3/useResetAutofixStep';
 import {t} from 'sentry/locale';
+import {AutofixResetPrompt} from 'sentry/views/seer/autofix/autofixResetPrompt';
+import {useResetAutofixStep} from 'sentry/views/seer/autofix/useResetAutofixStep';
 
 interface RetryableAutofixSectionContextValue {
   canReset: boolean;

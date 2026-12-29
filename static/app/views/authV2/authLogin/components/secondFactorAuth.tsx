@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';

@@ -3,16 +3,10 @@ import {keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import {IconWarning} from '@sentry/icons/warning';
 
 const fadeOut = keyframes`
   0% { opacity: 1; }
   100% { opacity: 0; }
-`;
-
-const pulse = keyframes`
-  0%, 100% { transform: scale(1, 1); }
-  50% { transform: scale(1.15, 1.15); }
 `;
 
 const spin = keyframes`
@@ -36,10 +30,6 @@ export const Spinner = styled('div')`
 
 export const Checkmark = styled(IconCheckmark)`
   animation: ${fadeOut} 0.3s ease 2s 1 forwards;
-`;
-
-export const Warning = styled(IconWarning)`
-  animation: ${pulse} 1s ease infinite;
 `;
 
 const RequiredIndicatorBase = styled('div')`

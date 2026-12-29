@@ -1,6 +1,7 @@
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
+import {ThemeFixture} from 'sentry-fixture/theme';
 
-import {defaultFormatAxisLabel, getFormatter} from './tooltip';
+import {computeChartTooltip, defaultFormatAxisLabel, getFormatter} from './tooltip';
 
 const TIMESTAMP = 1_700_000_000_000;
 
@@ -120,4 +121,22 @@ it('formats the timezone when the bucket size is not a number', () => {
   expect(defaultFormatAxisLabel(start, true, true, true, false, NaN)).toBe(
     'Jan 1, 2025 12:00 AM UTC'
   );
+});
+
+describe('computeChartTooltip', () => {
+  const theme = ThemeFixture();
+
+  it('keeps an inline tooltip under drawers and modals', () => {
+    const tooltip = computeChartTooltip({}, theme);
+    expect(tooltip?.extraCssText).toContain(
+      `z-index: ${theme.zIndex.drawer - 1} !important`
+    );
+  });
+
+  it('keeps a portalled tooltip above modals', () => {
+    const tooltip = computeChartTooltip({appendToBody: true}, theme);
+    expect(tooltip?.extraCssText).toContain(
+      `z-index: ${theme.zIndex.tooltip} !important`
+    );
+  });
 });

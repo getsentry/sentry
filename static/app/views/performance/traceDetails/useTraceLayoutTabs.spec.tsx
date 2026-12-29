@@ -324,7 +324,13 @@ describe('useTraceLayoutTabs', () => {
         initialRouterConfig: {
           location: {
             pathname: '/organizations/org-slug/traces/trace-id/',
-            query: {node: 'span-abc', tab: TraceLayoutTabKeys.WATERFALL},
+            query: {
+              node: 'span-abc',
+              tab: TraceLayoutTabKeys.WATERFALL,
+              project: ['1', '2'],
+              environment: ['test', 'prod'],
+              statsPeriod: '7d',
+            },
           },
         },
         onNuqsUrlUpdate: onUrlUpdate,
@@ -336,6 +342,9 @@ describe('useTraceLayoutTabs', () => {
     await waitFor(() => {
       expect(router.location.query).toEqual({
         node: 'span-abc',
+        project: ['1', '2'],
+        environment: ['test', 'prod'],
+        statsPeriod: '7d',
         tab: TraceLayoutTabKeys.LOGS,
       });
     });

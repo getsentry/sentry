@@ -54,7 +54,7 @@ export function useVisualizeFields({
       .filter(defined)
       .filter(option => !Object.hasOwn(tags, option));
 
-    return [
+    const options = [
       ...unknownOptions.map(option => {
         const label = prettifyTagKey(option);
         return optionFromTag({key: option, name: label}, traceItemType);
@@ -62,17 +62,16 @@ export function useVisualizeFields({
       ...Object.values(tags).map(tag => {
         return optionFromTag(tag, traceItemType);
       }),
-    ]
-      .filter(option => {
-        // Filtering by value here, so it's based off of explicit tags i.e. `key`
-        // or `tags[<key>, <boolean | number | string>]
-        if (seen.has(option.value)) {
-          return false;
-        }
-        seen.add(option.value);
-        return true;
-      })
-      .toSorted((a, b) => sortKnownAttributes(a, b, traceItemType));
+    ].filter(option => {
+      // Filtering by value here, so it's based off of explicit tags i.e. `key`
+      // or `tags[<key>, <boolean | number | string>]
+      if (seen.has(option.value)) {
+        return false;
+      }
+      seen.add(option.value);
+      return true;
+    });
+    return sortKnownAttributes(options, traceItemType);
   }, [tags, unknownField, traceItemType]);
 
   return fieldOptions;

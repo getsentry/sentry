@@ -15,8 +15,7 @@ export function createContinuousProfileFrameIndex(
   const insertionCache: Record<string, Frame> = {};
   let idx = -1;
 
-  for (let i = 0; i < frames.length; i++) {
-    const frame = frames[i]!;
+  for (const [i, frame] of frames.entries()) {
     const frameKey = `${frame.filename ?? ''}:${frame.function ?? 'unknown'}:${String(
       frame.lineno
     )}:${frame.instruction_addr ?? ''}`;
@@ -60,8 +59,7 @@ export function createAndroidContinuousProfileFrameIndex(
   const insertionCache: Record<string, Frame> = {};
   let idx = -1;
 
-  for (let i = 0; i < frames.length; i++) {
-    const frame = frames[i]!;
+  for (const [i, frame] of frames.entries()) {
     const frameKey = `${frame.file ?? ''}:${frame.name ?? 'unknown'}:${String(
       frame.lineNumber
     )}:${frame.instructionAddr ?? ''}`;
@@ -105,8 +103,7 @@ export function createSentrySampleProfileFrameIndex(
   const insertionCache: Record<string, Frame> = {};
   let idx = -1;
 
-  for (let i = 0; i < frames.length; i++) {
-    const frame = frames[i]!;
+  for (const [i, frame] of frames.entries()) {
     const frameKey = `${frame.filename ?? ''}:${frame.function ?? 'unknown'}:${String(
       frame.lineno
     )}:${frame.instruction_addr ?? ''}`;

@@ -12,7 +12,7 @@ import os
 from copy import deepcopy
 from typing import Any
 
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 
 from sentry.issue_detection.types import Attribute, AttributeType, StandaloneSpan
 from sentry.testutils.factories import get_fixture_path
@@ -72,9 +72,9 @@ def create_child_span(
     flattens the legacy `data` dict into segment-shape `attributes`.
     """
     attributes: dict[str, Attribute | None] = {
-        ATTRIBUTE_NAMES.SENTRY_OP: _convert_to_attribute(op),
-        ATTRIBUTE_NAMES.SENTRY_DESCRIPTION: _convert_to_attribute(description),
-        ATTRIBUTE_NAMES.SENTRY_GROUP: _convert_to_attribute(hash),
+        ATTRIBUTE.SENTRY_OP: _convert_to_attribute(op),
+        ATTRIBUTE.SENTRY_DESCRIPTION: _convert_to_attribute(description),
+        ATTRIBUTE.SENTRY_GROUP: _convert_to_attribute(hash),
     }
     if data:
         for key, value in data.items():
@@ -124,8 +124,8 @@ def create_segment(
             "status": "ok",
             "is_segment": True,
             "attributes": {
-                ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME: _convert_to_attribute(transaction_name),
-                ATTRIBUTE_NAMES.SENTRY_OP: _convert_to_attribute("default"),
+                ATTRIBUTE.SENTRY_SEGMENT_NAME: _convert_to_attribute(transaction_name),
+                ATTRIBUTE.SENTRY_OP: _convert_to_attribute("default"),
             },
         }
     )

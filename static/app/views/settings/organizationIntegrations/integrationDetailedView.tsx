@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {
   mutationOptions,
   useMutation,
@@ -30,6 +31,7 @@ import type {
   OrganizationIntegration,
 } from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getSlackUpgradeModalParams} from 'sentry/utils/integrations/slackUpgradeModalParams';
@@ -43,10 +45,8 @@ import {
   getIntegrationStatus,
   integrationRequiresUpgrade,
   isScmProvider,
-  trackIntegrationAnalytics,
 } from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
@@ -277,7 +277,7 @@ export default function IntegrationDetailedView() {
   const onTabChange = useCallback(
     (tab: IntegrationTab) => {
       setActiveTab(tab);
-      trackIntegrationAnalytics('integrations.integration_tab_clicked', {
+      trackAnalytics('integrations.integration_tab_clicked', {
         view: 'integrations_directory_integration_detail',
         integration: integrationSlug,
         integration_type: integrationType,
@@ -432,7 +432,7 @@ export default function IntegrationDetailedView() {
               userHasAccess={userHasAccess}
               onAddIntegration={onInstall}
               onExternalClick={() => {
-                trackIntegrationAnalytics('integrations.installation_start', {
+                trackAnalytics('integrations.installation_start', {
                   view: 'integrations_directory_integration_detail',
                   integration: integrationSlug,
                   integration_type: integrationType,
@@ -489,7 +489,7 @@ export default function IntegrationDetailedView() {
                 onDisable={onDisable}
                 data-test-id={integration.id}
                 trackIntegrationAnalytics={eventKey => {
-                  trackIntegrationAnalytics(eventKey, {
+                  trackAnalytics(eventKey, {
                     view: 'integrations_directory_integration_detail',
                     integration: integrationSlug,
                     integration_type: integrationType,

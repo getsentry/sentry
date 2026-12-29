@@ -34,9 +34,7 @@ function Example({initial = []}: {initial?: string[]}) {
 }
 
 describe('VisualizeTransformations', () => {
-  const organization = OrganizationFixture({
-    features: ['explore-interpolation-and-smoothing'],
-  });
+  const organization = OrganizationFixture({});
 
   it('reports Explore as the analytics source by default', async () => {
     render(<Example />, {organization});

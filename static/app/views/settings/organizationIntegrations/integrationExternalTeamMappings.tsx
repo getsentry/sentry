@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import {skipToken, useQuery, useMutation} from '@tanstack/react-query';
 
 import {useModal} from '@sentry/scraps/modal';
@@ -15,7 +16,7 @@ import type {Team} from 'sentry/types/organization';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {IntegrationExternalMappingForm} from './integrationExternalMappingForm';
@@ -28,7 +29,7 @@ export function IntegrationExternalTeamMappings(props: Props) {
 
   const {integration} = props;
   const organization = useOrganization();
-  const location = useLocation();
+  const {search} = useLocation();
   // We paginate on this query, since we're filtering by hasExternalTeams:true
   const {
     data: teamsResponse,
@@ -38,7 +39,7 @@ export function IntegrationExternalTeamMappings(props: Props) {
   } = useQuery({
     ...apiOptions.as<Team[]>()('/organizations/$organizationIdOrSlug/teams/', {
       path: {organizationIdOrSlug: organization.slug},
-      query: {...location.query, hasExternalTeams: 'true'},
+      query: {...qs.parse(search), hasExternalTeams: 'true'},
       staleTime: 0,
     }),
     select: selectJsonWithHeaders,

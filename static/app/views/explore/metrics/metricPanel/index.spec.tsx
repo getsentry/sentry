@@ -173,9 +173,6 @@ describe('MetricPanel', () => {
 
     expect(await screen.findByTestId('metric-panel')).toBeInTheDocument();
     expect(await screen.findByText('A')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Add Transformation'})
-    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Table bottom'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Table right'})).not.toBeInTheDocument();
   });
@@ -243,10 +240,7 @@ describe('MetricPanel', () => {
       },
     });
     render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
-      organization: {
-        ...organization,
-        features: [...organization.features, 'explore-interpolation-and-smoothing'],
-      },
+      organization: {...organization},
       additionalWrapper: createWrapper({
         traceMetric,
         queryParams: queryParams.replace({
@@ -268,10 +262,7 @@ describe('MetricPanel', () => {
 
   it('keeps the chart visible without transformation controls for heat maps', async () => {
     render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
-      organization: {
-        ...organization,
-        features: [...organization.features, 'explore-interpolation-and-smoothing'],
-      },
+      organization: {...organization},
       additionalWrapper: createWrapper({
         queryParams: queryParams.replace({
           aggregateFields: [
@@ -293,10 +284,7 @@ describe('MetricPanel', () => {
 
   it('shows transformation controls for equations', async () => {
     render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
-      organization: {
-        ...organization,
-        features: [...organization.features, 'explore-interpolation-and-smoothing'],
-      },
+      organization: {...organization},
       additionalWrapper: createWrapper({
         queryParams: queryParams.replace({
           aggregateFields: [

@@ -18,7 +18,7 @@ import {SpanFields} from 'sentry/views/insights/types';
 
 import {TextRenderer} from './textRenderer';
 
-class SpansTextRenderer extends TextRenderer {
+export class SpansTextRenderer extends TextRenderer {
   spanChart: SpanChart;
 
   constructor(canvas: HTMLCanvasElement, theme: FlamegraphTheme, spanChart: SpanChart) {
@@ -170,5 +170,3 @@ class SpansTextRenderer extends TextRenderer {
     }
   }
 }
-
-export {SpansTextRenderer};

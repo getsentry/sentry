@@ -25,7 +25,7 @@ from sentry.shared_integrations.exceptions import (
 from sentry.utils.cache import cache
 
 CACHE_SECONDS = 3600 * 24
-DETECTION_VERSION = 1
+DETECTION_VERSION = 2
 
 SUPPORTED_PROVIDERS = frozenset(
     {

@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconPlay} from '@sentry/icons/play';
@@ -16,14 +17,16 @@ import {DataGrid} from 'sentry/components/tables/dataGrid';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {EventsMetaType, EventView} from 'sentry/utils/discover/eventView';
-import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
+import {
+  getFieldRenderer,
+  type RenderFunctionBaggage,
+} from 'sentry/utils/discover/fieldRenderers';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import * as qs from 'sentry/utils/url/qs';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {getAlignment} from 'sentry/views/insights/common/components/tableCells/renderHeadCell';
@@ -68,7 +71,10 @@ export function SegmentSpansTable({
 
   const projectSlug = projects.find(p => p.id === String(eventView.project[0]))?.slug;
   const spanCategory = decodeScalar(location.query?.[SpanFields.SPAN_CATEGORY]);
-  const {selected, options} = getEAPSegmentSpansListSort(location, spanCategory);
+  const {selected, options} = getEAPSegmentSpansListSort(
+    location.query.showTransactions,
+    spanCategory
+  );
 
   const p95 = totalValues?.['p95()'] ?? 0;
   const eventViewQuery = new MutableSearch(query);
@@ -99,7 +105,10 @@ export function SegmentSpansTable({
 
   const handleCursor: CursorHandler = _cursor => {
     const {pathname, query: cursorQuery} = location;
-    navigate({pathname, query: {...cursorQuery, [SEGMENT_SPANS_CURSOR]: _cursor}});
+    navigate({
+      pathname,
+      search: qs.stringifySearch({...cursorQuery, [SEGMENT_SPANS_CURSOR]: _cursor}),
+    });
   };
 
   const handleViewSampledEvents = () => {
@@ -109,11 +118,11 @@ export function SegmentSpansTable({
 
     navigate({
       pathname: `${location.pathname}events/`,
-      query: {
+      search: qs.stringifySearch({
         ...location.query,
         transaction: transactionName,
         project: `${eventView.project}`,
-      },
+      }),
     });
   };
 
@@ -177,7 +186,7 @@ function renderBodyCell(
   meta: EventsMetaType | undefined,
   projectSlug: string | undefined,
   location: Location,
-  navigate: ReactRouter3Navigate,
+  navigate: RenderFunctionBaggage['navigate'],
   organization: Organization,
   theme: Theme
 ) {

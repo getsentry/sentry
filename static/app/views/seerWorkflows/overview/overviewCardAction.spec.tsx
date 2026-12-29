@@ -58,6 +58,20 @@ describe('OverviewCardAction', () => {
       url: '/organizations/org-slug/issues/2/autofix/repos/',
       body: {repos: [{has_write_access: true, integration_id: 5}]},
     });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 1,
+          sentry_run_id: 'run-1',
+          billing_feature: 1,
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
   });
 
   it.each([
@@ -116,6 +130,67 @@ describe('OverviewCardAction', () => {
     }
   );
 
+  it('restores the action when the loaded run has no billing attribution', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 1,
+          sentry_run_id: 'run-1',
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
+    const postRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'POST',
+      body: {},
+    });
+
+    render(<OverviewCardAction run={runFixture()} sectionKey="needs_investigation" />, {
+      organization,
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Plan'}));
+
+    expect(await screen.findByRole('button', {name: 'Create Plan'})).toBeEnabled();
+    expect(postRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not continue when the loaded run does not match the overview card', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 2,
+          sentry_run_id: 'run-2',
+          billing_feature: 1,
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
+    const postRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'POST',
+      body: {},
+    });
+
+    render(<OverviewCardAction run={runFixture()} sectionKey="needs_investigation" />, {
+      organization,
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Create Plan'}));
+
+    expect(await screen.findByRole('button', {name: 'Create Plan'})).toBeEnabled();
+    expect(postRequest).not.toHaveBeenCalled();
+  });
+
   it('opens Seer instead of creating a plan for a single run', async () => {
     const postRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/2/autofix/',
@@ -170,6 +245,36 @@ describe('OverviewCardAction', () => {
     expect(postRequest).not.toHaveBeenCalled();
   });
 
+  it('disables a Draft PR card when Sentry can only read the repo', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/repos/',
+      body: {repos: [{has_write_access: false, integration_id: 42}]},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/42/',
+      body: GitHubIntegrationFixture({
+        externalId: '654321',
+        provider: {...GitHubIntegrationFixture().provider, key: 'bitbucket'},
+      }),
+    });
+
+    render(<OverviewCardAction run={runFixture()} sectionKey="code_changes_ready" />, {
+      organization,
+    });
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Draft PR'}));
+    expect(
+      await screen.findByText(
+        "Seer can't open a PR because Sentry can only read this repository."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Draft PR'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.queryByRole('button', {name: /permissions/i})).not.toBeInTheDocument();
+  });
+
   it('disables the Draft PR button until the write-access gate resolves', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/2/autofix/repos/',
@@ -181,9 +286,15 @@ describe('OverviewCardAction', () => {
       organization,
     });
 
-    expect(screen.getByRole('button', {name: 'Draft PR'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Draft PR'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     await waitFor(() =>
-      expect(screen.getByRole('button', {name: 'Draft PR'})).toBeEnabled()
+      expect(screen.getByRole('button', {name: 'Draft PR'})).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
     );
   });
 
@@ -262,6 +373,45 @@ describe('OverviewCardAction', () => {
     expect(trackAnalytics).toHaveBeenCalledWith(
       'coding_integration.send_to_agent_clicked',
       expect.objectContaining({provider: 'claude_code', source: 'overview'})
+    );
+  });
+
+  it('does not hand a legacy run off to a coding agent', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 1,
+          sentry_run_id: 'run-1',
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
+    const postRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'POST',
+      body: {},
+    });
+
+    render(<OverviewCardAction run={runFixture()} sectionKey="needs_investigation" />, {
+      organization,
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'More Seer options'}));
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', {name: 'Send to Claude Agent'})
+    );
+
+    expect(
+      await screen.findByText('Start a new Autofix run to continue.')
+    ).toBeInTheDocument();
+    expect(postRequest).not.toHaveBeenCalled();
+    expect(trackAnalytics).not.toHaveBeenCalledWith(
+      'coding_integration.send_to_agent_clicked',
+      expect.anything()
     );
   });
 

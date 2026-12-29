@@ -51,6 +51,8 @@ def code_mode_dataset(
         return None
     return {
         SnubaQueryEventType.EventType.ERROR: "errors",
+        # Transaction alerts migrated to EAP keep this event type and query transaction spans.
+        SnubaQueryEventType.EventType.TRANSACTION: "spans",
         SnubaQueryEventType.EventType.TRACE_ITEM_SPAN: "spans",
         SnubaQueryEventType.EventType.TRACE_ITEM_LOG: "logs",
         SnubaQueryEventType.EventType.TRACE_ITEM_METRIC: "metrics",

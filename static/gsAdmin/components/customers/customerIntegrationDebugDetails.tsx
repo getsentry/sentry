@@ -50,9 +50,9 @@ export function CustomerIntegrationDebugDetails({orgId}: Props) {
 
   const resetIntegrations = () => {
     openAdminConfirmModal({
-      header: <h4>Reset Integrations</h4>,
+      header: 'Reset Integrations',
       confirmText: 'Reset Integrations',
-      priority: 'danger',
+      variant: 'danger',
       modalSpecificContent:
         "Reconcile this organization's integrations with its current plan. Supported integrations will be enabled and their grace periods cleared.",
       onConfirm: async data => {

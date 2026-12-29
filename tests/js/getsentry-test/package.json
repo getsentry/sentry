@@ -44,7 +44,7 @@
     "getsentry": "workspace:@sentry-internal/gs-app@*",
     "getsentry-test": "workspace:@sentry-internal/getsentry-test@*",
     "lodash": "^4.18.1",
-    "moment-timezone": "0.6.2",
+    "moment-timezone": "0.6.6",
     "react": "19.3.0",
     "sentry": "workspace:@sentry-internal/app@*",
     "sentry-fixture": "workspace:@sentry-internal/sentry-test@*"

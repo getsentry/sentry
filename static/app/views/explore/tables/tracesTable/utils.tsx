@@ -41,7 +41,21 @@ export function isPartialSpanOrTraceData(timestamp: string | number) {
   return now.diff(timestampDate, 'days') > 30;
 }
 
-interface GetSimilarEventsUrlArgs {
+/**
+ * Explore state that similar spans and traces links keep.
+ */
+export type SimilarEventsQueryParams = Pick<
+  GetExploreUrlArgs,
+  'aggregateField' | 'field' | 'sort'
+> & {
+  /**
+   * Used only when the row has no span name or description to match on, because
+   * filtering by it hides similar spans that lack the filtered attributes.
+   */
+  query: string;
+};
+
+interface GetSimilarEventsUrlArgs extends Omit<SimilarEventsQueryParams, 'query'> {
   organization: Organization;
   projectIds: number[];
   queryString: string;
@@ -57,6 +71,9 @@ export function getSimilarEventsUrl({
   projectIds,
   selection,
   caseInsensitive,
+  aggregateField,
+  field,
+  sort,
 }: GetSimilarEventsUrlArgs) {
   return getExploreUrl({
     organization,
@@ -64,6 +81,9 @@ export function getSimilarEventsUrl({
     query: queryString,
     caseInsensitive,
     table,
+    aggregateField,
+    field,
+    sort,
     selection: {
       ...selection,
       projects: projectIds,

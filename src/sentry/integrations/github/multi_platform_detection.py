@@ -148,6 +148,10 @@ MAX_LANGUAGES = 3
 # vast majority of repos while keeping the per-detection API footprint small).
 MAX_CONTENT_READS = 5
 
+# Max number of directories reported per detected platform. A large monorepo
+# can match a framework in dozens of workspaces; the shallowest ones are kept.
+MAX_DETECTED_PATHS = 10
+
 # Sort key weight for confidence tier: high > medium > low.
 # Ensures a framework match (high) always ranks above a bare-language fallback
 # (medium) regardless of byte count.
@@ -412,14 +416,17 @@ def _rule_parent_dirs(
     return {_parent_dir(p) for p in files_full_paths_by_basename.get(path, set())}
 
 
-def _framework_matches_scoped(
+def _framework_match_scopes(
     fw: FrameworkDef,
     files_full_paths_by_basename: dict[str, set[str]],
     dirs_full_paths_by_basename: dict[str, set[str]],
     content_by_path: dict[str, str],
     manifests_by_path: dict[str, _PackageManifest],
-) -> bool:
+) -> set[str]:
     """Co-location-aware framework matcher for the multi detector.
+
+    Returns the parent directories ('' = repo root) where the framework
+    matched; an empty set means no match.
 
     For ``some``-only frameworks any single signal anywhere in the tree is
     sufficient.  For frameworks with ``every`` rules all conditions must be
@@ -434,7 +441,7 @@ def _framework_matches_scoped(
     some = fw.get("some", [])
 
     if not every and not some:
-        return False
+        return set()
 
     def scopes_for(rule: DetectorRule) -> set[str]:
         return _rule_parent_dirs(
@@ -445,8 +452,11 @@ def _framework_matches_scoped(
             manifests_by_path,
         )
 
+    def some_scopes() -> set[str]:
+        return set().union(*(scopes_for(rule) for rule in some))
+
     if not every:
-        return any(scopes_for(rule) for rule in some)
+        return some_scopes()
 
     # Collect the intersection of parent-dir scopes across all every rules.
     scopes: set[str] | None = None
@@ -454,17 +464,41 @@ def _framework_matches_scoped(
         rule_scopes = scopes_for(rule)
         scopes = set(rule_scopes) if scopes is None else scopes & rule_scopes
         if not scopes:
-            return False
+            return set()
 
     if not scopes:
-        return False
+        return set()
 
     if not some:
-        return True
+        return scopes
 
     # every+some: at least one some rule must fire within a scope where all
     # every rules are already satisfied.
-    return any(scope in scopes_for(rule) for scope in scopes for rule in some)
+    return scopes & some_scopes()
+
+
+def _is_ancestor_dir(parent: str, child: str) -> bool:
+    return parent != child and (parent == "" or child.startswith(parent + "/"))
+
+
+def _detected_paths(scopes: set[str], existence_scopes: set[str]) -> list[str]:
+    """Order and trim the directories reported for one platform.
+
+    A directory that matched only through a dependency or file content is
+    dropped when a directory below it also matched: a root requirements.txt or
+    workspace-root package.json usually serves an app that lives deeper, and
+    reporting both would list one app twice. A directory with its own
+    file/dir signal (manage.py, next.config.js) is a project in its own right
+    and is kept.
+
+    Shallowest first so the cap keeps the root and top-level workspaces.
+    """
+    kept = {
+        scope
+        for scope in scopes
+        if scope in existence_scopes or not any(_is_ancestor_dir(scope, o) for o in scopes)
+    }
+    return sorted(kept, key=lambda p: (p.count("/"), p))[:MAX_DETECTED_PATHS]
 
 
 def detect_platforms_multi(
@@ -489,6 +523,10 @@ def detect_platforms_multi(
     supersede an existence match (e.g. apple-ios from *.xcodeproj) before the
     bare-language fallback is emitted.  Bare-language medium fallbacks fill in
     any base platform not claimed by either high pass.
+
+    Each high-confidence result lists the directories where its framework
+    matched in ``paths``; medium fallbacks have no single directory, so their
+    ``paths`` is empty.
     """
     start_time = time.monotonic()
 
@@ -506,6 +544,13 @@ def detect_platforms_multi(
 
     results: list[DetectedPlatform] = []
     seen_platforms: set[str] = set()
+    # Unioned across passes and across framework defs sharing a platform id, so
+    # a framework found by a config file in one workspace and by a dependency
+    # in another reports both.
+    scopes_by_platform: dict[str, set[str]] = defaultdict(set)
+    # Pass 1 sees no file contents, so its scopes are the directories with a
+    # file/dir signal of their own.
+    existence_scopes_by_platform: dict[str, set[str]] = defaultdict(set)
 
     # Pass 1: existence-only high matches (no API reads beyond the tree).
     # Co-location enforcement ensures every-rules all fire within the same
@@ -515,14 +560,17 @@ def detect_platforms_multi(
         byte_count = sum(b for _, b in lang_entries)
 
         for fw in _FRAMEWORKS_BY_PLATFORM.get(base_platform, []):
-            if _framework_matches_scoped(
+            scopes = _framework_match_scopes(
                 fw,
                 index.files_full_paths_by_basename,
                 index.dirs_full_paths_by_basename,
                 {},
                 {},
-            ):
+            )
+            if scopes:
                 platform_id = fw["platform"]
+                scopes_by_platform[platform_id] |= scopes
+                existence_scopes_by_platform[platform_id] |= scopes
                 if platform_id not in seen_platforms:
                     seen_platforms.add(platform_id)
                     results.append(
@@ -532,6 +580,7 @@ def detect_platforms_multi(
                             bytes=byte_count,
                             confidence="high",
                             priority=100 - fw["sort"],
+                            paths=[],
                         )
                     )
 
@@ -570,16 +619,20 @@ def detect_platforms_multi(
         byte_count = sum(b for _, b in lang_entries)
 
         for fw in _FRAMEWORKS_BY_PLATFORM.get(base_platform, []):
-            platform_id = fw["platform"]
-            if platform_id in seen_platforms:
-                continue
-            if _framework_matches_scoped(
+            # Platforms already found in pass 1 are evaluated again so that
+            # content matches in other directories add to their paths.
+            scopes = _framework_match_scopes(
                 fw,
                 index.files_full_paths_by_basename,
                 index.dirs_full_paths_by_basename,
                 content_by_path,
                 manifests_by_path,
-            ):
+            )
+            if not scopes:
+                continue
+            platform_id = fw["platform"]
+            scopes_by_platform[platform_id] |= scopes
+            if platform_id not in seen_platforms:
                 seen_platforms.add(platform_id)
                 results.append(
                     DetectedPlatform(
@@ -588,8 +641,14 @@ def detect_platforms_multi(
                         bytes=byte_count,
                         confidence="high",
                         priority=100 - fw["sort"],
+                        paths=[],
                     )
                 )
+
+    for r in results:
+        r["paths"] = _detected_paths(
+            scopes_by_platform[r["platform"]], existence_scopes_by_platform[r["platform"]]
+        )
 
     # Supersession runs after both high-confidence passes so a framework
     # detected via content reads can supersede an existence match.
@@ -611,6 +670,7 @@ def detect_platforms_multi(
                     bytes=byte_count,
                     confidence="medium",
                     priority=1,
+                    paths=[],
                 )
             )
 

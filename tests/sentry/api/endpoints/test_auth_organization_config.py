@@ -7,7 +7,7 @@ from sentry.auth.exceptions import ProviderNotRegistered
 from sentry.organizations.services.organization import organization_service
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers import override_options, with_feature
+from sentry.testutils.helpers import override_options
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
@@ -143,7 +143,6 @@ class AuthOrganizationConfigEndpointTest(APITestCase):
         ]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_no_member_warning(self) -> None:
         organization = self.create_organization(name="Acme", slug="acme")
         service_account = self.create_service_account(

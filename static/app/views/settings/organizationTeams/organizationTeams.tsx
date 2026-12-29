@@ -14,6 +14,7 @@ import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {AccessRequest, Organization} from 'sentry/types/organization';
 import {useTeams} from 'sentry/utils/useTeams';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {OrganizationAccessRequests} from './organizationAccessRequests';
@@ -36,7 +37,7 @@ export function OrganizationTeams({
   onRemoveAccessRequest,
 }: Props) {
   const [teamQuery, setTeamQuery] = useState('');
-  const {initiallyLoaded} = useTeams({provideUserTeams: true});
+  const {isLoading: isLoadingUserTeams} = useUserTeams();
   const {teams, onSearch, loadMore, hasMore, fetching} = useTeams();
   const debouncedSearch = useDebouncedCallback((query: string) => void onSearch(query), {
     wait: DEFAULT_DEBOUNCE_DURATION,
@@ -105,7 +106,7 @@ export function OrganizationTeams({
       </Container>
       <YourTeamsTable
         teams={userTeams}
-        isLoading={!initiallyLoaded}
+        isLoading={isLoadingUserTeams}
         canCreateTeams={canCreateTeams}
         hasSearch={teamQuery.length > 0}
         allTeamsCount={teams.length}

@@ -84,7 +84,7 @@ function getAccountNavigationConfiguration(): NavigationSection[] {
         {
           id: 'account_subscriptions',
           path: `${userSettingsPathPrefix}/subscriptions/`,
-          title: t('Subscriptions'),
+          title: t('Marketing Emails'),
           description: t(
             'Change Sentry marketing subscriptions you are subscribed to (GDPR)'
           ),
@@ -167,8 +167,6 @@ function getOrganizationNavigationConfiguration(): NavigationSection[] {
           keywords: [t('service account'), t('bot'), t('automation'), t('token')],
           description: t('Manage non-human accounts for CI, scripts and agents'),
           id: 'service-accounts',
-          show: ({organization}) =>
-            !!organization && organization.features.includes('service-accounts'),
         },
         {
           path: `${organizationSettingsPathPrefix}/security-and-privacy/`,

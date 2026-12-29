@@ -28,7 +28,6 @@ import {
   isSingleRunAutofix,
   type useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {useCodingAgents} from 'sentry/components/events/autofix/v3/useCodingAgents';
 import {PeekingBug} from 'sentry/components/peekingBug/peekingBug';
 import {Placeholder} from 'sentry/components/placeholder';
 import {getStoppedPRMessage} from 'sentry/components/seer/outOfCredits/messages';
@@ -38,6 +37,7 @@ import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useCodingAgents} from 'sentry/views/seer/autofix/useCodingAgents';
 import {isOutOfCreditsPRState, type RepoPRState} from 'sentry/views/seerExplorer/types';
 
 import {
@@ -210,7 +210,7 @@ function RunSeerActionButton({
       {actionButton}
       <DropdownMenu
         items={codingAgentOptions}
-        isDisabled={defined(codingAgentDisabledReason)}
+        disabled={defined(codingAgentDisabledReason)}
         trigger={(triggerProps, isOpen) => (
           <OverlayTrigger.IconButton
             {...triggerProps}

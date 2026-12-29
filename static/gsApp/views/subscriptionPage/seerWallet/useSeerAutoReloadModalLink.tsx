@@ -1,12 +1,11 @@
 import {useEffect, useRef} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 
 import type {Organization} from 'sentry/types/organization';
 import {
   SEER_CREDIT_DENIAL_REASONS,
   type SeerCreditDenialReason,
 } from 'sentry/utils/seer/useSeerCreditCheck';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {openSeerAutoTopUpModal} from 'getsentry/views/subscriptionPage/seerWallet/autoTopUpModal';
 import {SEER_AUTO_RELOAD_MODAL_HASH} from 'getsentry/views/subscriptionPage/seerWallet/seerWalletOptions';

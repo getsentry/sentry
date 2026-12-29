@@ -1,6 +1,4 @@
 import {Navigate, useLocation} from 'react-router';
-import trimEnd from 'lodash/trimEnd';
-import trimStart from 'lodash/trimStart';
 
 import {DEPLOY_PREVIEW_CONFIG} from 'sentry/constants';
 import {generateMatchedPath, useMatchedRoute} from 'sentry/router/useMatchedRoute';
@@ -41,7 +39,7 @@ export function withDomainRedirect(WrappedComponent: React.ComponentType<any>) {
         !features.has('system:multi-region'))
     ) {
       const redirectPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      const serverRedirectUrl = `${trimEnd(sentryUrl, '/')}/${trimStart(redirectPath, '/')}`;
+      const serverRedirectUrl = `${sentryUrl.replace(/\/+$/, '')}/${redirectPath.replace(/^\/+/, '')}`;
       testableWindowLocation.replace(serverRedirectUrl);
       return null;
     }

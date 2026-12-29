@@ -98,7 +98,7 @@ function LinkBase(props: LinkPropsWithButtonBehavior) {
   // button-only props through at runtime. They are consumed by tracking and
   // removed before reaching the router or DOM element.
   const propsWithBehavior = behavior();
-  const {handleClick} = useClickTracking(propsWithBehavior, 'link');
+  const {handleClick, trackingAttributes} = useClickTracking(propsWithBehavior, 'link');
 
   const {
     analyticsEventKey: _analyticsEventKey,
@@ -121,7 +121,7 @@ function LinkBase(props: LinkPropsWithButtonBehavior) {
     return <Anchor {...restProps} />;
   }
 
-  return <Component {...linkProps} onClick={handleClick} />;
+  return <Component {...linkProps} {...trackingAttributes} onClick={handleClick} />;
 }
 
 const StyledLink = styled(LinkBase)`

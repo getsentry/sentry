@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import escape
 
 from sentry.data_export.base import DEFAULT_EXPIRATION, ExportQueryType, ExportStatus
 from sentry.data_export.models import ExportedData
@@ -203,9 +202,7 @@ class ExportedDataTest(TestCase):
 
         text_context = email.body
         assert (
-            escape(
-                "See, that wasn't so bad. We're all done assembling your download. Now have at it."
-            )
+            "See, that wasn't so bad. We're all done assembling your download. Now have at it."
             in text_context
         )
         assert "Take Me There" in text_context
@@ -256,12 +253,10 @@ class ExportedDataTest(TestCase):
 
         text_content = email.body
         assert (
-            escape(
-                f"Well, this is a little awkward. The data export you created at {format_date(self.data_export.date_added)} didn't work. Sorry about that."
-            )
+            f"Well, this is a little awkward. The data export you created at {format_date(self.data_export.date_added)} didn't work. Sorry about that."
             in text_content
         )
-        assert escape("It looks like there was an error:") in text_content
+        assert "It looks like there was an error:" in text_content
         assert "Something went wrong!" in text_content
         assert "This is what you sent us" in text_content
         assert "Issues-by-Tag" in text_content  # payload included

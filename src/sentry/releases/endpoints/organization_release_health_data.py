@@ -8,7 +8,8 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases import OrganizationAndStaffPermission, OrganizationEndpoint
+from sentry.api.bases import OrganizationEndpoint
+from sentry.api.bases.organization import OrganizationTelemetryAndStaffPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.exceptions import InvalidParams
 from sentry.models.organization import Organization
@@ -30,7 +31,7 @@ class OrganizationReleaseHealthDataEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PRIVATE,
     }
     owner = ApiOwner.COMMUNITY
-    permission_classes = (OrganizationAndStaffPermission,)
+    permission_classes = (OrganizationTelemetryAndStaffPermission,)
 
     """
     @deprecated This endpoint is not actively maintained

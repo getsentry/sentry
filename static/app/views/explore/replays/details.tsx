@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import invariant from 'invariant';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {EntityHeader} from '@sentry/scraps/entityHeader';
@@ -58,7 +57,9 @@ function ReplayDetailsContent() {
   });
   const organization = useOrganization();
   const {replaySlug} = useParams();
-  invariant(replaySlug, '`replaySlug` is required as part of the route params');
+  if (!replaySlug) {
+    throw new Error('`replaySlug` is required as part of the route params');
+  }
 
   const {slug: orgSlug} = organization;
 

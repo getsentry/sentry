@@ -36,6 +36,7 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixStopped,
     SeerAutofixTrigger,
     SeerAutofixUpdate,
+    SeerAutomationRunStarted,
     SeerInvestigationConclusion,
     SeerInvestigationError,
     SeerInvestigationNextSteps,
@@ -122,6 +123,7 @@ AUTOFIX_CONFIG: dict[AutofixStoppingPoint, AutofixStageConfig] = {
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
         NotificationSource.SEER_INVESTIGATION_NEXT_STEPS,
+        NotificationSource.SEER_AUTOMATION_RUN_STARTED,
     ],
 )
 class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
@@ -152,7 +154,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         elif isinstance(data, SeerAgentResponse):
             return cls._render_agent_response(data, link_decorator)
         elif isinstance(data, SeerInvestigationStarted):
-            return cls._render_investigation_started(data)
+            return cls._render_investigation_started(data, link_decorator)
         elif isinstance(data, SeerInvestigationError):
             return cls._render_investigation_error(data)
         elif isinstance(data, SeerInvestigationStatus):
@@ -161,6 +163,8 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             return cls._render_investigation_conclusion(data, link_decorator)
         elif isinstance(data, SeerInvestigationNextSteps):
             return cls._render_investigation_next_steps(data)
+        elif isinstance(data, SeerAutomationRunStarted):
+            return cls._render_automation_run_started(data, rendered_template, link_decorator)
         else:
             raise ValueError(f"SeerSlackRenderer does not support {data.__class__.__name__}")
 
@@ -180,13 +184,15 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         return orjson.dumps({"issue": group_id, "run_id": run_id}).decode()
 
     @classmethod
-    def _render_autofix_button(cls, data: SeerAutofixTrigger) -> ButtonElement:
+    def _render_autofix_button(
+        cls, data: SeerAutofixTrigger, style: str | None = "primary"
+    ) -> ButtonElement:
         from sentry.integrations.slack.message_builder.routing import encode_action_id
         from sentry.integrations.slack.message_builder.types import SlackAction
 
         return ButtonElement(
             text=AUTOFIX_CONFIG[data.stopping_point]["label"],
-            style="primary",
+            style=style,
             value=data.stopping_point,
             action_id=encode_action_id(
                 action=SlackAction.SEER_AUTOFIX_START.value,
@@ -391,13 +397,19 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         )
 
     @classmethod
-    def _render_investigation_started(cls, data: SeerInvestigationStarted) -> SlackRenderable:
-        text = (
-            f"<@{data.slack_user_id}> started a Seer investigation for this alert."
-            if data.slack_user_id
-            else "Sentry started a Seer investigation for this alert."
+    def _render_investigation_started(
+        cls, data: SeerInvestigationStarted, link_decorator: NotificationLinkDecorator
+    ) -> SlackRenderable:
+        starter = f"<@{data.slack_user_id}>" if data.slack_user_id else "Sentry"
+        investigation_url = link_decorator.decorate_url(data.investigation_url)
+        return SlackRenderable(
+            blocks=[
+                MarkdownBlock(
+                    text=f"{starter} started a [Seer investigation]({investigation_url}) for this alert."
+                )
+            ],
+            text=f"{starter} started a Seer investigation for this alert.",
         )
-        return SlackRenderable(blocks=[MarkdownBlock(text=text)], text=text)
 
     @classmethod
     def render_investigation_link_button(
@@ -408,6 +420,28 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             url=link_decorator.decorate_url(investigation_url),
             value="link_clicked",
         )
+
+    @classmethod
+    def _render_automation_run_started(
+        cls,
+        data: SeerAutomationRunStarted,
+        rendered_template: NotificationRenderedTemplate,
+        link_decorator: NotificationLinkDecorator,
+    ) -> SlackRenderable:
+        from sentry.integrations.slack.utils.escape import escape_slack_text
+
+        (action,) = rendered_template.actions
+        automation_url = link_decorator.decorate_url(data.automation_url)
+        automation_name = escape_slack_text(data.automation_name)
+        section = SectionBlock(
+            text=MarkdownTextObject(text=f"*<{automation_url}|{automation_name}>* started a run"),
+            accessory=ButtonElement(
+                text=action.label,
+                url=link_decorator.decorate_url(action.link),
+                value="link_clicked",
+            ),
+        )
+        return SlackRenderable(blocks=[section], text=rendered_template.subject_text)
 
     @classmethod
     def _render_investigation_error(cls, data: SeerInvestigationError) -> SlackRenderable:
@@ -660,5 +694,6 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
                 project_id=group.project_id,
                 organization_id=group.project.organization_id,
                 stopping_point=AutofixStoppingPoint.ROOT_CAUSE,
-            )
+            ),
+            style=None,
         )

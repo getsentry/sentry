@@ -1,6 +1,6 @@
 import isEqual from 'lodash/isEqual';
 
-import {tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {DataCategory, DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
@@ -30,9 +30,10 @@ export function getProductCheckoutDescription({
   withPunctuation: boolean;
 }) {
   if (product === AddOnCategory.LEGACY_SEER) {
-    return tct('Detect and fix issues faster with our AI agent[punctuation]', {
-      punctuation: withPunctuation ? '.' : '',
-    });
+    return t(
+      'Detect and fix issues faster with our AI agent%s',
+      withPunctuation ? '.' : ''
+    );
   }
   return '';
 }

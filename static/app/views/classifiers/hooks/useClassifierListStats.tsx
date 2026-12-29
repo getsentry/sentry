@@ -45,7 +45,10 @@ function sumValues(values: TimeSeriesItem[]) {
   return values.reduce((total, item) => total + (item.value ?? 0), 0);
 }
 
-export function useClassifierListStats(classifiers: TelemetryClassifier[]) {
+export function useClassifierListStats(
+  classifiers: TelemetryClassifier[],
+  refetchInterval?: number
+) {
   const organization = useOrganization();
   const classifiersByProject = [
     ...Map.groupBy(classifiers, classifier => classifier.projectId),
@@ -62,8 +65,8 @@ export function useClassifierListStats(classifiers: TelemetryClassifier[]) {
     projectClassifiers: TelemetryClassifier[],
     queries: string[],
     referrer: Referrer
-  ) =>
-    apiOptions.as<EventsTimeSeriesResponse>()(
+  ) => ({
+    ...apiOptions.as<EventsTimeSeriesResponse>()(
       '/organizations/$organizationIdOrSlug/events-timeseries/',
       {
         path: {organizationIdOrSlug: organization.slug},
@@ -79,7 +82,9 @@ export function useClassifierListStats(classifiers: TelemetryClassifier[]) {
         },
         staleTime: 60_000,
       }
-    );
+    ),
+    refetchInterval,
+  });
 
   const classifiedResults = useQueries({
     queries: classifiersByProject.map(([projectId, projectClassifiers]) =>

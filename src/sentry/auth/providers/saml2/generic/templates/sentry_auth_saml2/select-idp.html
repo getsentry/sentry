@@ -102,3 +102,23 @@
   </div>
 </div>
 {% endblock %}
+
+{% block scripts_bottom %}
+  {{ block.super }}
+  {% script %}
+  <script>
+    document.addEventListener('click', (event) => {
+      const tabLink = event.target.closest('[data-toggle="tab"]');
+      if (!tabLink) {
+        return;
+      }
+      event.preventDefault();
+      document.querySelectorAll('[data-toggle="tab"]').forEach((link) => {
+        const isActive = link === tabLink;
+        link.parentElement.classList.toggle('active', isActive);
+        document.querySelector(link.getAttribute('href')).classList.toggle('active', isActive);
+      });
+    });
+  </script>
+  {% endscript %}
+{% endblock %}

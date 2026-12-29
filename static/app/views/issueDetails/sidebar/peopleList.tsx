@@ -24,6 +24,7 @@ export function PeopleList({participating, viewers}: PeopleListProps) {
       gap="lg"
       maxHeight="min(400px, 60vh)"
       overflowY="auto"
+      // oxlint-disable-next-line react/todo
       css={theme => css`
         margin-inline: -${theme.space.xl};
       `}
