@@ -12,7 +12,7 @@ from rest_framework.request import Request
 from sentry import options
 from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import RecentSignInRequired, SsoRequired
-from sentry.api.helpers.organization_sso import get_required_sso
+from sentry.api.helpers.organization_sso import get_organization_ids_requiring_sso
 from sentry.auth.principal import require_user
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
@@ -64,19 +64,18 @@ def check_organization_selection(
     user_id = require_user(request).id
     chosen = frozenset(organization_ids)
     member_of = {
-        org.id for org in user_service.get_organizations(user_id=user_id, only_visible=True)
+        org.id: org for org in user_service.get_organizations(user_id=user_id, only_visible=True)
     }
-    if not chosen <= member_of:
+    if not chosen <= member_of.keys():
         raise NotAMember
 
     kept = chosen.intersection(current_ids)
     added = chosen - kept
-    for _, sso in sorted(get_required_sso(request, user_id, added).items()):
-        if not sso.is_complete:
-            raise SsoRequired(
-                organization=sso.organization, request=request, link_identity=sso.is_exempt
-            )
-
+    requiring_sso = get_organization_ids_requiring_sso(request, user_id, added)
+    if requiring_sso:
+        raise SsoRequired(
+            organization=member_of[min(requiring_sso)], request=request, link_identity=True
+        )
     if added:
         require_recent_sign_in(request)
     return OrganizationSelection(kept=kept, added=added)
