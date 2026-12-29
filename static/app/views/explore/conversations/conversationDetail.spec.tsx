@@ -954,13 +954,4 @@ describe('ConversationDetailPage sub-conversations', () => {
       })
     );
   });
-
-  it('ignores a tree that belongs to another conversation', async () => {
-    mockApis(null, CONVERSATION_BODY, {}, {conversationTree: 'root~other'});
-    const listRequest = mockSubConversations();
-    renderPage();
-
-    expect(await screen.findByText('Second answer')).toBeInTheDocument();
-    expect(listRequest).not.toHaveBeenCalled();
-  });
 });

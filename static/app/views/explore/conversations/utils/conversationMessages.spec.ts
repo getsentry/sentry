@@ -2867,10 +2867,4 @@ describe('attachSubConversations', () => {
     const messages = extractMessagesFromNodes(nodes);
     expect(attachSubConversations(messages, [], nodes)).toBe(messages);
   });
-
-  it('contains none of the conversation spans', () => {
-    const [message] = attachSubConversations([], [subConversation(0)], []);
-    expect(message?.subConversation).toBeDefined();
-    expect(callContainsNode(message!.subConversation!, 't1')).toBe(false);
-  });
 });

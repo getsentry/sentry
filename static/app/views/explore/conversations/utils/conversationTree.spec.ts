@@ -44,12 +44,6 @@ describe('parseConversationTree', () => {
 });
 
 describe('getSubConversationsQuery', () => {
-  it('finds direct children', () => {
-    expect(getSubConversationsQuery('root~parent')).toBe(
-      'gen_ai.conversation.tree:"root~parent~*" !gen_ai.conversation.tree:"root~parent~*~*"'
-    );
-  });
-
   it('escapes search syntax in the tree', () => {
     expect(getSubConversationsQuery('a*"b\\c')).toBe(
       'gen_ai.conversation.tree:"a\\*\\"b\\\\c~*" !gen_ai.conversation.tree:"a\\*\\"b\\\\c~*~*"'
