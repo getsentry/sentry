@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from threading import current_thread, main_thread
 from types import FrameType
+from typing import Literal, TypedDict
 
 from rest_framework.exceptions import PermissionDenied
 
@@ -26,6 +27,11 @@ logger = logging.getLogger(__name__)
 
 # Leave half of the task's 60s deadline for starting the workflow.
 _READ_TIMEOUT = 30
+
+
+class ReadFailure(TypedDict):
+    ok: Literal[False]
+    error: str
 
 
 @dataclass(frozen=True)

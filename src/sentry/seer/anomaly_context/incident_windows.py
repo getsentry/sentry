@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sentry.anomaly_detection.inputs.query import utc
 from sentry.constants import MAX_ROLLUP_POINTS
@@ -68,7 +68,3 @@ class IncidentWindows:
             deploys=Period(start - _CHANGE_LOOKBACK, min(end, start + _DEPLOY_LOOKAHEAD)),
             new_issues=Period(start - _NEW_ISSUE_LOOKBACK, end),
         )
-
-
-def iso(value: datetime) -> str:
-    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S")

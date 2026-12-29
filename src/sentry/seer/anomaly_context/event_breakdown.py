@@ -2,34 +2,59 @@
 
 from __future__ import annotations
 
+from typing import Literal, TypedDict
+
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
-from sentry.seer.anomaly_context.incident_windows import IncidentWindows, Period
-from sentry.seer.anomaly_context.measurement_plan import FAILURE_COUNT
-from sentry.seer.anomaly_context.seer_payload import Breakdown, BreakdownRow, FailedBreakdown
+from sentry.seer.anomaly_context.incident_windows import IncidentWindows
+from sentry.seer.anomaly_context.investigation_scope import ReadFailure
 from sentry.seer.anomaly_context.snuba_measurements import (
     FieldValue,
     MinuteReadings,
     SnubaMeasurements,
 )
-from sentry.seer.anomaly_context.window_stats import WindowStats
+from sentry.seer.anomaly_context.window_stats import EarlierBursts, WindowStats
 
 _TOP_VALUES = 5
-_ROWS_IN_SUMMARY = 3
+
+
+class BreakdownRow(TypedDict):
+    value: FieldValue
+    incident: int | None  # Events. None without complete minutes.
+    incident_share: float | None
+    incident_mean: float | None  # Means and peaks are per minute.
+    incident_peak: float | None
+    baseline: int | None
+    baseline_share: float | None
+    preceding_24h_share: float | None
+    preceding_24h_mean: float | None
+    preceding_24h_peak: float | None
+    earlier_bursts: EarlierBursts | None
+
+
+class Breakdown(TypedDict):
+    field: str
+    aggregate: str  # What the rows count: all events, or only failures.
+    ok: Literal[True]
+    error: None
+    rows: list[BreakdownRow]
+
+
+class FailedBreakdown(ReadFailure):
+    field: str
 
 
 def read_event_breakdown(
     measurements: SnubaMeasurements, field: str, query: SeriesQuery
 ) -> Breakdown | FailedBreakdown:
-    windows = measurements.scope.windows
     try:
         totals = measurements.minute_readings(query)
-        values = measurements.top_values(field, query, windows.incident, _TOP_VALUES)
-        return compare_values(
-            field,
-            query["aggregate"],
-            values=measurements.value_minutes(field, query, values),
-            totals=totals,
-            windows=windows,
+        values = measurements.top_value_minutes(field, query, _TOP_VALUES)
+        return Breakdown(
+            field=field,
+            aggregate=query["aggregate"],
+            ok=True,
+            error=None,
+            rows=compare_values(values, totals, measurements.scope.windows),
         )
     except Exception as error:
         return FailedBreakdown(
@@ -38,51 +63,33 @@ def read_event_breakdown(
 
 
 def compare_values(
-    field: str,
-    aggregate: str,
-    *,
-    values: dict[FieldValue, MinuteReadings],
-    totals: MinuteReadings,
-    windows: IncidentWindows,
-) -> Breakdown:
+    values: dict[FieldValue, MinuteReadings], totals: MinuteReadings, windows: IncidentWindows
+) -> list[BreakdownRow]:
     """Compare each value's share of all events, and its peak with its earlier ones."""
-    incident_total = _complete(totals, windows.incident)
-    baseline_total = _complete(totals, windows.hour_before)
-    history_total = _complete(totals, windows.preceding_day)
+    incident_total = WindowStats(totals, windows.incident)
+    baseline_total = WindowStats(totals, windows.hour_before)
+    history_total = WindowStats(totals, windows.preceding_day)
     rows = []
     for value, readings in values.items():
-        incident = _complete(readings, windows.incident)
-        baseline = _complete(readings, windows.hour_before)
-        history = _complete(readings, windows.preceding_day)
+        incident = WindowStats(readings, windows.incident)
+        baseline = WindowStats(readings, windows.hour_before)
+        history = WindowStats(readings, windows.preceding_day)
         rows.append(
             BreakdownRow(
                 value=value,
                 incident=_count(incident),
-                incidentShare=_share(incident, incident_total),
-                incidentMean=incident.mean,
-                incidentPeak=incident.peak,
+                incident_share=_share(incident, incident_total),
+                incident_mean=incident.mean,
+                incident_peak=incident.peak,
                 baseline=_count(baseline),
-                baselineShare=_share(baseline, baseline_total),
-                preceding24hShare=_share(history, history_total),
-                preceding24hMean=history.mean,
-                preceding24hPeak=history.peak,
-                earlierBursts=history.bursts(incident.peak),
+                baseline_share=_share(baseline, baseline_total),
+                preceding_24h_share=_share(history, history_total),
+                preceding_24h_mean=history.mean,
+                preceding_24h_peak=history.peak,
+                earlier_bursts=history.bursts(incident.peak),
             )
         )
-    shown = "; ".join(_describe(row) for row in rows[:_ROWS_IN_SUMMARY])
-    counted = " by failed spans" if aggregate == FAILURE_COUNT else ""
-    return Breakdown(
-        field=field,
-        ok=True,
-        summary=f"Top {field}{counted}: {shown or f'No events by {field} in the incident window'}",
-        error=None,
-        rows=rows,
-    )
-
-
-def _complete(readings: MinuteReadings, period: Period) -> WindowStats:
-    complete = {at: reading for at, reading in readings.items() if not reading.incomplete}
-    return WindowStats(complete, period)
+    return rows
 
 
 def _count(stats: WindowStats) -> int | None:
@@ -94,18 +101,3 @@ def _share(stats: WindowStats, total: WindowStats) -> float | None:
         return None
     # The total is a separate, earlier read that can miss late events.
     return min(1.0, stats.total / total.total)
-
-
-def _describe(row: BreakdownRow) -> str:
-    text = (
-        f"{row['value']}: {row['incident']} ({_percent(row['incidentShare'])}) "
-        f"vs {row['baseline']} ({_percent(row['baselineShare'])}) in the previous hour "
-        f"and {_percent(row['preceding24hShare'])} of the preceding 24h"
-    )
-    if bursts := row["earlierBursts"]:
-        text += f", with {bursts['count']} earlier bursts near its incident peak"
-    return text
-
-
-def _percent(share: float | None) -> str:
-    return "unknown share" if share is None else f"{share:.0%}"

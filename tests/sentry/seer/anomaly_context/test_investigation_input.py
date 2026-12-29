@@ -94,7 +94,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert latency["incident_mean"] == 50
         assert latency["last_15m_samples"] == 2
         by_field = {part["field"]: part["rows"] for part in context["breakdowns"]}
-        assert {row["value"]: row["incidentShare"] for row in by_field["transaction"]} == {
+        assert {row["value"]: row["incident_share"] for row in by_field["transaction"]} == {
             endpoint: 0.5,
             other: 0.5,
         }
@@ -130,10 +130,10 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             [releases] = [part for part in context["breakdowns"] if part["field"] == "release"]
             rows = {row["value"]: row for row in releases["rows"]}
             assert {
-                value: (row["incident"], row["baseline"], row["preceding24hShare"])
+                value: (row["incident"], row["baseline"], row["preceding_24h_share"])
                 for value, row in rows.items()
             } == {None: (1, 0, 0.5), "v1": (1, 0, 0.5), "v2": (1, 0, 0)}
-            assert {value: row["earlierBursts"]["count"] for value, row in rows.items()} == {
+            assert {value: row["earlier_bursts"]["count"] for value, row in rows.items()} == {
                 None: 1,
                 "v1": 1,
                 "v2": 0,
@@ -208,7 +208,8 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
     def test_failed_read_leaves_the_rest_of_the_context_and_a_retry_reads_again(self) -> None:
         with patch(
-            "sentry.seer.anomaly_context.snuba_measurements.run_errors", side_effect=TimeoutError
+            "sentry.seer.anomaly_context.snuba_measurements.ErrorsTimeseriesQueryBuilder.run_query",
+            side_effect=TimeoutError,
         ) as errors:
             failed = self._start()["anomalyContext"]
             # The comparison, its rate and every breakdown share the failed read.
@@ -223,6 +224,9 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         with patch("sentry.quotas.backend.get_event_retention", return_value=1):
             assert "anomalyContext" not in self._start()
 
+    def test_several_projects_start_without_the_context(self) -> None:
+        assert "anomalyContext" not in self._start(project_ids=[self.project.id, self.other.id])
+
     def test_old_replay_starts_without_unavailable_history(self) -> None:
         self.start -= timedelta(days=8)
         assert "anomalyContext" not in self._start()
@@ -234,6 +238,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         dimension: str = "",
         *,
         environment: str = "production",
+        project_ids: list[int] | None = None,
     ) -> dict[str, Any]:
         key = SeriesKey(self.project.id, environment, signal, metric, dimension)
         evidence = AnomalyEvidence(
@@ -245,8 +250,9 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             series=series_query(key),
         )
         assert start_detector_investigation_workflow(
-            project=self.project,
+            organization=self.organization,
             service_account_id=self.account.id,
+            project_ids=project_ids or [self.project.id],
             workflow="anomaly_verification_then_full",
             request_id="request",
             input=AnomalyInput(

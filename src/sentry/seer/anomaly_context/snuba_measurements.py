@@ -2,68 +2,49 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
-from snuba_sdk import (
-    Column,
-    Condition,
-    Direction,
-    Entity,
-    Function,
-    Granularity,
-    Limit,
-    Op,
-    Or,
-    OrderBy,
-    Query,
-)
+from snuba_sdk import Condition, Op
 
 from sentry import features
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import (
     AGGREGATES,
-    ERROR_RELEASE,
-    ERROR_USER,
     InventoryDataset,
     SeriesQuery,
     Window,
 )
-from sentry.anomaly_detection.inputs.query import (
-    ScopedSpans,
-    error_env,
-    error_where,
-    number,
-    run_errors,
-    utc,
-)
+from sentry.anomaly_detection.inputs.query import ScopedSpans, number, utc
 from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.timeseries import INGESTION_DELAY, BucketBoundaries
 from sentry.api.helpers.ingestion_delay import get_ingestion_delay_status
-from sentry.search.events.types import SnubaParams, SnubaRow
+from sentry.search.events.builder.errors import (
+    ErrorsQueryBuilder,
+    ErrorsTimeseriesQueryBuilder,
+    ErrorsTopEventsQueryBuilder,
+)
+from sentry.search.events.types import QueryBuilderConfig, SnubaParams, SnubaRow
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.seer.anomaly_context.measurement_plan import EventSet
+from sentry.snuba.dataset import Dataset
+from sentry.snuba.errors import PARSER_CONFIG_OVERRIDES
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
-from sentry.utils.snuba import get_snuba_column_name
 
 # Snuba returns at most this many rows.
 _MAX_ROWS = 10_000
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
-_COUNT = AGGREGATES[Metric.COUNT]
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
-_USERS = AGGREGATES[Metric.COUNT_UNIQUE_USER]
 _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 
 
 class MinuteReading(NamedTuple):
-    value: float | None
-    samples: float | None
-    incomplete: bool = False
+    value: float | None  # None when there is nothing to measure, like a p95 without requests.
+    samples: float | None  # How many stored events the value comes from.
+    incomplete: bool = False  # The minute hasn't ended, or its last events may still arrive.
 
 
 type MinuteReadings = dict[Minute, MinuteReading]
@@ -92,88 +73,18 @@ class SnubaMeasurements:
             raise series
         return series[query["aggregate"]]
 
-    def top_values(
-        self, field: str, query: SeriesQuery, period: Period, rows: int
-    ) -> list[FieldValue]:
-        """Rank the field's values by the number of matching events in this period."""
-        events = EventSet.from_series(query)
-        aggregate = query["aggregate"]
-        with self.scope.read(OrganizationTelemetryPermission):
-            match events.dataset:
-                case "errors":
-                    column = get_snuba_column_name(field)
-                    count = Function("count", [])
-                    values = run_errors(
-                        self.scope.organization,
-                        Query(
-                            match=Entity("events"),
-                            select=[count],
-                            where=self._error_conditions(events, period),
-                            groupby=[Column(column)],
-                            orderby=[OrderBy(count, Direction.DESC)],
-                            limit=Limit(rows),
-                        ),
-                        _REFERRER,
-                    )
-                    return [row[column] for row in values]
-                case "spans":
-                    response = Spans.run_table_query(
-                        params=SnubaParams(
-                            organization=self.scope.organization,
-                            projects=[self.scope.project],
-                            start=period.start,
-                            end=period.end,
-                        ),
-                        query_string=events.query,
-                        selected_columns=[field, aggregate],
-                        orderby=[f"-{aggregate}"],
-                        offset=0,
-                        limit=rows,
-                        referrer=_REFERRER,
-                        config=self._span_filters(events),
-                        sampling_mode="HIGHEST_ACCURACY",
-                    )
-                    return [row[field] for row in response["data"]]
-                case _:
-                    assert_never(events.dataset)
-
-    def value_minutes(
-        self, field: str, query: SeriesQuery, values: list[FieldValue]
+    def top_value_minutes(
+        self, field: str, query: SeriesQuery, limit: int
     ) -> dict[FieldValue, MinuteReadings]:
-        """The full time series of each of these values of the field."""
-        if not values:
-            return {}
+        """The full time series of the field's most common values during the incident."""
         events = EventSet.from_series(query)
         aggregate = query["aggregate"]
-        rows: dict[FieldValue, list[SnubaRow]] = {value: [] for value in values}
         with self.scope.read(OrganizationTelemetryPermission):
             match events.dataset:
                 case "errors":
-                    column = get_snuba_column_name(field)
-                    for row in self._error_minutes(events, {aggregate}, column, values):
-                        rows[row[column]].append(row)
+                    rows = self._top_error_minutes(events, field, aggregate, limit)
                 case "spans":
-                    results = Spans.run_top_events_timeseries_query(
-                        params=self._spans_params,
-                        query_string=events.query,
-                        y_axes=[aggregate, _SAMPLES],
-                        raw_groupby=[field],
-                        orderby=None,
-                        limit=len(values),
-                        include_other=False,
-                        referrer=_REFERRER,
-                        config=replace(
-                            self._span_filters(events), stable_timestamp_quantization=True
-                        ),
-                        sampling_mode="HIGHEST_ACCURACY",
-                        top_events={
-                            "data": [{field: value} for value in values],
-                            "meta": {"fields": {}},
-                            "confidence": [],
-                        },
-                    )
-                    for result in results.values():
-                        rows[values[result.data["order"]]] = result.data["data"]
+                    rows = self._top_span_minutes(events, field, aggregate, limit)
                 case _:
                     assert_never(events.dataset)
             return {
@@ -274,68 +185,126 @@ class SnubaMeasurements:
             filters.append((field, (value,)))
         return ScopedSpans(filters=tuple(filters))
 
-    def _error_minutes(
+    def _top_span_minutes(
+        self, events: EventSet, field: str, aggregate: str, limit: int
+    ) -> dict[FieldValue, list[SnubaRow]]:
+        incident = self.scope.windows.incident
+        top = Spans.run_table_query(
+            params=replace(
+                self._spans_params, start=incident.start, end=incident.end, granularity_secs=None
+            ),
+            query_string=events.query,
+            selected_columns=[field, aggregate],
+            orderby=[f"-{aggregate}"],
+            offset=0,
+            limit=limit,
+            referrer=_REFERRER,
+            config=self._span_filters(events),
+            sampling_mode="HIGHEST_ACCURACY",
+        )
+        results = Spans.run_top_events_timeseries_query(
+            params=self._spans_params,
+            query_string=events.query,
+            y_axes=[aggregate, _SAMPLES],
+            raw_groupby=[field],
+            orderby=None,
+            limit=limit,
+            include_other=False,
+            referrer=_REFERRER,
+            config=replace(self._span_filters(events), stable_timestamp_quantization=True),
+            sampling_mode="HIGHEST_ACCURACY",
+            top_events=top,
+        )
+        return {
+            top["data"][result.data["order"]][field]: result.data["data"]
+            for result in results.values()
+        }
+
+    def _error_minutes(self, events: EventSet, axes: set[str]) -> list[SnubaRow]:
+        return self._run_errors(
+            events,
+            ErrorsTimeseriesQueryBuilder(
+                Dataset.Events,
+                {},
+                interval=self._window.granularity_secs,
+                snuba_params=self._error_params(self.scope.windows.timeseries),
+                query=events.query,
+                selected_columns=sorted(axes),
+                config=_errors_config(),
+                limit=_MAX_ROWS,
+            ),
+        )
+
+    def _top_error_minutes(
+        self, events: EventSet, field: str, aggregate: str, limit: int
+    ) -> dict[FieldValue, list[SnubaRow]]:
+        ranking = ErrorsQueryBuilder(
+            Dataset.Events,
+            {},
+            snuba_params=self._error_params(self.scope.windows.incident),
+            query=events.query,
+            selected_columns=[field, aggregate],
+            orderby=[f"-{aggregate}"],
+            limit=limit,
+            config=_errors_config(),
+        )
+        top = self._run_errors(events, ranking)
+        # Tags come back under a prefixed name, which the top events builder expects.
+        column = ranking.tag_to_prefixed_map.get(field, field)
+        minutes: dict[FieldValue, list[SnubaRow]] = {row[column]: [] for row in top}
+        if not top:
+            return minutes
+        # Read long incidents in parts, so the row limit never cuts off minutes.
+        step = _MAX_ROWS // len(top) * ONE_MINUTE
+        start, end = self.scope.windows.timeseries.start, self.scope.windows.timeseries.end
+        while start < end:
+            part = Period(start, min(start + step, end))
+            series = ErrorsTopEventsQueryBuilder(
+                Dataset.Events,
+                {},
+                interval=self._window.granularity_secs,
+                top_events=top,
+                snuba_params=self._error_params(part),
+                query=events.query,
+                selected_columns=[field],
+                timeseries_columns=[aggregate],
+                config=_errors_config(),
+                limit=_MAX_ROWS,
+            )
+            for row in self._run_errors(events, series):
+                minutes[row[column]].append(row)
+            start = part.end
+        return minutes
+
+    def _run_errors(
         self,
         events: EventSet,
-        axes: set[str],
-        column: str | None = None,
-        values: Sequence[FieldValue] = (),
+        builder: ErrorsQueryBuilder | ErrorsTimeseriesQueryBuilder | ErrorsTopEventsQueryBuilder,
     ) -> list[SnubaRow]:
-        """Count errors per minute, split by these values of the column if there is one."""
-        window = self._window
-        select = [Function("count", [])]
-        if _USERS in axes:
-            select.append(Function("uniq", [Column(ERROR_USER)], _USERS))
-        groupby = [Column("time")]
-        split: list[Condition | Or] = []
-        if column:
-            groupby.append(Column(column))
-            split.append(_matches_any(Column(column), values))
-        # Read long incidents in parts, so the row limit never cuts off minutes.
-        step = _MAX_ROWS // max(1, len(values)) * ONE_MINUTE
-        rows: list[SnubaRow] = []
-        start: datetime = window.start
-        end = self.scope.windows.timeseries.end
-        while start < end:
-            period = Period(start, min(start + step, end))
-            rows += run_errors(
-                self.scope.organization,
-                Query(
-                    match=Entity("events"),
-                    select=select,
-                    where=[*self._error_conditions(events, period), *split],
-                    groupby=groupby,
-                    granularity=Granularity(window.granularity_secs),
-                    limit=Limit(_MAX_ROWS),
-                ),
-                _REFERRER,
+        if events.dimension:
+            # Match the value literally. A search query would read "*" in it as a wildcard.
+            field, value = events.dimension
+            builder.where.append(
+                Condition(
+                    builder.column(field), Op.EQ, int(value) if field == "issue.id" else value
+                )
             )
-            start = period.end
-        return rows
+        return builder.process_results(builder.run_query(_REFERRER))["data"]
 
-    def _error_conditions(self, events: EventSet, period: Period) -> list[Condition]:
-        if events.query:
-            raise ValueError("Unsupported error filter")
-        conditions = [
-            *error_where(self.scope.project, period.start, period.end),
-            Condition(error_env(), Op.EQ, self.scope.environment),
-        ]
-        match events.dimension:
-            case None:
-                pass
-            case ("issue.id", issue):
-                conditions.append(Condition(Column("group_id"), Op.EQ, int(issue)))
-            case ("release", release):
-                conditions.append(Condition(Column(ERROR_RELEASE), Op.EQ, release))
-            case _:
-                raise ValueError("Unsupported error dimension")
-        return conditions
+    def _error_params(self, period: Period) -> SnubaParams:
+        environment = self.scope.environment_object if self.scope.environment else None
+        return SnubaParams(
+            organization=self.scope.organization,
+            projects=[self.scope.project],
+            environments=[environment],
+            start=period.start,
+            end=period.end,
+        )
 
 
-def _matches_any(column: Column, values: Sequence[FieldValue]) -> Condition | Or:
-    conditions: list[Condition] = []
-    if present := [value for value in values if value is not None]:
-        conditions.append(Condition(column, Op.IN, present))
-    if None in values:
-        conditions.append(Condition(Function("isNull", [column]), Op.EQ, 1))
-    return Or(conditions) if len(conditions) > 1 else conditions[0]
+def _errors_config() -> QueryBuilderConfig:
+    return QueryBuilderConfig(
+        parser_config_overrides=PARSER_CONFIG_OVERRIDES,
+        transform_alias_to_input_format=True,
+        skip_tag_resolution=True,
+    )
