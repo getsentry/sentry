@@ -26,12 +26,14 @@ _LATENCY = AGGREGATES[Metric.P95_DURATION]
 
 
 @dataclass(frozen=True)
-class MeasurementPlan:
+class ContextQueries:
+    """The series to compare, starting with the firing one, and the fields to break it down by."""
+
     series: list[FiringSeries]
     breakdowns: dict[str, FiringSeries]
 
     @classmethod
-    def from_evidence(cls, evidence: AnomalyEvidence) -> MeasurementPlan:
+    def from_evidence(cls, evidence: AnomalyEvidence) -> ContextQueries:
         query = evidence["series"]
         group_by = query.get("group_by")
         dimension = (group_by, evidence.get("dimension_value", "")) if group_by else None
@@ -50,6 +52,7 @@ class MeasurementPlan:
                 if per or aggregate != firing["aggregate"]
             ]
         else:
+            # More errors can just mean more traffic, so compare them with the project's requests.
             requests = EventSet("spans", REQUEST_QUERY)
             errors = row.series(_COUNT)
             if not per:
@@ -59,7 +62,7 @@ class MeasurementPlan:
         return cls.for_series([firing, *related], ["release", "transaction", "user.id"])
 
     @classmethod
-    def for_series(cls, series: list[FiringSeries], fields: Sequence[str]) -> MeasurementPlan:
+    def for_series(cls, series: list[FiringSeries], fields: Sequence[str]) -> ContextQueries:
         firing = series[0]
         row = EventSet.from_series(firing)
         aggregate = FAILURE_COUNT if firing["aggregate"] == _FAILURE_RATE else _COUNT
