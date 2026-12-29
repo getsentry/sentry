@@ -17,36 +17,36 @@ const mockReplay = ReplayReader.factory({
   attachments: [],
 });
 
-const renderComponent = (replay: ReplayReader | null) => {
-  return render(
+function ExampleTagPanel({replay}: {replay: ReplayReader | null}) {
+  return (
     <ReplayReaderProvider replay={replay}>
       <ReplayContextProvider analyticsContext="" isFetching={false} replay={replay}>
         <TagPanel />
       </ReplayContextProvider>
     </ReplayReaderProvider>
   );
-};
+}
 
 describe('TagPanel', () => {
   it("should show a placeholder if there's no replay record", () => {
-    renderComponent(null);
+    render(<ExampleTagPanel replay={null} />);
 
     expect(screen.getByTestId('replay-tags-loading-placeholder')).toBeInTheDocument();
   });
 
   it('should snapshot empty state', () => {
-    renderComponent(null);
+    render(<ExampleTagPanel replay={null} />);
   });
 
   it('should show the tags correctly inside ReplayTagsTableRow component with single item array', () => {
-    renderComponent(mockReplay);
+    render(<ExampleTagPanel replay={mockReplay} />);
 
     expect(screen.getByText('browser.name')).toBeInTheDocument();
     expect(screen.getByText('Chrome')).toBeInTheDocument();
   });
 
   it('should show the tags correctly inside ReplayTagsTableRow component with multiple items array', () => {
-    renderComponent(mockReplay);
+    render(<ExampleTagPanel replay={mockReplay} />);
 
     expect(screen.getByText('foo')).toBeInTheDocument();
     expect(screen.getByText('bar')).toBeInTheDocument();
@@ -54,7 +54,7 @@ describe('TagPanel', () => {
   });
 
   it('should link known tags to their proper field names and a valid search query', () => {
-    renderComponent(mockReplay);
+    render(<ExampleTagPanel replay={mockReplay} />);
 
     expect(screen.getByText('bar').closest('a')).toHaveAttribute(
       'href',
@@ -67,7 +67,7 @@ describe('TagPanel', () => {
   });
 
   it('should link user-submitted tags to a valid search query', () => {
-    renderComponent(mockReplay);
+    render(<ExampleTagPanel replay={mockReplay} />);
 
     expect(screen.getByText('a wordy value').closest('a')).toHaveAttribute(
       'href',
@@ -76,13 +76,13 @@ describe('TagPanel', () => {
   });
 
   it('should snapshot state with tags', () => {
-    renderComponent(mockReplay);
+    render(<ExampleTagPanel replay={mockReplay} />);
   });
 
   it('should show not found message when no tags are found', () => {
     mockReplay!.getReplay = jest.fn().mockReturnValue({tags: {}});
 
-    renderComponent(mockReplay);
+    render(<ExampleTagPanel replay={mockReplay} />);
 
     expect(screen.getByText('No tags for this replay were found.')).toBeInTheDocument();
   });
