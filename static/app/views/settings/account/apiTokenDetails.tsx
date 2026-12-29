@@ -1,4 +1,4 @@
-import {useCallback} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {useNavigate} from 'react-router';
 import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -13,6 +13,8 @@ import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
+import {OrganizationsEditor} from 'sentry/components/tokenOrganizations/organizationsEditor';
+import {useHasTokenOrganizations} from 'sentry/components/tokenOrganizations/useTokenOrganizationOptions';
 import {t, tct} from 'sentry/locale';
 import type {InternalAppApiToken} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -22,6 +24,11 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useParams} from 'sentry/utils/useParams';
+import {
+  readStorageValue,
+  removeStorageValue,
+  writeStorageValue,
+} from 'sentry/utils/useSessionStorage';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 import {tokenPreview} from 'sentry/views/settings/organizationAuthTokens/tokenUtils';
@@ -49,6 +56,25 @@ function ApiTokenDetailsForm({token}: {token: InternalAppApiToken}) {
     () => navigate(normalizeUrl(API_INDEX_ROUTE)),
     [navigate]
   );
+
+  // Keeps an unsaved name while the user leaves to sign in. It's only for the return, not for
+  // later visits.
+  const draftKey = `personal-token-name:${token.id}`;
+  const [draftName] = useState(() => readStorageValue<string | null>(draftKey, null));
+  useEffect(() => removeStorageValue(draftKey), [draftKey]);
+
+  const hasTokenOrganizations = useHasTokenOrganizations();
+  const [isEditingOrganizations, setIsEditingOrganizations] = useState(false);
+  const saveOrganizations = async (organizationIds: string[]) => {
+    await fetchMutation({
+      url: getApiUrl('/api-tokens/$tokenId/', {path: {tokenId: token.id}}),
+      method: 'PUT',
+      data: {organizationIds},
+    });
+    await queryClient.invalidateQueries({
+      queryKey: tokenOptions({tokenId: token.id}).queryKey,
+    });
+  };
 
   const mutation = useMutation({
     mutationFn: (data: z.infer<typeof schema>) =>
@@ -90,11 +116,15 @@ function ApiTokenDetailsForm({token}: {token: InternalAppApiToken}) {
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {name: token.name},
+    defaultValues: {name: draftName ?? token.name},
     validators: {onDynamic: schema},
-    onSubmit: ({value}) => {
+    onSubmit: async ({value}) => {
+      // This saves only the name and leaves the page, which would drop the organizations.
+      if (isEditingOrganizations) {
+        return;
+      }
       toast.loading(t('Saving changes...'));
-      return mutation.mutateAsync(value).catch(() => {});
+      await mutation.mutateAsync(value).catch(() => {});
     },
   });
 
@@ -125,12 +155,30 @@ function ApiTokenDetailsForm({token}: {token: InternalAppApiToken}) {
         >
           <div>{token.scopes.toSorted().join(', ')}</div>
         </FieldGroup>
+
+        {hasTokenOrganizations && (
+          <FieldGroup
+            label={t('Organizations')}
+            help={t('The organizations this token can access.')}
+            hideControlState
+          >
+            <OrganizationsEditor
+              organizationIds={token.organizationIds ?? null}
+              storageKey={`token:${token.id}`}
+              onSave={saveOrganizations}
+              onEditingChange={setIsEditingOrganizations}
+              onLeave={() => writeStorageValue(draftKey, form.state.values.name)}
+            />
+          </FieldGroup>
+        )}
       </form.FieldGroup>
 
-      <Flex justify="end" gap="md" padding="md">
-        <Button onClick={handleGoBack}>{t('Cancel')}</Button>
-        <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
-      </Flex>
+      {!isEditingOrganizations && (
+        <Flex justify="end" gap="md" padding="md">
+          <Button onClick={handleGoBack}>{t('Cancel')}</Button>
+          <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
+        </Flex>
+      )}
     </form.AppForm>
   );
 }

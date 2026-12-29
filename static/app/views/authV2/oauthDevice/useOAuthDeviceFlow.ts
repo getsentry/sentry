@@ -3,6 +3,10 @@ import {useLocation} from 'react-router';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryState} from 'nuqs';
 
+import {
+  isRecentSignInRequired,
+  isSudoCanceled,
+} from 'sentry/components/tokenOrganizations/signInErrors';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {canRetryOAuthRequest} from 'sentry/views/authV2/oauth/errors';
@@ -11,7 +15,11 @@ import {
   deviceConsentQueryOptions,
   deviceContextQueryOptions,
 } from 'sentry/views/authV2/oauth/queries';
-import type {DeviceContext, OAuthDecision} from 'sentry/views/authV2/oauth/types';
+import type {
+  ChosenOrganizations,
+  DeviceContext,
+  OAuthDecision,
+} from 'sentry/views/authV2/oauth/types';
 import {useOAuthAuthenticationState} from 'sentry/views/authV2/oauth/useOAuthAuthenticationState';
 import {useOAuthSession} from 'sentry/views/authV2/oauth/useOAuthSession';
 
@@ -104,7 +112,7 @@ export function useOAuthDeviceFlow() {
       void contextQuery.refetch();
     },
 
-    decide: (op: OAuthDecision, selectedOrganizationId?: string) => {
+    decide: (op: OAuthDecision, organizations?: ChosenOrganizations) => {
       if (
         consentQuery.data &&
         !decision.isPending &&
@@ -112,14 +120,14 @@ export function useOAuthDeviceFlow() {
         !session.hasLoggedOut &&
         !session.needsAuthentication
       ) {
-        decision.mutate({
-          userCode: consentQuery.data.userCode,
-          op,
-          selectedOrganizationId,
-        });
+        decision.mutate({userCode: consentQuery.data.userCode, op, ...organizations});
       }
     },
   };
+
+  // The request is still valid when the user didn't confirm who they are.
+  const needsSignIn = isRecentSignInRequired(decision.error);
+  const canDecideAgain = needsSignIn || isSudoCanceled(decision.error);
 
   const shared = {
     context,
@@ -181,7 +189,7 @@ export function useOAuthDeviceFlow() {
     return {state: {...shared, context, ...authentication}, actions};
   }
 
-  if (consentQuery.isError || decision.isError) {
+  if (consentQuery.isError || (decision.isError && !canDecideAgain)) {
     return {
       state: {
         ...shared,
@@ -203,6 +211,7 @@ export function useOAuthDeviceFlow() {
       context,
       status: 'consent',
       consent: consentQuery.data,
+      needsSignIn,
       busy: decision.isPending || session.switchAccount.isPending || session.hasLoggedOut,
     } as const,
     actions,

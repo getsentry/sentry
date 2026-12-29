@@ -266,7 +266,9 @@ describe('useOAuthDeviceFlow', () => {
       await waitFor(() => expect(result.current.state.status).toBe('consent'));
       expect(decide).not.toHaveBeenCalled();
 
-      act(() => result.current.actions.decide(op, 'selected-org'));
+      act(() =>
+        result.current.actions.decide(op, {selectedOrganizationId: 'selected-org'})
+      );
 
       await waitFor(() =>
         expect(result.current.state).toMatchObject({status: 'complete', outcome})

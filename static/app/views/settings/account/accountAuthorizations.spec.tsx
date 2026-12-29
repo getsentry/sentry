@@ -2,11 +2,14 @@ import {ApiApplicationFixture} from 'sentry-fixture/apiApplication';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {ConfigStore} from 'sentry/stores/configStore';
+
 import AccountAuthorizations from './accountAuthorizations';
 
 describe('AccountAuthorizations', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    ConfigStore.set('features', new Set());
   });
 
   it('renders empty', async () => {
@@ -58,5 +61,47 @@ describe('AccountAuthorizations', () => {
       expect(screen.queryByText('Delete Shrimp')).not.toBeInTheDocument()
     );
     await screen.findByText('Keep Shrimp');
+  });
+
+  it('changes the organizations of an application', async () => {
+    ConfigStore.set('features', new Set(['api:token-organizations']));
+    MockApiClient.addMockResponse({
+      url: '/organizations/',
+      body: [
+        {id: '1', name: 'First', slug: 'first', ssoLoginUrl: null},
+        {id: '2', name: 'Second', slug: 'second', ssoLoginUrl: null},
+      ],
+    });
+    const authorization = {
+      application: ApiApplicationFixture({name: 'Shrimp'}),
+      homepageUrl: 'test.com',
+      id: '7',
+      scopes: [],
+      organization: null,
+      organizationIds: ['1'],
+    };
+    MockApiClient.addMockResponse({url: '/api-authorizations/', body: [authorization]});
+    const save = MockApiClient.addMockResponse({
+      url: '/api-authorizations/',
+      method: 'PUT',
+      body: {},
+    });
+    render(<AccountAuthorizations />);
+
+    expect(await screen.findByText('First')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Edit organizations'}));
+    expect(screen.getByRole('checkbox', {name: 'Second'})).not.toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Second'}));
+    MockApiClient.addMockResponse({
+      url: '/api-authorizations/',
+      body: [{...authorization, organizationIds: ['1', '2']}],
+    });
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    expect(await screen.findByText('First, Second')).toBeInTheDocument();
+    expect(save).toHaveBeenCalledWith(
+      '/api-authorizations/',
+      expect.objectContaining({data: {authorization: '7', organizationIds: ['1', '2']}})
+    );
   });
 });

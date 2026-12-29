@@ -78,6 +78,8 @@ export interface InternalAppApiToken extends BaseApiToken {
   application: null;
   refreshToken: string;
   tokenLastCharacters: string;
+  /** Null when the token can access every organization of the user. */
+  organizationIds?: string[] | null;
 }
 
 // We include the token for new API tokens
