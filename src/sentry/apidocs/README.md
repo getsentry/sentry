@@ -193,7 +193,7 @@ Two things read it:
 
 - The frontend's API types. `make build-internal-api-contracts` writes the
   operations that the app's `@sentry/api` version doesn't have to
-  `static/app/utils/api/internalApiRoutes.generated.ts`, so `apiOptions()` can
+  `static/app/utils/api/internalApiRoutes.generated.ts`, so `apiOptions.query()` can
   infer their responses. CI fails when that file is out of date. When you change
   the response of an unpublished endpoint that declares a schema, run the target
   and commit the file.
