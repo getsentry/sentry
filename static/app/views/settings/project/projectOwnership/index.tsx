@@ -19,8 +19,6 @@ import {t, tct} from 'sentry/locale';
 import type {IssueOwnership} from 'sentry/types/group';
 import type {CodeOwner} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {fetchMutation} from 'sentry/utils/queryClient';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -136,14 +134,13 @@ export default function ProjectOwnership() {
   const hasCodeowners = organization.features?.includes('integrations-codeowners');
 
   const ownershipMutationOptions = {
-    mutationFn: (data: Partial<z.infer<typeof ownershipSchema>>) =>
-      fetchMutation({
-        url: getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/ownership/', {
-          path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
-        }),
+    ...apiOptions.mutation(
+      '/projects/$organizationIdOrSlug/$projectIdOrSlug/ownership/',
+      {
         method: 'PUT',
-        data,
-      }),
+        path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
+      }
+    ),
     onSuccess: () => queryClient.invalidateQueries({queryKey: ownershipOptions.queryKey}),
   };
 

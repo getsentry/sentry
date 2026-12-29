@@ -1,4 +1,4 @@
-import {skipToken, useQuery} from '@tanstack/react-query';
+import {skipToken, useMutation, useQuery} from '@tanstack/react-query';
 import {expectTypeOf} from 'expect-type';
 
 import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -209,6 +209,116 @@ describe('apiOptions', () => {
     await waitFor(() => expect(result.current.isPending).toBe(false));
 
     expect(result.current.data!.status).toBe(201);
+  });
+
+  describe('mutation', () => {
+    const teamsUrl = '/organizations/$organizationIdOrSlug/teams/';
+    const projectUrl = '/projects/$organizationIdOrSlug/$projectIdOrSlug/';
+
+    it('sends the variables as the body when the options have the path', async () => {
+      const request = MockApiClient.addMockResponse({
+        url: '/organizations/my-org/teams/',
+        method: 'POST',
+        body: {id: '1'},
+      });
+      const {result} = renderHookWithProviders(() =>
+        useMutation(
+          apiOptions.mutation(teamsUrl, {
+            method: 'POST',
+            path: {organizationIdOrSlug: 'my-org'},
+            query: {referrer: 'test'},
+          })
+        )
+      );
+
+      const response = await result.current.mutateAsync({slug: 'my-team'});
+
+      expect(response).toEqual({id: '1'});
+      expect(request).toHaveBeenCalledWith(
+        '/organizations/my-org/teams/',
+        expect.objectContaining({data: {slug: 'my-team'}, query: {referrer: 'test'}})
+      );
+    });
+
+    it('takes the path and the body from the variables when the options have no path', async () => {
+      const request = MockApiClient.addMockResponse({
+        url: '/projects/my-org/my%20project/',
+        method: 'PUT',
+        body: {},
+      });
+      const {result} = renderHookWithProviders(() =>
+        useMutation(apiOptions.mutation(projectUrl, {method: 'PUT'}))
+      );
+
+      await result.current.mutateAsync({
+        path: {organizationIdOrSlug: 'my-org', projectIdOrSlug: 'my project'},
+        data: {isBookmarked: true},
+      });
+
+      expect(request).toHaveBeenCalledWith(
+        '/projects/my-org/my%20project/',
+        expect.objectContaining({data: {isBookmarked: true}})
+      );
+    });
+
+    it('sends the variables as the body when the route has no path params', async () => {
+      const request = MockApiClient.addMockResponse({
+        url: '/api-tokens/',
+        method: 'POST',
+        body: {},
+      });
+      const {result} = renderHookWithProviders(() =>
+        useMutation(
+          apiOptions.asMutation<unknown, {name: string}>()('/api-tokens/', {
+            method: 'POST',
+          })
+        )
+      );
+
+      await result.current.mutateAsync({name: 'token'});
+
+      expect(request).toHaveBeenCalledWith(
+        '/api-tokens/',
+        expect.objectContaining({data: {name: 'token'}})
+      );
+    });
+
+    it('types the variables and response from the contract', () => {
+      const update = apiOptions.mutation(projectUrl, {
+        method: 'PUT',
+        path: {organizationIdOrSlug: 'my-org', projectIdOrSlug: 'my-project'},
+      });
+      type Update = ApiContracts[typeof projectUrl]['PUT'];
+      type Mutate<T> = T extends {
+        mutationFn?: (variables: infer V, ...rest: never) => infer R;
+      }
+        ? {response: Awaited<R>; variables: V}
+        : never;
+      // The spec marks this body optional, but leaving it out is a mistake
+      expectTypeOf<Mutate<typeof update>['variables']>().toEqualTypeOf<
+        NonNullable<Update['data']['body']>
+      >();
+      expectTypeOf<Mutate<typeof update>['response']>().toEqualTypeOf<
+        Update['responses'][200]
+      >();
+
+      const remove = apiOptions.mutation(projectUrl, {
+        method: 'DELETE',
+        path: {organizationIdOrSlug: 'my-org', projectIdOrSlug: 'my-project'},
+      });
+      expectTypeOf<Mutate<typeof remove>['variables']>().toEqualTypeOf<void>();
+    });
+
+    it('rejects methods and path params that the route does not have', () => {
+      // @ts-expect-error The teams route has no published DELETE
+      apiOptions.mutation(teamsUrl, {method: 'DELETE'});
+      // @ts-expect-error projectIdOrSlug is missing
+      apiOptions.mutation(projectUrl, {method: 'PUT', path: {organizationIdOrSlug: 'o'}});
+
+      const path = undefined as {organizationIdOrSlug: string} | undefined;
+      // @ts-expect-error A path that may be missing leaves the variables' shape unknown
+      apiOptions.mutation(teamsUrl, {method: 'POST', path});
+    });
   });
 
   describe('types', () => {

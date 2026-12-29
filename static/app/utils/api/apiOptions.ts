@@ -1,9 +1,23 @@
 import type {SkipToken} from '@tanstack/react-query';
-import {infiniteQueryOptions, queryOptions, skipToken} from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  mutationOptions,
+  queryOptions,
+  skipToken,
+} from '@tanstack/react-query';
 
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
+import {fetchMutation} from 'sentry/utils/queryClient';
 
-import type {ContractApiUrl, ContractResponse} from './apiContracts';
+import type {
+  ContractApiUrl,
+  ContractMutationBody,
+  ContractMutationMethod,
+  ContractMutationResponse,
+  ContractMutationUrl,
+  ContractResponse,
+  MutationMethod,
+} from './apiContracts';
 import {apiFetch, apiFetchInfinite} from './apiFetch';
 import type {ApiResponse} from './apiFetch';
 import {
@@ -197,6 +211,120 @@ function _apiOptionsInfinite<
   });
 }
 
+type MutationEndpointOptions<TMethod extends MutationMethod> = Pick<
+  QueryKeyEndpointOptions,
+  'headers' | 'host' | 'includeAllArgs' | 'query'
+> & {method: TMethod};
+
+type MutationPathParams<TApiPath extends string> = Record<
+  ExtractPathParams<TApiPath>,
+  string
+>;
+
+/**
+ * Options that settle the url, so `mutate()` only takes the request body.
+ */
+type KnownPathOptions<
+  TApiPath extends string,
+  TMethod extends MutationMethod,
+> = MutationEndpointOptions<TMethod> &
+  (ExtractPathParams<TApiPath> extends never
+    ? {path?: never}
+    : {path: MutationPathParams<TApiPath>});
+
+/**
+ * Options without `path` for a route that needs one, so `mutate()` takes it.
+ */
+type DeferredPathOptions<
+  TApiPath extends string,
+  TMethod extends MutationMethod,
+> = MutationEndpointOptions<TMethod> &
+  (ExtractPathParams<TApiPath> extends never ? never : {path?: undefined});
+
+type DeferredPathVariables<TApiPath extends string, TBody> = {
+  path: MutationPathParams<TApiPath>;
+} & ([TBody] extends [void] ? {data?: never} : {data: TBody});
+
+function _apiMutationOptions<TResponse, TVariables>(
+  route: KnownApiUrl,
+  {
+    method,
+    path,
+    ...options
+  }: MutationEndpointOptions<MutationMethod> & {path?: Record<string, string>}
+) {
+  const isPathDeferred = path === undefined && route.includes('$');
+
+  return mutationOptions({
+    mutationFn: (variables: TVariables) => {
+      // The public signatures tie TVariables to whether the options have `path`
+      const request = (isPathDeferred ? variables : {path, data: variables}) as {
+        data?: Record<string, unknown>;
+        path?: Record<string, string>;
+      };
+
+      return fetchMutation<TResponse>({
+        method,
+        url: getApiUrl(
+          route,
+          ...([{path: request.path}] as OptionalPathParams<KnownApiUrl>)
+        ),
+        data: request.data,
+        options,
+      });
+    },
+  });
+}
+
+type MutationOptionsResult<TResponse, TVariables> = ReturnType<
+  typeof _apiMutationOptions<TResponse, TVariables>
+>;
+
+function mutation<
+  TApiPath extends ContractMutationUrl & KnownApiUrl,
+  TMethod extends ContractMutationMethod<TApiPath>,
+>(
+  route: TApiPath,
+  options: KnownPathOptions<TApiPath, TMethod>
+): MutationOptionsResult<
+  ContractMutationResponse<TApiPath, TMethod>,
+  ContractMutationBody<TApiPath, TMethod>
+>;
+function mutation<
+  TApiPath extends ContractMutationUrl & KnownApiUrl,
+  TMethod extends ContractMutationMethod<TApiPath>,
+>(
+  route: TApiPath,
+  options: DeferredPathOptions<TApiPath, TMethod>
+): MutationOptionsResult<
+  ContractMutationResponse<TApiPath, TMethod>,
+  DeferredPathVariables<TApiPath, ContractMutationBody<TApiPath, TMethod>>
+>;
+function mutation(
+  route: KnownApiUrl,
+  options: MutationEndpointOptions<MutationMethod> & {path?: Record<string, string>}
+): unknown {
+  return _apiMutationOptions(route, options);
+}
+
+function asMutation<TResponse, TBody = void>() {
+  function manualMutation<TApiPath extends KnownApiUrl>(
+    route: TApiPath,
+    options: KnownPathOptions<TApiPath, MutationMethod>
+  ): MutationOptionsResult<TResponse, TBody>;
+  function manualMutation<TApiPath extends KnownApiUrl>(
+    route: TApiPath,
+    options: DeferredPathOptions<TApiPath, MutationMethod>
+  ): MutationOptionsResult<TResponse, DeferredPathVariables<TApiPath, TBody>>;
+  function manualMutation(
+    route: KnownApiUrl,
+    options: MutationEndpointOptions<MutationMethod> & {path?: Record<string, string>}
+  ): unknown {
+    return _apiMutationOptions(route, options);
+  }
+  return manualMutation;
+}
+
 /**
  * Type-safe factory for TanStack Query options that hit Sentry API endpoints.
  *
@@ -253,6 +381,29 @@ function _apiOptionsInfinite<
  * const items = data?.json ?? [];
  * const pageLinks = data?.headers.Link;
  * ```
+ *
+ * @example Mutations
+ * ```ts
+ * // With `path` in the options, mutate() takes the request body
+ * const createTeam = useMutation(
+ *   apiOptions.mutation('/organizations/$organizationIdOrSlug/teams/', {
+ *     method: 'POST',
+ *     path: {organizationIdOrSlug: organization.slug},
+ *   })
+ * );
+ * createTeam.mutate({slug: 'my-team'});
+ *
+ * // Without it, mutate() takes `{path, data}`
+ * const updateProject = useMutation(
+ *   apiOptions.mutation('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
+ *     method: 'PUT',
+ *   })
+ * );
+ * updateProject.mutate({
+ *   path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
+ *   data: {isBookmarked: true},
+ * });
+ * ```
  */
 export const apiOptions = {
   /**
@@ -271,6 +422,13 @@ export const apiOptions = {
     path: TApiPath,
     options: Options & PathParamOptions<TApiPath>
   ) => _apiOptionsInfinite<ContractResponse<TApiPath>, TApiPath>(path, options as never),
+
+  /**
+   * Mutation options, with the request body and response types from the
+   * published API contract. Leave out `path` to pass it to `mutate()` instead,
+   * as `mutate({path, data})`.
+   */
+  mutation,
 
   /**
    * Options with a hand-written response type `T`, for routes outside the
@@ -294,6 +452,11 @@ export const apiOptions = {
       options: Options & PathParamOptions<TApiPath>
     ) =>
       _apiOptionsInfinite<TManualData>(path, options as never),
+
+  /**
+   * Mutation options with hand-written response and request body types.
+   */
+  asMutation,
 
   /**
    * A cache filter for operations such as `invalidateQueries`,

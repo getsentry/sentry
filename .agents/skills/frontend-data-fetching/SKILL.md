@@ -46,6 +46,37 @@ Key rules:
 - **never** use `api.requestPromise` for a Query - it returns the wrong structure. If you must make a manual `queryFn`, use `apiFetch`, and give it the `queryKey` of an `apiOptions` call.
 - **Path params are strings.** Convert numeric ids with `String(id)`.
 
+## Mutations
+
+Use `apiOptions.mutation` with `useMutation`. The request body and response types come from the published API contract.
+
+```typescript
+// `path` in the options: mutate() takes the request body
+const {mutate: createTeam} = useMutation({
+  ...apiOptions.mutation('/organizations/$organizationIdOrSlug/teams/', {
+    method: 'POST',
+    path: {organizationIdOrSlug: organization.slug},
+  }),
+  onSuccess: team => toast.success(t('Created %s', team.slug)),
+});
+createTeam({slug: 'my-team'});
+
+// `path` known only when the mutation runs: leave it out, and mutate() takes {path, data}
+const {mutate: updateProject} = useMutation(
+  apiOptions.mutation('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
+    method: 'PUT',
+  })
+);
+updateProject({
+  path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
+  data: {isBookmarked: true},
+});
+```
+
+- When the endpoint takes no body, call `mutate()`, or `mutate({path})` without `path` in the options.
+- For routes outside the published API, use `apiOptions.asMutation<ResponseType, BodyType>()(route, options)`. Leave out `BodyType` when there is no body.
+- Write your own `mutationFn` with `fetchMutation` when one mutation sends several requests, picks between routes, or builds the `query` from the variables.
+
 ## Query keys and cache filters
 
 The layout of an api query key is internal. **Never build an api query key by hand, and never read it by index** (`queryKey[0]`, `queryKey[1]`). Build keys with `apiOptions`, and read them with `parseQueryKey` or `safeParseQueryKey`.
