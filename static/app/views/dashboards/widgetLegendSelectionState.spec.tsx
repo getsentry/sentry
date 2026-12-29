@@ -1,4 +1,4 @@
-import type {Location} from 'history';
+import type {Path} from 'react-router';
 import {DashboardFixture} from 'sentry-fixture/dashboard';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
@@ -17,7 +17,7 @@ describe('WidgetLegend functions util', () => {
 
   describe('legendChanges', () => {
     let widget: Widget;
-    let location: Location;
+    let location: Path;
     let organization: Organization;
     let dashboard: DashboardDetails;
     let mockNavigate: jest.Mock;
@@ -40,10 +40,10 @@ describe('WidgetLegend functions util', () => {
           },
         ],
       };
-      location = {
-        ...LocationFixture(),
+      location = LocationFixture({
+        pathname: '/dashboard/1/',
         query: {unselectedSeries: [`12345${WIDGET_ID_DELIMITER}Releases`]},
-      };
+      });
       organization = {...OrganizationFixture()};
 
       dashboard = {...DashboardFixture([widget, {...widget, id: '23456'}])};
@@ -65,17 +65,20 @@ describe('WidgetLegend functions util', () => {
     it('updates legend query param when legend option toggled', () => {
       legendFunctions.setWidgetSelectionState({'Releases:12345': true}, widget);
       expect(mockNavigate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {unselectedSeries: [`12345${WIDGET_ID_DELIMITER}`]},
-        }),
+        expect.objectContaining({search: '?unselectedSeries=12345%3A'}),
         {preventScrollReset: true, replace: true}
       );
     });
 
     it('updates legend query param when legend option toggled but not in query params', () => {
-      location = {...location, query: {...location.query, unselectedSeries: []}};
+      const legendState = new WidgetLegendSelectionState({
+        dashboard,
+        location: LocationFixture(),
+        organization,
+        navigate: mockNavigate,
+      });
 
-      legendFunctions.setWidgetSelectionState(
+      legendState.setWidgetSelectionState(
         {
           [`Releases${SERIES_NAME_DELIMITER}12345`]: false,
           [`count()${SERIES_NAME_DELIMITER}12345`]: true,
@@ -83,9 +86,7 @@ describe('WidgetLegend functions util', () => {
         widget
       );
       expect(mockNavigate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {unselectedSeries: [`12345${WIDGET_ID_DELIMITER}Releases`]},
-        }),
+        expect.objectContaining({search: '?unselectedSeries=12345%3AReleases'}),
         {preventScrollReset: true, replace: true}
       );
     });
@@ -95,10 +96,9 @@ describe('WidgetLegend functions util', () => {
         dashboard,
         organization,
         navigate: mockNavigate,
-        location: {
-          ...LocationFixture(),
+        location: LocationFixture({
           query: {unselectedSeries: `23456${WIDGET_ID_DELIMITER}Releases`},
-        },
+        }),
       });
 
       legendState.setWidgetSelectionState(
@@ -108,12 +108,7 @@ describe('WidgetLegend functions util', () => {
 
       expect(mockNavigate).toHaveBeenCalledWith(
         expect.objectContaining({
-          query: {
-            unselectedSeries: [
-              `23456${WIDGET_ID_DELIMITER}Releases`,
-              `12345${WIDGET_ID_DELIMITER}Releases`,
-            ],
-          },
+          search: '?unselectedSeries=23456%3AReleases&unselectedSeries=12345%3AReleases',
         }),
         {preventScrollReset: true, replace: true}
       );
@@ -125,17 +120,20 @@ describe('WidgetLegend functions util', () => {
         organization,
         navigate: mockNavigate,
         location: {
-          ...LocationFixture(),
-          query: {unselectedSeries: `12345${WIDGET_ID_DELIMITER}Releases`},
+          ...location,
+          search: '?project=1&project=2&unselectedSeries=12345%3AReleases',
+          hash: '#widget',
         },
       });
 
       legendState.setWidgetSelectionState({'Releases:12345': true}, widget);
 
       expect(mockNavigate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {unselectedSeries: [`12345${WIDGET_ID_DELIMITER}`]},
-        }),
+        {
+          pathname: '/dashboard/1/',
+          search: '?project=1&project=2&unselectedSeries=12345%3A',
+          hash: '#widget',
+        },
         {preventScrollReset: true, replace: true}
       );
     });

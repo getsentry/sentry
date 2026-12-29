@@ -1,4 +1,4 @@
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Container, Flex, type FlexProps} from '@sentry/scraps/layout';
@@ -17,7 +17,6 @@ import {
 import {IntegrationButton} from 'sentry/views/settings/organizationIntegrations/integrationButton';
 import {IntegrationContext} from 'sentry/views/settings/organizationIntegrations/integrationContext';
 
-import type {ScmAnalyticsFlow} from './scmAnalyticsFlow';
 import {partitionScmProviders} from './scmProviderOrder';
 
 // The install analytics for each host surface. The view identifies the surface. In
@@ -29,10 +28,11 @@ const INSTALL_ANALYTICS = {
   'project-creation': {view: 'project_creation', variant: 'scm'},
   'seer-explorer': {view: 'seer_explorer_connect_scm'},
   'seer-explorer-link': {view: 'seer_explorer_connect_scm_link'},
+  'post-payment-setup': {view: 'post_payment_setup'},
 } as const;
 
 interface ScmProviderPillsProps {
-  analyticsFlow: ScmAnalyticsFlow | 'seer-explorer' | 'seer-explorer-link';
+  analyticsFlow: keyof typeof INSTALL_ANALYTICS;
   onInstall: (data: Integration) => void;
   providers: IntegrationProvider[];
   // Horizontal alignment of the pill row. Left by default; hosts that center

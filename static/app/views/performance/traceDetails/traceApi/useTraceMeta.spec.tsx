@@ -1,6 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {setWindowLocation} from 'sentry-test/utils';
 
 import {useTraceMeta, type TraceMetaTrace} from './useTraceMeta';
 
@@ -15,6 +16,34 @@ const mockedTraces: TraceMetaTrace[] = [
 describe('useTraceMeta', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  afterEach(() => setWindowLocation('http://localhost/'));
+
+  it('requests the absolute range from a trace link without widening it', async () => {
+    const start = '2026-01-01T00:00:00.000';
+    const end = '2026-01-02T00:00:00.000';
+    setWindowLocation(`http://localhost/?pageStart=${start}&pageEnd=${end}`);
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-meta/range-id/',
+      body: {
+        errorsCount: 0,
+        logsCount: 0,
+        metricsCount: 0,
+        performanceIssuesCount: 0,
+        spansCount: 0,
+        spansCountMap: {},
+        uptimeCount: 0,
+      },
+    });
+
+    const {result} = renderHookWithProviders(useTraceMeta, {
+      initialProps: {traceSlug: 'range-id', timestamp: undefined},
+    });
+    await waitFor(() => expect(result.current.status).toBe('success'));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0]![1].data).toEqual(expect.objectContaining({start, end}));
+    expect(request.mock.calls[0]![1].data).not.toHaveProperty('statsPeriod');
   });
 
   it('returns merged meta results', async () => {

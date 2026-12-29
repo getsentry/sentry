@@ -66,11 +66,11 @@ frontend_lint:
   - added|deleted|modified: '**/.{git,eslint,oxlint}ignore'
   - added|deleted|modified: '**/oxlint-suppressions.json'
 
-api_url_codegen:
-  - added|modified: 'static/app/utils/api/knownSentryApiUrls.generated.ts'
+frontend_codegen:
+  - added|modified: 'static/**/*.generated.{d.ts,ts,tsx,js,jsx,mjs,json}'
 
 embed_widget_schema:
-  - added|modified: 'static/app/components/seer/markdown/embeds/schemas.ts'
+  - added|modified: 'static/app/views/seer/markdown/embeds/schemas.ts'
   - added|modified: 'scripts/genEmbedWidgets.ts'
 
 embed_widget_codegen:
@@ -154,6 +154,7 @@ acceptance: &acceptance
   - *frontend_all
   - *backend_all
   - '.github/workflows/acceptance.yml'
+  - 'tools/chrome_for_testing.json'
 
 # Used in `getsentry-dispatch.js` to decide whether to run getsentry's
 # acceptance suite against a sentry PR. Scoped to gsApp and gsAdmin
@@ -167,10 +168,12 @@ api_docs: &api_docs
   - 'tests/apidocs/**'
 
 # The @sentry/api package builds from the API spec, so it rebuilds whenever
-# the spec might change, and when the package itself does.
+# the spec might change, and when the package itself does. Its tests compare
+# its web pages with the frontend's list.
 api_client:
   - *api_docs
   - 'static/packages/api/**'
+  - 'static/app/router/apiWebPages.json'
 
 # This is the ultimate controller for backend.yml
 backend_any_type: &backend_any_type

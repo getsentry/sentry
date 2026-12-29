@@ -2,12 +2,10 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
+import {Stack} from '@sentry/scraps/layout';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
-  AdminAuditFields,
   adminAuditDefaults,
   adminAuditParams,
   adminAuditSchema,
@@ -27,14 +25,13 @@ const suspendReasons = [
   ],
 ] as const;
 
-const schema = z.object({
+const schema = adminAuditSchema.extend({
   suspensionReason: z.string().min(1, 'Select a suspension reason'),
-  audit: adminAuditSchema,
 });
 
 const defaultValues: z.input<typeof schema> = {
   suspensionReason: '',
-  audit: adminAuditDefaults,
+  ...adminAuditDefaults,
 };
 
 export function SuspendAccountAction({
@@ -49,19 +46,14 @@ export function SuspendAccountAction({
     defaultValues,
     validators: {onDynamic: schema},
     onSubmit: ({value}) =>
-      onConfirm({
-        suspensionReason: value.suspensionReason,
-        ...adminAuditParams(value.audit),
-      })
+      onConfirm({suspensionReason: value.suspensionReason, ...adminAuditParams(value)})
         .then(closeModal)
         .catch(() => {}),
   });
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Heading as="h4">Suspend Account</Heading>
-      </Header>
+      <Header title="Suspend Account" />
       <Body>
         <Stack gap="xl">
           <form.AppField name="suspensionReason">
@@ -79,14 +71,35 @@ export function SuspendAccountAction({
               </field.RadioGroup>
             )}
           </form.AppField>
-          <AdminAuditFields form={form} fields="audit" />
+          <Stack gap="lg">
+            <form.AppField name="ticketURL">
+              {field => (
+                <field.Layout.Stack label="TicketURL">
+                  <field.Input
+                    type="url"
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+            <form.AppField name="notes">
+              {field => (
+                <field.Layout.Stack label="Notes">
+                  <field.TextArea
+                    autosize
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+          </Stack>
         </Stack>
       </Body>
       <Footer>
-        <Flex align="center" gap="xl">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton variant="danger">Suspend Account</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton variant="danger">Suspend Account</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

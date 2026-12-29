@@ -5,7 +5,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {makeCloseButton, ModalBody, ModalFooter} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -41,14 +41,13 @@ describe('ContextPickerModal', () => {
     props: Partial<React.ComponentProps<typeof ContextPickerModal>> = {}
   ) => (
     <ContextPickerModal
-      Header={headerProps => <div>{headerProps.children}</div>}
+      Header={makeClosableHeader(jest.fn())}
       Body={ModalBody}
       nextPath="/test/:orgId/path/"
       needOrg
       onFinish={onFinish}
       needProject={false}
       needTeam={false}
-      CloseButton={makeCloseButton(() => {})}
       Footer={ModalFooter}
       closeModal={jest.fn()}
       {...props}

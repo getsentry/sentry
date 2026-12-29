@@ -1,5 +1,3 @@
-import omit from 'lodash/omit';
-
 import type {TagCollection} from 'sentry/types/group';
 import {
   ERROR_ONLY_FIELDS,
@@ -9,6 +7,7 @@ import {
   TRANSACTION_ONLY_FIELDS,
 } from 'sentry/utils/discover/fields';
 import {FieldKind} from 'sentry/utils/fields';
+import {omit} from 'sentry/utils/object/omit';
 
 export const STATIC_FIELD_TAGS_SET = new Set(Object.keys(FIELD_TAGS));
 

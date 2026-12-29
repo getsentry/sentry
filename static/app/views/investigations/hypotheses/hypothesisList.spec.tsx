@@ -14,7 +14,7 @@ describe('HypothesisList', () => {
     expect(screen.getAllByTestId('investigation-hypothesis')).toHaveLength(3);
   });
 
-  it('orders cards by the projection order, not array position', () => {
+  it('orders cards by their own order, not array position', () => {
     render(
       <HypothesisList
         hypotheses={[

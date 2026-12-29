@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import * as Sentry from '@sentry/react';
 import partition from 'lodash/partition';
 
 import type {Client} from 'sentry/api';
@@ -9,6 +10,7 @@ import {getApiUrl} from './api/getApiUrl';
 import type {RequestError} from './requestError/requestError';
 import {defined} from './defined';
 import {getDaysSinceDate} from './getDaysSinceDate';
+import {getErrorLogAttributes} from './getErrorLogAttributes';
 import {parseLinkHeader} from './parseLinkHeader';
 import {useApi} from './useApi';
 import {useProjects} from './useProjects';
@@ -184,7 +186,7 @@ export function Projects({
         nextCursor,
       });
     } catch (err) {
-      console.error(err); // eslint-disable-line no-console
+      Sentry.logger.error('Failed to fetch projects', getErrorLogAttributes(err));
 
       setState({
         fetching: false,
@@ -214,7 +216,7 @@ export function Projects({
       const {results} = await fetchProjects(api, orgId, {slugs: Array.from(queue)});
       fetched = results;
     } catch (err) {
-      console.error(err); // eslint-disable-line no-console
+      Sentry.logger.error('Failed to fetch projects by slug', getErrorLogAttributes(err));
       fetchError = err as RequestError;
     }
 
@@ -359,7 +361,7 @@ export function Projects({
         nextCursor,
       });
     } catch (err) {
-      console.error(err); // eslint-disable-line no-console
+      Sentry.logger.error('Failed to search projects', getErrorLogAttributes(err));
 
       setState({fetching: false, fetchError: err as RequestError});
     }

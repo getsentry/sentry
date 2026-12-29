@@ -43,7 +43,14 @@ export function BreadcrumbDescription({
 
   return (
     <Flex gap="lg" justify="between" align="start">
-      <InfoText title={description} mode="overflowOnly" size="xs" tabular variant="muted">
+      <InfoText
+        aria-label={t('Breadcrumb description')}
+        title={description}
+        mode="overflowOnly"
+        size="xs"
+        tabular
+        variant="muted"
+      >
         {description}
       </InfoText>
 

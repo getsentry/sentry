@@ -1,11 +1,11 @@
 import {Fragment, useEffect, useEffectEvent, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
-import {AnimatePresence, motion} from 'framer-motion';
 import dataRetentionImg from 'getsentry-images/features/data-retention.svg';
 import dataVolumeImg from 'getsentry-images/features/event-volume.svg';
 import integrationAlerts from 'getsentry-images/features/integration-alerts.svg';
 import incidentsImg from 'getsentry-images/features/metric-alerts.svg';
 import ssoImg from 'getsentry-images/features/sso.svg';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Grid} from '@sentry/scraps/layout';
 

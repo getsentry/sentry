@@ -3,12 +3,7 @@ import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 
@@ -36,7 +31,6 @@ describe('IntegrationExternalMappingForm', () => {
     Body: ModalBody,
     Header: makeClosableHeader(jest.fn()),
     Footer: ModalFooter,
-    CloseButton: makeCloseButton(jest.fn()),
     closeModal,
   };
 

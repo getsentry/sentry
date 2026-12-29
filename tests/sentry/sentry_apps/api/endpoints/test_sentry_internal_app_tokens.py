@@ -4,12 +4,14 @@ from rest_framework import status
 
 from sentry import audit_log
 from sentry.models.apitoken import ApiToken
+from sentry.models.organizationmember import OrganizationMember
 from sentry.sentry_apps.models.sentry_app import MASKED_VALUE
+from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_org_audit_log_exists
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.helpers.options import override_options
-from sentry.testutils.silo import control_silo_test
+from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 
 
 class SentryInternalAppTokenTest(APITestCase):
@@ -48,6 +50,25 @@ class PostSentryInternalAppTokenTest(SentryInternalAppTokenTest):
             target_object=api_token.id,
             actor=self.user,
         )
+
+    def test_requires_sso(self) -> None:
+        auth_provider = self.create_auth_provider(organization_id=self.org.id, provider="dummy")
+        self.create_auth_identity(auth_provider=auth_provider, user=self.user, ident="boop")
+        with assume_test_silo_mode(SiloMode.CELL):
+            member = OrganizationMember.objects.get(
+                organization_id=self.org.id, user_id=self.user.id
+            )
+            setattr(member.flags, "sso:linked", True)
+            member.save()
+        token_count = ApiToken.objects.count()
+
+        self.login_as(user=self.user)
+        response = self.get_error_response(self.internal_sentry_app.slug, status_code=401)
+        assert response.data["detail"]["code"] == "sso-required"
+        assert ApiToken.objects.count() == token_count
+
+        self.login_as(user=self.user, organization_id=self.org.id)
+        self.get_success_response(self.internal_sentry_app.slug, status_code=201)
 
     def test_non_internal_app(self) -> None:
         sentry_app = self.create_sentry_app(name="My External App", organization=self.org)

@@ -4,6 +4,8 @@ import styled from '@emotion/styled';
 import {Flex} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
+
 import {COLUMN_ALIGN_JUSTIFY, type ColumnAlign} from './sortableHeaderCell';
 
 interface ColumnLabelProps {
@@ -15,7 +17,7 @@ interface ColumnLabelProps {
 // oxlint-disable-next-line react/todo
 export function ColumnLabel({align, column, tooltip = column.tooltip}: ColumnLabelProps) {
   const label = tooltip ? (
-    <LabelTooltip showUnderline title={tooltip}>
+    <LabelTooltip showUnderline aria-label={t('Column details')} title={tooltip}>
       {column.name}
     </LabelTooltip>
   ) : (

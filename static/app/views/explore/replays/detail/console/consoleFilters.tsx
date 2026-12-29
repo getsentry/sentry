@@ -1,9 +1,9 @@
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
+import {FiltersGrid} from 'sentry/components/replays/layout/filtersGrid';
 import {SearchBar} from 'sentry/components/searchBar';
 import {t} from 'sentry/locale';
-import {FiltersGrid} from 'sentry/views/explore/replays/detail/filtersGrid';
 
 import {type useConsoleFilters} from './useConsoleFilters';
 

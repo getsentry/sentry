@@ -6,12 +6,7 @@ import {RepositoryProjectPathConfigFixture} from 'sentry-fixture/repositoryProje
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {AddCodeOwnerModal} from './addCodeOwnerModal';
 
@@ -52,7 +47,6 @@ describe('AddCodeOwnerModal', () => {
       <AddCodeOwnerModal
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         organization={org}
@@ -75,7 +69,6 @@ describe('AddCodeOwnerModal', () => {
       <AddCodeOwnerModal
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         organization={org}
@@ -109,7 +102,6 @@ describe('AddCodeOwnerModal', () => {
       <AddCodeOwnerModal
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         organization={org}
@@ -146,7 +138,6 @@ describe('AddCodeOwnerModal', () => {
       <AddCodeOwnerModal
         Body={ModalBody}
         closeModal={handleCloseModal}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         organization={org}
@@ -190,7 +181,6 @@ describe('AddCodeOwnerModal', () => {
         <AddCodeOwnerModal
           Body={ModalBody}
           closeModal={jest.fn()}
-          CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
           Footer={ModalFooter}
           organization={org}
@@ -218,7 +208,6 @@ describe('AddCodeOwnerModal', () => {
         <AddCodeOwnerModal
           Body={ModalBody}
           closeModal={jest.fn()}
-          CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
           Footer={ModalFooter}
           organization={org}

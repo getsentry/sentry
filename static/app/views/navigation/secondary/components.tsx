@@ -9,7 +9,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import type {To} from 'react-router';
+import {useLocation, type To} from 'react-router';
 import {
   closestCenter,
   DndContext,
@@ -34,7 +34,7 @@ import {mergeProps, mergeRefs, useObjectRef} from '@react-aria/utils';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconClose} from '@sentry/icons/close';
 import {IconGrabbable} from '@sentry/icons/grabbable';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {FeatureBadge, type FeatureBadgeProps} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -50,7 +50,6 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {NavigationItemClicked} from 'sentry/utils/analytics/navigationAnalyticsEvents';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useResizable} from 'sentry/utils/useResizable';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
@@ -397,6 +396,7 @@ type SecondaryNavigationBodyProps =
   | {tabs: ReadonlyArray<SecondaryNavigationTab | false>; children?: never};
 
 function SecondaryNavigationBody(props: SecondaryNavigationBodyProps) {
+  const theme = useTheme();
   const preview = useSecondaryNavigationPreview();
   const tabs = props.tabs?.filter(tab => tab !== false);
 
@@ -413,6 +413,8 @@ function SecondaryNavigationBody(props: SecondaryNavigationBodyProps) {
       overflow="auto"
       overscrollBehavior="contain"
       padding={`md ${PANEL_PADDING_X}`}
+      // Inside the scroller, so the list runs under the iOS home indicator.
+      style={{paddingBottom: `calc(${theme.space.md} + var(--safe-area-bottom, 0px))`}}
     >
       {tabs
         ? tabs.map(({id, content}, index) => (

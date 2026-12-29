@@ -203,7 +203,7 @@ describe('Thresholds', () => {
       }
     );
 
-    await userEvent.hover(screen.getByTestId('more-information'));
+    await userEvent.hover(screen.getByRole('img', {name: 'More information'}));
 
     expect(
       await screen.findByText(

@@ -87,11 +87,6 @@ export const restrictedImportPaths = [
       'Do not use this directly in your view component, see https://sentry.sentry.io/stories/shared/views/dashboards/widgets/timeserieswidget/timeserieswidgetvisualization#deeplinking for more information',
   },
   {
-    name: 'sentry/views/insights/common/components/insightsAreaChartWidget',
-    message:
-      'Do not use this directly in your view component, see https://sentry.sentry.io/stories/shared/views/dashboards/widgets/timeserieswidget/timeserieswidgetvisualization#deeplinking for more information',
-  },
-  {
     name: 'color',
     message:
       'Only @sentry/scraps is allowed to use color package, please use the values set on the team or reach out to design-engineering for help',
@@ -103,9 +98,9 @@ export const restrictedImportPaths = [
   },
   {name: '@tanstack/react-form', message: 'Use @sentry/scraps/form instead'},
   {
-    name: 'framer-motion',
+    name: 'motion/react',
     importNames: ['Reorder'],
-    message: "Do not use framer-motion's Reorder. Use @dnd-kit/sortable instead.",
+    message: "Do not use motion's Reorder. Use @dnd-kit/sortable instead.",
   },
 ];
 
@@ -273,6 +268,11 @@ export const storyOverride: OxlintOverride = {
 // Share rules explicitly so JS plugins, environments, and settings travel with them.
 // Keep application aliases, boundary paths, and suppression policy in the root config.
 export const restrictedSyntax = [
+  {
+    selector: 'ExportNamedDeclaration[source=null][declaration=null]',
+    message:
+      'Export local bindings at their declarations. Use export from for re-exports.',
+  },
   {
     selector:
       "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='forwardRef']",
@@ -474,6 +474,7 @@ const base = defineConfig({
     '@sentry/no-styled-shortcut': 'error',
     '@sentry/no-unnecessary-use-callback': 'error',
     '@sentry/no-useless-css-interpolation-semicolon': 'error',
+    '@sentry/prefer-array-entries': 'error',
     '@sentry/prefer-react-component': 'error',
     '@sentry/scraps/no-core-import': 'error',
     '@sentry/scraps/no-double-dollar-interpolation': 'error',

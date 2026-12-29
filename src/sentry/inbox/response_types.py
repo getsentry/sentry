@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal, TypedDict
 
+from sentry.api.serializers.models.group import GroupStatusStr
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.inbox.event_data import InboxEventDataResponse
 from sentry.users.api.serializers.user import SerializedAvatarFields
@@ -45,6 +46,7 @@ class InboxSubjectProjectResponse(TypedDict):
 
 class InboxIssueSubjectMetadataResponse(TypedDict):
     shortId: Annotated[str, ApiDescription("The issue's short ID, such as PROJECT-1A")]
+    status: Annotated[GroupStatusStr, ApiDescription("The issue's current status")]
     project: Annotated[InboxSubjectProjectResponse, ApiDescription("The issue's project")]
 
 
@@ -89,6 +91,7 @@ class InboxItemResponse(TypedDict):
         int, ApiDescription("The number of unread events currently available for the item")
     ]
     latestEvent: Annotated[InboxItemEventResponse, ApiDescription("The most recent event")]
+    isArchived: Annotated[bool, ApiDescription("Whether the item is archived")]
     isUnread: Annotated[bool, ApiDescription("Whether the item has unread activity")]
     lastActivityAt: Annotated[datetime, ApiDescription("When the item's latest activity occurred")]
     lastReadAt: Annotated[
@@ -97,7 +100,7 @@ class InboxItemResponse(TypedDict):
 
 
 class InboxCountResponse(TypedDict):
-    """Number of active inbox items matching the filters."""
+    """Number of inbox items matching the filters."""
 
     count: Annotated[int, ApiDescription("The number of inbox items matching the filters")]
 

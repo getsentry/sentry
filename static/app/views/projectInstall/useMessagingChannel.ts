@@ -9,9 +9,8 @@ import {
   getChannelSelectedBy,
   type IntegrationChannel,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {validateChannelQueryOptions} from 'sentry/utils/integrations/validateChannelQueryOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
-
-import {validateChannelQueryOptions} from './useValidateChannel';
 
 type Channel = {display: string; id: string; name: string; type: string};
 
@@ -163,10 +162,12 @@ export function useMessagingChannel({
     channelError,
     clearChannelValidation,
     onChannelChange: (option: IntegrationChannel | null) => {
-      setChannel(option ? {...option, new: false} : undefined);
+      // The picker also lists the typed channel, so picking it again leaves it
+      // marked as typed. Otherwise its validation, and any error, would stop.
+      setChannel(option ? {...option, new: option.new ?? false} : undefined);
       clearChannelValidation();
       if (option) {
-        onChannelSelected?.('list');
+        onChannelSelected?.(option.new ? 'typed' : 'list');
       }
     },
     onCreateChannel: (newOption: string) => {

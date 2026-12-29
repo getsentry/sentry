@@ -8,6 +8,7 @@ from arroyo.types import BrokerValue, Message, Partition, Topic
 from django.utils import timezone
 from sentry_kafka_schemas.schema_types.monitors_incident_occurrences_v1 import IncidentOccurrence
 
+from sentry.constants import ObjectStatus
 from sentry.monitors.consumers.incident_occurrences_consumer import (
     MONITORS_INCIDENT_OCCURRENCES,
     MonitorIncidentOccurenceStrategyFactory,
@@ -90,6 +91,25 @@ class MonitorsIncidentOccurrenceConsumerTestCase(TestCase):
             self.incident,
             self.failed_checkin.date_added.replace(microsecond=0),
         )
+
+    @mock.patch("sentry.monitors.consumers.incident_occurrences_consumer.send_incident_occurrence")
+    def test_disabled_monitor(self, mock_send_incident_occurrence: mock.MagicMock) -> None:
+        self.monitor.update(status=ObjectStatus.DISABLED)
+        ts = timezone.now().replace(second=0, microsecond=0)
+
+        send_incident_occurrence(
+            create_consumer(),
+            ts,
+            {
+                "clock_tick_ts": int(ts.timestamp()),
+                "received_ts": int(self.failed_checkin.date_added.timestamp()),
+                "incident_id": self.incident.id,
+                "failed_checkin_id": self.failed_checkin.id,
+                "previous_checkin_ids": [self.failed_checkin.id],
+            },
+        )
+
+        mock_send_incident_occurrence.assert_not_called()
 
     @mock.patch("sentry.monitors.consumers.incident_occurrences_consumer.logger")
     def test_missing_data(self, mock_logger: mock.MagicMock) -> None:

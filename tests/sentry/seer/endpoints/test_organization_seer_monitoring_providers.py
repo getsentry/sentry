@@ -24,7 +24,6 @@ def _decrypt(value: str) -> str:
 FEATURES = {
     "organizations:seer-infra-telemetry": True,
     "organizations:seer-infra-telemetry-user-level-auth": True,
-    "organizations:service-accounts": True,
 }
 
 
@@ -242,8 +241,6 @@ class TestOrganizationSeerMonitoringIdentityToken(SeerMonitoringProviderEndpoint
 @override_settings(
     SEER_API_SHARED_SECRET=VIEWER_CONTEXT_SECRET,
     SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY,
-    LINEAR_CLIENT_ID="sentry-app-id",
-    LINEAR_CLIENT_SECRET="sentry-app-secret",
     **{key: value for spec in SPECS for key, value in spec.settings.items()},
 )
 @with_feature(FEATURES)

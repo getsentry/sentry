@@ -14,6 +14,54 @@ describe('DropdownMenu', () => {
     jest.restoreAllMocks();
   });
 
+  it.each(['root menu', 'submenu'])(
+    'lets a tooltip link handle a click in a %s',
+    async menu => {
+      const onAction = jest.fn();
+      const onLinkClick = jest.fn((event: React.MouseEvent) => event.preventDefault());
+      const item = {
+        key: 'apple',
+        label: 'Apple',
+        onAction,
+        tooltip: (
+          <a href="#apples" onClick={onLinkClick}>
+            Apple docs
+          </a>
+        ),
+      };
+      render(
+        <DropdownMenu
+          triggerLabel="Fruit"
+          items={
+            menu === 'root menu'
+              ? [item]
+              : [{key: 'more', label: 'More', submenu: true, children: [item]}]
+          }
+        />,
+        {wrapper: ThemeWrapper}
+      );
+
+      const trigger = screen.getByRole('button', {name: 'Fruit'});
+      await userEvent.click(trigger);
+      if (menu === 'submenu') {
+        await userEvent.hover(screen.getByRole('menuitem', {name: 'More'}));
+      }
+      const menuItem = await screen.findByRole('menuitemradio', {name: 'Apple'});
+      await userEvent.hover(menuItem);
+
+      const link = await screen.findByRole('link', {name: 'Apple docs'});
+      await userEvent.click(link);
+
+      expect(link).toHaveFocus();
+      expect(onLinkClick).toHaveBeenCalledTimes(1);
+      expect(menuItem).toBeInTheDocument();
+      expect(onAction).not.toHaveBeenCalled();
+
+      await userEvent.click(document.body);
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    }
+  );
+
   it.each(['default', 'custom'])(
     'identifies the menu popup on the %s trigger',
     async trigger => {
@@ -361,6 +409,43 @@ describe('DropdownMenu', () => {
 
     await userEvent.click(actionItem);
     expect(onAction).toHaveBeenCalled();
+  });
+
+  it('caps a trigger-width menu even when it does not match the trigger width', async () => {
+    render(
+      <DropdownMenu
+        items={[{key: 'item1', label: 'Item One'}]}
+        triggerLabel="Menu"
+        shouldApplyMinWidth={false}
+        maxMenuWidth="trigger"
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Menu'}));
+
+    expect(screen.getByTestId('dropdown-menu-overlay')).toHaveStyle({
+      maxWidth: 'min(100%, 100%)',
+    });
+  });
+
+  it('checks only the items marked as selected', async () => {
+    render(
+      <DropdownMenu
+        items={[
+          {key: 'one', label: 'Item One', isSelected: true},
+          {key: 'two', label: 'Item Two', isSelected: false},
+          {key: 'three', label: 'Item Three'},
+        ]}
+        triggerLabel="Menu"
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Menu'}));
+
+    expect(screen.getByRole('menuitemradio', {name: 'Item One'})).toBeChecked();
+    expect(screen.getByRole('menuitemradio', {name: 'Item Two'})).not.toBeChecked();
   });
 
   it('renders disabled items', async () => {
@@ -1053,7 +1138,7 @@ describe('DropdownMenu', () => {
 
     render(
       <DropdownMenu
-        isDisabled
+        disabled
         items={[
           {
             key: 'item1',
@@ -1466,14 +1551,13 @@ describe('DropdownMenu', () => {
               submenu: true,
               children: [{key: 'first-child', label: 'First child'}],
             },
-            ...manyItems.slice(0, 100),
+            ...manyItems,
             {
               key: 'second',
               label: 'Second submenu',
               submenu: true,
               children: [{key: 'second-child', label: 'Second child'}],
             },
-            ...manyItems.slice(100),
           ]}
         />,
         {wrapper: ThemeWrapper}
@@ -1496,7 +1580,7 @@ describe('DropdownMenu', () => {
       await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
 
       // The second trigger mounts while the first submenu is still open.
-      rootMenu.scrollTop = 3_950;
+      rootMenu.scrollTop = rootMenu.scrollHeight - rootMenu.clientHeight;
       fireEvent.scroll(rootMenu);
       const second = await screen.findByRole('menuitem', {name: 'Second submenu'});
 

@@ -1,7 +1,12 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useNavigate} from 'react-router';
+import {useMutation} from '@tanstack/react-query';
+import {z} from 'zod';
 
-import {Client} from 'sentry/api';
-import {SelectField} from 'sentry/components/forms/fields/selectField';
+import {Button} from '@sentry/scraps/button';
+import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {toast} from '@sentry/scraps/toast';
+
 import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {
@@ -9,51 +14,52 @@ import {
   getLocalityDataFromOrganization,
   getLocalities,
 } from 'sentry/utils/cells';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {fetchMutation} from 'sentry/utils/queryClient';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 
-import type {
-  AdminConfirmParams,
-  AdminConfirmRenderProps,
-} from 'admin/components/adminConfirmationModal';
-
-type Props = AdminConfirmRenderProps & {organization: Organization};
+const schema = z.object({regionUrl: z.string().min(1, 'Region is required')});
 
 /**
- * Rendered as part of a openAdminConfirmModal call
+ * Modal for duplicating an organization into another region
  */
-export function ForkCustomerAction({organization, onConfirm, setConfirmCallback}: Props) {
+export function ForkCustomerAction({
+  Header,
+  Body,
+  Footer,
+  closeModal,
+  organization,
+}: ModalRenderProps & {organization: Organization}) {
   const navigate = useNavigate();
-  const [regionUrl, setRegionUrl] = useState('');
 
-  const handleConfirm = useCallback(
-    async (params: AdminConfirmParams) => {
-      const api = new Client({headers: {Accept: 'application/json; charset=utf-8'}});
-      const localities = getLocalities();
-      const locality = localities.find(r => r.url === regionUrl);
-
-      try {
-        const response = await api.requestPromise(
-          getApiUrl('/organizations/$organizationIdOrSlug/fork/', {
-            path: {organizationIdOrSlug: organization.slug},
-          }),
-          {method: 'POST', host: locality?.url}
-        );
-
-        navigate(`/_admin/relocations/${locality?.name}/${response.uuid}/`);
-        onConfirm?.({regionUrl, ...params});
-      } catch (error: any) {
-        if (error.responseJSON) {
-          onConfirm?.({error});
-        }
-      }
+  const mutation = useMutation({
+    mutationFn: (regionUrl: string) =>
+      fetchMutation<{uuid: string}>({
+        method: 'POST',
+        url: getApiUrl('/organizations/$organizationIdOrSlug/fork/', {
+          path: {organizationIdOrSlug: organization.slug},
+        }),
+        options: {host: regionUrl},
+      }),
+    onSuccess: (response, regionUrl) => {
+      const locality = getLocalities().find(r => r.url === regionUrl);
+      closeModal();
+      navigate(`/_admin/relocations/${locality?.name}/${response.uuid}/`);
+      toast.success('The relocation job has started!');
     },
-    [organization, regionUrl, onConfirm, navigate]
-  );
+    onError: error => {
+      const detail = error instanceof RequestError && error.responseJSON?.detail;
+      toast.error(
+        typeof detail === 'string' ? detail : 'Unable to update the customer account'
+      );
+    },
+  });
 
-  // Register the confirm callback whenever it changes (regionUrl updates handleConfirm)
-  useEffect(() => {
-    setConfirmCallback(handleConfirm);
-  }, [setConfirmCallback, handleConfirm]);
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues: {regionUrl: ''},
+    validators: {onDynamic: schema},
+    onSubmit: ({value}) => mutation.mutateAsync(value.regionUrl).catch(() => {}),
+  });
 
   const currentRegionData = getLocalityDataFromOrganization(organization);
   const localityOptions = getLocalityUrlOptions(
@@ -61,16 +67,31 @@ export function ForkCustomerAction({organization, onConfirm, setConfirmCallback}
   );
 
   return (
-    <SelectField
-      name="regionUrl"
-      label="Duplicate into Region"
-      help="Choose which region to duplicate this organization's low volume metadata into. This will kick off a SAAS->SAAS relocation job, but the source organization will not be affected."
-      options={localityOptions}
-      inline={false}
-      stacked
-      required
-      value={regionUrl}
-      onChange={(val: any) => setRegionUrl(val)}
-    />
+    <form.AppForm form={form}>
+      <Header title="Fork Customer" />
+      <Body>
+        <form.AppField name="regionUrl">
+          {field => (
+            <field.Layout.Stack
+              label="Duplicate into Region"
+              hintText="Choose which region to duplicate this organization's low volume metadata into. This will kick off a SAAS->SAAS relocation job, but the source organization will not be affected."
+              required
+            >
+              <field.Select
+                value={field.state.value}
+                onChange={field.handleChange}
+                options={localityOptions}
+              />
+            </field.Layout.Stack>
+          )}
+        </form.AppField>
+      </Body>
+      <Footer>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton variant="danger">
+          Fork Customer into Another Region
+        </form.SubmitButton>
+      </Footer>
+    </form.AppForm>
   );
 }

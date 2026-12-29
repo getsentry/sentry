@@ -167,6 +167,18 @@ export interface PullRequestFilesResponse {
   files: PullRequestFileDiff[];
 }
 
+// `repos/pull-request-files/` looks the pull request up on the provider, so its
+// files carry the change details that the overview already has from our database.
+export interface RepositoryPullRequestFile extends PullRequestFileDiff {
+  previousPath: string | null;
+  status: string;
+}
+
+export interface RepositoryPullRequestFilesResponse {
+  files: RepositoryPullRequestFile[];
+  headSha: string | null;
+}
+
 export interface OverviewCodeChangeFile {
   patch: FilePatch;
   repoName: string;

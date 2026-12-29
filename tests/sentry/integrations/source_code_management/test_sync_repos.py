@@ -1,5 +1,9 @@
+import errno
+import socket
+import ssl
 from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import pytest
 import responses
@@ -9,12 +13,15 @@ from taskbroker_client.retry import RetryTaskError
 from sentry import audit_log
 from sentry.auth.exceptions import IdentityNotValid
 from sentry.constants import ObjectStatus
+from sentry.exceptions import RestrictedIPAddress
 from sentry.integrations.github.integration import GitHubIntegrationProvider
 from sentry.integrations.github_enterprise.integration import GitHubEnterpriseIntegrationProvider
 from sentry.integrations.gitlab.integration import GitlabIntegration
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.perforce.client import PerforceConfigurationError
 from sentry.integrations.perforce.integration import PerforceIntegrationProvider
+from sentry.integrations.perforce.p4protocol.protocol import P4Exception
 from sentry.integrations.services.repository.impl import DatabaseBackedRepositoryService
 from sentry.integrations.source_code_management import sync_repos as sync_repos_module
 from sentry.integrations.source_code_management.repo_audit import log_repo_change
@@ -26,6 +33,7 @@ from sentry.integrations.source_code_management.repo_sync_status import (
     get_status,
     record_sync_requested,
 )
+from sentry.integrations.source_code_management.repository import RepositoryIntegration
 from sentry.integrations.source_code_management.sync_repos import (
     create_repos_batch,
     sync_repos_for_org,
@@ -903,6 +911,36 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
         )
 
     @responses.activate
+    def test_fetches_pages_in_parallel(self, _: MagicMock) -> None:
+        url = self.base_url + "/installation/repositories"
+        # Only the parallel path reads rel="last"; the serial one follows rel="next".
+        responses.add(
+            responses.GET,
+            url,
+            match=[responses.matchers.query_param_matcher({"per_page": "100"})],
+            json={
+                "total_count": 2,
+                "repositories": [{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}],
+            },
+            headers={"Link": f'<{url}?per_page=100&page=2>; rel="last"'},
+        )
+        responses.add(
+            responses.GET,
+            url,
+            match=[responses.matchers.query_param_matcher({"per_page": "100", "page": "2"})],
+            json={
+                "total_count": 2,
+                "repositories": [{"id": 2, "full_name": "getsentry/snuba", "name": "snuba"}],
+            },
+        )
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert set(Repository.objects.values_list("external_id", flat=True)) == {"1", "2"}
+
+    @responses.activate
     def test_daily_sync_has_no_status(self, _: MagicMock) -> None:
         self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
 
@@ -1348,8 +1386,7 @@ class SyncReposForOrgGitLabTestCase(TestCase):
 
 @control_silo_test
 class SyncReposForOrgBitbucketTestCase(TestCase):
-    @responses.activate
-    def test_creates_new_repos_for_bitbucket(self) -> None:
+    def setUp(self) -> None:
         integration = self.create_provider_integration(
             provider="bitbucket",
             external_id="connect:1234567",
@@ -1362,71 +1399,67 @@ class SyncReposForOrgBitbucketTestCase(TestCase):
             },
         )
         integration.add_organization(self.organization, self.user)
-
-        oi = OrganizationIntegration.objects.get(
+        self.integration = integration
+        self.oi = OrganizationIntegration.objects.get(
             organization_id=self.organization.id, integration=integration
         )
 
+    def add_repos_response(self, repo_numbers: tuple[int, ...]) -> None:
         responses.add(
             responses.GET,
             "https://api.bitbucket.org/2.0/repositories/sentryuser",
             json={
                 "values": [
-                    {"full_name": "sentryuser/repo1", "uuid": "{uuid-001}"},
-                    {"full_name": "sentryuser/repo2", "uuid": "{uuid-002}"},
+                    {
+                        "uuid": f"{{uuid-00{i}}}",
+                        "full_name": f"sentryuser/repo{i}",
+                        "mainbranch": {"name": "main"},
+                        "is_private": True,
+                        "size": 1000,
+                        "description": "",
+                    }
+                    for i in repo_numbers
                 ]
             },
         )
 
-        # Webhook creation for each new repo
+    def add_hook_response(self, i: int) -> None:
         responses.add(
             responses.POST,
-            "https://api.bitbucket.org/2.0/repositories/sentryuser/repo1/hooks",
-            json={"uuid": "{hook-001}"},
-        )
-        responses.add(
-            responses.POST,
-            "https://api.bitbucket.org/2.0/repositories/sentryuser/repo2/hooks",
-            json={"uuid": "{hook-002}"},
+            f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
+            json={
+                "uuid": f"{{hook-00{i}}}",
+                "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
+                "events": ["repo:push", "pullrequest:fulfilled"],
+                "active": True,
+            },
+            status=201,
         )
 
+    @responses.activate
+    def test_creates_new_repos(self) -> None:
+        self.add_repos_response((1, 2))
+        for i in (1, 2):
+            self.add_hook_response(i)
+
         with self.tasks():
-            sync_repos_for_org(oi.id)
+            sync_repos_for_org(self.oi.id)
 
         with assume_test_silo_mode(SiloMode.CELL):
             repos = Repository.objects.filter(organization_id=self.organization.id).order_by("name")
-
-        assert len(repos) == 2
-        assert repos[0].provider == "integrations:bitbucket"
+            assert [(r.name, r.external_id, r.url, r.config) for r in repos] == [
+                (
+                    f"sentryuser/repo{i}",
+                    f"{{uuid-00{i}}}",
+                    f"https://bitbucket.org/sentryuser/repo{i}",
+                    {"name": f"sentryuser/repo{i}", "webhook_id": f"{{hook-00{i}}}"},
+                )
+                for i in (1, 2)
+            ]
 
     @responses.activate
     def test_failed_webhook_does_not_block_batch(self) -> None:
-        integration = self.create_provider_integration(
-            provider="bitbucket",
-            external_id="connect:1234567",
-            name="sentryuser",
-            metadata={
-                "base_url": "https://api.bitbucket.org",
-                "domain_name": "bitbucket.org/sentryuser",
-                "shared_secret": "secret123",
-                "subject": "connect:1234567",
-            },
-        )
-        integration.add_organization(self.organization, self.user)
-        oi = OrganizationIntegration.objects.get(
-            organization_id=self.organization.id, integration=integration
-        )
-
-        responses.add(
-            responses.GET,
-            "https://api.bitbucket.org/2.0/repositories/sentryuser",
-            json={
-                "values": [
-                    {"full_name": f"sentryuser/repo{i}", "uuid": f"{{uuid-00{i}}}"}
-                    for i in (1, 2, 3)
-                ]
-            },
-        )
+        self.add_repos_response((1, 2, 3))
         responses.add(
             responses.POST,
             "https://api.bitbucket.org/2.0/repositories/sentryuser/repo1/hooks",
@@ -1434,14 +1467,10 @@ class SyncReposForOrgBitbucketTestCase(TestCase):
             json={"type": "error", "error": {"message": "Forbidden"}},
         )
         for i in (2, 3):
-            responses.add(
-                responses.POST,
-                f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
-                json={"uuid": f"{{hook-00{i}}}"},
-            )
+            self.add_hook_response(i)
 
         with self.tasks():
-            sync_repos_for_org(oi.id)
+            sync_repos_for_org(self.oi.id)
 
         with assume_test_silo_mode(SiloMode.CELL):
             repos = {
@@ -1463,75 +1492,6 @@ class SyncReposForOrgBitbucketTestCase(TestCase):
                 ).count()
                 == 3
             )
-
-
-@control_silo_test
-@with_feature("organizations:scm-platform-bitbucket")
-class SyncReposForOrgBitbucketScmTestCase(TestCase):
-    def setUp(self) -> None:
-        integration = self.create_provider_integration(
-            provider="bitbucket",
-            external_id="connect:1234567",
-            name="sentryuser",
-            metadata={
-                "base_url": "https://api.bitbucket.org",
-                "domain_name": "bitbucket.org/sentryuser",
-                "shared_secret": "secret123",
-                "subject": "connect:1234567",
-            },
-        )
-        integration.add_organization(self.organization, self.user)
-        self.integration = integration
-        self.oi = OrganizationIntegration.objects.get(
-            organization_id=self.organization.id, integration=integration
-        )
-
-    @responses.activate
-    def test_creates_new_repos(self) -> None:
-        responses.add(
-            responses.GET,
-            "https://api.bitbucket.org/2.0/repositories/sentryuser",
-            json={
-                "values": [
-                    {
-                        "uuid": f"{{uuid-00{i}}}",
-                        "full_name": f"sentryuser/repo{i}",
-                        "mainbranch": {"name": "main"},
-                        "is_private": True,
-                        "size": 1000,
-                        "description": "",
-                    }
-                    for i in (1, 2)
-                ]
-            },
-        )
-        for i in (1, 2):
-            responses.add(
-                responses.POST,
-                f"https://api.bitbucket.org/2.0/repositories/sentryuser/repo{i}/hooks",
-                json={
-                    "uuid": f"{{hook-00{i}}}",
-                    "url": f"http://testserver/extensions/bitbucket/organizations/{self.organization.id}/webhook/",
-                    "events": ["repo:push", "pullrequest:fulfilled"],
-                    "active": True,
-                },
-                status=201,
-            )
-
-        with self.tasks():
-            sync_repos_for_org(self.oi.id)
-
-        with assume_test_silo_mode(SiloMode.CELL):
-            repos = Repository.objects.filter(organization_id=self.organization.id).order_by("name")
-            assert [(r.name, r.external_id, r.url, r.config) for r in repos] == [
-                (
-                    f"sentryuser/repo{i}",
-                    f"{{uuid-00{i}}}",
-                    f"https://bitbucket.org/sentryuser/repo{i}",
-                    {"name": f"sentryuser/repo{i}", "webhook_id": f"{{hook-00{i}}}"},
-                )
-                for i in (1, 2)
-            ]
 
     @with_feature(FEATURE)
     @responses.activate
@@ -2036,12 +1996,13 @@ class GitHubIsBrokenIntegrationErrorTestCase(IntegrationTestCase):
         super().setUp()
         self.installation = self.integration.get_installation(organization_id=self.organization.id)
 
-    def test_forbidden_ip_allow_list_returns_unauthorized(self, _: MagicMock) -> None:
+    def test_forbidden_ip_allow_list_returns_ip_allow_list(self, _: MagicMock) -> None:
         exc = ApiForbiddenError(
-            '{"message":"the org has an IP allow list enabled, '
-            'and your IP address is not permitted"}'
+            '{"message":"Although you appear to have the correct authorization credentials, '
+            "the `acme` organization has an IP allow list enabled, and 192.0.2.1 is not "
+            'permitted to access this resource."}'
         )
-        assert self.installation.is_broken_integration_error(exc) == "unauthorized"
+        assert self.installation.is_broken_integration_error(exc) == "ip_allow_list"
 
     def test_forbidden_suspended_returns_installation_suspended(self, _: MagicMock) -> None:
         exc = ApiForbiddenError('{"message":"This installation has been suspended"}')
@@ -2113,8 +2074,14 @@ class GHEIsBrokenIntegrationErrorTestCase(TestCase):
         self.installation = self.integration.get_installation(organization_id=self.organization.id)
 
     def test_forbidden_returns_unauthorized(self) -> None:
-        exc = ApiForbiddenError("IP allow list")
+        exc = ApiForbiddenError("some other 403")
         assert self.installation.is_broken_integration_error(exc) == "unauthorized"
+
+    def test_forbidden_ip_allow_list_returns_ip_allow_list(self) -> None:
+        exc = ApiForbiddenError(
+            '{"message":"the `acme` organization has an IP allow list enabled"}'
+        )
+        assert self.installation.is_broken_integration_error(exc) == "ip_allow_list"
 
     def test_forbidden_suspended_returns_installation_suspended(self) -> None:
         exc = ApiForbiddenError('{"message":"This installation has been suspended"}')
@@ -2367,3 +2334,184 @@ class SyncReposForOrgPerforceTestCase(TestCase):
             assert Repository.objects.filter(
                 organization_id=self.organization.id, external_id="//depot"
             ).exists()
+
+    @patch("sentry.integrations.perforce.client.PerforceClient.get_depots")
+    def test_unreachable_server_halts_without_retry(self, mock_get_depots: MagicMock) -> None:
+        mock_get_depots.side_effect = _perforce_connect_error(TimeoutError("timed out"))
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Repository.objects.count() == 0
+
+
+def _perforce_connect_error(cause: Exception) -> ApiError:
+    """The ApiError the Perforce client raises when it can't open a connection, with its chain."""
+    try:
+        try:
+            raise cause
+        except Exception as e:
+            raise P4Exception(f"connect to server failed; check P4PORT. {e}")
+    except P4Exception as e:
+        try:
+            raise ApiError(f"Failed to connect to Perforce: {e}")
+        except ApiError as api_error:
+            return api_error
+
+
+def _perforce_command_error(message: str) -> IntegrationError:
+    """The IntegrationError Perforce's get_repositories raises when the server rejects a command."""
+    try:
+        try:
+            raise P4Exception(message)
+        except P4Exception as e:
+            raise IntegrationError(f"Failed to fetch repositories from Perforce: {e}")
+    except IntegrationError as integration_error:
+        return integration_error
+
+
+@control_silo_test
+class IsCustomerFixableTestCase(TestCase):
+    """Tests for RepositoryIntegration.is_customer_fixable and is_customer_hosted."""
+
+    def _installation(self, provider: str, **metadata: Any) -> RepositoryIntegration:
+        integration = self.create_integration(
+            organization=self.organization,
+            provider=provider,
+            external_id=f"{provider}:{uuid4().hex}",
+            metadata=metadata,
+        )
+        installation = integration.get_installation(organization_id=self.organization.id)
+        assert isinstance(installation, RepositoryIntegration)
+        return installation
+
+    def test_unreachable_saas_host_is_not_customer_fixable(self) -> None:
+        github = self._installation("github")
+        gitlab_cloud = self._installation("gitlab", base_url="https://gitlab.com")
+
+        for installation in (github, gitlab_cloud):
+            assert not installation.is_customer_hosted()
+            assert not installation.is_customer_fixable("host_unreachable")
+            assert not installation.is_customer_fixable("host_timeout")
+            assert installation.is_customer_fixable("ip_allow_list")
+
+    def test_unreachable_customer_host_is_customer_fixable(self) -> None:
+        gitlab_self_managed = self._installation("gitlab", base_url="https://gitlab.example.com")
+        perforce = self._installation(
+            "perforce", p4port="ssl:perforce.example.com:1666", user="sentry-bot"
+        )
+
+        for installation in (gitlab_self_managed, perforce):
+            assert installation.is_customer_hosted()
+            assert installation.is_customer_fixable("host_unreachable")
+            assert installation.is_customer_fixable("host_timeout")
+
+    def test_github_enterprise_is_customer_hosted_only_on_its_own_server(self) -> None:
+        server = self._installation("github_enterprise", domain_name="github.example.com/acme")
+        cloud = self._installation("github_enterprise", domain_name="github.com/acme")
+        data_residency = self._installation("github_enterprise", domain_name="acme.ghe.com/acme")
+
+        assert server.is_customer_hosted()
+        assert server.is_customer_fixable("host_unreachable")
+        for installation in (cloud, data_residency):
+            assert not installation.is_customer_hosted()
+            assert not installation.is_customer_fixable("host_unreachable")
+            assert installation.is_customer_fixable("ip_allow_list")
+
+    def test_transient_reasons_are_not_customer_fixable(self) -> None:
+        installation = self._installation("perforce", p4port="perforce.example.com:1666")
+
+        assert not installation.is_customer_fixable("rate_limited")
+        assert not installation.is_customer_fixable("connection_reset")
+
+
+@control_silo_test
+class PerforceIsBrokenIntegrationErrorTestCase(TestCase):
+    """Tests for the PerforceIntegration.is_broken_integration_error override."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration = self.create_integration(
+            organization=self.organization,
+            provider="perforce",
+            name="Perforce",
+            external_id="perforce-org-1-abcdef12",
+            metadata={"p4port": "ssl:perforce.example.com:1666", "user": "sentry-bot"},
+        )
+        self.installation = self.integration.get_installation(organization_id=self.organization.id)
+
+    def test_timeout_returns_host_timeout(self) -> None:
+        exc = _perforce_connect_error(TimeoutError("timed out"))
+        assert self.installation.is_broken_integration_error(exc) == "host_timeout"
+
+    def test_refused_connection_returns_host_unreachable(self) -> None:
+        exc = _perforce_connect_error(ConnectionRefusedError("refused"))
+        assert self.installation.is_broken_integration_error(exc) == "host_unreachable"
+
+    def test_unknown_host_returns_host_unreachable(self) -> None:
+        exc = _perforce_connect_error(socket.gaierror("Name or service not known"))
+        assert self.installation.is_broken_integration_error(exc) == "host_unreachable"
+
+    def test_disallowed_address_returns_configuration_error(self) -> None:
+        exc = _perforce_connect_error(RestrictedIPAddress("10.0.0.1 is not allowed"))
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_settings_mismatch_returns_configuration_error(self) -> None:
+        exc = PerforceConfigurationError(
+            "Failed to connect to Perforce (SSL issue): The fingerprint for the server does "
+            "not match the trusted fingerprint."
+        )
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_expired_session_returns_identity_not_valid(self) -> None:
+        exc = _perforce_command_error("Your session has expired, please login again.")
+        assert self.installation.is_broken_integration_error(exc) == "identity_not_valid"
+
+    def test_invalid_password_returns_identity_not_valid(self) -> None:
+        exc = _perforce_command_error("Perforce password (P4PASSWD) invalid or unset.")
+        assert self.installation.is_broken_integration_error(exc) == "identity_not_valid"
+
+    def test_failed_login_returns_unauthorized(self) -> None:
+        exc = ApiUnauthorized("Failed to authenticate with Perforce: bad password")
+        assert self.installation.is_broken_integration_error(exc) == "unauthorized"
+
+    def test_untrusted_certificate_returns_configuration_error(self) -> None:
+        exc = _perforce_connect_error(ssl.SSLCertVerificationError("certificate verify failed"))
+        assert self.installation.is_broken_integration_error(exc) == "configuration_error"
+
+    def test_dropped_ssl_connection_not_terminal(self) -> None:
+        exc = _perforce_connect_error(ssl.SSLEOFError("EOF occurred in violation of protocol"))
+        assert self.installation.is_broken_integration_error(exc) is None
+
+    def test_reset_connection_returns_connection_reset(self) -> None:
+        exc = _perforce_connect_error(ConnectionResetError("reset by peer"))
+        assert self.installation.is_broken_integration_error(exc) == "connection_reset"
+
+    def test_local_os_error_not_terminal(self) -> None:
+        exc = _perforce_connect_error(OSError(errno.ENOSPC, "No space left on device"))
+        assert self.installation.is_broken_integration_error(exc) is None
+
+    def test_unreachable_network_returns_host_unreachable(self) -> None:
+        exc = _perforce_connect_error(OSError(errno.ENETUNREACH, "Network is unreachable"))
+        assert self.installation.is_broken_integration_error(exc) == "host_unreachable"
+
+    def test_ssl_message_without_trust_mismatch_not_terminal(self) -> None:
+        client = self.installation.get_client()
+        with pytest.raises(ApiError) as exc_info:
+            client._raise_for_connection_error("SSL receive failed.")
+        assert not isinstance(exc_info.value, PerforceConfigurationError)
+
+    def test_fingerprint_mismatch_raises_configuration_error(self) -> None:
+        client = self.installation.get_client()
+        with pytest.raises(PerforceConfigurationError):
+            client._raise_for_connection_error(
+                "The fingerprint for the server does not match the trusted fingerprint."
+            )
+
+    def test_other_command_error_not_terminal(self) -> None:
+        exc = _perforce_command_error("Request too large (over 500000)")
+        assert self.installation.is_broken_integration_error(exc) is None
+
+    def test_other_error_not_terminal(self) -> None:
+        assert self.installation.is_broken_integration_error(RuntimeError("boom")) is None

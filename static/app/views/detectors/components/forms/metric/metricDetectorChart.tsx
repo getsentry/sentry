@@ -31,9 +31,9 @@ import {
 } from 'sentry/views/alerts/rules/metric/types';
 import {useDetectorChartAxisBounds} from 'sentry/views/detectors/components/details/metric/utils/useDetectorChartAxisBounds';
 import {useIsMigratedExtrapolation} from 'sentry/views/detectors/components/details/metric/utils/useIsMigratedExtrapolation';
+import {SampledDataStatus} from 'sentry/views/detectors/components/sampledDataStatus';
 import type {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
 import {useFilteredAnomalyThresholdSeries} from 'sentry/views/detectors/hooks/useFilteredAnomalyThresholdSeries';
-import type {IncidentPeriod} from 'sentry/views/detectors/hooks/useIncidentMarkers';
 import {useIncidentMarkers} from 'sentry/views/detectors/hooks/useIncidentMarkers';
 import {useMetricDetectorAnomalyPeriods} from 'sentry/views/detectors/hooks/useMetricDetectorAnomalyPeriods';
 import {useMetricDetectorAnomalyThresholds} from 'sentry/views/detectors/hooks/useMetricDetectorAnomalyThresholds';
@@ -42,6 +42,7 @@ import {useMetricDetectorThresholdSeries} from 'sentry/views/detectors/hooks/use
 import {useMetricTimestamps} from 'sentry/views/detectors/hooks/useMetricTimestamps';
 import {useTimePeriodSelection} from 'sentry/views/detectors/hooks/useTimePeriodSelection';
 import {getDetectorChartFormatters} from 'sentry/views/detectors/utils/detectorChartFormatting';
+import type {IncidentPeriod} from 'sentry/views/detectors/utils/incidentMarkers';
 
 import {getBackendDataset} from './metricFormData';
 
@@ -187,6 +188,8 @@ export function MetricDetectorChart({
     series,
     comparisonSeries,
     isLoading,
+    isLoadingFullAccuracy,
+    isSampled,
     error,
     unit,
     outputType: serverOutputType,
@@ -203,6 +206,7 @@ export function MetricDetectorChart({
     eventTypes,
     extrapolationMode: adjustedExtrapolationMode,
     options: {enabled: !isEmptyEquation},
+    refetchPartialScans: true,
   });
 
   const {maxValue: thresholdMaxValue, additionalSeries: thresholdAdditionalSeries} =
@@ -215,7 +219,12 @@ export function MetricDetectorChart({
 
   const isAnomalyDetection = detectionType === 'dynamic';
   const shouldFetchAnomalies =
-    isAnomalyDetection && !isEmptyEquation && !isLoading && !error && series.length > 0;
+    isAnomalyDetection &&
+    !isEmptyEquation &&
+    !isLoading &&
+    !isLoadingFullAccuracy &&
+    !error &&
+    series.length > 0;
 
   // Fetch anomaly data when detection type is dynamic and series data is ready
   const {
@@ -397,26 +406,34 @@ export function MetricDetectorChart({
         />
       )}
       <ChartFooter>
-        {shouldFetchAnomalies ? (
-          <Flex align="center" gap="sm">
-            {isLoadingAnomalies ? (
-              <Fragment>
-                <AnomalyLoadingIndicator size={18} />
-                <Text variant="muted">{t('Loading anomalies...')}</Text>
-              </Fragment>
-            ) : anomalyError ? (
-              <Text variant="muted">{t('Error loading anomalies')}</Text>
-            ) : anomalyPeriods.length === 0 ? (
-              <Text variant="muted">{t('No anomalies found for this time period')}</Text>
-            ) : (
-              <Text variant="muted">
-                {tn('Found %s anomaly', 'Found %s anomalies', anomalyPeriods.length)}
-              </Text>
-            )}
-          </Flex>
-        ) : (
-          <div />
-        )}
+        <Flex align="center" gap="lg">
+          {isEmptyEquation || isLoading || error ? null : (
+            <SampledDataStatus
+              isLoadingFullAccuracy={isLoadingFullAccuracy}
+              isSampled={isSampled}
+            />
+          )}
+          {shouldFetchAnomalies ? (
+            <Flex align="center" gap="sm">
+              {isLoadingAnomalies ? (
+                <Fragment>
+                  <AnomalyLoadingIndicator size={18} />
+                  <Text variant="muted">{t('Loading anomalies...')}</Text>
+                </Fragment>
+              ) : anomalyError ? (
+                <Text variant="muted">{t('Error loading anomalies')}</Text>
+              ) : anomalyPeriods.length === 0 ? (
+                <Text variant="muted">
+                  {t('No anomalies found for this time period')}
+                </Text>
+              ) : (
+                <Text variant="muted">
+                  {tn('Found %s anomaly', 'Found %s anomalies', anomalyPeriods.length)}
+                </Text>
+              )}
+            </Flex>
+          ) : null}
+        </Flex>
         <CompactSelect
           size="sm"
           options={timePeriodOptions}

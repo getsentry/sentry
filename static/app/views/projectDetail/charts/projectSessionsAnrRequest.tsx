@@ -27,7 +27,7 @@ export function ProjectSessionsAnrRequest({
   displayMode,
   query,
   onTotalValuesChange,
-}: Omit<ProjectSessionsChartRequestProps, 'theme'>) {
+}: ProjectSessionsChartRequestProps) {
   const {datetime, projects, environments: environment} = selection;
   const theme = useTheme();
   const yAxis =

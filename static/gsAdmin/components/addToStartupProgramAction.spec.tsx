@@ -264,4 +264,23 @@ describe('AddToStartupProgramAction', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Cancel'}));
     await waitForModalToHide();
   });
+
+  it('rejects a ticket URL that is not http or https', async () => {
+    const submitMock = MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/balance-changes/`,
+      method: 'POST',
+    });
+
+    triggerAddToStartupProgramModal(modalProps);
+    renderGlobalModal();
+
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Ticket URL'}),
+      'ttp://example.com'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+    expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+    expect(submitMock).not.toHaveBeenCalled();
+  });
 });

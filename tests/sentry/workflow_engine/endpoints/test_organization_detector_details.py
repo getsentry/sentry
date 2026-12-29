@@ -2,12 +2,15 @@ from datetime import timedelta
 from typing import Any
 from unittest import mock
 
+import meteorjson as orjson
 import pytest
 from django.db.models import QuerySet
 from django.test import override_settings
 from django.utils import timezone
+from jsonschema import ValidationError as JSONSchemaValidationError
 from rest_framework.exceptions import ErrorDetail
 from rest_framework.test import APIClient
+from urllib3.response import HTTPResponse
 
 from sentry import audit_log, features
 from sentry.api.serializers import serialize
@@ -22,6 +25,12 @@ from sentry.models.auditlogentry import AuditLogEntry
 from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.monitors.types import DATA_SOURCE_CRON_MONITOR
 from sentry.seer import agent_token
+from sentry.seer.anomaly_detection.types import (
+    AnomalyDetectionSeasonality,
+    AnomalyDetectionSensitivity,
+    AnomalyDetectionThresholdType,
+    StoreDataResponse,
+)
 from sentry.silo.base import SiloMode
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import QuerySubscription, SnubaQuery, SnubaQueryEventType
@@ -1292,7 +1301,7 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
             )
 
         assert "config" in response.data
-        assert "detection_type" in str(response.data["config"])
+        assert "`detectionType` is required" in str(response.data["config"])
 
         # Verify config was not updated
         self.detector.refresh_from_db()
@@ -1389,6 +1398,97 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
         mock_seer_request.assert_called_once_with(
             source_id=int(self.data_source.source_id), organization=self.organization
         )
+
+    @with_feature("organizations:anomaly-detection-alerts")
+    @mock.patch("sentry.seer.anomaly_detection.delete_rule.delete_rule_in_seer")
+    def test_update_from_dynamic_failing_schema_check_keeps_seer_data(
+        self, mock_seer_request: mock.MagicMock
+    ) -> None:
+        self.detector.config = {"detection_type": AlertRuleDetectionType.DYNAMIC}
+        self.detector.save()
+
+        data = {"config": {"detectionType": AlertRuleDetectionType.STATIC.value}}
+
+        # Force the schema check to fail, rather than relying on a config which happens to get past
+        # the validator's own checks
+        with (
+            mock.patch.object(
+                Detector,
+                "enforce_config_schema",
+                side_effect=JSONSchemaValidationError("Invalid config: schema check failed"),
+            ),
+            self.tasks(),
+        ):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.detector.id,
+                **data,
+                status_code=400,
+            )
+
+            assert response.data["config"][0] == ErrorDetail(
+                string="Invalid config: schema check failed", code="invalid"
+            )
+            # The update was rejected before Seer was told to delete the detector's data
+            self.detector.refresh_from_db()
+            assert self.detector.config == {"detection_type": AlertRuleDetectionType.DYNAMIC}
+            mock_seer_request.assert_not_called()
+
+    @with_feature("organizations:anomaly-detection-alerts")
+    @mock.patch("sentry.seer.anomaly_detection.store_data_workflow_engine.make_store_data_request")
+    def test_update_to_dynamic_failing_schema_check_sends_no_seer_data(
+        self, mock_seer_request: mock.MagicMock
+    ) -> None:
+        self.detector.config = {"detection_type": AlertRuleDetectionType.STATIC}
+        self.detector.save()
+
+        # Have Seer accept the data, so that if it were sent, the update would still fail on the
+        # schema check, rather than on Seer's response
+        seer_response: StoreDataResponse = {"success": True}
+        mock_seer_request.return_value = HTTPResponse(orjson.dumps(seer_response), status=200)
+
+        data = {
+            "config": {"detectionType": AlertRuleDetectionType.DYNAMIC.value},
+            "conditionGroup": {
+                "logicType": DataConditionGroup.Type.ANY,
+                "conditions": [
+                    {
+                        "type": Condition.ANOMALY_DETECTION,
+                        "comparison": {
+                            "sensitivity": AnomalyDetectionSensitivity.HIGH,
+                            "seasonality": AnomalyDetectionSeasonality.AUTO,
+                            "threshold_type": AnomalyDetectionThresholdType.ABOVE_AND_BELOW,
+                        },
+                        "conditionResult": DetectorPriorityLevel.HIGH,
+                    },
+                ],
+            },
+        }
+
+        # Force the schema check to fail, rather than relying on a config which happens to get past
+        # the validator's own checks
+        with (
+            mock.patch.object(
+                Detector,
+                "enforce_config_schema",
+                side_effect=JSONSchemaValidationError("Invalid config: schema check failed"),
+            ),
+            self.tasks(),
+        ):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.detector.id,
+                **data,
+                status_code=400,
+            )
+
+            assert response.data["config"][0] == ErrorDetail(
+                string="Invalid config: schema check failed", code="invalid"
+            )
+            # The update was rejected before any data was sent to Seer
+            self.detector.refresh_from_db()
+            assert self.detector.config == {"detection_type": AlertRuleDetectionType.STATIC}
+            mock_seer_request.assert_not_called()
 
     def test_update_data_source_marks_user_updated_when_snapshot_exists(self) -> None:
         data_source_detector = DataSourceDetector.objects.get(detector=self.detector)

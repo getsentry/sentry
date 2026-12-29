@@ -101,10 +101,12 @@ describe('useRecentCreatedProject', () => {
       url: overviewUrl,
       body: {...project, firstEvent},
     });
+    expect(result.current.isProjectUnavailable).toBe(false);
     await act(() => jest.advanceTimersByTimeAsync(1000));
 
     expect(recoveredRequest).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(result.current.project?.firstEvent).toBe(firstEvent));
+    expect(result.current.isProjectUnavailable).toBe(false);
   });
 
   it('stops polling when the first fetch fails with a client error', async () => {
@@ -120,5 +122,6 @@ describe('useRecentCreatedProject', () => {
 
     expect(notFoundRequest).toHaveBeenCalledTimes(1);
     expect(result.current.project).toEqual(project);
+    expect(result.current.isProjectUnavailable).toBe(true);
   });
 });

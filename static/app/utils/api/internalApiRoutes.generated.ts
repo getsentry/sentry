@@ -64,6 +64,14 @@ export interface InternalApiRoutes {
             errors: {};
         };
     };
+    "/auth/login/verify/": {
+        POST: {
+            operation: "createAuthLoginVerify";
+            data: CreateAuthLoginVerifyData;
+            responses: CreateAuthLoginVerifyResponses;
+            errors: CreateAuthLoginVerifyErrors;
+        };
+    };
     "/auth/oauth/authorize/": {
         GET: {
             operation: "listAuthOauthAuthorize";
@@ -242,6 +250,14 @@ export interface InternalApiRoutes {
             data: UpdateOrganizationClassifierData;
             responses: UpdateOrganizationClassifierResponses;
             errors: UpdateOrganizationClassifierErrors;
+        };
+    };
+    "/organizations/{organization_id_or_slug}/classifiers/compile/": {
+        POST: {
+            operation: "createOrganizationClassifiersCompile";
+            data: CreateOrganizationClassifiersCompileData;
+            responses: CreateOrganizationClassifiersCompileResponses;
+            errors: CreateOrganizationClassifiersCompileErrors;
         };
     };
     "/organizations/{organization_id_or_slug}/classifiers/prebuilt/": {
@@ -506,22 +522,6 @@ export interface InternalApiRoutes {
             errors: CreateOrganizationInvestigationErrors;
         };
     };
-    "/organizations/{organization_id_or_slug}/investigations/{notebook_id}/orchestration/": {
-        GET: {
-            operation: "listOrganizationInvestigationOrchestration";
-            data: ListOrganizationInvestigationOrchestrationData;
-            responses: ListOrganizationInvestigationOrchestrationResponses;
-            errors: ListOrganizationInvestigationOrchestrationErrors;
-        };
-    };
-    "/organizations/{organization_id_or_slug}/investigations/{notebook_id}/orchestration/commands/": {
-        POST: {
-            operation: "createOrganizationInvestigationOrchestrationCommand";
-            data: CreateOrganizationInvestigationOrchestrationCommandData;
-            responses: CreateOrganizationInvestigationOrchestrationCommandResponses;
-            errors: CreateOrganizationInvestigationOrchestrationCommandErrors;
-        };
-    };
     "/organizations/{organization_id_or_slug}/investigations/candidates/": {
         POST: {
             operation: "createOrganizationInvestigationsCandidate";
@@ -602,6 +602,14 @@ export interface InternalApiRoutes {
             data: GetOrganizationMetricsCompatibilitySumsData;
             responses: GetOrganizationMetricsCompatibilitySumsResponses;
             errors: GetOrganizationMetricsCompatibilitySumsErrors;
+        };
+    };
+    "/organizations/{organization_id_or_slug}/monitor-detector/": {
+        GET: {
+            operation: "listOrganizationMonitorDetector";
+            data: ListOrganizationMonitorDetectorData;
+            responses: ListOrganizationMonitorDetectorResponses;
+            errors: ListOrganizationMonitorDetectorErrors;
         };
     };
     "/organizations/{organization_id_or_slug}/monitors/": {
@@ -832,6 +840,14 @@ export interface InternalApiRoutes {
             errors: OrganizationsOnboardingAgentStatusCreateErrors;
         };
     };
+    "/organizations/{organization_id_or_slug}/preprodartifacts/snapshots/": {
+        GET: {
+            operation: "listOrganizationPreprodArtifactSnapshots";
+            data: ListOrganizationPreprodArtifactSnapshotsData;
+            responses: ListOrganizationPreprodArtifactSnapshotsResponses;
+            errors: ListOrganizationPreprodArtifactSnapshotsErrors;
+        };
+    };
     "/organizations/{organization_id_or_slug}/processing-errors/": {
         GET: {
             operation: "listOrganizationProcessingErrors";
@@ -900,6 +916,14 @@ export interface InternalApiRoutes {
             data: ReplaceOrganizationScimV2UserData;
             responses: ReplaceOrganizationScimV2UserResponses;
             errors: ReplaceOrganizationScimV2UserErrors;
+        };
+    };
+    "/organizations/{organization_id_or_slug}/sdk-defaults/": {
+        GET: {
+            operation: "retrieveOrganizationSdkDefaults";
+            data: RetrieveOrganizationSdkDefaultsData;
+            responses: RetrieveOrganizationSdkDefaultsResponses;
+            errors: RetrieveOrganizationSdkDefaultsErrors;
         };
     };
     "/organizations/{organization_id_or_slug}/seer/nav-links/": {
@@ -1044,6 +1068,14 @@ export interface InternalApiRoutes {
             data: ListOrganizationTraceItemAttributeValuesData;
             responses: ListOrganizationTraceItemAttributeValuesResponses;
             errors: ListOrganizationTraceItemAttributeValuesErrors;
+        };
+    };
+    "/organizations/{organization_id_or_slug}/trace-items/attributes/details/": {
+        GET: {
+            operation: "retrieveOrganizationTraceItemAttributeDetails";
+            data: RetrieveOrganizationTraceItemAttributeDetailsData;
+            responses: RetrieveOrganizationTraceItemAttributeDetailsResponses;
+            errors: RetrieveOrganizationTraceItemAttributeDetailsErrors;
         };
     };
     "/organizations/{organization_id_or_slug}/trace-items/attributes/ranked/": {
@@ -1284,6 +1316,14 @@ export interface InternalApiRoutes {
             errors: CreateProjectRepoPathParsingErrors;
         };
     };
+    "/projects/{organization_id_or_slug}/{project_id_or_slug}/repo/{repo_id}/": {
+        DELETE: {
+            operation: "unlinkProjectRepository";
+            data: UnlinkProjectRepositoryData;
+            responses: UnlinkProjectRepositoryResponses;
+            errors: UnlinkProjectRepositoryErrors;
+        };
+    };
     "/projects/{organization_id_or_slug}/{project_id_or_slug}/tags/": {
         GET: {
             operation: "listProjectTags";
@@ -1370,6 +1410,14 @@ export interface InternalApiRoutes {
             data: CreateProjectUserIssueData;
             responses: CreateProjectUserIssueResponses;
             errors: CreateProjectUserIssueErrors;
+        };
+    };
+    "/secret-scanning/revoke/": {
+        POST: {
+            operation: "createSecretScanningRevoke";
+            data: CreateSecretScanningRevokeData;
+            responses: CreateSecretScanningRevokeResponses;
+            errors: CreateSecretScanningRevokeErrors;
         };
     };
     "/sentry-app-installations/{uuid}/": {
@@ -1550,22 +1598,6 @@ type ActionSettings = {
      */
     skill?: 'agentic_triage';
 };
-type AddHypothesisCommandValidator = {
-    /**
-     * Discriminator identifying this source or command variant.
-     *
-     * * `add_hypothesis`
-     */
-    type: 'add_hypothesis';
-    /**
-     * Hypothesis to investigate, up to 300 characters.
-     */
-    statement: string;
-    /**
-     * Optional rationale for the hypothesis, up to 1,000 characters.
-     */
-    rationale?: string | null;
-};
 type AgentApprovalRequest = {
     sessionId: string;
     scopes: Array<string>;
@@ -1598,7 +1630,6 @@ type AgentHandoffRequest = {
      * * `onboarding`
      */
     flow?: 'add_feature' | 'create_project' | 'guided_next_steps' | 'onboarding';
-    disable_ip_pinning?: boolean;
     context?: {
         [key: string]: unknown;
     } | null;
@@ -1741,6 +1772,9 @@ type AuthLoginRequest = {
     username: string;
     password: string;
     org_slug?: string | null;
+};
+type AuthLoginVerifyRequest = {
+    code: string;
 };
 type AuthMfaChallenge = {
     method: 'u2f';
@@ -1902,6 +1936,10 @@ type AuthSuccess = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -2009,6 +2047,10 @@ type AuthSuccess = {
              */
             defaultIssueEvent: 'recommended' | 'latest' | 'oldest';
             /**
+             * Account-wide homepage preference. Returns "default" when unset.
+             */
+            defaultHomepage: 'default' | 'inbox' | 'issues';
+            /**
              * Time zone for displayed dates, such as `UTC`
              */
             timezone: string;
@@ -2096,18 +2138,6 @@ type BlockExecutionStartValidator = {
      * Client-generated UUID for retry-safe submission. Reuse the same ID only for the same request.
      */
     requestId?: string;
-};
-type CancelCommandValidator = {
-    /**
-     * Discriminator identifying this source or command variant.
-     *
-     * * `cancel`
-     */
-    type: 'cancel';
-    /**
-     * Optional reason for cancelling the workflow, up to 1,000 characters.
-     */
-    reason?: string | null;
 };
 type CheckinProcessingError = Array<{
     id: string;
@@ -2211,6 +2241,31 @@ type Commit = {
 type CommitPatchSet = {
     path: string;
     type: string;
+};
+/**
+ * Allows parameters to be defined in snake case, but passed as camel case.
+ *
+ * Errors are output in camel case.
+ */
+type CompileClassifierRequest = {
+    /**
+     * The ID or slug of the project the classifier will run on.
+     */
+    project: string;
+    /**
+     * * `conversation`
+     */
+    dataset: 'conversation';
+    /**
+     * Describes what the classifier should match, in the customer's own words.
+     */
+    natural_language_prompt: string;
+};
+type CompileTelemetryClassifierResponse = {
+    compileId: string;
+    outputType: 'binary' | 'choice' | 'score';
+    name: string;
+    resultAttribute: string;
 };
 type ConfigValidator = {
     /**
@@ -2967,6 +3022,10 @@ type CreateProjectReleaseResponse = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -3146,7 +3205,7 @@ type CreateProjectReleaseResponse = {
                      */
                     slug: string;
                     /**
-                     * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                     * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                      */
                     source: string;
                     /**
@@ -3268,6 +3327,10 @@ type CreateProjectReleaseResponse = {
                  * User ID
                  */
                 id: string;
+                /**
+                 * `user`, or `service_account` for a service account
+                 */
+                kind: 'user' | 'service_account';
                 /**
                  * Display name: the user's name, or their email or username if no name is set
                  */
@@ -3424,7 +3487,7 @@ type CreateProjectReleaseResponse = {
                  */
                 slug: string;
                 /**
-                 * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                 * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                  */
                 source: string;
                 /**
@@ -3546,6 +3609,10 @@ type CreateProjectReleaseResponse = {
              * User ID
              */
             id: string;
+            /**
+             * `user`, or `service_account` for a service account
+             */
+            kind: 'user' | 'service_account';
             /**
              * Display name: the user's name, or their email or username if no name is set
              */
@@ -3913,6 +3980,10 @@ type CreateProjectReleaseResponse = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -4066,7 +4137,7 @@ type CreateProjectReleaseResponse = {
              */
             sessionsErrored: number;
             /**
-             * Whether the release has session data
+             * Whether the release has session data in the last 90 days, in any environment
              */
             hasHealthData: boolean;
             /**
@@ -4135,6 +4206,11 @@ type CreateServiceAccountTokenResponse = {
     dateCreated: string;
     dateLastUsed: string | null;
     dateExpires: string | null;
+    application: {
+        id: string;
+        clientId: string;
+        name: string;
+    } | null;
     token?: string;
 };
 type CreateTelemetryClassifierResponse = {
@@ -4146,6 +4222,8 @@ type CreateTelemetryClassifierResponse = {
     filterQuery: string;
     status: 'disabled' | 'enabled';
     prebuiltClassifierKey: string | null;
+    prebuiltClassifierName: string | null;
+    prebuiltClassifierDescription: string | null;
     naturalLanguagePrompt: string | null;
     outputType: 'binary' | 'choice' | 'score';
     binaryThreshold: number | null;
@@ -4247,6 +4325,10 @@ type CreateTelemetryClassifierResponse = {
          * User ID
          */
         id: string;
+        /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
         /**
          * Display name: the user's name, or their email or username if no name is set
          */
@@ -4504,6 +4586,10 @@ type DashboardDetailsModel = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -4685,11 +4771,13 @@ type DashboardDetailsModel = {
              */
             widgetId: string;
             /**
-             * On-demand metric extraction settings for the query
+             * Deprecated. Historical on-demand metric extraction state for the query.
+             *
+             * @deprecated
              */
             onDemand: Array<{
                 /**
-                 * Whether on-demand metric extraction is enabled for the query
+                 * Whether on-demand metric extraction was enabled for the query
                  */
                 enabled: boolean;
                 /**
@@ -4915,7 +5003,7 @@ type DashboardWidget = {
      */
     widget_type?: 'discover' | 'issue' | 'metrics' | 'error-events' | 'transaction-like' | 'spans' | 'logs' | 'tracemetrics' | 'preprod-app-size' | null;
     /**
-     * Maximum number of series or rows the widget shows. Required on charts with group-by columns. At most 20 for tables, 25 for categorical bar charts, and 10 for other charts.
+     * Maximum number of series or rows the widget shows. Defaults to 5 on charts with group-by columns. At most 20 for tables, 25 for categorical bar charts, and 10 for other charts.
      */
     limit?: number | null;
     /**
@@ -4986,7 +5074,17 @@ type DashboardWidgetQuery = {
      */
     orderby?: string;
     is_hidden?: boolean;
+    /**
+     * Deprecated. Omit this setting from requests. It has no effect on dashboard queries.
+     *
+     * @deprecated
+     */
     on_demand_extraction?: DashboardWidgetQueryOnDemand;
+    /**
+     * Deprecated. Omit this setting from requests. It has no effect on dashboard queries.
+     *
+     * @deprecated
+     */
     on_demand_extraction_disabled?: boolean;
     selected_aggregate?: number | null;
     linked_dashboards?: Array<LinkedDashboard> | null;
@@ -5494,6 +5592,10 @@ type DiscoverSavedQueryModel = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -5919,6 +6021,10 @@ type ExploreSavedQueryModel = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -6079,7 +6185,11 @@ type FinalizerWrite = {
     /**
      * Writer attempt that completed this notebook revision.
      */
-    writerRunId: number;
+    writerRunId?: number;
+    /**
+     * Registered Seer harness conversation, sent instead of writerRunId.
+     */
+    writerConversationId?: string;
     /**
      * Content revision returned by the final notebook read.
      */
@@ -6566,6 +6676,10 @@ type InvestigationActionRequestApplyResponse = {
              */
             id: string;
             /**
+             * `user`, or `service_account` for a service account
+             */
+            kind: 'user' | 'service_account';
+            /**
              * Display name: the user's name, or their email or username if no name is set
              */
             name: string;
@@ -6897,6 +7011,10 @@ type InvestigationActionRequestRecheckResponse = {
              * User ID
              */
             id: string;
+            /**
+             * `user`, or `service_account` for a service account
+             */
+            kind: 'user' | 'service_account';
             /**
              * Display name: the user's name, or their email or username if no name is set
              */
@@ -7230,6 +7348,10 @@ type InvestigationActionRequestRetryFollowUpResponse = {
              */
             id: string;
             /**
+             * `user`, or `service_account` for a service account
+             */
+            kind: 'user' | 'service_account';
+            /**
              * Display name: the user's name, or their email or username if no name is set
              */
             name: string;
@@ -7385,25 +7507,6 @@ type InvestigationCandidatesResponse = {
     items: Array<{
         workflowInvestigationId?: string;
         status: string;
-        investigationId?: string;
-        orchestration?: {
-            /**
-             * The phase the agent's run is in
-             */
-            phase: string;
-            /**
-             * The status of the agent's run
-             */
-            status: string;
-            /**
-             * When the run last reported progress
-             */
-            heartbeatAt: string | null;
-            /**
-             * How many times the run has changed the notebook's report
-             */
-            notebookRevision: number;
-        };
     }>;
 };
 /**
@@ -7419,24 +7522,6 @@ type InvestigationCandidatesValidator = {
     sources: Array<{
         [key: string]: unknown;
     }>;
-};
-type InvestigationCommand = ProvideInputCommandValidator | AddHypothesisCommandValidator | SetHypothesisDispositionCommandValidator | SteerCommandValidator | RetryCommandValidator | CancelCommandValidator;
-/**
- * Command acceptance, not completion. Projection is the current Seer workflow state; runId may be null before dispatch.
- */
-type InvestigationCommandResponse = {
-    runId: string | null;
-    requestId: string;
-    accepted: boolean;
-    duplicate: boolean;
-    workflowVersion: number;
-    commandStatus: string;
-    commandError: {
-        [key: string]: unknown;
-    } | null;
-    projection: {
-        [key: string]: unknown;
-    };
 };
 type InvestigationCommentCountsResponse = {
     [key: string]: number;
@@ -7546,6 +7631,10 @@ type InvestigationCommentResponse = {
          * User ID
          */
         id: string;
+        /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
         /**
          * Display name: the user's name, or their email or username if no name is set
          */
@@ -7702,25 +7791,246 @@ type InvestigationDetailsResponse = {
      */
     workflowStatus?: string;
     /**
-     * The agent's run for the notebook, if it has one
+     * What started the notebook: the user who created it, else the automation run or detector that started it, else null
      */
-    orchestration: {
+    trigger: {
         /**
-         * The phase the agent's run is in
+         * A user started the notebook
          */
-        phase: string;
+        type: 'user';
         /**
-         * The status of the agent's run
+         * The user who started it
          */
-        status: string;
+        user: {
+            /**
+             * SSO identities of the user. Only included for the requesting user, unless the request has active superuser or staff access
+             */
+            identities?: Array<{
+                /**
+                 * SSO identity ID
+                 */
+                id: string;
+                /**
+                 * User's identifier at the auth provider
+                 */
+                name: string;
+                /**
+                 * Organization the auth provider belongs to
+                 */
+                organization: {
+                    /**
+                     * Organization slug
+                     */
+                    slug: string;
+                    /**
+                     * Organization name
+                     */
+                    name: string;
+                };
+                /**
+                 * Auth provider of the identity
+                 */
+                provider: {
+                    /**
+                     * Auth provider key, such as google or saml2
+                     */
+                    id: string;
+                    /**
+                     * Display name of the auth provider
+                     */
+                    name: string;
+                };
+                /**
+                 * When the identity was last verified by signing in through the auth provider
+                 */
+                dateVerified: string;
+                /**
+                 * When the identity was last synced from the auth provider
+                 */
+                dateSynced: string;
+            }>;
+            /**
+             * User avatar
+             */
+            avatar?: {
+                /**
+                 * Avatar type
+                 */
+                avatarType?: 'letter_avatar' | 'upload' | 'gravatar';
+                /**
+                 * ID of the uploaded avatar image, or null
+                 */
+                avatarUuid?: string | null;
+                /**
+                 * URL of the avatar image, or null if none is set
+                 */
+                avatarUrl?: string | null;
+            };
+            /**
+             * Two-factor authenticators of the user, without backup methods such as recovery codes
+             */
+            authenticators?: Array<{
+                /**
+                 * Authenticator ID
+                 */
+                id: string;
+                /**
+                 * Authenticator type, such as totp, sms, u2f or recovery
+                 */
+                type: string;
+                /**
+                 * Display name of the authenticator type
+                 */
+                name: string;
+                /**
+                 * When the authenticator was added
+                 */
+                dateCreated: string;
+                /**
+                 * When the authenticator was last used, or null
+                 */
+                dateUsed: string | null;
+            }>;
+            /**
+             * Whether the organization can reset the user's two-factor authentication. True only if the user is a member of exactly one active organization
+             */
+            canReset2fa?: boolean;
+            /**
+             * User ID
+             */
+            id: string;
+            /**
+             * `user`, or `service_account` for a service account
+             */
+            kind: 'user' | 'service_account';
+            /**
+             * Display name: the user's name, or their email or username if no name is set
+             */
+            name: string;
+            /**
+             * Username
+             */
+            username: string;
+            /**
+             * Primary email address
+             */
+            email: string;
+            /**
+             * Gravatar URL for the primary email address
+             */
+            avatarUrl: string;
+            /**
+             * Whether the account is active
+             */
+            isActive: boolean;
+            /**
+             * Whether the account is suspended. Suspended users can't sign in
+             */
+            isSuspended: boolean;
+            /**
+             * Whether the user has a password set
+             */
+            hasPasswordAuth: boolean;
+            /**
+             * Whether the account is managed, which stops the user from changing their username, password and similar details
+             */
+            isManaged: boolean;
+            /**
+             * When the account was created
+             */
+            dateJoined: string;
+            /**
+             * When the user last signed in, or null
+             */
+            lastLogin: string | null;
+            /**
+             * Whether the user has two-factor authentication enabled
+             */
+            has2fa: boolean;
+            /**
+             * When the user was last active, or null
+             */
+            lastActive: string | null;
+            /**
+             * Whether the user is a superuser
+             */
+            isSuperuser: boolean;
+            /**
+             * Whether the user has staff status
+             */
+            isStaff: boolean;
+            /**
+             * Deprecated. Always an empty object
+             */
+            experiments: {
+                [key: string]: string;
+            };
+            /**
+             * Email addresses of the user. Only included for the requesting user or superusers; empty otherwise
+             */
+            emails: Array<{
+                /**
+                 * Email ID
+                 */
+                id: string;
+                /**
+                 * Email address
+                 */
+                email: string;
+                /**
+                 * Whether the email address is verified
+                 */
+                is_verified: boolean;
+            }>;
+        };
+    } | {
         /**
-         * When the run last reported progress
+         * An automation started the notebook
          */
-        heartbeatAt: string | null;
+        type: 'automation';
         /**
-         * How many times the run has changed the notebook's report
+         * The automation that started it
          */
-        notebookRevision: number;
+        automation: {
+            /**
+             * The ID of the automation
+             */
+            id: string;
+            /**
+             * The automation's name, if it has one
+             */
+            name: string | null;
+            /**
+             * The automation's strategy
+             */
+            strategy: string;
+        };
+        /**
+         * The ID of the automation run that started it
+         */
+        runId: string;
+    } | {
+        /**
+         * A detector started the notebook
+         */
+        type: 'detector';
+        /**
+         * The detector whose trigger started it
+         */
+        detector: {
+            /**
+             * The ID of the detector
+             */
+            id: string;
+            /**
+             * The detector's name, or null once the detector is deleted
+             */
+            name: string | null;
+            /**
+             * The detector's type, such as anomaly_detection, or null once the detector is deleted
+             */
+            type: string | null;
+        };
     } | null;
     /**
      * Revision of the ordered block contents
@@ -7759,6 +8069,10 @@ type InvestigationDetailsResponse = {
                 [key: string]: unknown;
             } | null | Array<unknown> | string | number | boolean;
         };
+        /**
+         * The question a manual investigation started with. Only on manual investigations that have one
+         */
+        prompt?: string;
         /**
          * The source type: manual, or the type of what the notebook is about
          */
@@ -8168,6 +8482,10 @@ type InvestigationDetailsResponse = {
              */
             id: string;
             /**
+             * `user`, or `service_account` for a service account
+             */
+            kind: 'user' | 'service_account';
+            /**
              * Display name: the user's name, or their email or username if no name is set
              */
             name: string;
@@ -8339,26 +8657,6 @@ type InvestigationDetailsResponse = {
 type InvestigationExecutionResponse = {
     id: string;
     status: string;
-};
-/**
- * Camel-case API fields while preserving keys inside JSON objects.
- *
- * Unknown fields are rejected rather than silently dropped, so a typo'd field
- * name fails loudly instead of being ignored.
- */
-type InvestigationOrchestrationCommandValidator = {
-    /**
-     * Client-generated UUID for retry-safe submission. Reuse the same ID only for the same request.
-     */
-    requestId: string;
-    /**
-     * Workflow version from the latest orchestration projection, independent of the notebook version. A stale version returns 409.
-     */
-    expectedWorkflowVersion: number;
-    /**
-     * Workflow command selected by type. Submission acknowledges acceptance; poll orchestration for completion.
-     */
-    command: InvestigationCommand;
 };
 type InvestigationPresenceResponse = {
     viewers: Array<{
@@ -8552,6 +8850,10 @@ type InviteRequest = {
          * User ID
          */
         id: string;
+        /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
         /**
          * Display name: the user's name, or their email or username if no name is set
          */
@@ -8809,6 +9111,10 @@ type ListInvestigationCommentsResponse = Array<{
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -9044,6 +9350,10 @@ type ListInviteRequests = Array<{
          * User ID
          */
         id: string;
+        /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
         /**
          * Display name: the user's name, or their email or username if no name is set
          */
@@ -9287,7 +9597,7 @@ type ListProjectReleaseRepositoriesResponse = Array<{
          */
         slug: string;
         /**
-         * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+         * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
          */
         source: string;
         /**
@@ -9334,6 +9644,11 @@ type ListServiceAccountTokensResponse = Array<{
     dateCreated: string;
     dateLastUsed: string | null;
     dateExpires: string | null;
+    application: {
+        id: string;
+        clientId: string;
+        name: string;
+    } | null;
     token?: string;
 }>;
 type ListServiceAccountsResponse = Array<{
@@ -9345,6 +9660,77 @@ type ListServiceAccountsResponse = Array<{
     ownerKind: string | null;
     dateCreated: string;
 }>;
+type ListSnapshotsResponse = Array<{
+    /**
+     * ID of the build the snapshot belongs to, which identifies the snapshot
+     */
+    head_artifact_id: string;
+    /**
+     * ID of the project
+     */
+    project_id: string;
+    /**
+     * Slug of the project
+     */
+    project_slug: string;
+    /**
+     * App identifier of the build
+     */
+    app_id: string | null;
+    /**
+     * State of the build: UPLOADING, UPLOADED, PROCESSED or FAILED
+     */
+    state: string;
+    /**
+     * Number of images in the snapshot
+     */
+    image_count: number;
+    /**
+     * Whether the upload contained only a subset of the app's images
+     */
+    is_selective: boolean;
+    /**
+     * When the build was uploaded (ISO 8601)
+     */
+    date_added: string;
+    /**
+     * Version control details of the build. Empty when the build has none
+     */
+    vcs_info: {
+        /**
+         * Commit SHA of the build
+         */
+        head_sha?: string | null;
+        /**
+         * Commit SHA of the base the build is compared against
+         */
+        base_sha?: string | null;
+        /**
+         * Version control provider, such as github
+         */
+        provider?: string | null;
+        /**
+         * Repository name of the head commit
+         */
+        head_repo_name?: string | null;
+        /**
+         * Repository name of the base commit
+         */
+        base_repo_name?: string | null;
+        /**
+         * Branch or ref of the head commit
+         */
+        head_ref?: string | null;
+        /**
+         * Branch or ref of the base commit
+         */
+        base_ref?: string | null;
+        /**
+         * Pull request number
+         */
+        pr_number?: number | null;
+    };
+}>;
 type ListTelemetryClassifiersResponse = Array<{
     id: string;
     projectId: string;
@@ -9354,6 +9740,8 @@ type ListTelemetryClassifiersResponse = Array<{
     filterQuery: string;
     status: 'disabled' | 'enabled';
     prebuiltClassifierKey: string | null;
+    prebuiltClassifierName: string | null;
+    prebuiltClassifierDescription: string | null;
     naturalLanguagePrompt: string | null;
     outputType: 'binary' | 'choice' | 'score';
     binaryThreshold: number | null;
@@ -9455,6 +9843,10 @@ type ListTelemetryClassifiersResponse = Array<{
          * User ID
          */
         id: string;
+        /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
         /**
          * Display name: the user's name, or their email or username if no name is set
          */
@@ -9886,25 +10278,246 @@ type ListanOrganizationsInvestigationsResponse = Array<{
      */
     workflowStatus?: string;
     /**
-     * The agent's run for the notebook, if it has one
+     * What started the notebook: the user who created it, else the automation run or detector that started it, else null
      */
-    orchestration: {
+    trigger: {
         /**
-         * The phase the agent's run is in
+         * A user started the notebook
          */
-        phase: string;
+        type: 'user';
         /**
-         * The status of the agent's run
+         * The user who started it
          */
-        status: string;
+        user: {
+            /**
+             * SSO identities of the user. Only included for the requesting user, unless the request has active superuser or staff access
+             */
+            identities?: Array<{
+                /**
+                 * SSO identity ID
+                 */
+                id: string;
+                /**
+                 * User's identifier at the auth provider
+                 */
+                name: string;
+                /**
+                 * Organization the auth provider belongs to
+                 */
+                organization: {
+                    /**
+                     * Organization slug
+                     */
+                    slug: string;
+                    /**
+                     * Organization name
+                     */
+                    name: string;
+                };
+                /**
+                 * Auth provider of the identity
+                 */
+                provider: {
+                    /**
+                     * Auth provider key, such as google or saml2
+                     */
+                    id: string;
+                    /**
+                     * Display name of the auth provider
+                     */
+                    name: string;
+                };
+                /**
+                 * When the identity was last verified by signing in through the auth provider
+                 */
+                dateVerified: string;
+                /**
+                 * When the identity was last synced from the auth provider
+                 */
+                dateSynced: string;
+            }>;
+            /**
+             * User avatar
+             */
+            avatar?: {
+                /**
+                 * Avatar type
+                 */
+                avatarType?: 'letter_avatar' | 'upload' | 'gravatar';
+                /**
+                 * ID of the uploaded avatar image, or null
+                 */
+                avatarUuid?: string | null;
+                /**
+                 * URL of the avatar image, or null if none is set
+                 */
+                avatarUrl?: string | null;
+            };
+            /**
+             * Two-factor authenticators of the user, without backup methods such as recovery codes
+             */
+            authenticators?: Array<{
+                /**
+                 * Authenticator ID
+                 */
+                id: string;
+                /**
+                 * Authenticator type, such as totp, sms, u2f or recovery
+                 */
+                type: string;
+                /**
+                 * Display name of the authenticator type
+                 */
+                name: string;
+                /**
+                 * When the authenticator was added
+                 */
+                dateCreated: string;
+                /**
+                 * When the authenticator was last used, or null
+                 */
+                dateUsed: string | null;
+            }>;
+            /**
+             * Whether the organization can reset the user's two-factor authentication. True only if the user is a member of exactly one active organization
+             */
+            canReset2fa?: boolean;
+            /**
+             * User ID
+             */
+            id: string;
+            /**
+             * `user`, or `service_account` for a service account
+             */
+            kind: 'user' | 'service_account';
+            /**
+             * Display name: the user's name, or their email or username if no name is set
+             */
+            name: string;
+            /**
+             * Username
+             */
+            username: string;
+            /**
+             * Primary email address
+             */
+            email: string;
+            /**
+             * Gravatar URL for the primary email address
+             */
+            avatarUrl: string;
+            /**
+             * Whether the account is active
+             */
+            isActive: boolean;
+            /**
+             * Whether the account is suspended. Suspended users can't sign in
+             */
+            isSuspended: boolean;
+            /**
+             * Whether the user has a password set
+             */
+            hasPasswordAuth: boolean;
+            /**
+             * Whether the account is managed, which stops the user from changing their username, password and similar details
+             */
+            isManaged: boolean;
+            /**
+             * When the account was created
+             */
+            dateJoined: string;
+            /**
+             * When the user last signed in, or null
+             */
+            lastLogin: string | null;
+            /**
+             * Whether the user has two-factor authentication enabled
+             */
+            has2fa: boolean;
+            /**
+             * When the user was last active, or null
+             */
+            lastActive: string | null;
+            /**
+             * Whether the user is a superuser
+             */
+            isSuperuser: boolean;
+            /**
+             * Whether the user has staff status
+             */
+            isStaff: boolean;
+            /**
+             * Deprecated. Always an empty object
+             */
+            experiments: {
+                [key: string]: string;
+            };
+            /**
+             * Email addresses of the user. Only included for the requesting user or superusers; empty otherwise
+             */
+            emails: Array<{
+                /**
+                 * Email ID
+                 */
+                id: string;
+                /**
+                 * Email address
+                 */
+                email: string;
+                /**
+                 * Whether the email address is verified
+                 */
+                is_verified: boolean;
+            }>;
+        };
+    } | {
         /**
-         * When the run last reported progress
+         * An automation started the notebook
          */
-        heartbeatAt: string | null;
+        type: 'automation';
         /**
-         * How many times the run has changed the notebook's report
+         * The automation that started it
          */
-        notebookRevision: number;
+        automation: {
+            /**
+             * The ID of the automation
+             */
+            id: string;
+            /**
+             * The automation's name, if it has one
+             */
+            name: string | null;
+            /**
+             * The automation's strategy
+             */
+            strategy: string;
+        };
+        /**
+         * The ID of the automation run that started it
+         */
+        runId: string;
+    } | {
+        /**
+         * A detector started the notebook
+         */
+        type: 'detector';
+        /**
+         * The detector whose trigger started it
+         */
+        detector: {
+            /**
+             * The ID of the detector
+             */
+            id: string;
+            /**
+             * The detector's name, or null once the detector is deleted
+             */
+            name: string | null;
+            /**
+             * The detector's type, such as anomaly_detection, or null once the detector is deleted
+             */
+            type: string | null;
+        };
     } | null;
 }>;
 type ManualRun = {
@@ -9921,7 +10534,7 @@ type ManualSourceSchema = {
      */
     type: 'manual';
     /**
-     * Investigation question. Required for version 2. In the legacy engine a blank prompt waits for input.
+     * Investigation question.
      */
     prompt?: string;
     /**
@@ -9954,6 +10567,18 @@ type Metric = {
      */
     unit?: string | null;
 };
+type MetricCreate = {
+    slackChannel?: SlackChannel | null;
+    enabled?: boolean;
+    name?: string | null;
+    serviceAccount: ServiceAccountGrant;
+    /**
+     * * `breached_metric_investigation`
+     */
+    strategy: 'breached_metric_investigation';
+    monitorIds?: Array<number>;
+    environments?: Array<string>;
+};
 /**
  * The server-resolved identity of the breached metric being investigated.
  */
@@ -9978,6 +10603,14 @@ type MetricOpenPeriodSourceSchema = {
      * Reference resolved by the server to the breached metric context.
      */
     ref: MetricOpenPeriodRefSchema;
+};
+type MetricUpdate = {
+    slackChannel?: SlackChannel | null;
+    enabled?: boolean;
+    serviceAccount?: ServiceAccountGrant;
+    name?: string;
+    monitorIds?: Array<number>;
+    environments?: Array<string>;
 };
 type Monitor = {
     /**
@@ -11052,6 +11685,20 @@ type MonitorBulkEditValidator = {
     config: ConfigValidator;
     ids: Array<string>;
 };
+type MonitorDetector = {
+    /**
+     * ID of the monitor's detector
+     */
+    detectorId: string;
+    /**
+     * Slug of the monitor
+     */
+    monitorSlug: string;
+    /**
+     * Slug of the monitor's project
+     */
+    projectSlug: string;
+};
 type Note = {
     /**
      * The comment, in Markdown.
@@ -11076,8 +11723,6 @@ type NotebookDeleteValidator = {
 };
 /**
  * Update a notebook, or archive it when status is archived.
- *
- * Needs actor in its context.
  */
 type NotebookUpdateValidator = {
     /**
@@ -11115,6 +11760,8 @@ type OAuthAuthorizeConsent = {
         slug: string;
         name: string;
     }>;
+} | {
+    stage: 'reauthenticate';
 } | {
     stage: 'redirect';
     redirectUrl: string;
@@ -11774,9 +12421,9 @@ type OrganizationEventDetailsResponse = {
          */
         key: string;
         /**
-         * Tag value
+         * Tag value, or null when ingestion rejected it (`_meta.tags` holds why)
          */
-        value: string;
+        value: string | null;
     }>;
     /**
      * Contexts of the event, such as device, os, browser and runtime, keyed by alias
@@ -12556,7 +13203,7 @@ type OrganizationEventDetailsResponse = {
                          */
                         slug: string;
                         /**
-                         * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                         * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                          */
                         source: string;
                         /**
@@ -12678,6 +13325,10 @@ type OrganizationEventDetailsResponse = {
                      * User ID
                      */
                     id: string;
+                    /**
+                     * `user`, or `service_account` for a service account
+                     */
+                    kind: 'user' | 'service_account';
                     /**
                      * Display name: the user's name, or their email or username if no name is set
                      */
@@ -12834,7 +13485,7 @@ type OrganizationEventDetailsResponse = {
                      */
                     slug: string;
                     /**
-                     * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                     * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                      */
                     source: string;
                     /**
@@ -12956,6 +13607,10 @@ type OrganizationEventDetailsResponse = {
                  * User ID
                  */
                 id: string;
+                /**
+                 * `user`, or `service_account` for a service account
+                 */
+                kind: 'user' | 'service_account';
                 /**
                  * Display name: the user's name, or their email or username if no name is set
                  */
@@ -13922,6 +14577,10 @@ type ProjectReleaseResponse = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -14101,7 +14760,7 @@ type ProjectReleaseResponse = {
                      */
                     slug: string;
                     /**
-                     * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                     * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                      */
                     source: string;
                     /**
@@ -14223,6 +14882,10 @@ type ProjectReleaseResponse = {
                  * User ID
                  */
                 id: string;
+                /**
+                 * `user`, or `service_account` for a service account
+                 */
+                kind: 'user' | 'service_account';
                 /**
                  * Display name: the user's name, or their email or username if no name is set
                  */
@@ -14379,7 +15042,7 @@ type ProjectReleaseResponse = {
                  */
                 slug: string;
                 /**
-                 * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                 * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                  */
                 source: string;
                 /**
@@ -14501,6 +15164,10 @@ type ProjectReleaseResponse = {
              * User ID
              */
             id: string;
+            /**
+             * `user`, or `service_account` for a service account
+             */
+            kind: 'user' | 'service_account';
             /**
              * Display name: the user's name, or their email or username if no name is set
              */
@@ -14868,6 +15535,10 @@ type ProjectReleaseResponse = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -15021,7 +15692,7 @@ type ProjectReleaseResponse = {
              */
             sessionsErrored: number;
             /**
-             * Whether the release has session data
+             * Whether the release has session data in the last 90 days, in any environment
              */
             hasHealthData: boolean;
             /**
@@ -15106,6 +15777,9 @@ type ProjectUserIssueRequest = {
 type ProjectUserIssueResponse = {
     event_id: string;
 };
+type PromptSettings = {
+    prompt: string;
+};
 type PromptsActivity = {
     /**
      * The name of the feature prompt to update.
@@ -15127,22 +15801,6 @@ type PromptsActivityResponse = {
     data?: {
         [key: string]: unknown;
     } | null;
-};
-type ProvideInputCommandValidator = {
-    /**
-     * Discriminator identifying this source or command variant.
-     *
-     * * `provide_input`
-     */
-    type: 'provide_input';
-    /**
-     * Investigation question. Supply prompt or timeRange, or both.
-     */
-    prompt?: string;
-    /**
-     * Optional timezone-aware ISO-8601 start and end timestamps; end must be after start.
-     */
-    timeRange?: InvestigationTimeRangeSchema;
 };
 type Query = {
     /**
@@ -15213,7 +15871,7 @@ type RankedAttributesResponse = {
     cohort2Total?: number;
 };
 type RegisteredNotebookWriter = {
-    writerRunUuid: string;
+    writerRunUuid: string | null;
 };
 type RegistrationValidator = {
     email: string;
@@ -16099,6 +16757,10 @@ type RelatedIssuesResponse = {
                      */
                     id: string;
                     /**
+                     * `user`, or `service_account` for a service account
+                     */
+                    kind: 'user' | 'service_account';
+                    /**
                      * Display name: the user's name, or their email or username if no name is set
                      */
                     name: string;
@@ -16286,7 +16948,7 @@ type RelatedIssuesResponse = {
                                  */
                                 slug: string;
                                 /**
-                                 * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                                 * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                                  */
                                 source: string;
                                 /**
@@ -16408,6 +17070,10 @@ type RelatedIssuesResponse = {
                              * User ID
                              */
                             id: string;
+                            /**
+                             * `user`, or `service_account` for a service account
+                             */
+                            kind: 'user' | 'service_account';
                             /**
                              * Display name: the user's name, or their email or username if no name is set
                              */
@@ -16564,7 +17230,7 @@ type RelatedIssuesResponse = {
                              */
                             slug: string;
                             /**
-                             * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                             * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                              */
                             source: string;
                             /**
@@ -16686,6 +17352,10 @@ type RelatedIssuesResponse = {
                          * User ID
                          */
                         id: string;
+                        /**
+                         * `user`, or `service_account` for a service account
+                         */
+                        kind: 'user' | 'service_account';
                         /**
                          * Display name: the user's name, or their email or username if no name is set
                          */
@@ -17088,6 +17758,9 @@ type RelatedIssuesResponse = {
          */
         reason: string | null;
     }>;
+    /**
+     * Whether each requested type ran
+     */
     meta: {
         /**
          * The outcome of each requested type
@@ -17389,235 +18062,6 @@ type RepoPrefixesResponse = {
         fileCount: number;
     }>;
 };
-/**
- * Seer-owned workflow projection overlaid with Sentry's authoritative run fields.
- */
-type RetrieveInvestigationOrchestrationResponse = {
-    runId: string | null;
-    investigationId: string;
-    sourceType: string;
-    workflowVersion: number;
-    generation: number;
-    phase: string;
-    status: string;
-    notebookRevision: number;
-    broadScan: {
-        status: string;
-        summary?: string | null;
-        heartbeatAt?: string | null;
-        error?: {
-            code: string;
-            message: string;
-            retryable?: boolean;
-            source?: string | null;
-            occurredAt?: string | null;
-        } | null;
-        toolActivity?: Array<{
-            id: string;
-            title: string;
-            kind: string;
-            status: string;
-        }>;
-        thoughts?: Array<{
-            id: string;
-            text: string;
-            beforeActivityId?: string | null;
-        }>;
-        generation?: number;
-        attempt?: number;
-        automaticRetryCount?: number;
-        runId?: number | null;
-    };
-    hypotheses: Array<{
-        id: string;
-        order: number;
-        statement: string;
-        rationale: string;
-        status: string;
-        effectiveStatus: string;
-        decisionSource: string;
-        confidence?: number | null;
-        generation?: number;
-        attempt?: number;
-        automaticRetryCount?: number;
-        investigatorRunId?: number | null;
-        planningStatus?: string;
-        heartbeatAt?: string | null;
-        toolActivity?: Array<{
-            id: string;
-            title: string;
-            kind: string;
-            status: string;
-        }>;
-        thoughts?: Array<{
-            id: string;
-            text: string;
-            beforeActivityId?: string | null;
-        }>;
-        evidence?: Array<{
-            id: string;
-            title: string;
-            kind: string;
-            reference?: string | null;
-            url?: string | null;
-            summary?: string | null;
-            data?: {
-                [key: string]: unknown;
-            };
-            projectIds?: Array<number> | null;
-            useInvestigationProjectScope?: boolean;
-        }>;
-        verificationSteps?: Array<{
-            id: string;
-            order: number;
-            title: string;
-            objective: string;
-            method: string;
-            status: string;
-            result?: string | null;
-            evidence?: Array<{
-                id: string;
-                title: string;
-                kind: string;
-                reference?: string | null;
-                url?: string | null;
-                summary?: string | null;
-                data?: {
-                    [key: string]: unknown;
-                };
-                projectIds?: Array<number> | null;
-                useInvestigationProjectScope?: boolean;
-            }>;
-            error?: {
-                code: string;
-                message: string;
-                retryable?: boolean;
-                source?: string | null;
-                occurredAt?: string | null;
-            } | null;
-        }>;
-        agentVerdict?: {
-            verdict: string;
-            confidence: number;
-            rationale: string;
-            supportingEvidenceIds?: Array<string>;
-            refutingEvidenceIds?: Array<string>;
-            remainingGaps?: Array<string>;
-            decidedAt?: string | null;
-        } | null;
-        userDisposition?: {
-            disposition: string;
-            userId?: number | null;
-            decidedAt?: string | null;
-        } | null;
-        error?: {
-            code: string;
-            message: string;
-            retryable?: boolean;
-            source?: string | null;
-            occurredAt?: string | null;
-        } | null;
-    }>;
-    report: {
-        status: string;
-        revision: number;
-        notebookRevision: number;
-        metadata: {
-            status: string;
-            title?: string | null;
-            summary?: string | null;
-            summaryDescription?: string | null;
-            titleStatus?: string;
-            automaticRetryCount?: number;
-            error?: {
-                code: string;
-                message: string;
-                retryable?: boolean;
-                source?: string | null;
-                occurredAt?: string | null;
-            } | null;
-        };
-        includedHypothesisIds?: Array<string>;
-        primaryHypothesisId?: string | null;
-        currentBlockKey?: string | null;
-        currentBlockStatus?: string;
-        currentBlockToolActivity?: Array<{
-            id: string;
-            title: string;
-            kind: string;
-            status: string;
-        }>;
-        currentBlockThoughts?: Array<{
-            id: string;
-            text: string;
-            beforeActivityId?: string | null;
-        }>;
-        heartbeatAt?: string | null;
-        automaticRetryCount?: number;
-        clearIntent?: {
-            id: string;
-            revision: number;
-            reason: string;
-            requestedAt?: string | null;
-            completed?: boolean;
-        } | null;
-        suggestedHypotheses?: Array<{
-            statement: string;
-            rationale: string;
-        }>;
-        error?: {
-            code: string;
-            message: string;
-            retryable?: boolean;
-            source?: string | null;
-            occurredAt?: string | null;
-        } | null;
-    };
-    pendingInput: {
-        prompt: string;
-        missingFields?: Array<string>;
-    } | null;
-    errors: Array<{
-        code: string;
-        message: string;
-        retryable?: boolean;
-        source?: string | null;
-        occurredAt?: string | null;
-    }>;
-    heartbeatAt: string | null;
-    updatedAt: string;
-    serverTime: string;
-    startedAt?: string | null;
-    finishedAt?: string | null;
-    activeSince?: string | null;
-    activeTimeElapsedSeconds?: number | null;
-    investigatorScheduling?: {
-        maxConcurrency?: number;
-        availableSlots?: number;
-        activeHypothesisIds?: Array<string>;
-        queuedHypothesisIds?: Array<string>;
-        nextHypothesisIds?: Array<string>;
-    } | null;
-    cancellationIntents?: Array<{
-        id: string;
-        scope: string;
-        generation: number;
-        reason: string;
-        targetId?: string | null;
-        childRunId?: number | null;
-        requestedAt?: string | null;
-        completed?: boolean;
-    }>;
-    steeringIntents?: Array<{
-        id: string;
-        requestId: string;
-        instruction: string;
-        target: string;
-        targetId?: string | null;
-        createdAt?: string | null;
-        completed?: boolean;
-    }>;
-};
 type RetrieveServiceAccountResponse = {
     id: string;
     name: string;
@@ -17642,26 +18086,6 @@ type RetrieveanInvestigationBlockExecutionResponse = {
     } | null;
     partialMarkdown: string | null;
     error: unknown;
-};
-type RetryCommandValidator = {
-    /**
-     * Discriminator identifying this source or command variant.
-     *
-     * * `retry`
-     */
-    type: 'retry';
-    /**
-     * Scope of the command.
-     *
-     * * `run`
-     * * `hypothesis`
-     * * `report`
-     */
-    target: 'run' | 'hypothesis' | 'report';
-    /**
-     * Required when target is hypothesis; use its ID from the latest projection.
-     */
-    targetId?: string | null;
 };
 type ScimMemberReplace = {
     sentryOrgRole: string;
@@ -17946,6 +18370,10 @@ type SavedQueryListResponse = Array<{
          * User ID
          */
         id: string;
+        /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
         /**
          * Display name: the user's name, or their email or username if no name is set
          */
@@ -18433,6 +18861,10 @@ type SavedQueryListResponse = Array<{
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -18537,6 +18969,52 @@ type SavedWorkflowNotebookSummary = {
     version: number;
     summary: string;
 };
+type ScheduledCreate = {
+    /**
+     * The projects the automation covers. `[-1]` covers all projects.
+     */
+    projectIds?: Array<number>;
+    slackChannel?: SlackChannel | null;
+    enabled?: boolean;
+    name?: string | null;
+    serviceAccount: ServiceAccountGrant;
+    /**
+     * * `scheduled_investigation`
+     */
+    strategy: 'scheduled_investigation';
+    cronSchedules: Array<CronSchedule>;
+    actionSettings?: ActionSettings;
+    environments?: Array<string>;
+};
+type ScheduledUpdate = {
+    /**
+     * The projects the automation covers. `[-1]` covers all projects.
+     */
+    projectIds?: Array<number>;
+    slackChannel?: SlackChannel | null;
+    enabled?: boolean;
+    serviceAccount?: ServiceAccountGrant;
+    name?: string;
+    cronSchedules?: Array<CronSchedule>;
+    actionSettings?: ActionSettings;
+    environments?: Array<string>;
+};
+type SdkDefaultsResponse = {
+    /**
+     * Session Replay sample rate for all sessions, from 0 to 1
+     */
+    replaysSessionSampleRate: number;
+    /**
+     * Session Replay sample rate for sessions with an error, from 0 to 1
+     */
+    replaysOnErrorSampleRate: number;
+};
+type SecretScanningRevoke = {
+    /**
+     * Plaintext Sentry tokens to revoke, up to 100 per request.
+     */
+    tokens: Array<string>;
+};
 type SeerWorkflowConfig = {
     slackChannel: {
         integrationId: string;
@@ -18547,7 +19025,17 @@ type SeerWorkflowConfig = {
     strategy: string;
     enabled: boolean;
     version: number;
+    /**
+     * Every project the automation covers, including its monitors' projects
+     */
     projects: Array<number>;
+    /**
+     * The selected projects
+     */
+    projectIds: Array<number>;
+    /**
+     * The selected monitors
+     */
     monitorIds: Array<number>;
     serviceAccount: {
         serviceAccountId: string;
@@ -18571,6 +19059,7 @@ type SeerWorkflowConfig = {
         crontab: string;
         timezone: string;
     }> | null;
+    triggers: Array<'issue.created' | 'issue.resolved' | 'issue.unresolved' | 'issue.escalated'> | null;
     nextFireAt: string | null;
     dateAdded: string;
     dateUpdated: string;
@@ -18580,11 +19069,19 @@ type SeerWorkflowConfig = {
     createdBy?: string;
     updatedBy?: string;
 };
+type SeerWorkflowConfigCreate = ({
+    strategy: 'scheduled_investigation';
+} & ScheduledCreate) | ({
+    strategy: 'triggered_investigation';
+} & TriggeredCreate) | ({
+    strategy: 'breached_metric_investigation';
+} & MetricCreate);
 type SeerWorkflowConfigListError = {
     detail: {
         [key: string]: string;
     };
 };
+type SeerWorkflowConfigUpdate = ScheduledUpdate | TriggeredUpdate | MetricUpdate;
 type SeerWorkflowConfigs = {
     configs: Array<{
         slackChannel: {
@@ -18596,7 +19093,17 @@ type SeerWorkflowConfigs = {
         strategy: string;
         enabled: boolean;
         version: number;
+        /**
+         * Every project the automation covers, including its monitors' projects
+         */
         projects: Array<number>;
+        /**
+         * The selected projects
+         */
+        projectIds: Array<number>;
+        /**
+         * The selected monitors
+         */
         monitorIds: Array<number>;
         serviceAccount: {
             serviceAccountId: string;
@@ -18620,6 +19127,7 @@ type SeerWorkflowConfigs = {
             crontab: string;
             timezone: string;
         }> | null;
+        triggers: Array<'issue.created' | 'issue.resolved' | 'issue.unresolved' | 'issue.escalated'> | null;
         nextFireAt: string | null;
         dateAdded: string;
         dateUpdated: string;
@@ -18658,6 +19166,13 @@ type SeerWorkflowRuns = {
             groupShortId: string | null;
             observedAt: string;
             occurrenceId: string;
+            projectId: string;
+        } | {
+            type: 'issue';
+            trigger: string;
+            groupExists: boolean;
+            groupId: string;
+            groupShortId: string | null;
             projectId: string;
         } | {
             type: 'cron';
@@ -18714,6 +19229,13 @@ type SeerWorkflowRuns = {
             groupShortId: string | null;
             observedAt: string;
             occurrenceId: string;
+            projectId: string;
+        } | {
+            type: 'issue';
+            trigger: string;
+            groupExists: boolean;
+            groupId: string;
+            groupShortId: string | null;
             projectId: string;
         } | {
             type: 'cron';
@@ -18850,7 +19372,7 @@ type ServiceAccountCreate = {
     /**
      * Scopes granted to the service account. You can only grant scopes you have.
      */
-    scopes: Array<'alerts:read' | 'alerts:write' | 'attachment:read' | 'attachment:write' | 'bundle:read_only' | 'dashboard:read' | 'dashboard:write' | 'event:admin' | 'event:read' | 'event:write' | 'member:admin' | 'member:invite' | 'member:read' | 'member:write' | 'membership:admin' | 'membership:invite' | 'membership:read' | 'membership:write' | 'org:admin' | 'org:ci' | 'org:integrations' | 'org:read' | 'org:tokens' | 'org:write' | 'project:admin' | 'project:distribution' | 'project:read' | 'project:releases' | 'project:write' | 'replay:read' | 'replay:write' | 'saved_query:read' | 'saved_query:write' | 'seer:read' | 'seer:write' | 'team:admin' | 'team:read' | 'team:write' | 'user_preference:read' | 'user_preference:write'>;
+    scopes: Array<'alerts:read' | 'alerts:write' | 'attachment:read' | 'attachment:write' | 'bundle:read_only' | 'dashboard:read' | 'dashboard:write' | 'event:admin' | 'event:read' | 'event:write' | 'integration:admin' | 'integration:read' | 'integration:write' | 'member:admin' | 'member:invite' | 'member:read' | 'member:write' | 'member_directory:read' | 'membership:admin' | 'membership:invite' | 'membership:read' | 'membership:write' | 'org:admin' | 'org:ci' | 'org:integrations' | 'org:read' | 'org:tokens' | 'org:write' | 'organization_meta:read' | 'project:admin' | 'project:distribution' | 'project:read' | 'project:releases' | 'project:write' | 'project_meta:read' | 'release:read' | 'release:write' | 'replay:read' | 'replay:write' | 'saved_query:read' | 'saved_query:write' | 'seer:read' | 'seer:write' | 'sentry_app:admin' | 'sentry_app:publish' | 'sentry_app:read' | 'sentry_app:write' | 'team:admin' | 'team:read' | 'team:write' | 'telemetry:read' | 'user_preference:read' | 'user_preference:write'>;
     /**
      * Projects the service account can access. Must be empty when `allProjects` is true.
      */
@@ -18861,7 +19383,10 @@ type ServiceAccountCreate = {
     allProjects?: boolean;
 };
 type ServiceAccountGrant = {
-    scopes: Array<'alerts:read' | 'alerts:write' | 'attachment:read' | 'attachment:write' | 'bundle:read_only' | 'dashboard:read' | 'dashboard:write' | 'event:admin' | 'event:read' | 'event:write' | 'member:admin' | 'member:invite' | 'member:read' | 'member:write' | 'membership:admin' | 'membership:invite' | 'membership:read' | 'membership:write' | 'org:admin' | 'org:ci' | 'org:integrations' | 'org:read' | 'org:tokens' | 'org:write' | 'project:admin' | 'project:distribution' | 'project:read' | 'project:releases' | 'project:write' | 'replay:read' | 'replay:write' | 'saved_query:read' | 'saved_query:write' | 'seer:read' | 'seer:write' | 'team:admin' | 'team:read' | 'team:write' | 'user_preference:read' | 'user_preference:write'>;
+    /**
+     * Scopes investigations run with. Must include `seer:write`.
+     */
+    scopes: Array<'alerts:read' | 'alerts:write' | 'attachment:read' | 'attachment:write' | 'bundle:read_only' | 'dashboard:read' | 'dashboard:write' | 'event:admin' | 'event:read' | 'event:write' | 'integration:admin' | 'integration:read' | 'integration:write' | 'member:admin' | 'member:invite' | 'member:read' | 'member:write' | 'member_directory:read' | 'membership:admin' | 'membership:invite' | 'membership:read' | 'membership:write' | 'org:admin' | 'org:ci' | 'org:integrations' | 'org:read' | 'org:tokens' | 'org:write' | 'organization_meta:read' | 'project:admin' | 'project:distribution' | 'project:read' | 'project:releases' | 'project:write' | 'project_meta:read' | 'release:read' | 'release:write' | 'replay:read' | 'replay:write' | 'saved_query:read' | 'saved_query:write' | 'seer:read' | 'seer:write' | 'sentry_app:admin' | 'sentry_app:publish' | 'sentry_app:read' | 'sentry_app:write' | 'team:admin' | 'team:read' | 'team:write' | 'telemetry:read' | 'user_preference:read' | 'user_preference:write'>;
     projectIds?: Array<number>;
     allProjects?: boolean;
 };
@@ -18887,7 +19412,7 @@ type ServiceAccountUpdate = {
     /**
      * Scopes granted to the service account. You can only grant scopes you have.
      */
-    scopes?: Array<'alerts:read' | 'alerts:write' | 'attachment:read' | 'attachment:write' | 'bundle:read_only' | 'dashboard:read' | 'dashboard:write' | 'event:admin' | 'event:read' | 'event:write' | 'member:admin' | 'member:invite' | 'member:read' | 'member:write' | 'membership:admin' | 'membership:invite' | 'membership:read' | 'membership:write' | 'org:admin' | 'org:ci' | 'org:integrations' | 'org:read' | 'org:tokens' | 'org:write' | 'project:admin' | 'project:distribution' | 'project:read' | 'project:releases' | 'project:write' | 'replay:read' | 'replay:write' | 'saved_query:read' | 'saved_query:write' | 'seer:read' | 'seer:write' | 'team:admin' | 'team:read' | 'team:write' | 'user_preference:read' | 'user_preference:write'>;
+    scopes?: Array<'alerts:read' | 'alerts:write' | 'attachment:read' | 'attachment:write' | 'bundle:read_only' | 'dashboard:read' | 'dashboard:write' | 'event:admin' | 'event:read' | 'event:write' | 'integration:admin' | 'integration:read' | 'integration:write' | 'member:admin' | 'member:invite' | 'member:read' | 'member:write' | 'member_directory:read' | 'membership:admin' | 'membership:invite' | 'membership:read' | 'membership:write' | 'org:admin' | 'org:ci' | 'org:integrations' | 'org:read' | 'org:tokens' | 'org:write' | 'organization_meta:read' | 'project:admin' | 'project:distribution' | 'project:read' | 'project:releases' | 'project:write' | 'project_meta:read' | 'release:read' | 'release:write' | 'replay:read' | 'replay:write' | 'saved_query:read' | 'saved_query:write' | 'seer:read' | 'seer:write' | 'sentry_app:admin' | 'sentry_app:publish' | 'sentry_app:read' | 'sentry_app:write' | 'team:admin' | 'team:read' | 'team:write' | 'telemetry:read' | 'user_preference:read' | 'user_preference:write'>;
     /**
      * Projects the service account can access. Must be empty when `allProjects` is true.
      */
@@ -18901,25 +19426,6 @@ type ServiceAccountViewerContextResponse = {
     viewerContext: string;
     expiresAt: string;
     scopes: Array<string>;
-};
-type SetHypothesisDispositionCommandValidator = {
-    /**
-     * Discriminator identifying this source or command variant.
-     *
-     * * `set_hypothesis_disposition`
-     */
-    type: 'set_hypothesis_disposition';
-    /**
-     * ID of the hypothesis from the latest projection.
-     */
-    hypothesisId: string;
-    /**
-     * Accept or reject a hypothesis; omit or pass null to clear the disposition.
-     *
-     * * `accepted`
-     * * `rejected`
-     */
-    disposition?: 'accepted' | 'rejected' | null;
 };
 type SlackChannel = {
     integrationId: number;
@@ -18946,31 +19452,6 @@ type StartWorkflowRequest = {
      */
     maxAttempts?: number;
 };
-type SteerCommandValidator = {
-    /**
-     * Discriminator identifying this source or command variant.
-     *
-     * * `steer`
-     */
-    type: 'steer';
-    /**
-     * Scope of the command.
-     *
-     * * `workflow`
-     * * `hypothesis`
-     * * `report`
-     * * `block`
-     */
-    target: 'workflow' | 'hypothesis' | 'report' | 'block';
-    /**
-     * Required for hypothesis targets and block steering; use the ID from the latest projection or block.
-     */
-    targetId?: string | null;
-    /**
-     * Guidance for the selected target, up to 4,000 characters.
-     */
-    instruction: string;
-};
 /**
  * Camel-case API fields while preserving keys inside JSON objects.
  *
@@ -18981,7 +19462,11 @@ type SummaryWrite = {
     /**
      * Registered Seer writer attempt.
      */
-    writerRunId: number;
+    writerRunId?: number;
+    /**
+     * Registered Seer harness conversation, sent instead of writerRunId.
+     */
+    writerConversationId?: string;
     /**
      * ID of the saved embed block.
      */
@@ -19166,6 +19651,8 @@ type TelemetryClassifierDetailsResponse = {
     filterQuery: string;
     status: 'disabled' | 'enabled';
     prebuiltClassifierKey: string | null;
+    prebuiltClassifierName: string | null;
+    prebuiltClassifierDescription: string | null;
     naturalLanguagePrompt: string | null;
     outputType: 'binary' | 'choice' | 'score';
     binaryThreshold: number | null;
@@ -19268,6 +19755,10 @@ type TelemetryClassifierDetailsResponse = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -19360,11 +19851,14 @@ type TelemetryClassifierRequest = {
      * The ID or slug of the project the classifier runs on.
      */
     project: string;
-    name: string;
     /**
-     * The attribute the classifier writes its result to, without the enrichment prefix. Must be unique per project.
+     * Required for prebuilt classifiers. Custom ones default to a suggested name.
      */
-    result_attribute: string;
+    name?: string;
+    /**
+     * The attribute the classifier writes its result to, without the enrichment prefix. Must be unique per project. Required for prebuilt classifiers. Custom ones default to a suggested attribute.
+     */
+    result_attribute?: string;
     /**
      * * `conversation` - Conversation
      * * `trace_spans` - Trace spans
@@ -19383,8 +19877,22 @@ type TelemetryClassifierRequest = {
      * Key of the prebuilt classifier to run.
      *
      * * `conversation_user_frustration`
+     * * `conversation_refusal`
+     * * `conversation_jailbreak`
+     * * `conversation_user_praise`
+     * * `conversation_frustrated_user`
+     * * `conversation_tool_failures`
+     * * `conversation_padded_replies`
      */
-    prebuilt_classifier_key: 'conversation_user_frustration';
+    prebuilt_classifier_key?: 'conversation_user_frustration' | 'conversation_refusal' | 'conversation_jailbreak' | 'conversation_user_praise' | 'conversation_frustrated_user' | 'conversation_tool_failures' | 'conversation_padded_replies';
+    /**
+     * ID of a compiled custom prompt, returned by the compile endpoint.
+     */
+    compile_id?: string;
+    /**
+     * A custom prompt to compile and run, without compiling it first.
+     */
+    natural_language_prompt?: string;
 };
 /**
  * Allows parameters to be defined in snake case, but passed as camel case.
@@ -19392,11 +19900,128 @@ type TelemetryClassifierRequest = {
  * Errors are output in camel case.
  */
 type TelemetryClassifierUpdateRequest = {
+    name?: string;
     /**
      * * `disabled` - Disabled
      * * `enabled` - Enabled
      */
-    status: 'disabled' | 'enabled';
+    status?: 'disabled' | 'enabled';
+};
+type TraceItemAttributeDetailsResponse = {
+    /**
+     * Display name of the attribute
+     */
+    name: string;
+    /**
+     * Type of the attribute: `string`, `number`, `boolean` or `array`
+     */
+    attributeType: 'string' | 'number' | 'boolean' | 'array';
+    /**
+     * Where the attribute comes from
+     */
+    attributeSource: {
+        /**
+         * Who set the attribute: `sentry` for attributes Sentry defines, or `user` for custom attributes
+         */
+        source_type: 'sentry' | 'user';
+        /**
+         * Whether the attribute name is an alias Sentry maps to an internal column
+         */
+        is_transformed_alias?: boolean;
+    };
+    /**
+     * Trace item datasets the attribute was found in: `spans`, `logs`, or `tracemetrics`
+     */
+    datasets: Array<string>;
+    /**
+     * Metadata about the attribute, from Sentry conventions, Sentry's own attribute definitions, or user-written context. Empty when the attribute has none
+     */
+    context?: {
+        /**
+         * Whether this context comes from a known Sentry convention
+         */
+        isConvention?: boolean;
+        /**
+         * Whether this context was written by a user
+         */
+        isCustom?: boolean;
+        /**
+         * Whether this user-written context was saved for a single project, overriding any organization-wide context there. Present (and true) only for such context
+         */
+        isProjectScoped?: boolean;
+        /**
+         * Short description of the attribute
+         */
+        brief?: string;
+        /**
+         * Whether the convention is deprecated
+         */
+        isDeprecated?: boolean;
+        /**
+         * Longer notes about the attribute, such as caveats
+         */
+        details?: Array<string>;
+        /**
+         * Example values for the attribute
+         */
+        examples?: Array<string | number | number | boolean>;
+        /**
+         * Attribute that replaces this one, when it is deprecated
+         */
+        replacementAttribute?: string;
+        /**
+         * Whether this Sentry convention is part of the OpenTelemetry semantic conventions. Present (and true) only for such conventions; OpenTelemetry attributes that aren't Sentry conventions are never marked
+         */
+        isInOtel?: boolean;
+        /**
+         * Unit of a number attribute, from the dataset's Sentry-defined attributes or from Sentry conventions, which apply in every dataset
+         */
+        unit?: 'byte' | 'currency' | 'millisecond' | 'percentage' | 'second';
+    };
+    /**
+     * Changes to the attribute's Sentry convention, newest first. Omitted when the attribute matches no convention, or the convention has no changelog or only a bare 0.0.0 entry
+     */
+    changelog?: Array<{
+        /**
+         * Sentry conventions release version that included the change
+         */
+        version: string;
+        /**
+         * Sentry conventions pull request numbers for the change
+         */
+        prs?: Array<number>;
+        /**
+         * Description of the change
+         */
+        description?: string;
+    }>;
+    /**
+     * Stats for the attribute in each dataset it was found in
+     */
+    stats: {
+        [key: string]: {
+            /**
+             * When the attribute was last seen in the dataset within the time window
+             */
+            lastSeen: string | null;
+            /**
+             * Approximate number of distinct values the attribute had in the window
+             */
+            cardinality: number | null;
+            /**
+             * Number of stored spans in the window where Relay modified the attribute's value, e.g. by truncating or scrubbing it. Only present for spans. Relay's metadata is keyed by name alone, so attributes of different types that share a name share this count
+             */
+            modifiedCount?: number | null;
+        };
+    };
+    /**
+     * When the attribute was last seen in any dataset within the time window
+     */
+    lastSeen: string | null;
+    /**
+     * Whether custom context for the attribute can be edited under its own name: a custom string, number, or boolean attribute that Sentry doesn't define or rename in any of its datasets. Saving also needs write access to events in the project
+     */
+    isEditable: boolean;
 };
 type TraceItemAttributeValidateResponse = {
     attributes: {
@@ -19417,6 +20042,42 @@ type TraceItemMetricContextResponse = {
     additionalContext: string | null;
     dateCreated: string;
     dateUpdated: string;
+};
+type TriggeredCreate = {
+    /**
+     * Projects to cover every issue in. `[-1]` covers all projects, and can't be combined with `monitorIds`.
+     */
+    projectIds?: Array<number>;
+    /**
+     * Monitors to cover the issues of, in addition to `projectIds`.
+     */
+    monitorIds?: Array<number>;
+    slackChannel?: SlackChannel | null;
+    enabled?: boolean;
+    name?: string | null;
+    serviceAccount: ServiceAccountGrant;
+    /**
+     * * `triggered_investigation`
+     */
+    strategy: 'triggered_investigation';
+    triggers: Array<'issue.created' | 'issue.resolved' | 'issue.unresolved' | 'issue.escalated'>;
+    actionSettings: PromptSettings;
+};
+type TriggeredUpdate = {
+    /**
+     * Projects to cover every issue in. `[-1]` covers all projects, and can't be combined with `monitorIds`.
+     */
+    projectIds?: Array<number>;
+    /**
+     * Monitors to cover the issues of, in addition to `projectIds`.
+     */
+    monitorIds?: Array<number>;
+    slackChannel?: SlackChannel | null;
+    enabled?: boolean;
+    serviceAccount?: ServiceAccountGrant;
+    name?: string;
+    triggers?: Array<'issue.created' | 'issue.resolved' | 'issue.unresolved' | 'issue.escalated'>;
+    actionSettings?: PromptSettings;
 };
 type UpdateGroupNote = {
     /**
@@ -19528,6 +20189,10 @@ type UpdateGroupNote = {
          * User ID
          */
         id: string;
+        /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
         /**
          * Display name: the user's name, or their email or username if no name is set
          */
@@ -19789,6 +20454,10 @@ type UpdateProjectReleaseResponse = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -19968,7 +20637,7 @@ type UpdateProjectReleaseResponse = {
                      */
                     slug: string;
                     /**
-                     * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                     * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                      */
                     source: string;
                     /**
@@ -20090,6 +20759,10 @@ type UpdateProjectReleaseResponse = {
                  * User ID
                  */
                 id: string;
+                /**
+                 * `user`, or `service_account` for a service account
+                 */
+                kind: 'user' | 'service_account';
                 /**
                  * Display name: the user's name, or their email or username if no name is set
                  */
@@ -20246,7 +20919,7 @@ type UpdateProjectReleaseResponse = {
                  */
                 slug: string;
                 /**
-                 * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                 * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                  */
                 source: string;
                 /**
@@ -20368,6 +21041,10 @@ type UpdateProjectReleaseResponse = {
              * User ID
              */
             id: string;
+            /**
+             * `user`, or `service_account` for a service account
+             */
+            kind: 'user' | 'service_account';
             /**
              * Display name: the user's name, or their email or username if no name is set
              */
@@ -20735,6 +21412,10 @@ type UpdateProjectReleaseResponse = {
          */
         id: string;
         /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
+        /**
          * Display name: the user's name, or their email or username if no name is set
          */
         name: string;
@@ -20888,7 +21569,7 @@ type UpdateProjectReleaseResponse = {
              */
             sessionsErrored: number;
             /**
-             * Whether the release has session data
+             * Whether the release has session data in the last 90 days, in any environment
              */
             hasHealthData: boolean;
             /**
@@ -20958,6 +21639,8 @@ type UpdateTelemetryClassifierResponse = {
     filterQuery: string;
     status: 'disabled' | 'enabled';
     prebuiltClassifierKey: string | null;
+    prebuiltClassifierName: string | null;
+    prebuiltClassifierDescription: string | null;
     naturalLanguagePrompt: string | null;
     outputType: 'binary' | 'choice' | 'score';
     binaryThreshold: number | null;
@@ -21059,6 +21742,10 @@ type UpdateTelemetryClassifierResponse = {
          * User ID
          */
         id: string;
+        /**
+         * `user`, or `service_account` for a service account
+         */
+        kind: 'user' | 'service_account';
         /**
          * Display name: the user's name, or their email or username if no name is set
          */
@@ -21710,6 +22397,10 @@ type UserDisplayPreferences = {
      * Event shown by default on issue details: "recommended", "latest" or "oldest"
      */
     defaultIssueEvent: 'recommended' | 'latest' | 'oldest';
+    /**
+     * Account-wide homepage preference. Returns "default" when unset.
+     */
+    defaultHomepage: 'default' | 'inbox' | 'issues';
     /**
      * Time zone for displayed dates, such as `UTC`
      */
@@ -22391,6 +23082,12 @@ type UserOptions = {
      * * `oldest` - Oldest
      */
     defaultIssueEvent?: 'recommended' | 'latest' | 'oldest';
+    /**
+     * * `default` - Default
+     * * `inbox` - Inbox
+     * * `issues` - Issues
+     */
+    defaultHomepage?: 'default' | 'inbox' | 'issues';
     prefersIssueDetailsStreamlinedUI?: boolean;
 };
 type Visualize = {
@@ -22478,33 +23175,6 @@ type WorkflowCommandRequest = {
      * * `recheck`
      */
     command: 'cancel' | 'provide_input' | 'steer' | 'retry' | 'recheck';
-};
-type WorkflowConfigCreate = {
-    slackChannel?: SlackChannel | null;
-    /**
-     * * `breached_metric_investigation`
-     * * `scheduled_investigation`
-     */
-    strategy: 'breached_metric_investigation' | 'scheduled_investigation';
-    enabled?: boolean;
-    environments?: Array<string>;
-    projectIds?: Array<number>;
-    name?: string | null;
-    serviceAccount: ServiceAccountGrant;
-    actionSettings?: ActionSettings;
-    cronSchedules?: Array<CronSchedule>;
-    monitorIds?: Array<number>;
-};
-type WorkflowConfigUpdate = {
-    slackChannel?: SlackChannel | null;
-    enabled?: boolean;
-    serviceAccount?: ServiceAccountGrant;
-    name?: string;
-    actionSettings?: ActionSettings;
-    cronSchedules?: Array<CronSchedule>;
-    environments?: Array<string>;
-    projectIds?: Array<number>;
-    monitorIds?: Array<number>;
 };
 type WorkflowGroupHistory = {
     group: {
@@ -22777,6 +23447,10 @@ type WorkflowGroupHistory = {
                  */
                 id: string;
                 /**
+                 * `user`, or `service_account` for a service account
+                 */
+                kind: 'user' | 'service_account';
+                /**
                  * Display name: the user's name, or their email or username if no name is set
                  */
                 name: string;
@@ -22964,7 +23638,7 @@ type WorkflowGroupHistory = {
                              */
                             slug: string;
                             /**
-                             * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                             * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                              */
                             source: string;
                             /**
@@ -23086,6 +23760,10 @@ type WorkflowGroupHistory = {
                          * User ID
                          */
                         id: string;
+                        /**
+                         * `user`, or `service_account` for a service account
+                         */
+                        kind: 'user' | 'service_account';
                         /**
                          * Display name: the user's name, or their email or username if no name is set
                          */
@@ -23242,7 +23920,7 @@ type WorkflowGroupHistory = {
                          */
                         slug: string;
                         /**
-                         * How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference
+                         * How the link was made: manual, scm_onboarding, auto_event, auto_name_match, seer_preference or cli
                          */
                         source: string;
                         /**
@@ -23364,6 +24042,10 @@ type WorkflowGroupHistory = {
                      * User ID
                      */
                     id: string;
+                    /**
+                     * `user`, or `service_account` for a service account
+                     */
+                    kind: 'user' | 'service_account';
                     /**
                      * Display name: the user's name, or their email or username if no name is set
                      */
@@ -23939,7 +24621,19 @@ type WriterRunWrite = {
     /**
      * The Explorer run state ID of the notebook writer.
      */
-    seerRunStateId: number;
+    seerRunStateId?: number;
+    /**
+     * The harness conversation of the notebook writer, sent instead of seerRunStateId.
+     */
+    conversationId?: string;
+    /**
+     * The workflow node run the conversation belongs to.
+     */
+    nodeRunId?: string;
+    /**
+     * The node attempt; a higher attempt replaces the writer.
+     */
+    attempt?: number;
     /**
      * The Sentry user who started the writer, or null for a service account.
      */
@@ -24144,6 +24838,30 @@ type CreateAuthLoginResponses = {
     200: AuthSuccess;
     202: AuthMfaRequired;
 };
+type CreateAuthLoginVerifyData = {
+    body: AuthLoginVerifyRequest;
+    path?: never;
+    query?: never;
+    url: '/auth/login/verify/';
+};
+type CreateAuthLoginVerifyErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Too Many Requests
+     */
+    429: unknown;
+};
+type CreateAuthLoginVerifyResponses = {
+    200: AuthSuccess;
+    202: AuthMfaRequired;
+};
 type ListAuthOauthAuthorizeData = {
     body?: never;
     path?: never;
@@ -24162,6 +24880,10 @@ type ListAuthOauthAuthorizeData = {
          * Must be S256 when code_challenge is supplied.
          */
         code_challenge_method?: string;
+        /**
+         * Space-delimited OIDC prompt values: none, login, consent, or select_account.
+         */
+        prompt?: string;
     };
     url: '/auth/oauth/authorize/';
 };
@@ -24195,6 +24917,10 @@ type ListAuthOauthAuthorizeContextData = {
          * Must be S256 when code_challenge is supplied.
          */
         code_challenge_method?: string;
+        /**
+         * Space-delimited OIDC prompt values: none, login, consent, or select_account.
+         */
+        prompt?: string;
     };
     url: '/auth/oauth/authorize/context/';
 };
@@ -24584,6 +25310,10 @@ type CreateOrganizationClassifierErrors = {
      * Not Found
      */
     404: unknown;
+    /**
+     * Too Many Requests
+     */
+    429: unknown;
 };
 type CreateOrganizationClassifierResponses = {
     201: CreateTelemetryClassifierResponse;
@@ -24656,7 +25386,7 @@ type GetOrganizationClassifierResponses = {
     200: TelemetryClassifierDetailsResponse;
 };
 type UpdateOrganizationClassifierData = {
-    body: TelemetryClassifierUpdateRequest;
+    body?: TelemetryClassifierUpdateRequest;
     path: {
         /**
          * The ID or slug of the organization the resource belongs to.
@@ -24690,6 +25420,42 @@ type UpdateOrganizationClassifierErrors = {
 };
 type UpdateOrganizationClassifierResponses = {
     200: UpdateTelemetryClassifierResponse;
+};
+type CreateOrganizationClassifiersCompileData = {
+    body: CompileClassifierRequest;
+    path: {
+        /**
+         * The ID or slug of the organization the resource belongs to.
+         */
+        organization_id_or_slug: string;
+    };
+    query?: never;
+    url: '/organizations/{organization_id_or_slug}/classifiers/compile/';
+};
+type CreateOrganizationClassifiersCompileErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Too Many Requests
+     */
+    429: unknown;
+};
+type CreateOrganizationClassifiersCompileResponses = {
+    200: CompileTelemetryClassifierResponse;
 };
 type ListOrganizationClassifiersPrebuiltData = {
     body?: never;
@@ -25290,6 +26056,10 @@ type OrganizationsEventsStatsRetrieveErrors = {
      * Bad Request
      */
     400: unknown;
+    /**
+     * The transactions, discover, events, metrics, and metricsEnhanced datasets are deprecated and no longer available.
+     */
+    410: unknown;
 };
 type OrganizationsEventsStatsRetrieveResponses = {
     200: OrganizationEventsStatsResponse;
@@ -25754,12 +26524,7 @@ type CreateOrganizationInvestigationData = {
          */
         organization_id_or_slug: string;
     };
-    query?: {
-        /**
-         * Use the durable workflow. A manual source requires a non-blank prompt.
-         */
-        version?: '2';
-    };
+    query?: never;
     url: '/organizations/{organization_id_or_slug}/investigations/';
 };
 type CreateOrganizationInvestigationErrors = {
@@ -25783,82 +26548,6 @@ type CreateOrganizationInvestigationErrors = {
 type CreateOrganizationInvestigationResponses = {
     200: InvestigationDetailsResponse;
     201: InvestigationDetailsResponse;
-};
-type ListOrganizationInvestigationOrchestrationData = {
-    body?: never;
-    path: {
-        /**
-         * The ID or slug of the organization the resource belongs to.
-         */
-        organization_id_or_slug: string;
-        /**
-         * The ID of an investigation in this organization.
-         */
-        notebook_id: string;
-    };
-    query?: never;
-    url: '/organizations/{organization_id_or_slug}/investigations/{notebook_id}/orchestration/';
-};
-type ListOrganizationInvestigationOrchestrationErrors = {
-    /**
-     * Bad Request
-     */
-    400: unknown;
-    /**
-     * Unauthorized
-     */
-    401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
-    /**
-     * Not Found
-     */
-    404: unknown;
-};
-type ListOrganizationInvestigationOrchestrationResponses = {
-    200: RetrieveInvestigationOrchestrationResponse;
-};
-type CreateOrganizationInvestigationOrchestrationCommandData = {
-    body: InvestigationOrchestrationCommandValidator;
-    path: {
-        /**
-         * The ID or slug of the organization the resource belongs to.
-         */
-        organization_id_or_slug: string;
-        /**
-         * The ID of an investigation in this organization.
-         */
-        notebook_id: string;
-    };
-    query?: never;
-    url: '/organizations/{organization_id_or_slug}/investigations/{notebook_id}/orchestration/commands/';
-};
-type CreateOrganizationInvestigationOrchestrationCommandErrors = {
-    /**
-     * Bad Request
-     */
-    400: unknown;
-    /**
-     * Unauthorized
-     */
-    401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
-    /**
-     * Not Found
-     */
-    404: unknown;
-    /**
-     * Conflict
-     */
-    409: unknown;
-};
-type CreateOrganizationInvestigationOrchestrationCommandResponses = {
-    200: InvestigationCommandResponse;
 };
 type CreateOrganizationInvestigationsCandidateData = {
     body: InvestigationCandidatesValidator;
@@ -26419,6 +27108,41 @@ type GetOrganizationMetricsCompatibilitySumsErrors = {
 type GetOrganizationMetricsCompatibilitySumsResponses = {
     200: OrganizationMetricsCompatibilitySumsResponse;
 };
+type ListOrganizationMonitorDetectorData = {
+    body?: never;
+    path: {
+        /**
+         * The ID or slug of the organization the resource belongs to.
+         */
+        organization_id_or_slug: string;
+    };
+    query: {
+        project: string;
+        monitor_slug: string;
+    };
+    url: '/organizations/{organization_id_or_slug}/monitor-detector/';
+};
+type ListOrganizationMonitorDetectorErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+};
+type ListOrganizationMonitorDetectorResponses = {
+    200: MonitorDetector;
+};
 type UpdateOrganizationMonitorsData = {
     body: MonitorBulkEditValidator;
     path: {
@@ -26586,11 +27310,11 @@ type ListOrganizationNotebooksData = {
          */
         query?: string;
         /**
-         * Return investigations started this way: me (created by the requesting user), user (created by any user), or automation (started by a Seer automation run).
+         * Return investigations started this way: me (created by the requesting user), user (created by any user), automation (started by a Seer automation run), or detector (started by a detector's trigger, such as an anomaly).
          */
-        trigger?: 'automation' | 'me' | 'user';
+        trigger?: 'automation' | 'detector' | 'me' | 'user';
         /**
-         * Return investigations started by an automation with this strategy, for example breached_metric_investigation. Can't be combined with trigger=me or trigger=user.
+         * Return investigations started by an automation with this strategy, for example breached_metric_investigation. Can only be combined with trigger=automation.
          */
         strategy?: string;
         /**
@@ -27558,6 +28282,51 @@ type OrganizationsOnboardingAgentStatusCreateErrors = {
 type OrganizationsOnboardingAgentStatusCreateResponses = {
     200: AgenticOnboardingRun;
 };
+type ListOrganizationPreprodArtifactSnapshotsData = {
+    body?: never;
+    path: {
+        /**
+         * The ID or slug of the organization the resource belongs to.
+         */
+        organization_id_or_slug: string;
+    };
+    query?: {
+        /**
+         * Project ID or slug to list snapshots for.
+         */
+        project?: number | string;
+        /**
+         * App identifier to match.
+         */
+        app_id?: string;
+        /**
+         * Git branch name to filter on.
+         */
+        branch?: string;
+        /**
+         * A pointer to the last object fetched and its sort order; used to retrieve the next or previous results.
+         */
+        cursor?: string;
+        /**
+         * Maximum results per page, up to 100. Defaults to 25.
+         */
+        per_page?: number;
+    };
+    url: '/organizations/{organization_id_or_slug}/preprodartifacts/snapshots/';
+};
+type ListOrganizationPreprodArtifactSnapshotsErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+type ListOrganizationPreprodArtifactSnapshotsResponses = {
+    200: ListSnapshotsResponse;
+};
 type ListOrganizationProcessingErrorsData = {
     body?: never;
     path: {
@@ -27966,6 +28735,34 @@ type ReplaceOrganizationScimV2UserErrors = {
 type ReplaceOrganizationScimV2UserResponses = {
     201: OrganizationMemberScim;
 };
+type RetrieveOrganizationSdkDefaultsData = {
+    body?: never;
+    path: {
+        /**
+         * The ID or slug of the organization the resource belongs to.
+         */
+        organization_id_or_slug: string;
+    };
+    query?: never;
+    url: '/organizations/{organization_id_or_slug}/sdk-defaults/';
+};
+type RetrieveOrganizationSdkDefaultsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+};
+type RetrieveOrganizationSdkDefaultsResponses = {
+    200: SdkDefaultsResponse;
+};
 type ListOrganizationNavLinksData = {
     body?: never;
     path: {
@@ -28024,6 +28821,31 @@ type ListOrganizationSeerWorkflowsConfigsData = {
          * Filter by config IDs. Repeat the parameter for multiple IDs.
          */
         id?: Array<number>;
+        /**
+         * The IDs or slugs of projects to filter by. Project slugs are unique within each organization. Omit this parameter to include all accessible projects. `-1` is also accepted to include all accessible projects.
+         * For example, the following are valid parameters:
+         * - `/?project=1234&project=56789`
+         * - `/?project=android&project=javascript-react`
+         * - `/?project=-1`
+         *
+         */
+        project?: Array<number | string>;
+        /**
+         * Only automations of these types.
+         */
+        strategy?: Array<'breached_metric_investigation' | 'scheduled_investigation' | 'triggered_investigation'>;
+        /**
+         * Only automations created by these user IDs.
+         */
+        createdBy?: Array<number>;
+        /**
+         * Only automations whose name contains this text, ignoring case.
+         */
+        query?: string;
+        /**
+         * Only automations that last ran within this period, in the same format as `statsPeriod` (for example `24h` or `7d`), or that have `never` run.
+         */
+        lastRun?: string;
     };
     url: '/organizations/{organization_id_or_slug}/seer/workflows/configs/';
 };
@@ -28034,7 +28856,7 @@ type ListOrganizationSeerWorkflowsConfigsResponses = {
     200: SeerWorkflowConfigs;
 };
 type CreateOrganizationSeerWorkflowsConfigData = {
-    body: WorkflowConfigCreate;
+    body?: SeerWorkflowConfigCreate;
     path: {
         /**
          * The ID or slug of the organization the resource belongs to.
@@ -28087,7 +28909,7 @@ type GetOrganizationSeerWorkflowsConfigResponses = {
     200: SeerWorkflowConfig;
 };
 type UpdateOrganizationSeerWorkflowsConfigData = {
-    body?: WorkflowConfigUpdate;
+    body?: SeerWorkflowConfigUpdate;
     path: {
         config_id: string;
         /**
@@ -28672,6 +29494,95 @@ type ListOrganizationTraceItemAttributeValuesErrors = {
 };
 type ListOrganizationTraceItemAttributeValuesResponses = {
     200: ListTraceItemAttributeValuesResponse;
+};
+type RetrieveOrganizationTraceItemAttributeDetailsData = {
+    body?: never;
+    path: {
+        /**
+         * The ID or slug of the organization the resource belongs to.
+         */
+        organization_id_or_slug: string;
+    };
+    query: {
+        /**
+         * The display name of the attribute, as returned in `name` by the attribute list.
+         */
+        attributeName: string;
+        /**
+         * The type of the attribute.
+         *
+         * * `string`
+         * * `number`
+         * * `boolean`
+         * * `array`
+         */
+        attributeType: 'string' | 'number' | 'boolean' | 'array';
+        /**
+         * The IDs or slugs of projects to filter by. Project slugs are unique within each organization. Omit this parameter to include all accessible projects. `-1` is also accepted to include all accessible projects.
+         * For example, the following are valid parameters:
+         * - `/?project=1234&project=56789`
+         * - `/?project=android&project=javascript-react`
+         * - `/?project=-1`
+         *
+         */
+        project?: Array<number | string>;
+        /**
+         * The name of environments to filter by.
+         */
+        environment?: Array<string>;
+        /**
+         * The period of time for the query, will override the start & end parameters, a number followed by one of:
+         * - `d` for days
+         * - `h` for hours
+         * - `m` for minutes
+         * - `s` for seconds
+         * - `w` for weeks
+         *
+         * For example, `24h`, to mean query data starting from 24 hours ago to now.
+         */
+        statsPeriod?: string;
+        /**
+         * The start of the period of time for the query, expected in ISO-8601 format. For example, `2001-12-14T12:34:56.7890`.
+         */
+        start?: string;
+        /**
+         * The end of the period of time for the query, expected in ISO-8601 format. For example, `2001-12-14T12:34:56.7890`.
+         */
+        end?: string;
+        /**
+         * Only match the attribute from this source: `sentry` for attributes Sentry defines, or `user` for custom attributes. When omitted and both exist, the `sentry` attribute is returned.
+         *
+         * * `sentry`
+         * * `user`
+         */
+        attributeSource?: 'sentry' | 'user';
+        /**
+         * The trace item datasets to look in. Repeat for several. Defaults to all.
+         */
+        dataset?: Array<'spans' | 'logs' | 'tracemetrics'>;
+    };
+    url: '/organizations/{organization_id_or_slug}/trace-items/attributes/details/';
+};
+type RetrieveOrganizationTraceItemAttributeDetailsErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+};
+type RetrieveOrganizationTraceItemAttributeDetailsResponses = {
+    200: TraceItemAttributeDetailsResponse;
 };
 type ListOrganizationTraceItemRankedAttributesData = {
     body?: never;
@@ -29666,11 +30577,11 @@ type GetProjectReleaseData = {
     };
     query?: {
         /**
-         * The period of time used to query summary stats for the release. By default, this is 14d.
+         * The period of time used to query summary stats for the release, such as the crash-free rates and totals in `healthData`, but not adoption or the `*24h` totals. It also sets the window and resolution of the `healthData.stats` series. By default, this is 14d.
          */
         summaryStatsPeriod?: '14d' | '1d' | '1h' | '24h' | '2d' | '30d' | '48h' | '7d' | '90d';
         /**
-         * The period of time used to query health stats for the release. By default, this is 24h if health is enabled.
+         * Set to include the `healthData.stats` time series, keyed by this value. The series covers `summaryStatsPeriod`, not this period: with `summaryStatsPeriod=14d&healthStatsPeriod=1h`, `stats["1h"]` holds 14 days of data. By default, this is 24h if health is enabled.
          */
         healthStatsPeriod?: '14d' | '1d' | '1h' | '24h' | '2d' | '30d' | '48h' | '7d' | '90d';
     };
@@ -30012,6 +30923,49 @@ type CreateProjectRepoPathParsingErrors = {
 };
 type CreateProjectRepoPathParsingResponses = {
     200: RepoPathParsing;
+};
+type UnlinkProjectRepositoryData = {
+    body?: never;
+    path: {
+        /**
+         * The ID or slug of the organization the resource belongs to.
+         */
+        organization_id_or_slug: string;
+        /**
+         * The ID or slug of the project the resource belongs to. Project slugs are unique within each organization.
+         */
+        project_id_or_slug: string;
+        /**
+         * The ID of the linked repository.
+         */
+        repo_id: number;
+    };
+    query?: never;
+    url: '/projects/{organization_id_or_slug}/{project_id_or_slug}/repo/{repo_id}/';
+};
+type UnlinkProjectRepositoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Conflict
+     */
+    409: unknown;
+};
+type UnlinkProjectRepositoryResponses = {
+    /**
+     * No Content
+     */
+    204: void;
 };
 type ListProjectTagsData = {
     body?: never;
@@ -30461,6 +31415,40 @@ type CreateProjectUserIssueErrors = {
 type CreateProjectUserIssueResponses = {
     200: ProjectUserIssueResponse;
 };
+type CreateSecretScanningRevokeData = {
+    body: SecretScanningRevoke;
+    path?: never;
+    query?: never;
+    url: '/secret-scanning/revoke/';
+};
+type CreateSecretScanningRevokeErrors = {
+    /**
+     * The request body was malformed.
+     */
+    400: unknown;
+    /**
+     * The request was authenticated; it must not be.
+     */
+    403: unknown;
+    /**
+     * The request body was too large.
+     */
+    413: unknown;
+    /**
+     * Rate limit exceeded.
+     */
+    429: unknown;
+    /**
+     * The endpoint is not currently accepting reports.
+     */
+    503: unknown;
+};
+type CreateSecretScanningRevokeResponses = {
+    /**
+     * Accepted. The response is the same whether or not a token matched.
+     */
+    202: unknown;
+};
 type DeleteSentryAppInstallationData = {
     body?: never;
     path: {
@@ -30810,7 +31798,7 @@ type UnmergeOrganizationIssueHashesData = {
     };
     query: {
         /**
-         * The hashes to split off, from the `id` field of the issue's hashes. Hashes that aren't on the issue are ignored.
+         * The hashes to split off, from the `id` field of the issue's hashes. When conflict checks are enabled, every selected hash must be available on the source and at least one must remain.
          */
         id: Array<string>;
     };
@@ -30830,13 +31818,13 @@ type UnmergeOrganizationIssueHashesErrors = {
      */
     404: unknown;
     /**
-     * None of the given hashes can be unmerged: they aren't on the issue, or are already being unmerged.
+     * The requested fingerprints are unavailable. With conflict checks enabled, this also covers a conflicting operation or a selection that would leave the source issue without a fingerprint.
      */
     409: unknown;
 };
 type UnmergeOrganizationIssueHashesResponses = {
     /**
-     * The unmerge has started.
+     * The unmerge was accepted.
      */
     202: unknown;
 };

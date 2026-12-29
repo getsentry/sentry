@@ -127,7 +127,7 @@ export function PathPrefixCombobox({
       searchable
       isInsideModal
       disabled={disabled}
-      isLoading={isLoading}
+      loading={isLoading}
       placeholder={placeholder ?? t('e.g. src/')}
       options={visibleOptions}
       value={selectValue}

@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {Fragment, useCallback, useContext, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
-import debounce from 'lodash/debounce';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 
 import {Tag} from '@sentry/scraps/badge';
 import {
@@ -19,7 +19,10 @@ import {t} from 'sentry/locale';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {SectionLabel} from 'sentry/views/detectors/components/forms/sectionLabel';
 import {useMetricOptions} from 'sentry/views/explore/hooks/useMetricOptions';
-import {NONE_UNIT, OPTIONS_BY_TYPE} from 'sentry/views/explore/metrics/constants';
+import {
+  NONE_UNIT,
+  DETECTOR_OPTIONS_BY_TYPE,
+} from 'sentry/views/explore/metrics/constants';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import {MetricTypeBadge} from 'sentry/views/explore/metrics/metricToolbar/metricOptionLabel';
 import {parseMetricAggregate} from 'sentry/views/explore/metrics/parseMetricsAggregate';
@@ -69,6 +72,8 @@ export function MetricsVisualize() {
     search,
     projectIds: projectId ? [parseInt(projectId, 10)] : undefined,
     environments: environment ? [environment] : undefined,
+    // Monitors don't support histogram metrics yet
+    hideHistograms: true,
   });
 
   const metricSelectValue = makeMetricSelectValue(traceMetric);
@@ -123,21 +128,18 @@ export function MetricsVisualize() {
     ];
   }, [metricOptionsData, optionFromTraceMetric, traceMetric.name]);
 
-  const debouncedSetSearch = useMemo(
-    () =>
-      debounce((newSearch: string) => {
-        setSearch(newSearch);
-      }, DEFAULT_DEBOUNCE_DURATION),
-    [setSearch]
+  const debouncedSetSearch = useDebouncedCallback(
+    (newSearch: string) => {
+      setSearch(newSearch);
+    },
+    {wait: DEFAULT_DEBOUNCE_DURATION}
   );
-
-  useEffect(() => {
-    return () => debouncedSetSearch.cancel();
-  }, [debouncedSetSearch]);
 
   const operationOptions = useMemo(() => {
     const metricType = traceMetric.type?.toLowerCase() ?? '';
-    return OPTIONS_BY_TYPE[metricType] ?? OPTIONS_BY_TYPE.distribution ?? [];
+    return (
+      DETECTOR_OPTIONS_BY_TYPE[metricType] ?? DETECTOR_OPTIONS_BY_TYPE.distribution ?? []
+    );
   }, [traceMetric.type]);
 
   const updateFormAggregate = useCallback(
@@ -166,7 +168,7 @@ export function MetricsVisualize() {
       unit: option.metricUnit ?? NONE_UNIT,
     };
     const newMetricType = option.metricType?.toLowerCase() ?? '';
-    const validOperations = OPTIONS_BY_TYPE[newMetricType] ?? [];
+    const validOperations = DETECTOR_OPTIONS_BY_TYPE[newMetricType] ?? [];
     const newAggregation = validOperations[0]?.value ?? 'avg';
 
     updateFormAggregate(
@@ -179,7 +181,7 @@ export function MetricsVisualize() {
     if (metricOptions.length && metricOptions[0] && !traceMetric.name) {
       const firstMetric = metricOptions[0];
       const metricType = firstMetric.metricType?.toLowerCase() ?? '';
-      const validOperations = OPTIONS_BY_TYPE[metricType] ?? [];
+      const validOperations = DETECTOR_OPTIONS_BY_TYPE[metricType] ?? [];
       const firstOperation = validOperations[0]?.value ?? 'avg';
 
       updateFormAggregate(

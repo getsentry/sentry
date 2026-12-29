@@ -5,10 +5,9 @@
  * codes operations document in their error responses.
  * lib/sentry-errors.ts and lib/auth-challenges.ts derive their types from it.
  */
-import ts from "typescript";
-import { writeSource } from "../lib/generated-source.mjs";
-
-const { factory } = ts;
+import { SyntaxKind } from "tsrs/ast";
+import * as factory from "tsrs/ast/factory";
+import { asConst, documented, exportConstant, exportModifier, string, writeSource } from "../lib/generated-source.mjs";
 
 const COMPONENT = "SentryApiErrorBody";
 
@@ -63,65 +62,42 @@ export function emit({ sourceSpec }) {
       return key;
     });
     return factory.createPropertyAssignment(
-      factory.createStringLiteral(code),
-      factory.createArrayLiteralExpression(keys.map((key) => factory.createStringLiteral(key))),
+      undefined,
+      string(code),
+      undefined,
+      undefined,
+      factory.createArrayLiteralExpression(keys.map(string)),
     );
   });
-
-  const exportConst = (name, value) =>
-    factory.createVariableStatement(
-      [factory.createModifier(ts.SyntaxKind.ExportKeyword)],
-      factory.createVariableDeclarationList(
-        [
-          factory.createVariableDeclaration(
-            name,
-            undefined,
-            undefined,
-            factory.createAsExpression(value, factory.createTypeReferenceNode("const")),
-          ),
-        ],
-        ts.NodeFlags.Const,
-      ),
-    );
 
   const componentCodes = new Set(variants.map((variant) => variant.properties.code.enum[0]));
   const operationCodes = [...operationErrorCodes(sourceSpec)].filter((code) => !componentCodes.has(code)).sort();
 
   writeSource("error-codes.gen.ts", [
-    ts.addSyntheticLeadingComment(
-      exportConst("SENTRY_ERROR_EXTRA_KEYS", factory.createObjectLiteralExpression(entries, true)),
-      ts.SyntaxKind.MultiLineCommentTrivia,
+    documented(
+      exportConstant("SENTRY_ERROR_EXTRA_KEYS", asConst(factory.createObjectLiteralExpression(entries, true))),
       [
-        "*",
-        " * Each code a `SentryAPIException` subclass sends, with the string keys its",
-        ` * \`extra\` can carry, from the spec's \`${COMPONENT}\` component.`,
-        " ",
-      ].join("\n"),
-      true,
+        "Each code a `SentryAPIException` subclass sends, with the string keys its",
+        `\`extra\` can carry, from the spec's \`${COMPONENT}\` component.`,
+      ],
     ),
-    ts.addSyntheticLeadingComment(
-      exportConst(
+    documented(
+      exportConstant(
         "SENTRY_AUTH_CHALLENGE_CODES",
-        factory.createArrayLiteralExpression(challengeCodes.map((code) => factory.createStringLiteral(code))),
+        asConst(factory.createArrayLiteralExpression(challengeCodes.map(string))),
       ),
-      ts.SyntaxKind.MultiLineCommentTrivia,
-      "* The codes the spec marks with `x-sentry-auth-challenge`. ",
-      true,
+      "The codes the spec marks with `x-sentry-auth-challenge`.",
     ),
-    ts.addSyntheticLeadingComment(
+    documented(
       factory.createTypeAliasDeclaration(
-        [factory.createModifier(ts.SyntaxKind.ExportKeyword)],
-        "SentryOperationErrorCode",
+        [exportModifier()],
+        factory.createIdentifier("SentryOperationErrorCode"),
         undefined,
         operationCodes.length > 0
-          ? factory.createUnionTypeNode(
-            operationCodes.map((code) => factory.createLiteralTypeNode(factory.createStringLiteral(code))),
-          )
-          : factory.createKeywordTypeNode(ts.SyntaxKind.NeverKeyword),
+          ? factory.createUnionTypeNode(operationCodes.map((code) => factory.createLiteralTypeNode(string(code))))
+          : factory.createKeywordTypeNode(SyntaxKind.NeverKeyword),
       ),
-      ts.SyntaxKind.MultiLineCommentTrivia,
-      `* Other \`code\` values that operations document in their error responses, outside \`${COMPONENT}\`. `,
-      true,
+      `Other \`code\` values that operations document in their error responses, outside \`${COMPONENT}\`.`,
     ),
   ]);
   console.log(

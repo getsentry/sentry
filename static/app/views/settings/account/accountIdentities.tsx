@@ -61,7 +61,10 @@ function IdentityItem({identity, onDisconnect}: IdentityItemProps) {
   return (
     <IdentityPanelItem key={`${identity.category}:${identity.id}`}>
       <Flex justify="center">
-        <IdentityIcon providerId={identity.provider.key} />
+        <IdentityIcon
+          providerId={identity.provider.key}
+          iconUrl={identity.provider.iconUrl}
+        />
         <IdentityText isSingleLine={!identity.dateAdded}>
           <IdentityName>{identity.provider.name}</IdentityName>
           {identity.dateAdded && <IdentityDateTime date={identity.dateAdded} />}

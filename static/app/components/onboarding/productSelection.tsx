@@ -555,6 +555,7 @@ function Product({
   const isLocked = !!disabled && !checked;
   return (
     <Tooltip
+      aria-label={t('Feature availability')}
       title={
         disabled?.reason ??
         (description && (

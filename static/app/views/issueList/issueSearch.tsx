@@ -41,9 +41,6 @@ export function IssueSearch({query, onSearch, className}: IssueSearchProps) {
   const {getFilterKeys, getFilterKeySections, getTagValues} =
     useIssueListSearchBarDataProvider({pageFilters});
 
-  const organization = useOrganization();
-  const enableAISearch = organization.features.includes('gen-ai-issues-search');
-
   return (
     <SearchQueryBuilderProvider
       initialQuery={query || ''}
@@ -51,7 +48,7 @@ export function IssueSearch({query, onSearch, className}: IssueSearchProps) {
       filterKeySections={getFilterKeySections()}
       getTagValues={getTagValues}
       searchSource="main_search"
-      enableAISearch={enableAISearch}
+      enableAISearch
       onSearch={onSearch}
       recentSearches={SavedSearchType.ISSUE}
       disallowLogicalOperators

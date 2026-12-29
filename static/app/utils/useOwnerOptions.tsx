@@ -1,5 +1,3 @@
-import groupBy from 'lodash/groupBy';
-
 import type {AvatarProps} from '@sentry/scraps/avatar';
 import {TeamAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import type {SelectValue} from '@sentry/scraps/select';
@@ -28,8 +26,7 @@ interface Options {
 }
 
 /**
- * Hook to transform a list of users and teams into a options list, intdended
- * to be used with SelectControl or CompactSelect.
+ * Builds a list of options from users and teams for Select or CompactSelect.
  */
 export function useOwnerOptions({
   teams,
@@ -64,7 +61,7 @@ export function useOwnerOptions({
       tooltipOptions: {position: 'left'},
     }) satisfies SelectValue<string>;
 
-  const {disabledTeams, memberTeams, otherTeams} = groupBy(
+  const {disabledTeams, memberTeams, otherTeams} = Object.groupBy(
     teams as DetailedTeam[],
     team => {
       if (

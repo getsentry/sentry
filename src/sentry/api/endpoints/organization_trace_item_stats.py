@@ -18,6 +18,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.organization_trace_item_stats_types import TraceItemStatsResponse
 from sentry.api.event_search import (
     AggregateFilter,
@@ -190,6 +191,7 @@ class OrganizationTraceItemStatsSerializer(serializers.Serializer):
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationTraceItemStatsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }

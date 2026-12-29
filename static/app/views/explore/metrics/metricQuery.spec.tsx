@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 
 import {EQUATION_PREFIX} from 'sentry/utils/discover/fields';
@@ -206,15 +207,12 @@ describe('decodeMetricsQueryParams', () => {
     '"metric"',
     JSON.stringify({metric: 'test_metric', query: ''}),
   ])('returns null and warns when the param is %s', value => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest.spyOn(Sentry.logger, 'warn').mockImplementation(() => {});
 
     const result = decodeMetricsQueryParams(value);
 
     expect(result).toBeNull();
-    expect(warn).toHaveBeenCalledWith(
-      '[decodeMetricsQueryParams] Failed to parse metric URL param:',
-      value
-    );
+    expect(warn).toHaveBeenCalledWith('Failed to parse metric URL param');
   });
 
   it('returns null when aggregateFields is not an array', () => {

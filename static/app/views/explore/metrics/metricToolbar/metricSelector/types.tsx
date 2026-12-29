@@ -28,6 +28,10 @@ interface FreeformSelectorOption extends SelectOption<string> {
   kind: 'freeform';
   metricName: string;
   textValue: string;
+  /**
+   * Metrics can only have letters, numbers, underscores or periods.
+   */
+  isInvalid?: boolean;
   tooltip?: string;
 }
 

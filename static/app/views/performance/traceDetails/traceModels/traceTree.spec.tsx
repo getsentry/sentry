@@ -1,5 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
+import {isParentAutogroupedNode} from 'sentry/views/performance/traceDetails/traceGuards';
+
 import type {BaseNode} from './traceTreeNode/baseNode';
 import type {EapSpanNode} from './traceTreeNode/eapSpanNode';
 import type {UptimeCheckNode} from './traceTreeNode/uptimeCheckNode';
@@ -71,6 +73,58 @@ describe('TraceTree', () => {
     it('assembles tree from eap trace', () => {
       const tree = TraceTree.FromTrace(eapTrace, traceOptions);
       expect(tree.build().serialize()).toMatchSnapshot();
+    });
+
+    it('orders siblings by start time and preserves the order of ties', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPError({event_id: 'error', start_timestamp: 4}),
+          makeEAPSpan({
+            event_id: 'parent',
+            children: [
+              makeEAPSpan({event_id: 'later', start_timestamp: 3}),
+              makeEAPSpan({event_id: 'same-1', start_timestamp: 1}),
+              makeEAPSpan({event_id: 'same-2', start_timestamp: 1}),
+            ],
+          }),
+        ]),
+        traceOptions
+      ).build();
+
+      expect(tree.list.map(node => node.id)).toEqual([
+        'root',
+        'parent',
+        'same-1',
+        'same-2',
+        'later',
+        'error',
+      ]);
+    });
+
+    it('reuses a collapsed transaction summary while building the list', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'parent',
+            is_transaction: true,
+            children: [
+              makeEAPSpan({event_id: 'first', is_transaction: true}),
+              makeEAPSpan({event_id: 'second', is_transaction: true}),
+            ],
+          }),
+        ]),
+        traceOptions
+      );
+      const parent = tree.root.findChild(node => node.id === 'parent')!;
+      const summary = parent.directVisibleChildren;
+
+      expect(tree.build().list.map(node => node.id)).toEqual([
+        'root',
+        'parent',
+        'first',
+        'second',
+      ]);
+      expect(parent.directVisibleChildren).toBe(summary);
     });
 
     it('assembles tree from eap trace with only errors', () => {
@@ -353,6 +407,40 @@ describe('TraceTree', () => {
       ]);
     });
 
+    it('shares a collapsed summary across row connectors until the tree is rebuilt', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'parent',
+            is_transaction: true,
+            children: [
+              makeEAPSpan({event_id: 'a', is_transaction: true, start_timestamp: 1}),
+              makeEAPSpan({event_id: 'b', is_transaction: true, start_timestamp: 2}),
+            ],
+          }),
+        ]),
+        traceOptions
+      ).build();
+      const parent = tree.root.findChild(node => node.id === 'parent');
+      const first = tree.root.findChild(node => node.id === 'a');
+      const last = tree.root.findChild(node => node.id === 'b');
+      assertEAPSpanNode(parent);
+      assertEAPSpanNode(first);
+      assertEAPSpanNode(last);
+      const summary = parent.directVisibleChildren;
+
+      expect(TraceTree.IsLastVisibleChild(first)).toBe(false);
+      expect(TraceTree.IsLastVisibleChild(last)).toBe(true);
+      expect(parent.directVisibleChildren).toBe(summary);
+
+      // A clock drift correction can change the order of the summarized transactions.
+      last.space[0] = first.space[0] - 1;
+      tree.rebuild();
+      expect(parent.directVisibleChildren).not.toBe(summary);
+      expect(TraceTree.IsLastVisibleChild(first)).toBe(true);
+      expect(TraceTree.IsLastVisibleChild(last)).toBe(false);
+    });
+
     it('reveals a deeply nested span after explicitly collapsing an ancestor', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
@@ -404,6 +492,244 @@ describe('TraceTree', () => {
         'target',
         'sibling',
       ]);
+    });
+
+    describe('expand and collapse all', () => {
+      function makeNestedTrace() {
+        return TraceTree.FromTrace(
+          makeEAPTrace([
+            makeEAPSpan({
+              event_id: 'parent',
+              is_transaction: true,
+              children: [
+                makeEAPSpan({
+                  event_id: 'intermediate',
+                  children: [
+                    makeEAPSpan({
+                      event_id: 'nested',
+                      is_transaction: true,
+                      children: [makeEAPSpan({event_id: 'target'})],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            makeEAPSpan({
+              event_id: 'sibling',
+              is_transaction: true,
+              children: [makeEAPSpan({event_id: 'sibling-child'})],
+            }),
+          ]),
+          traceOptions
+        ).build();
+      }
+
+      it('shows every node when expanding all', () => {
+        const tree = makeNestedTrace();
+
+        TraceTree.ExpandAll(tree);
+
+        const expected = [
+          'root',
+          'parent',
+          'intermediate',
+          'nested',
+          'target',
+          'sibling',
+          'sibling-child',
+        ];
+        expect(tree.list.map(node => node.id)).toEqual(expected);
+        expect(tree.build().list.map(node => node.id)).toEqual(expected);
+      });
+
+      it('shows only the trace roots when collapsing all', () => {
+        const tree = makeNestedTrace();
+
+        TraceTree.CollapseAll(tree);
+
+        expect(tree.list.map(node => node.id)).toEqual(['root', 'parent', 'sibling']);
+        expect(tree.build().list.map(node => node.id)).toEqual([
+          'root',
+          'parent',
+          'sibling',
+        ]);
+
+        // Nested nodes were collapsed too, so expanding a root reveals one level.
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+        expect(tree.list.map(node => node.id)).toEqual([
+          'root',
+          'parent',
+          'intermediate',
+          'sibling',
+        ]);
+      });
+
+      it('keeps sibling autogroups collapsed when expanding or collapsing all', () => {
+        const tree = TraceTree.FromTrace(
+          makeEAPTrace([
+            makeEAPSpan({
+              event_id: 'parent',
+              is_transaction: true,
+              children: Array.from({length: 5}, (_, i) =>
+                makeEAPSpan({
+                  event_id: `child-${i}`,
+                  op: 'db',
+                  description: 'SELECT',
+                  start_timestamp: start + i,
+                  end_timestamp: start + i + 1,
+                })
+              ),
+            }),
+          ]),
+          traceOptions
+        );
+        TraceTree.AutogroupSiblingSpanNodes(tree.root, {organization});
+        tree.build();
+
+        TraceTree.ExpandAll(tree);
+
+        expect(tree.list.map(node => node.type)).toEqual(['trace', 'span', 'ag']);
+
+        TraceTree.CollapseAll(tree);
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+
+        expect(tree.list.map(node => node.type)).toEqual(['trace', 'span', 'ag']);
+      });
+
+      // parent -> s1 -> s2 -> after-ag, where s1 and s2 group into a parent
+      // autogroup, followed by a sibling span.
+      function makeParentAutogroupTrace() {
+        return TraceTree.FromTrace(
+          makeEAPTrace([
+            makeEAPSpan({
+              event_id: 'parent',
+              is_transaction: true,
+              start_timestamp: start,
+              end_timestamp: start + 4,
+              children: [
+                makeEAPSpan({
+                  event_id: 's1',
+                  op: 'http',
+                  start_timestamp: start,
+                  end_timestamp: start + 2,
+                  children: [
+                    makeEAPSpan({
+                      event_id: 's2',
+                      op: 'http',
+                      start_timestamp: start,
+                      end_timestamp: start + 2,
+                      children: [
+                        makeEAPSpan({
+                          event_id: 'after-ag',
+                          op: 'db',
+                          start_timestamp: start,
+                          end_timestamp: start + 1,
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                makeEAPSpan({
+                  event_id: 'next-sibling',
+                  op: 'cache',
+                  start_timestamp: start + 3,
+                  end_timestamp: start + 4,
+                }),
+              ],
+            }),
+          ]),
+          traceOptions
+        );
+      }
+
+      function expectListMatchesBuild(tree: TraceTree) {
+        const list = tree.list.map(node => `${node.type}:${node.id}`);
+        expect(list).toEqual(tree.build().list.map(node => `${node.type}:${node.id}`));
+      }
+
+      it('keeps the list in sync when toggling an expanded parent autogroup after collapsing all', () => {
+        const tree = makeParentAutogroupTrace();
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.build();
+
+        const parent = tree.root.findChild(node => node.id === 'parent')!;
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        parent.expand(true, tree);
+        autogroup.expand(true, tree);
+
+        TraceTree.CollapseAll(tree);
+        expect(autogroup.expanded).toBe(true);
+
+        parent.expand(true, tree);
+        autogroup.expand(false, tree);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('after-ag');
+
+        autogroup.expand(true, tree);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('next-sibling');
+      });
+
+      it('re-expands a collapsed span inside a parent autogroup when expanding all', () => {
+        const tree = makeParentAutogroupTrace();
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.build();
+
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+        autogroup.expand(true, tree);
+        autogroup.head.expand(false, tree);
+
+        expect(TraceTree.ExpandAll(tree)).toBe(true);
+        expect(autogroup.head.expanded).toBe(true);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('after-ag');
+      });
+
+      it('expands spans below a collapsed parent autogroup when expanding all', () => {
+        const tree = makeParentAutogroupTrace();
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.build();
+
+        TraceTree.ExpandAll(tree);
+
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        expect(autogroup.expanded).toBe(false);
+        expect(tree.list.map(node => node.id)).toEqual([
+          'root',
+          'parent',
+          's1',
+          'after-ag',
+          'next-sibling',
+        ]);
+        expectListMatchesBuild(tree);
+      });
+
+      it('keeps the list in sync when parent autogrouping runs after collapsing all', () => {
+        const tree = makeParentAutogroupTrace().build();
+
+        TraceTree.CollapseAll(tree);
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.rebuild();
+
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+        autogroup.expand(true, tree);
+        expectListMatchesBuild(tree);
+
+        autogroup.expand(false, tree);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('after-ag');
+      });
+
+      it('returns false when nothing changes', () => {
+        const tree = makeNestedTrace();
+
+        expect(TraceTree.ExpandAll(tree)).toBe(true);
+        expect(TraceTree.ExpandAll(tree)).toBe(false);
+        expect(TraceTree.CollapseAll(tree)).toBe(true);
+        expect(TraceTree.CollapseAll(tree)).toBe(false);
+      });
     });
 
     it('collects measurements', () => {

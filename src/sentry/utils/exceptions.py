@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from typing import Any, Literal
 
 import sentry_sdk
+from redis.exceptions import TimeoutError as RedisTimeoutError
+from rediscluster.exceptions import MovedError, RedisClusterException
 from taskbroker_client.retry import RetryTaskError
 from taskbroker_client.state import current_task
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
@@ -118,26 +120,25 @@ def quiet_retriable_timeouts() -> Generator[None]:
 
 
 @contextmanager
-def quiet_redis_noise() -> Generator[None]:
+def quiet_redis_noise(*, report_cluster_exceptions_to_sentry: bool = True) -> Generator[None]:
     """
     Context manager that sets up a Sentry error processor to quiet Redis noise.
     Specifically, the current library versions report TimeoutError and MovedError
     internally even when they're being appropriately handled, and it's incorrect for
     those to be treated as errors in Sentry.
-    """
-    from redis.exceptions import TimeoutError
-    from rediscluster.exceptions import MovedError, RedisClusterException
 
+    RedisClusterException always propagates. By default, report it to Sentry here
+    so failures in the same task group together regardless of the Redis call site.
+    Disable reporting only when the caller handles it, for example when Taskbroker
+    groups exhausted retries by namespace and task name.
+    """
     with (
         exception_grouping_context({RedisClusterException: "redis.redis_cluster_exception"}),
-        set_sentry_exception_levels({TimeoutError: "info", MovedError: "info"}),
+        set_sentry_exception_levels({RedisTimeoutError: "info", MovedError: "info"}),
     ):
         try:
             yield
         except RedisClusterException:
-            # RedisClusterException, unlike the others, propagates in most cases, so we
-            # want to report it within the grouping context to ensure it is grouped correctly.
-            # Unless there's another exception in this execution context in the interim, any
-            # top-level reporting should be dropped by the Sentry dupe detection.
-            sentry_sdk.capture_exception()
+            if report_cluster_exceptions_to_sentry:
+                sentry_sdk.capture_exception()
             raise

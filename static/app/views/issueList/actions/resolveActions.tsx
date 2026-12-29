@@ -1,4 +1,5 @@
 import {ResolveActions} from 'sentry/components/actions/resolve';
+import {t} from 'sentry/locale';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useProjectReleaseVersionIsSemver} from 'sentry/views/issueDetails/useProjectReleaseVersionIsSemver';
 
@@ -11,11 +12,13 @@ type Props = {
   label: ReturnType<typeof getLabel>;
   onShouldConfirm: (action: ConfirmAction) => boolean;
   onUpdate: (data?: any) => void;
+  resolveSupported: boolean;
   selectedProjectSlug: string | undefined;
 };
 
 export function ResolveActionsContainer({
   anySelected,
+  resolveSupported,
   onShouldConfirm,
   onUpdate,
   selectedProjectSlug,
@@ -45,9 +48,9 @@ export function ResolveActionsContainer({
 
   // resolve requires a single project to be active in an org context
   // projectId is null when 0 or >1 projects are selected.
-  const resolveDisabled = Boolean(!anySelected || fetchError);
+  const resolveDisabled = Boolean(!anySelected || !resolveSupported || fetchError);
   const resolveDropdownDisabled = Boolean(
-    !anySelected || !project?.slug || !initiallyLoaded || fetchError
+    !anySelected || !resolveSupported || !project?.slug || !initiallyLoaded || fetchError
   );
 
   return (
@@ -61,6 +64,13 @@ export function ResolveActionsContainer({
       confirmMessage={confirm({action: ConfirmAction.RESOLVE, canBeUndone: true})}
       confirmLabel={label('resolve')}
       disabled={resolveDisabled}
+      disabledReason={
+        resolveSupported
+          ? undefined
+          : t(
+              'Your selection includes issues that resolve on their own, like cron and uptime issues.'
+            )
+      }
       disableDropdown={resolveDropdownDisabled}
       projectFetchError={Boolean(fetchError)}
       hasSemverReleaseFeature={hasSemverReleaseFeature}

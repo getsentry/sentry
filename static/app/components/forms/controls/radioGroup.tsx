@@ -25,7 +25,7 @@ interface BaseRadioGroupProps<C extends string> {
   /**
    * An array of [choice id, disabled reason]
    */
-  disabledChoices?: Array<[C, React.ReactNode?]>;
+  disabledChoices?: Array<[C, string?]>;
   /**
    * Switch the radio items to flow left to right, instead of vertically.
    */

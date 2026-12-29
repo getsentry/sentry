@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Annotated, Any, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.postgres.expressions import ArraySubquery
-from django.db.models import F, OuterRef, Q, TextField
+from django.db.models import OuterRef, Q, TextField
 from django.db.models.functions import Cast, JSONObject
 
 from sentry.api.serializers import Serializer, register, serialize
@@ -263,8 +263,8 @@ class InvestigationResponse(TypedDict):
     id: str
     title: str
     status: str
-    runStatus: str | None
-    runPhase: str | None
+    runStatus: None
+    runPhase: None
     summary: str | None
     summaryDescription: str | None
     suggestedActions: list[SuggestedActionResponse]
@@ -305,8 +305,6 @@ def _entry_investigations(
         "status",
         "summary",
         "summary_description",
-        run_status=F("orchestration_run__status"),
-        run_phase=F("orchestration_run__phase"),
         suggested_actions=ArraySubquery(suggested_actions),
     )
     details = {
@@ -314,8 +312,8 @@ def _entry_investigations(
             id=str(row["id"]),
             title=row["title"],
             status=row["status"],
-            runStatus=row["run_status"],
-            runPhase=row["run_phase"],
+            runStatus=None,
+            runPhase=None,
             summary=row["summary"],
             summaryDescription=row["summary_description"],
             suggestedActions=row["suggested_actions"],

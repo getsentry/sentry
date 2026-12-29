@@ -4,7 +4,7 @@ from typing import Any, cast
 import meteorjson as orjson
 import sentry_sdk
 from google.protobuf.timestamp_pb2 import Timestamp
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 from sentry_kafka_schemas.schema_types.buffered_segments_v1 import SpanLink
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 from sentry_protos.snuba.v1.trace_item_pb2 import (
@@ -42,8 +42,8 @@ FIELD_TO_MISSING_ATTRIBUTE = {
 }
 
 RENAME_ATTRIBUTES = {
-    ATTRIBUTE_NAMES.SENTRY_DESCRIPTION: "sentry.raw_description",
-    ATTRIBUTE_NAMES.SENTRY_SEGMENT_ID: "sentry.segment_id",
+    ATTRIBUTE.SENTRY_DESCRIPTION: "sentry.raw_description",
+    ATTRIBUTE.SENTRY_SEGMENT_ID: "sentry.segment_id",
 }
 
 
@@ -52,16 +52,16 @@ def convert_span_to_item(span: CompatibleSpan) -> TraceItem:
 
     span_attributes = span.get("attributes") or {}
     client_sample_rate = _sample_rate_or_default(
-        get_attribute_value(span_attributes, ATTRIBUTE_NAMES.SENTRY_CLIENT_SAMPLE_RATE)
+        get_attribute_value(span_attributes, ATTRIBUTE.SENTRY_CLIENT_SAMPLE_RATE)
     )
     server_sample_rate = _sample_rate_or_default(
-        get_attribute_value(span_attributes, ATTRIBUTE_NAMES.SENTRY_SERVER_SAMPLE_RATE)
+        get_attribute_value(span_attributes, ATTRIBUTE.SENTRY_SERVER_SAMPLE_RATE)
     )
     conversation_id = get_attribute_value(
-        span_attributes, ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID, "string"
+        span_attributes, ATTRIBUTE.GEN_AI_CONVERSATION_ID, "string"
     )
     session_id = _uuid_or_empty(
-        get_attribute_value(span_attributes, ATTRIBUTE_NAMES.SESSION_ID, "string")
+        get_attribute_value(span_attributes, ATTRIBUTE.SESSION_ID, "string")
     )
 
     for k, attribute in span_attributes.items():

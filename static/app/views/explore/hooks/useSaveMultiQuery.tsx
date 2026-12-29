@@ -6,7 +6,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {encodeSort} from 'sentry/utils/queryString';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -20,7 +20,7 @@ const SAVED_QUERY_PARSERS = {id: parseAsScalar, title: parseAsScalar};
 
 export function useSaveMultiQuery() {
   const location = useLocation();
-  const savedQueryParams = loadQueryParamsFromLocation(SAVED_QUERY_PARSERS, location);
+  const savedQueryParams = loadQueryParams(SAVED_QUERY_PARSERS, location.query);
   const id = savedQueryParams.id ?? undefined;
   const title = savedQueryParams.title ?? undefined;
 

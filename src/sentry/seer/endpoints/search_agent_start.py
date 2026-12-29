@@ -125,7 +125,6 @@ def send_search_agent_start_request(
     metric_context: dict[str, Any] | None = None,
     viewer_context: SeerViewerContext | None = None,
     cross_event: bool = False,
-    reflection_step: bool = False,
     code_mode: bool = False,
     result_target: SearchAgentResultTarget | None = None,
     referrer: SearchAgentReferrer | None = None,
@@ -146,7 +145,6 @@ def send_search_agent_start_request(
 
     options: dict[str, Any] = {
         "cross_event": cross_event,
-        "reflection_step": reflection_step,
         "code_mode": code_mode,
     }
     if model_name is not None:
@@ -215,16 +213,6 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
         )
         project_ids = [project.id for project in projects]
 
-        if strategy == "Issues" and not features.has(
-            "organizations:gen-ai-issues-search",
-            organization,
-            actor=request.user,
-        ):
-            return Response(
-                {"detail": "Feature flag not enabled"},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         has_seer_access, detail = has_seer_access_with_detail(organization)
         if not has_seer_access:
             return Response(
@@ -258,11 +246,6 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
                 viewer_context=viewer_context,
                 cross_event=features.has(
                     "organizations:seer-assisted-query-cross-event-explorer",
-                    organization,
-                    actor=request.user,
-                ),
-                reflection_step=features.has(
-                    "organizations:seer-assisted-query-reflection",
                     organization,
                     actor=request.user,
                 ),

@@ -1,4 +1,4 @@
-import styled from '@emotion/styled';
+import {Stack} from '@sentry/scraps/layout';
 
 interface WarningsListProps {
   warnings: React.ReactNode[];
@@ -6,19 +6,10 @@ interface WarningsListProps {
 
 export function WarningsList({warnings}: WarningsListProps) {
   return (
-    <UnstyledList>
+    <Stack as="ul" gap="md" margin="0" padding="0" style={{listStyle: 'none'}}>
       {warnings.map((warning, i) => (
         <li key={i}>{warning}</li>
       ))}
-    </UnstyledList>
+    </Stack>
   );
 }
-
-const UnstyledList = styled('ul')`
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.md};
-  list-style-type: none;
-  padding: 0;
-  margin: 0;
-`;

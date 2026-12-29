@@ -489,6 +489,42 @@ class WorkflowStorageTest(APITestCase):
         # Signing in as a member cannot grant access to the worker API.
         assert self.client.get(self.url).status_code in (401, 403)
 
+    def test_harness_activity_is_keyed_by_the_current_child(self) -> None:
+        self.leaf.update(
+            explorer_run_id=None, attempt=2, child={"executor": "harness", "id": "conv_2"}
+        )
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        node_url = reverse(self.endpoint, args=[self.organization.slug, self.node])
+        activity = {
+            "child_id": "conv_2",
+            "attempt": 2,
+            "updatedAt": "2026-01-02T00:00:00Z",
+            "session": {"blocks": [{"message": {"role": "assistant", "content": "search"}}]},
+        }
+        stale = {**activity, "child_id": "conv_1", "attempt": 1}
+        for body in (activity, stale):
+            response = self.client.patch(node_url, body, format="json", **self.system)
+            assert response.status_code == 204
+        no_attempt = {key: value for key, value in activity.items() if key != "attempt"}
+        for invalid in ({**activity, "explorer_run_id": 100}, no_attempt):
+            response = self.client.patch(node_url, invalid, format="json", **self.system)
+            assert response.status_code == 400
+        assert WorkflowNodeRun.objects.get(uuid=self.node).activity == {"conv_2": activity}
+        notebook = WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+        self.login_as(self.user)
+        public_url = reverse(
+            "sentry-api-0-organization-investigation-workflow-run",
+            args=[self.organization.slug, self.run_id],
+        )
+        assert self.client.get(public_url).data["nodes"][0]["child"] == "conv_2"
+        report = self.client.get(
+            f"/api/0/organizations/{self.organization.slug}/notebooks/{notebook}/"
+        ).data["workflowReport"]
+        assert [entry["text"] for entry in report["currentActivity"]] == ["search"]
+
     def test_node_status_events_are_written_before_the_post_commit_wakeup(self) -> None:
         next_node = {**self.leaf, "id": str(uuid4()), "node_id": "next", "status": "pending"}
         self.payload["nodes"].append(next_node)
@@ -929,6 +965,39 @@ class WorkflowStorageTest(APITestCase):
         assert response.status_code == 204, response.data
         assert not InboxItemEvent.objects.exists()
 
+    def test_report_exposes_the_trace_the_run_started_in(self) -> None:
+        self.checkpoint["trace_id"] = "4928b1d2133a46ce886b8fa5f3f8ea9f"
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        notebook = WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+        self.login_as(self.user)
+        detail = f"/api/0/organizations/{self.organization.slug}/notebooks/{notebook}/"
+        assert (
+            self.client.get(detail).data["workflowReport"]["traceId"]
+            == "4928b1d2133a46ce886b8fa5f3f8ea9f"
+        )
+
+        # Later checkpoints don't carry the trace ID, so we must keep the first one.
+        self.finish_run()
+        assert (
+            self.client.get(detail).data["workflowReport"]["traceId"]
+            == "4928b1d2133a46ce886b8fa5f3f8ea9f"
+        )
+
+    def test_report_omits_a_missing_or_malformed_trace_id(self) -> None:
+        self.checkpoint["trace_id"] = "not a trace"
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        notebook = WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+        self.login_as(self.user)
+        detail = f"/api/0/organizations/{self.organization.slug}/notebooks/{notebook}/"
+        assert self.client.get(detail).data["workflowReport"]["traceId"] is None
+
+        run = WorkflowRun.objects.get(uuid=self.run_id)
+        del run.checkpoint["trace_id"]
+        run.save(update_fields=["checkpoint"])
+        assert self.client.get(detail).data["workflowReport"]["traceId"] is None
+
     def test_unrelated_workflow_does_not_promise_hypotheses(self) -> None:
         self.leaf.update(
             status="pending", state={"definition": {"output_schema": "CustomArtifact"}}
@@ -943,7 +1012,6 @@ class WorkflowStorageTest(APITestCase):
         assert report["phase"] == "workflow"
         assert not report["awaitingHypotheses"]
 
-    @with_feature("organizations:service-accounts")
     def test_service_account_owns_its_run_and_notebook(self) -> None:
         account = self.create_service_account(
             organization=self.organization, scope_list=["org:read"], all_projects=True
@@ -970,7 +1038,6 @@ class WorkflowStorageTest(APITestCase):
         assert owner_view(owner=account.id) == 404
         assert owner_view(owner="None") == 404
 
-    @with_feature("organizations:service-accounts")
     def test_revoking_project_access_hides_the_run_from_its_owner(self) -> None:
         account = self.create_service_account(
             organization=self.organization, project_ids=[self.project.id], all_projects=False

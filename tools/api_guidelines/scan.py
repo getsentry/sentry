@@ -10,7 +10,7 @@ def collect_findings(
     root: Path, paths: list[str] | None = None
 ) -> list[tuple[str, ApiInputViolation]]:
     """Collects every API rule finding under root/src as a list. Callers pick the rules they need,
-    i.e the baseline only keeps BASELINED_RULES while the report card shows every rule
+    i.e the baseline only keeps FLAKE8_BASELINED_RULES while the report card shows every rule
     `root` the repo's top folder, the one that contains /src
     `paths` a list of paths that we should only collect findings for and not all of `root`. None scans every file under root/src
     Returns a list of (`path`, `ApiInputViolation`) pairs where path is repo-based (i.e, "src/sentry/etc")

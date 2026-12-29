@@ -551,7 +551,7 @@ describe('VisualizationWidget dropped-data heatmap', () => {
       }
     );
 
-    expect(screen.getByText('Low confidence data')).toBeInTheDocument();
+    expect(screen.getByText('Data is of low confidence.')).toBeInTheDocument();
     expect(screen.getByText('Dropped spans ignore filters')).toBeInTheDocument();
   });
 

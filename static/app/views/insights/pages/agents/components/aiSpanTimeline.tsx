@@ -1,4 +1,12 @@
-import {Fragment, memo, useCallback, useMemo, useState} from 'react';
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
@@ -76,6 +84,7 @@ export function AiSpanTimeline({
   compressGaps = false,
   isLoading = false,
   maxDefaultDepth = Infinity,
+  scrollToSelected = false,
   visibleNodeIds,
 }: {
   nodes: AITraceSpanNode[];
@@ -84,6 +93,7 @@ export function AiSpanTimeline({
   compressGaps?: boolean;
   isLoading?: boolean;
   maxDefaultDepth?: number;
+  scrollToSelected?: boolean;
   visibleNodeIds?: ReadonlySet<string>;
 }) {
   const compressedBounds = useMemo(
@@ -115,12 +125,30 @@ export function AiSpanTimeline({
     [tree]
   );
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrolledNodeKeyRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (
+      !scrollToSelected ||
+      !selectedNodeKey ||
+      scrolledNodeKeyRef.current === selectedNodeKey ||
+      !rows.some(treeNode => treeNode.node.id === selectedNodeKey)
+    ) {
+      return;
+    }
+    const selectedRow = listRef.current?.querySelector('[data-selected="true"]');
+    if (selectedRow) {
+      scrolledNodeKeyRef.current = selectedNodeKey;
+      selectedRow.scrollIntoView({block: 'nearest'});
+    }
+  }, [rows, scrollToSelected, selectedNodeKey]);
+
   if (isLoading) {
     return <TimelineSkeleton />;
   }
 
   return (
-    <Stack gap="xs">
+    <Stack gap="xs" ref={listRef}>
       {rows.map(treeNode => {
         const node = treeNode.node;
         const canToggle = treeNode.children.some(isInWindow);

@@ -6,6 +6,7 @@ from sentry.integrations.slack.message_builder.routing import (
 )
 from sentry.integrations.slack.message_builder.types import SlackAction
 from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
     NotificationEngagementMechanism,
     NotificationTrackingContext,
 )
@@ -13,7 +14,9 @@ from sentry.notifications.platform.types import NotificationCategory, Notificati
 from sentry.testutils.helpers.options import override_options
 from tests.sentry.integrations.slack.webhooks.actions import BaseEventTest
 
-TRACKED_SOURCES = {"notifications.tracking.sources": [NotificationSource.SEER_AGENT_WRITE_APPROVAL]}
+KILLSWITCHED_SOURCES = {
+    TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.SEER_AGENT_WRITE_APPROVAL]
+}
 
 
 @patch("sentry.integrations.slack.webhooks.action.record_engagement")
@@ -51,7 +54,6 @@ class TrackedClickTest(BaseEventTest):
         )
         assert resp.status_code == 200, resp.content
 
-    @override_options(TRACKED_SOURCES)
     def test_records_click_on_tracked_button(self, mock_record_engagement: MagicMock) -> None:
         self._click(self._tracked(self.tracking))
 
@@ -68,7 +70,6 @@ class TrackedClickTest(BaseEventTest):
             user_id=self.user.id,
         )
 
-    @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
     def test_records_click_on_tracked_view_pr_button(
         self, mock_record_engagement: MagicMock
     ) -> None:
@@ -107,20 +108,19 @@ class TrackedClickTest(BaseEventTest):
             user_id=self.user.id,
         )
 
-    @override_options(TRACKED_SOURCES)
     def test_ignores_untracked_button(self, mock_record_engagement: MagicMock) -> None:
         self._click(self.action_id)
 
         mock_record_engagement.assert_not_called()
 
-    def test_ignores_button_when_tracking_is_disabled(
+    @override_options(KILLSWITCHED_SOURCES)
+    def test_ignores_button_when_source_is_killswitched(
         self, mock_record_engagement: MagicMock
     ) -> None:
         self._click(self._tracked(self.tracking))
 
         mock_record_engagement.assert_not_called()
 
-    @override_options({"notifications.tracking.sources": ["unregistered-source"]})
     def test_unknown_source_does_not_break_the_action(
         self, mock_record_engagement: MagicMock
     ) -> None:

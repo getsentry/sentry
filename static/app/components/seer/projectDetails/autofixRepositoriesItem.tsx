@@ -20,7 +20,7 @@ import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {RepoProviderIcon} from 'sentry/components/repositories/repoProviderIcon';
-import {t, tct, tn} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import type {AvatarProject} from 'sentry/types/project';
 import {getIntegrationDisplayName} from 'sentry/utils/integrationUtil';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
@@ -141,13 +141,9 @@ export function AutofixRepositoriesItem({
             <Confirm
               disabled={!canWrite}
               onConfirm={() => onRemoveRepo({repoId: repository.repositoryId})}
-              header={
-                <Heading as="h4">
-                  {tct('Are you sure you want to remove [repo] from Autofix?', {
-                    repo: <code>{repository.name}</code>,
-                  })}
-                </Heading>
-              }
+              title={t('Are you sure you want to remove %(repo)s from Autofix?', {
+                repo: repository.name,
+              })}
               message={
                 repositories.length > 1
                   ? tn(

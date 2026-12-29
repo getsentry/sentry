@@ -2,7 +2,6 @@ import {Link} from 'react-router';
 import styled from '@emotion/styled';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
-import orderBy from 'lodash/orderBy';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {DateTime} from '@sentry/scraps/dateTime';
@@ -83,11 +82,11 @@ export default function IssueOpenPeriodsList() {
 
   const data = openPeriods.flatMap((period, periodIndex) => {
     const candidate = candidates?.items[periodIndex];
-    const periodActivities = orderBy(
-      period.activities.filter(activity => activity.type !== 'closed'),
-      'dateCreated',
-      'desc'
-    );
+    const periodActivities = period.activities
+      .filter(activity => activity.type !== 'closed')
+      .toSorted((a, b) =>
+        b.dateCreated < a.dateCreated ? -1 : b.dateCreated > a.dateCreated ? 1 : 0
+      );
 
     return periodActivities.map((activity, index) => {
       const startDate = new Date(activity.dateCreated);
@@ -109,11 +108,16 @@ export default function IssueOpenPeriodsList() {
         start: <DateTime date={startDate} />,
         end: endDate ? <DateTime date={endDate} /> : undefined,
         investigation:
-          activity.type === 'opened' && candidate?.status === 'view' ? (
-            <Link to={getInvestigationPath(organization.slug, candidate.investigationId)}>
+          activity.type === 'opened' && candidate?.workflowInvestigationId ? (
+            <Link
+              to={getInvestigationPath(
+                organization.slug,
+                candidate.workflowInvestigationId
+              )}
+            >
               <Flex as="span" align="center" gap="xs">
                 <IconSeer size="xs" />
-                {candidate.investigationId}
+                {candidate.workflowInvestigationId}
               </Flex>
             </Link>
           ) : undefined,

@@ -32,6 +32,7 @@ export function ImpactCitations({
       {citations.map((citation, index) => (
         <Tooltip
           key={`${citation.source}:${citation.reference}:${index}`}
+          aria-label={t('Source event')}
           title={
             <Fragment>
               <Tooltip.Header

@@ -270,7 +270,7 @@
   },
   {
     "desc": "A pattern at the length limit is accepted",
-    "query": "message://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa//",
+    "query": "message://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa//",
     "additionalConfig": {
       "allowRegex": true
     },
@@ -289,7 +289,7 @@
         },
         "value": {
           "type": "valueText",
-          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "quoted": false
         },
         "negated": false,
@@ -329,7 +329,7 @@
         "operator": "//",
         "invalid": {
           "type": "regex-pattern-too-long",
-          "reason": "Regex patterns are limited to 64 characters. To search for a literal value that starts with //, quote it: \"//...\""
+          "reason": "Regex patterns are limited to 256 characters. To search for a literal value that starts with //, quote it: \"//...\""
         }
       },
       {
@@ -399,7 +399,7 @@
         "operator": "//",
         "invalid": {
           "type": "regex-pattern-too-long",
-          "reason": "Regex patterns are limited to 64 characters. To search for a literal value that starts with //, quote it: \"//...\""
+          "reason": "Regex patterns are limited to 256 characters. To search for a literal value that starts with //, quote it: \"//...\""
         }
       },
       {

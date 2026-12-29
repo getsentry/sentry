@@ -156,6 +156,8 @@ class UserOption(Model):
      (please add to this list if adding new keys)
      - clock_24_hours
         - 12hr vs. 24hr
+     - default_homepage
+        - account-wide homepage preference ("default", "inbox", or "issues")
      - issue:defaults
         - only used in Jira, set default reporter field
      - issues:defaults:jira

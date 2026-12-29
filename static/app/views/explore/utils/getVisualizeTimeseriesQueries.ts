@@ -2,14 +2,11 @@ import uniqBy from 'lodash/uniqBy';
 
 import type {Visualize} from 'sentry/views/explore/queryParams/visualize';
 
-export function getVisualizeTimeseriesQueries(
-  visualizes: readonly Visualize[],
-  transformationsEnabled: boolean
-) {
+export function getVisualizeTimeseriesQueries(visualizes: readonly Visualize[]) {
   return uniqBy(
     visualizes.map(visualize => ({
       yAxis: visualize.yAxis,
-      transformations: transformationsEnabled ? visualize.transformations : [],
+      transformations: visualize.transformations,
     })),
     query => JSON.stringify([query.yAxis, query.transformations])
   );

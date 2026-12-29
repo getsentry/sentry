@@ -20,7 +20,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import audit_log, features, roles
+from sentry import audit_log, roles
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
@@ -64,7 +64,6 @@ from sentry.service_accounts.models import (
 
 logger = logging.getLogger(__name__)
 
-FEATURE_FLAG = "organizations:service-accounts"
 MAX_PROJECT_IDS_PER_REQUEST = 1000
 
 DUPLICATE_NAME_ERROR = "A service account with this name already exists."
@@ -263,14 +262,6 @@ class ServiceAccountPermission(OrganizationPermission):
 class OrganizationServiceAccountEndpointBase(ControlSiloOrganizationEndpoint):
     owner = ApiOwner.OWNERS_API
     permission_classes: tuple[type[BasePermission], ...] = (ServiceAccountPermission,)
-
-    def convert_args(
-        self, request: Request, *args: Any, **kwargs: Any
-    ) -> tuple[tuple[Any, ...], dict[str, Any]]:
-        args, kwargs = super().convert_args(request, *args, **kwargs)
-        if not features.has(FEATURE_FLAG, kwargs["organization"], actor=request.user):
-            raise ResourceDoesNotExist
-        return args, kwargs
 
 
 @control_silo_endpoint

@@ -352,7 +352,7 @@ def _mark_project_backfill_complete(project: Project) -> None:
         value=False,
     ).update(value=True)
     if updated:
-        ProjectOption.objects.reload_cache(
+        ProjectOption.objects.invalidate_cache(
             project.id,
             "group_action_log_backfill.completed",
             GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION,
@@ -475,7 +475,7 @@ def enroll_organization_projects_for_group_action_log_backfill(
         ignore_conflicts=True,
     )
     for project in projects_to_enroll:
-        ProjectOption.objects.reload_cache(
+        ProjectOption.objects.invalidate_cache(
             project.id,
             "group_action_log_backfill.enrollment",
             GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION,

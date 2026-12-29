@@ -176,10 +176,7 @@ describe('ScmAlertFrequencySection', () => {
         method: 'POST',
         body: {},
       });
-      const trackIntegrationSpy = jest.spyOn(
-        integrationUtil,
-        'trackIntegrationAnalytics'
-      );
+      const trackIntegrationSpy = jest.spyOn(analytics, 'trackAnalytics');
 
       renderGlobalModal();
       renderSection({

@@ -1,11 +1,11 @@
 import type {Location} from 'history';
 
 import type {Organization} from 'sentry/types/organization';
-import {generateLinkToEventInTraceView} from 'sentry/utils/discover/urls';
 import type {TraceItemResponseLink} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import {useTraceStateDispatch} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
+import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 import {TraceLayoutTabKeys} from 'sentry/views/performance/traceDetails/useTraceLayoutTabs';
 
 interface UseLinkedSpanTargetOptions {
@@ -32,7 +32,7 @@ export function useLinkedSpanTarget({
 }: UseLinkedSpanTargetOptions) {
   const traceDispatch = useTraceStateDispatch();
 
-  const to = generateLinkToEventInTraceView({
+  const to = getTraceDetailsUrl({
     organization,
     location,
     traceSlug: link.traceId,

@@ -27,10 +27,11 @@ from sentry.integrations.source_code_management.repository import RepositoryInte
 from sentry.integrations.source_code_management.url import url_is_under
 from sentry.issues.auto_source_code_config.code_mapping import find_roots
 from sentry.issues.auto_source_code_config.errors import (
+    NeedsExtension,
     UnexpectedPathException,
     UnsupportedFrameInfo,
 )
-from sentry.issues.auto_source_code_config.frame_info import FrameInfo, create_frame_info
+from sentry.issues.auto_source_code_config.frame_info import FrameInfo, create_frame_info_for_setup
 from sentry.models.project import Project
 from sentry.models.repository import Repository
 
@@ -185,6 +186,8 @@ class ProjectRepoPathParsingEndpoint(ProjectEndpoint):
         source_url = data["source_url"]
         try:
             frame_info = get_frame_info_from_request(request)
+        except NeedsExtension:
+            return self.respond({"detail": "Needs extension"}, status=status.HTTP_400_BAD_REQUEST)
         except UnsupportedFrameInfo:
             return self.respond(
                 {"detail": "Unsupported frame info"}, status=status.HTTP_400_BAD_REQUEST
@@ -232,4 +235,4 @@ def get_frame_info_from_request(request: Request) -> FrameInfo:
         "filename": request.data["stackPath"],
         "module": request.data.get("module"),
     }
-    return create_frame_info(frame, request.data.get("platform"))
+    return create_frame_info_for_setup(frame, request.data.get("platform"))

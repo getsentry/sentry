@@ -3,10 +3,7 @@ import {Fragment} from 'react';
 import {MessageRow, UserMessage} from '@sentry/scraps/chat';
 
 import {isPrIterationBlock} from 'sentry/components/events/autofix/useExplorerAutofix';
-import {
-  FeedbackList,
-  parseFeedback,
-} from 'sentry/components/events/autofix/v3/feedbackList';
+import {FeedbackList, parseFeedback} from 'sentry/views/seer/autofix/feedbackList';
 import {getBlockChatPrompt} from 'sentry/views/seerExplorer/chatPrompt';
 
 import {ChatPromptMessage} from './chatPrompt';

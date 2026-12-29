@@ -181,6 +181,11 @@ export function stringify(
   return params.join('&');
 }
 
+export function stringifySearch(query: Record<PropertyKey, unknown>): string {
+  const search = stringify(query);
+  return search ? `?${search}` : '';
+}
+
 /**
  * Builds a URL from `url` and `query`. Parameters in `query` replace the ones
  * already in `url`, and the hash in `url` is kept.

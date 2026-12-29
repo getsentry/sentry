@@ -28,7 +28,7 @@ describe('Discover > QueryList', () => {
   const refetchSavedQueries = jest.fn();
 
   beforeAll(async () => {
-    await import('sentry/components/modals/widgetBuilder/addToDashboardModal');
+    await import('sentry/views/dashboards/modals/addToDashboardModal');
   });
 
   beforeEach(() => {

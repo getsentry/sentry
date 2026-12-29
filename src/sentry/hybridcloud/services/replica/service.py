@@ -4,7 +4,6 @@ from sentry.auth.services.auth import RpcApiKey, RpcApiToken, RpcAuthIdentity, R
 from sentry.auth.services.orgauthtoken.model import RpcOrgAuthToken
 from sentry.hybridcloud.rpc.resolvers import ByCellName
 from sentry.hybridcloud.rpc.service import RpcService, cell_rpc_method, rpc_method
-from sentry.hybridcloud.services.project_key_mapping import RpcProjectKeyMapping
 from sentry.service_accounts.services.service_account.model import (
     RpcServiceAccount,
     RpcServiceAccountToken,
@@ -15,20 +14,6 @@ from sentry.silo.base import SiloMode
 class ControlReplicaService(RpcService):
     key = "control_replica"
     local_mode = SiloMode.CONTROL
-
-    @rpc_method
-    @abc.abstractmethod
-    def upsert_project_key_mapping(self, *, project_key: RpcProjectKeyMapping) -> bool:
-        """
-        Returns True if the mapping was successfully created or updated, False if there was a
-        conflict (e.g. a duplicate public_key).
-        """
-        pass
-
-    @rpc_method
-    @abc.abstractmethod
-    def delete_project_key_mapping(self, *, project_key_id: int, cell_name: str) -> None:
-        pass
 
     @rpc_method
     @abc.abstractmethod

@@ -9,7 +9,6 @@ import {t} from 'sentry/locale';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {defined} from 'sentry/utils/defined';
 import {generateFieldAsString} from 'sentry/utils/discover/fields';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {supportsWidgetTransformations} from 'sentry/views/dashboards/utils/transformations';
 import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/constants';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
@@ -86,10 +85,7 @@ export function MetricQueryRows({
       };
     }
   }, [equationSnapshot, metricQueries, selectedLabel, state.transformations]);
-  const organization = useOrganization();
-  const canTransform =
-    organization.features.includes('explore-interpolation-and-smoothing') &&
-    supportsWidgetTransformations(state.dataset, state.displayType);
+  const canTransform = supportsWidgetTransformations(state.dataset, state.displayType);
   const plottedTransformations = state.transformations?.[0]?.[0] ?? [];
   const setPlottedTransformations = (transformations: readonly string[]) =>
     dispatch({

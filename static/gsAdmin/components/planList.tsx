@@ -12,6 +12,7 @@ import type {Data, OnSubmitCallback} from 'sentry/components/forms/types';
 import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import {ANNUAL} from 'getsentry/constants';
 import type {BillingConfig, Plan, Subscription} from 'getsentry/types';
 import {
@@ -32,6 +33,17 @@ type Props = {
   subscription: Subscription;
   tierPlans: BillingConfig['planList'];
 };
+
+function validateTicketUrl({
+  id,
+  form,
+}: {
+  form: Record<string, any>;
+  id: string;
+}): Array<[string, string]> {
+  const result = ticketUrlSchema.safeParse(form[id] ?? '');
+  return result.success ? [] : [[id, 'Invalid ticket URL']];
+}
 
 export function PlanList({
   activePlan,
@@ -134,6 +146,7 @@ export function PlanList({
           name="ticket-url"
           type="url"
           label="TicketUrl"
+          validate={validateTicketUrl}
           inline={false}
           stacked
           flexibleControlStateSize

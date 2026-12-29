@@ -10,6 +10,7 @@ from urllib.parse import urlencode, urlparse
 from django.conf import settings
 from django.contrib.auth import login as _login
 from django.contrib.auth.backends import ModelBackend
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import AnonymousUser
 from django.http.request import HttpRequest
 from django.urls import resolve, reverse
@@ -39,6 +40,8 @@ _LOGIN_URL: str | None = None
 _STATIC_LOGIN_REDIRECT_SUFFIXES = frozenset({".js", ".css", ".map"})
 
 MFA_SESSION_KEY = "mfa"
+# Unix time at which this session last completed authentication, including MFA.
+AUTH_TIME_SESSION_KEY = "_auth_time"
 
 SUSPENDED_USER_REJECTED_METRIC = "auth.suspended_user.rejected"
 
@@ -372,9 +375,9 @@ def login(
         request.session[MFA_SESSION_KEY] = str(user.id)
         request.session.modified = True
 
-    mfa_state = request.session.pop("_pending_2fa", ())
-    if organization_id is None and len(mfa_state) == 3:
-        organization_id = mfa_state[2]
+    pending_login = request.session.pop("_pending_2fa", ())
+    if organization_id is None and len(pending_login) == 3 and pending_login[0] == user.id:
+        organization_id = pending_login[2]
 
     # Check for expired passwords here after we cleared the 2fa flow.
     # While this means that users will have to pass 2fa before they can
@@ -480,6 +483,7 @@ class EmailAuthBackend(ModelBackend):
         password: str | None = None,
         **kwargs: Any,
     ) -> User | None:
+        password_checked = False
         for user in find_users(username):
             try:
                 if is_demo_mode_enabled() and is_demo_user(user):
@@ -490,10 +494,15 @@ class EmailAuthBackend(ModelBackend):
                     # then lazily sending out password reset emails.
                     if user.is_password_expired:
                         raise AuthUserPasswordExpired(user)
-                    if password is not None and user.check_password(password):
-                        return user
+                    if password is not None:
+                        password_checked = True
+                        if user.check_password(password):
+                            return user
             except ValueError:
                 continue
+        if password is not None and not password_checked:
+            # Like Django's ModelBackend, take as long as a failed password check does.
+            make_password(password)
         return None
 
     def user_can_authenticate(self, user: User | AnonymousUser | None) -> bool:

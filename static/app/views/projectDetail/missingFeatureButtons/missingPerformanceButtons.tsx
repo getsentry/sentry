@@ -1,3 +1,5 @@
+import {useLocation, useNavigate} from 'react-router';
+
 import {Button} from '@sentry/scraps/button';
 import {Grid} from '@sentry/scraps/layout';
 
@@ -7,8 +9,7 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {loadProjectQuery} from 'sentry/utils/url/pageFilterParsers';
 import {useProjects} from 'sentry/utils/useProjects';
 import {PERFORMANCE_TOUR_STEPS} from 'sentry/views/performance/onboarding';
 import {
@@ -23,6 +24,7 @@ type Props = {organization: Organization};
 export function MissingPerformanceButtons({organization}: Props) {
   const navigate = useNavigate();
   const location = useLocation();
+  const {project: projectIds} = loadProjectQuery(location.search);
   const {projects} = useProjects();
   const {
     selection: {projects: selectedProjects},
@@ -57,7 +59,7 @@ export function MissingPerformanceButtons({organization}: Props) {
           navigateTo(
             `${getPerformanceBaseUrl(organization.slug, domainView)}/?project=:project#performance-sidequest`,
             navigate,
-            location
+            projectIds
           );
         }}
       >

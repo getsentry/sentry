@@ -492,6 +492,7 @@ describe('isSamplingSensitiveAggregate', () => {
     'count_unique(user)',
     'min(span.duration)',
     'max(span.duration)',
+    'p100(span.duration)',
     'count_unique_if(`span.op:db`,user)',
     'max_if(`span.op:db`,span.duration)',
   ])('returns true for sampling-sensitive aggregate %s', aggregate => {

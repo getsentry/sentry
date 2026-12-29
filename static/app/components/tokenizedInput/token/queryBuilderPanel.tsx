@@ -75,7 +75,8 @@ const InputLayer = styled(Container)`
 `;
 
 const MenuSlot = styled(Container)`
-  [data-overlay] {
+  /* Menu item details portal into the menu as overlays too; keep their chrome. */
+  [data-overlay]:not([data-menu-item-details]) {
     width: 100%;
     min-width: 0;
     max-width: 100%;

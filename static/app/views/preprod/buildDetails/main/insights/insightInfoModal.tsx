@@ -2,7 +2,6 @@ import {Fragment, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 type InsightInfoModalOptions = {children: ReactNode; title: string};
 
@@ -11,11 +10,7 @@ type Props = ModalRenderProps & InsightInfoModalOptions;
 export function InsightInfoModal({Header, Body, title, children}: Props) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h3" size="xl">
-          {title}
-        </Heading>
-      </Header>
+      <Header title={title} />
       <Body>{children}</Body>
     </Fragment>
   );

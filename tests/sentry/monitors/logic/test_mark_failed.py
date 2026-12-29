@@ -421,7 +421,7 @@ class MarkFailedTestCase(TestCase):
         assert group_assignee.user_id == monitor.owner_user_id
 
     @mock.patch("sentry.monitors.logic.incidents.dispatch_incident_occurrence")
-    @mock.patch("sentry.monitors.logic.incident_occurrence.resolve_incident_group")
+    @mock.patch("sentry.monitors.logic.incidents.resolve_incident_group")
     def test_mark_failed_fingerprint_after_resolution(
         self,
         mock_resolve_incident_group: mock.MagicMock,

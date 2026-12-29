@@ -33,6 +33,7 @@ class OrganizationSlugReservation(ControlOutboxProducingModel):
     # TODO(cells) can this model not flush by default?
     # If flushes can become async that removes more blocking work from provisioning paths.
     category = OutboxCategory.ORGANIZATION_SLUG_RESERVATION_UPDATE
+    default_flush = True
 
     slug = models.SlugField(unique=True, null=False)
     organization_id = HybridCloudForeignKey("sentry.organization", null=False, on_delete="CASCADE")

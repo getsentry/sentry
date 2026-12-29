@@ -62,6 +62,7 @@ def call_endpoint(client: Any, relay: Any, private_key: SecretKey) -> Any:
         },
         "relay.attachment-inline.limit": 123,
         "relay.upload-max-chunk.size": 123,
+        "relay.otel-metrics.max-histogram-buckets": 16,
     }
 )
 def test_global_config(inbound_filters_custom_error_values: list[str]) -> None:

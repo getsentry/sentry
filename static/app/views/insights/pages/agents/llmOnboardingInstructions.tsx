@@ -12,8 +12,8 @@ export function ManualInstrumentationNote({docsLink}: {docsLink: React.ReactNode
   return (
     <p>
       {tct(
-        'Then follow the [link:manual instrumentation guide] to instrument your AI calls, or click [bold:Copy instructions] to have an AI coding agent do it for you.',
-        {link: docsLink, bold: <strong />}
+        'Then follow the [link:manual instrumentation guide] to instrument your AI calls, or let an AI coding agent do it for you.',
+        {link: docsLink}
       )}
     </p>
   );

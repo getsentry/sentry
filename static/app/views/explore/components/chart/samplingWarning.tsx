@@ -3,7 +3,7 @@ import {IconWarning} from '@sentry/icons/warning';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {SamplingWarningReason} from 'sentry/views/explore/utils';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
@@ -28,7 +28,12 @@ export function SamplingWarning({yAxis, reason}: SamplingWarningProps) {
         );
 
   return (
-    <Tooltip skipWrapper position="top" title={<Text as="span">{title}</Text>}>
+    <Tooltip
+      skipWrapper
+      position="top"
+      aria-label={t('Sampling warning')}
+      title={<Text as="span">{title}</Text>}
+    >
       <IconWarning variant="warning" size="sm" data-test-id="sampling-warning" />
     </Tooltip>
   );

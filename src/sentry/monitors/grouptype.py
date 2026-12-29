@@ -21,6 +21,7 @@ class MonitorIncidentType(GroupType):
     creation_quota = Quota(3600, 60, 60_000)  # 60,000 per hour, sliding window of 60 seconds
     default_priority = PriorityLevel.HIGH
     notification_config = NotificationConfig(context=[])
+    enable_user_resolution = False
 
 
 @detector_settings_registry.register(DetectorType.MONITOR_CHECK_IN_FAILURE)

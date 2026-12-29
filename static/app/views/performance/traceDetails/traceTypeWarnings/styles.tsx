@@ -129,6 +129,4 @@ const BannerBackground = styled('div')<{image: any}>`
   background-size: contain;
 `;
 
-const TraceWarningComponents = {Banner};
-
-export {TraceWarningComponents};
+export const TraceWarningComponents = {Banner};

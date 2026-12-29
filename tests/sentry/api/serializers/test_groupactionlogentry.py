@@ -8,10 +8,6 @@ from django.utils import timezone
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
 from sentry.auth.access import Access, from_user
-from sentry.investigations.models import (
-    InvestigationOrchestrationPhase,
-    InvestigationOrchestrationStatus,
-)
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.commit import Commit
@@ -222,19 +218,6 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
         assert initial["summaryDescription"] is None
         assert initial["suggestedActions"] == []
 
-        run = self.create_investigation_orchestration_run(
-            investigation=investigation,
-            status=InvestigationOrchestrationStatus.PROCESSING,
-            phase=InvestigationOrchestrationPhase.INVESTIGATING,
-        )
-        running = serialize(entry, self.user)["data"]["investigation"]
-        assert running["runStatus"] == "processing"
-        assert running["runPhase"] == "investigating"
-
-        run.update(
-            status=InvestigationOrchestrationStatus.COMPLETED,
-            phase=InvestigationOrchestrationPhase.COMPLETED,
-        )
         investigation.update(
             summary="Retries exhausted the connection pool.",
             summary_description="Checkout requests timed out while waiting for a connection.",
@@ -262,13 +245,7 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
         with CaptureQueriesContext(connections[router.db_for_read(Notebook)]) as queries:
             result, linked_result = serialize([entry, linked], self.user)
 
-        # Both activity types load the notebook, run status and suggestions in one query.
-        detail_queries = [
-            query["sql"]
-            for query in queries
-            if "notebooks_notebook" in query["sql"]
-            or "investigations_investigationorchestrationrun" in query["sql"]
-        ]
+        detail_queries = [query["sql"] for query in queries if "notebooks_notebook" in query["sql"]]
         assert len(detail_queries) == 1
         assert linked_result["data"]["investigation"] == result["data"]["investigation"]
 
@@ -280,8 +257,8 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
                 "id": str(investigation.id),
                 "title": "Checkout",
                 "status": "active",
-                "runStatus": "completed",
-                "runPhase": "completed",
+                "runStatus": None,
+                "runPhase": None,
                 "summary": "Retries exhausted the connection pool.",
                 "summaryDescription": "Checkout requests timed out while waiting for a connection.",
                 "suggestedActions": [

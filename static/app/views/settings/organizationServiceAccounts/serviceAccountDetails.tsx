@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconEdit} from '@sentry/icons/edit';
 import {useQuery} from '@tanstack/react-query';
@@ -16,7 +17,6 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -71,7 +71,7 @@ function ServiceAccountActions({account}: {account: ServiceAccount}) {
         deleteButton
       ) : (
         <ConfirmDelete
-          header={t('Delete %s?', account.name)}
+          title={t('Delete %s?', account.name)}
           confirmText={t('Delete Service Account')}
           confirmInput={account.name}
           message={t(

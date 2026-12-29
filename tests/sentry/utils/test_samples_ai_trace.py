@@ -92,11 +92,18 @@ class BuildSampleAITraceTest(TestCase):
 class SampleAITraceConversationTest(APITestCase, SnubaTestCase, SpanTestCase):
     def test_conversation_aggregates(self) -> None:
         self.login_as(user=self.user)
-        now = before_now()
+        # EAP stores span `timestamp` in whole seconds, and the endpoint picks the first
+        # input and last output by it. Ending the trace on a whole second makes the seeded
+        # timeline put every LLM call in its own second.
+        now = before_now().replace(microsecond=0)
         with freeze_time(now):
             trace = build_sample_ai_trace(
                 self.project, end=now - timedelta(minutes=5), tool_error=True, seed=5
             )
+            chat_seconds = [
+                int(span["start_timestamp"]) for span in _spans_by_op(trace.spans, "gen_ai.chat")
+            ]
+            assert len(set(chat_seconds)) == len(chat_seconds), chat_seconds
             self.store_eap_items(process_sample_ai_trace(trace.spans))
 
             response = self.client.get(

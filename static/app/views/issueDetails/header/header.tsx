@@ -6,6 +6,7 @@ import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import {AI_DETECTED_ISSUE_TYPES, IssueType} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
+import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TopBar} from 'sentry/views/navigation/topBar';
@@ -50,24 +51,14 @@ export function GroupHeader({event, group, project}: GroupHeaderProps) {
 function HeaderActions({group}: {group: Group}) {
   const {feedback} = useFeedbackSDKIntegration();
 
-  const isAIDetectedIssue = AI_DETECTED_ISSUE_TYPES.has(group.issueType);
-  const hasFeedbackForm =
-    group.issueType === IssueType.QUERY_INJECTION_VULNERABILITY ||
-    group.issueType === IssueType.PERFORMANCE_N_PLUS_ONE_API_CALLS ||
-    isAIDetectedIssue;
-  const feedbackSource =
-    group.issueType === IssueType.QUERY_INJECTION_VULNERABILITY
-      ? 'issue_details_query_injection'
-      : isAIDetectedIssue
-        ? 'issue_details_ai_detected'
-        : 'issue_details_n_plus_one_api_calls';
+  const feedbackSource = getIssueFeedbackSource(group);
   const feedbackOptions = {
     messagePlaceholder: t('Please provide feedback on the issue Sentry detected.'),
     tags: {'feedback.source': feedbackSource},
   };
   const feedbackLabel = t('Give feedback on the issue Sentry detected');
 
-  if (hasFeedbackForm && feedback) {
+  if (feedbackSource && feedback) {
     return (
       <TopBar.Slot
         name="feedback"
@@ -78,4 +69,25 @@ function HeaderActions({group}: {group: Group}) {
   }
 
   return null;
+}
+
+/**
+ * Returns the `feedback.source` tag for issue types that ask for feedback in
+ * the top bar, or null when the issue type does not.
+ */
+function getIssueFeedbackSource(group: Group): string | null {
+  if (AI_DETECTED_ISSUE_TYPES.has(group.issueType)) {
+    return 'issue_details_ai_detected';
+  }
+
+  switch (group.issueType) {
+    case IssueType.QUERY_INJECTION_VULNERABILITY:
+      return 'issue_details_query_injection';
+    case IssueType.PERFORMANCE_N_PLUS_ONE_API_CALLS:
+      return 'issue_details_n_plus_one_api_calls';
+    default:
+      return getConfigForIssueType(group, group.project).showFeedbackWidget
+        ? `issue_details_${group.issueType}`
+        : null;
+  }
 }

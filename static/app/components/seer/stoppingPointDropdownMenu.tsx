@@ -19,7 +19,7 @@ export function StoppingPointDropdownMenu({
   const stoppingPointOptions = useStoppingPointSelectOptions();
   return (
     <DropdownMenu
-      isDisabled={isDisabled}
+      disabled={isDisabled}
       size="xs"
       triggerLabel={t('Automation Steps')}
       items={stoppingPointOptions.map(option => ({

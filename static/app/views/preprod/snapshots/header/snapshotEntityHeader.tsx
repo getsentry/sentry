@@ -12,9 +12,9 @@ import type {
   EntityHeaderTitleProps,
 } from '@sentry/scraps/entityHeader';
 
-import {SnapshotApprovedTag} from 'sentry/components/preprod/snapshotApprovedTag';
-import {SnapshotStatusBadge} from 'sentry/components/preprod/snapshotStatusBadge';
 import {t} from 'sentry/locale';
+import {SnapshotApprovedTag} from 'sentry/views/preprod/components/snapshotApprovedTag';
+import {SnapshotStatusBadge} from 'sentry/views/preprod/components/snapshotStatusBadge';
 import type {SnapshotDetailsApiResponse} from 'sentry/views/preprod/types/snapshotTypes';
 import {getBranchUrl, getPrUrl, getShaUrl} from 'sentry/views/preprod/utils/vcsLinkUtils';
 

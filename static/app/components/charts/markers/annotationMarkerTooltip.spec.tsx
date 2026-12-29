@@ -10,7 +10,6 @@ const MINUTE = 60_000;
 function change(overrides: Partial<AnnotationItem> = {}): AnnotationItem {
   return {
     id: 'change',
-    kind: 'timeseriesAnnotation',
     start: START,
     title: 'Delayed event ingestion',
     category: 'infrastructure_change',

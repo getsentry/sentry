@@ -7,6 +7,14 @@ from sentry.testutils.silo import no_silo_test
 
 @no_silo_test
 class OrganizationUptimeTest(AcceptanceTestCase):
+    def rename_monitor(self, name: str) -> None:
+        """Renames the monitor through the breadcrumb's rename modal."""
+        self.browser.click_when_visible('button[aria-label="Rename monitor"]')
+        name_input = self.browser.element('[role="dialog"] input')
+        name_input.clear()
+        name_input.send_keys(name, Keys.ENTER)
+        self.browser.wait_until_not('[role="dialog"]')
+
     def setUp(self) -> None:
         super().setUp()
         self.uptime_path = f"/organizations/{self.organization.slug}/monitors/uptime/"
@@ -48,10 +56,7 @@ class OrganizationUptimeTest(AcceptanceTestCase):
         self.browser.click_when_visible(xpath="//button[normalize-space()='Next']")
 
         # Step 4: Fill out the uptime monitor settings form.
-        # The monitor name is an editable-text field in the header.
-        self.browser.click_when_visible('[data-test-id="editable-text-label"]')
-        name_input = self.browser.element(xpath='//input[@aria-label="Monitor Name"]')
-        name_input.send_keys("My Test Uptime Monitor", Keys.ENTER)
+        self.rename_monitor("My Test Uptime Monitor")
 
         url_input = self.browser.find_element_by_name("url")
         url_input.send_keys("https://example.com")
@@ -109,11 +114,7 @@ class OrganizationUptimeTest(AcceptanceTestCase):
         url_input = self.browser.find_element_by_name("url")
         assert url_input.get_attribute("value") == "https://sentry.io"
 
-        # Update the name via the editable-text field
-        self.browser.click_when_visible('[data-test-id="editable-text-label"]')
-        name_input = self.browser.element(xpath='//input[@aria-label="Monitor Name"]')
-        name_input.clear()
-        name_input.send_keys("Updated Monitor Name", Keys.ENTER)
+        self.rename_monitor("Updated Monitor Name")
 
         self.browser.click_when_visible(xpath="//button[normalize-space()='Save']")
 

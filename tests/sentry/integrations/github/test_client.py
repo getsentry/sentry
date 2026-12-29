@@ -1628,7 +1628,9 @@ class GithubProxyClientTest(TestCase):
                 "metadata": "read",
                 "pull_requests": "read",
             },
+            "repository_selection": "all",
         }
+        assert debug_data["repository_selection"] == "all"
 
     @responses.activate
     @mock.patch("sentry.integrations.github.client.get_jwt", return_value=jwt)

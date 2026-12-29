@@ -1,0 +1,12 @@
+{
+  "name": "sentry-bitbucket-forge-staging",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Settings page of the Sentry for Bitbucket Forge staging app",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@forge/bridge": "^5.0.0",
+    "@forge/react": "^11.0.0",
+    "react": "^18.2.0"
+  }
+}

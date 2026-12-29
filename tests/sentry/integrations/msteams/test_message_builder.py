@@ -51,6 +51,7 @@ from sentry.integrations.services.integration.serial import serialize_integratio
 from sentry.models.group import GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.organization import Organization
+from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.notifications.types import NotificationOrigin
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.notifications import (
@@ -523,6 +524,21 @@ class MSTeamsMessageBuilderTest(TestCase):
         resolve_action = action_set["actions"][0]
         assert ActionType.SUBMIT == resolve_action["type"]
         assert "Unresolve" == resolve_action["title"]
+
+    def test_no_resolve_button_for_cron_issue(self) -> None:
+        self.group1.update(type=MonitorIncidentType.type_id)
+
+        issue_card = MSTeamsIssueMessageBuilder(
+            group=self.group1,
+            event=self.event1,
+            rules=self.origins,
+            integration=self.rpc_integration,
+        ).build_group_card()
+
+        assert _is_container_block(issue_card["body"][2])
+        action_set = issue_card["body"][2]["items"][0]
+        assert _is_action_set(action_set)
+        assert [action["title"] for action in action_set["actions"]] == ["Archive", "Assign"]
 
     def test_archived_issue_message(self) -> None:
         self.group1.status = GroupStatus.IGNORED
