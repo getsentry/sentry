@@ -2,7 +2,7 @@ import type {ReactNode} from 'react';
 import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
-import {Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
@@ -82,7 +82,13 @@ export function ProjectList({
   const numCollapsedProjects = collapsedProjectAvatars.length;
 
   return (
-    <ProjectListWrapper className={className}>
+    <Flex
+      direction="row-reverse"
+      align="center"
+      justify="end"
+      paddingRight="md"
+      className={className}
+    >
       {numCollapsedProjects > 0 && (
         <Tooltip
           skipWrapper
@@ -122,17 +128,9 @@ export function ProjectList({
           $clickable={Boolean(onProjectClick)}
         />
       ))}
-    </ProjectListWrapper>
+    </Flex>
   );
 }
-
-const ProjectListWrapper = styled('div')`
-  display: flex;
-  align-items: center;
-  flex-direction: row-reverse;
-  justify-content: flex-end;
-  padding-right: ${p => p.theme.space.md};
-`;
 
 const AvatarStyle = (p: {theme: Theme; $clickable?: boolean}) => css`
   /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */

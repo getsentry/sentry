@@ -4,6 +4,7 @@ import styled from '@emotion/styled';
 import {IconEdit} from '@sentry/icons/edit';
 
 import {Input} from '@sentry/scraps/input';
+import {Grid} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 
@@ -215,10 +216,13 @@ export function EditableText({
           <InputLabel>{currentDraft}</InputLabel>
         </InputWrapper>
       ) : (
-        <Label
+        <Grid
+          flow="column"
+          align="center"
+          gap="md"
+          cursor={isDisabled ? 'default' : 'pointer'}
           onClick={isDisabled ? undefined : handleEditClick}
           ref={labelRef}
-          isDisabled={isDisabled}
           data-test-id="editable-text-label"
         >
           <InnerLabel isCompact={isCompact}>
@@ -227,19 +231,11 @@ export function EditableText({
               : currentValue || placeholder}
           </InnerLabel>
           {!isDisabled && <IconEdit />}
-        </Label>
+        </Grid>
       )}
     </Wrapper>
   );
 }
-
-const Label = styled('div')<{isDisabled: boolean}>`
-  display: grid;
-  grid-auto-flow: column;
-  align-items: center;
-  gap: ${p => p.theme.space.md};
-  cursor: ${p => (p.isDisabled ? 'default' : 'pointer')};
-`;
 
 const InnerLabel = styled(TextOverflow)<{isCompact: boolean}>`
   border-top: 1px solid transparent;

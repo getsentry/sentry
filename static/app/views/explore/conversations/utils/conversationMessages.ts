@@ -1116,8 +1116,8 @@ export function parseUserContent(node: AITraceSpanNode): string | null {
 }
 
 /**
- * Returns the system prompt of an LLM call: `gen_ai.system_instructions`, or
- * the system message of its input when the SDK sends it there instead.
+ * Returns the system prompt of an LLM call: the system message of its input,
+ * `gen_ai.system_instructions`, or both when the SDK sends different text in each.
  */
 export function parseSystemPrompt(node: AITraceSpanNode): string | null {
   const {messages} = getAIInputMessages(node);
@@ -1134,26 +1134,26 @@ export function parseSystemPrompt(node: AITraceSpanNode): string | null {
 export function getConversationSystemPrompt(
   nodes: AITraceSpanNode[]
 ): {node: AITraceSpanNode; prompt: string} | null {
-  let first: {node: AITraceSpanNode; prompt: string} | null = null;
-  let firstStart = Infinity;
+  const {generationSpans} = partitionSpansByType(nodes);
   // Agent spans count too: some SDKs send the prompt, as messages or as
   // `gen_ai.system_instructions`, only on the agent span.
-  const candidates = [
-    ...partitionSpansByType(nodes).generationSpans,
-    ...nodes.filter(isAgentNode),
-  ];
+  const candidates = [...generationSpans, ...nodes.filter(isAgentNode)].sort(
+    (a, b) => getNodeStartTimestamp(a) - getNodeStartTimestamp(b)
+  );
   for (const node of candidates) {
-    const start = getNodeStartTimestamp(node);
-    if (start >= firstStart) {
+    const prompt = blankToNull(parseSystemPrompt(node));
+    if (!prompt) {
       continue;
     }
-    const prompt = blankToNull(parseSystemPrompt(node));
-    if (prompt) {
-      first = {node, prompt};
-      firstStart = start;
-    }
+    // Some SDKs set `gen_ai.system_instructions` only on the LLM call, so the
+    // agent span has just the start of the prompt.
+    const call = generationSpans.find(span => span.value?.parent_span_id === node.id);
+    const callPrompt = call ? parseSystemPrompt(call) : null;
+    return call && callPrompt?.startsWith(prompt)
+      ? {node: call, prompt: callPrompt}
+      : {node, prompt};
   }
-  return first;
+  return null;
 }
 
 /**

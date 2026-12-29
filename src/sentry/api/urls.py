@@ -837,7 +837,7 @@ from .endpoints.assistant import AssistantEndpoint
 from .endpoints.auth_2fa import AuthTwoFactorChallengeEndpoint, AuthTwoFactorEndpoint
 from .endpoints.auth_config import AuthConfigEndpoint
 from .endpoints.auth_index import AuthIndexEndpoint
-from .endpoints.auth_login import AuthLoginEndpoint
+from .endpoints.auth_login import AuthLoginEndpoint, AuthLoginVerifyEndpoint
 from .endpoints.auth_organization_config import AuthOrganizationConfigEndpoint
 from .endpoints.auth_organization_demo_login import AuthDemoLoginEndpoint
 from .endpoints.auth_recovery import AuthRecoveryConfirmEndpoint, AuthRecoveryEndpoint
@@ -1190,6 +1190,11 @@ AUTH_URLS = [
         r"^login/$",
         AuthLoginEndpoint.as_view(),
         name="sentry-api-0-auth-login",
+    ),
+    re_path(
+        r"^login/verify/$",
+        AuthLoginVerifyEndpoint.as_view(),
+        name="sentry-api-0-auth-login-verify",
     ),
     re_path(
         r"^register/$",

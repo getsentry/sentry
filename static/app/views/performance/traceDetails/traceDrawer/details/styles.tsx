@@ -87,12 +87,8 @@ const DetailContainer = styled('div')`
   padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
 `;
 
-const FlexBox = styled('div')`
-  display: flex;
+const Title = styled(Flex)`
   align-items: center;
-`;
-
-const Title = styled(FlexBox)`
   gap: ${p => p.theme.space.md};
   flex-grow: 1;
   overflow: hidden;
@@ -144,7 +140,7 @@ function SubtitleWithCopyButton({
   );
 }
 
-const HeaderContainer = styled(FlexBox)`
+const HeaderContainer = styled(Flex)`
   align-items: baseline;
   justify-content: space-between;
   gap: ${p => p.theme.space['2xl']};
