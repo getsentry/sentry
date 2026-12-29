@@ -97,6 +97,7 @@ class DeviationTrackerConfig:
     min_excess_events: float = 5.0
     min_excess_latency_ms: float = 20.0
     min_excess_cost_usd: float = 1.0
+    min_cost_samples: float = 5.0
     ratio_prior_events: float = 1.0
     count_window_minutes: tuple[int, ...] = (5, 15, 60, 240)
     window_open_max_p: float = 3.2e-5
@@ -330,6 +331,8 @@ class DeviationTracker:
 
     def _ratio_prior(self, key: SeriesKey, minute: Minute) -> float:
         """Size changes against a one-event prior at the usual volume, not an exact zero."""
+        if key.metric == Metric.COST:
+            return self.config.min_excess_cost_usd
         denominator_key = weight_key(key)
         if denominator_key is None:
             return self.config.ratio_prior_events if key.metric.is_count else 1e-9
@@ -562,7 +565,11 @@ class DeviationTracker:
                 has_min_samples and actual - expected >= config.min_excess_latency_ms,
             )
         if key.metric == Metric.COST:
-            return MinuteSupport(True, actual - expected >= config.min_excess_cost_usd)
+            return MinuteSupport(
+                True,
+                (samples or 0.0) >= config.min_cost_samples
+                and actual - expected >= config.min_excess_cost_usd,
+            )
         return MinuteSupport(True, actual - expected >= config.min_excess_events)
 
     def _open_episode(

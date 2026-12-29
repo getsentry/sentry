@@ -94,20 +94,24 @@ def test_drop_opens_on_eight_flagged_minutes_and_is_silence_only_at_zero(
 
 
 @pytest.mark.parametrize(
-    ("usual", "spike", "expected_actions"),
+    ("usual", "spike", "samples", "expected_ratio"),
     [
-        (2.0, 6.0, [(2, "open")]),
-        (0.0, 2.0, [(2, "open")]),
-        (0.01, 0.9, []),
+        (2.0, 5.0, 5.0, 2.0),
+        (0.0, 2.0, 5.0, 3.0),
+        (0.01, 0.9, 5.0, None),
+        (2.0, 5.0, 4.0, None),
     ],
 )
-def test_ai_cost_opens_only_when_it_rises_by_a_dollar_a_minute(
-    usual: float, spike: float, expected_actions: list[tuple[int, str]]
+def test_ai_cost_opens_on_a_dollar_a_minute_over_five_sampled_calls(
+    usual: float, spike: float, samples: float, expected_ratio: float | None
 ) -> None:
     costs = steady(usual, 12, dict.fromkeys(range(12), spike))
-    assert run_actions(DeviationTracker({AI_COST: costs}, Baseline({})), AI_COST, 12) == (
-        expected_actions
+    tracker = DeviationTracker(
+        {AI_COST: costs, samples_key(AI_COST): steady(samples, 12)}, Baseline({})
     )
+    run_actions(tracker, AI_COST, 12)
+    episode = tracker.state.series_states[AI_COST].active_episode
+    assert (episode and episode.open_ratio) == expected_ratio
 
 
 def test_each_flagged_minute_extends_recovery() -> None:

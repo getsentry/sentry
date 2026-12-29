@@ -84,7 +84,7 @@ logger = logging.getLogger(__name__)
 
 Interval = Literal["1m", "1h"]
 # A Snuba dataset that keeps its own environment inventory.
-InventoryDataset = Literal["errors", "spans"]
+InventoryDataset = Literal["errors", "spans", "ai_calls"]
 # (bucket, environment) pairs that served requests.
 ServedBuckets = frozenset[tuple[datetime, str]]
 
@@ -289,6 +289,17 @@ def _request_environments[T: datetime](window: Window[T]) -> tuple[str, ...]:
         for env, count in _span_environments(recent, REQUEST_QUERY).items():
             counts[env] += count
     return tuple(sorted(counts, key=lambda env: (-counts[env], env))[:MAX_ENVIRONMENTS])
+
+
+def _ai_environments[T: datetime](window: Window[T]) -> tuple[str, ...]:
+    """AI call scopes over the lookback, so a silent window still reports zeros."""
+    key = _environment_key(window, "ai_calls")
+    cached = _cached_inventory(key, RequestInventory)
+    if cached is not None and window.can_reuse_inventory(cached.end):
+        return tuple(cached.counts)
+    counts = _span_environments(window.with_lookback(), AI_CALLS.query)
+    _cache_inventory(key, RequestInventory(window.end, counts))
+    return tuple(counts)
 
 
 # Errors
@@ -639,7 +650,7 @@ class SpanCollector[T: datetime]:
             try:
                 for signal in AI_SLICES:
                     yield from self._series(signal, self._slices(signal))
-                ai_envs = _span_environments(self.window.with_lookback(), AI_CALLS.query)
+                ai_envs = _ai_environments(self.window)
                 yield from self._series(AI_CALLS, [self._slice(AI_CALLS, env) for env in ai_envs])
             except (SnubaError, IncompleteCollection):
                 logger.exception("anomaly_detection.ai_collection_failed")
