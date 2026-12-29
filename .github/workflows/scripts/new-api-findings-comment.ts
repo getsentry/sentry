@@ -177,7 +177,7 @@ const SECTION_PATTERN = new RegExp(
   `<!-- FINDINGS:(${TOOLS.join('|')}) state=(${SECTION_STATES.join('|')})(?: sha=([0-9a-f]+))?(?: data=(.*?))? -->\\n([\\s\\S]*?)\\n<!-- /FINDINGS:\\1 -->`,
   'g'
 );
-// what each tool's section is called, since a tool's name means nothing to a PR author
+// what each tool's section is called in the comment
 const TOOL_LABELS: Record<Tool, string> = {
   [Tool.FLAKE8]: 'Undeclared inputs',
   [Tool.SCHEMA_DIFF]: 'Removed response fields',
@@ -704,7 +704,8 @@ function commentBody(
     const section = sections.get(tool)!;
     const exceptionNote = TOOL_EXCEPTION_NOTES[tool];
     if (section.state === SectionState.FINDINGS && exceptionNote !== null) {
-      exceptionNotes.push(exceptionNote);
+      // the notes share one block, so each says which section it's for
+      exceptionNotes.push(`**${TOOL_LABELS[tool]}**: ${exceptionNote}`);
     }
     const sha = section.sha === null ? '' : ` sha=${section.sha}`;
     const data = section.data === null ? '' : ` data=${markerJson(section.data)}`;

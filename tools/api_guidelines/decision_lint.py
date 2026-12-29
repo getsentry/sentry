@@ -11,6 +11,7 @@ import json
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -43,7 +44,16 @@ DECISION_LINT_RULES: dict[str, ApiRule] = {
 
 
 class DecisionLintCheckFailed(Exception):
-    """The linter couldn't ask the model about a file, so a finding there could be missing"""
+    """The linter didn't finish, or couldn't check a file, so findings could be missing"""
+
+
+class StepOutcome(StrEnum):
+    """A workflow step's outcome, as steps.<id>.outcome gives it"""
+
+    SUCCESS = "success"
+    FAILURE = "failure"
+    CANCELLED = "cancelled"
+    SKIPPED = "skipped"
 
 
 def findings_from_report(report: str, linter_succeeded: bool) -> list[ApiEnforcementFinding]:
@@ -144,13 +154,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--linter-outcome",
         required=True,
-        choices=("success", "failure", "cancelled", "skipped"),
+        type=StepOutcome,
+        choices=list(StepOutcome),
         help="the linter step's outcome, from steps.<id>.outcome",
     )
     args = parser.parse_args(argv)
 
     tool = DecisionLintApiEnforcementTool(
-        report=args.report, linter_succeeded=args.linter_outcome == "success"
+        report=args.report, linter_succeeded=args.linter_outcome is StepOutcome.SUCCESS
     )
     try:
         findings = tool.pr_findings()

@@ -75,6 +75,7 @@ async function diff({path}: {path: string}): Promise<string> {
 const CAUSED_BY_THIS_CHANGE =
   'Use diff to tell whether this change caused it: compare its - (removed) and + (added) lines. A line that only moved or was reformatted appears as both - and +, so it already existed. If diff says No diff available., treat the whole file as under review and answer INTRODUCED for any problem.';
 
+// The API findings comment shows the title and fix from tools/api_guidelines/rules.py, not `report`
 const api = {
   files: ['src/sentry/**/*.py'],
   context: {diff},

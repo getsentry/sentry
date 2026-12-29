@@ -775,6 +775,26 @@ describe('syncNewApiFindingsComment', () => {
     assert.equal(sectionStates(calls.create[0]!.body!)[Tool.SCHEMA_DIFF], 'running');
   });
 
+  it("starts a tool's opt-out note with its section's name", async () => {
+    const calls = await run(writeFindings([FINDING]));
+
+    assert.ok(
+      calls.create[0]!.body!.includes('**Undeclared inputs**: Add `# api-exception:')
+    );
+  });
+
+  it("starts the response check's opt-out note with its section's name", async () => {
+    const calls = await run(writeFindings([RESPONSE_FINDING]), {
+      tool: Tool.OPENAPI_RESPONSE,
+    });
+
+    assert.ok(
+      calls.create[0]!.body!.includes(
+        '**Undocumented responses**: Run the test with `SENTRY_OPENAPI_RESPONSE_CHECK=report`'
+      )
+    );
+  });
+
   it('lists the undocumented status of a response finding', async () => {
     const calls = await run(writeFindings([RESPONSE_FINDING]), {
       tool: Tool.OPENAPI_RESPONSE,
