@@ -978,6 +978,20 @@ class ExpandSsoRequiredTest(APITestCase):
         self.login_as(self.member, organization_id=self.first.id)
         assert self.get_sso_required() == {self.first.slug: False, self.second.slug: False}
 
+    def test_does_not_require_sso_from_a_token(self) -> None:
+        self.require_sso(self.first)
+        token = self.create_user_auth_token(self.member, scope_list=["org:read"])
+        self.client.logout()
+
+        response = self.get_success_response(
+            qs_params={"expand": "ssoRequired"},
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+        )
+        assert {org["slug"]: org["ssoRequired"] for org in response.data} == {
+            self.first.slug: False,
+            self.second.slug: False,
+        }
+
     def test_requires_sso_when_the_identity_is_no_longer_valid(self) -> None:
         self.require_sso(self.first)
         with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
