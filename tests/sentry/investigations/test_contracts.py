@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator, Sequence
-from typing import Any, TypedDict
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -9,6 +9,9 @@ import pytest
 from sentry.auth.access import Access
 from sentry.auth.principal import RequestPrincipal
 from sentry.investigations.contracts import ActionSuggestionSerializer, trim_action_request
+from sentry.investigations.services.action_kinds.connect_telemetry import (
+    ConnectTelemetryAppliedDetails,
+)
 from sentry.notebooks.contracts import ActionPayloadSerializer, StrictCharField
 from sentry.notebooks.models import Notebook, NotebookActionRequest
 from sentry.notebooks.services.action_kinds import ACTION_KINDS
@@ -27,14 +30,10 @@ class _Payload(ActionPayloadSerializer):
         return None if action.get("target") == "advice" else action
 
 
-class _Details(TypedDict):
-    target: str
-
-
-class RecordingKind(ActionKind[_Details]):
+class RecordingKind(ActionKind[ConnectTelemetryAppliedDetails]):
     kind = "test_kind"
     payload_serializer = _Payload
-    applied_details = _Details
+    applied_details = ConnectTelemetryAppliedDetails
 
     def __init__(self) -> None:
         # The requests after_upsert ran for, in order.
@@ -80,13 +79,12 @@ class RecordingKind(ActionKind[_Details]):
         if self.raises is not None:
             raise self.raises
 
-    def apply(self, context: ApplyContext) -> _Details:
+    def apply(self, context: ApplyContext) -> ConnectTelemetryAppliedDetails:
         self.calls.append("apply")
         if self.raises is not None:
             raise self.raises
-        payload = context.action_request.action_payload
-        assert payload is not None
-        return {"target": payload["target"]}
+        # A real kind's details, since the API schema only lists those
+        return {"provider": "datadog"}
 
 
 def fake_action(target: str = "a") -> dict[str, Any]:

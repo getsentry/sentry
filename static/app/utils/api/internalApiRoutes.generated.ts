@@ -175,7 +175,7 @@ export interface InternalApiRoutes {
             operation: "deleteOrganization";
             data: DeleteOrganizationData;
             responses: DeleteOrganizationResponses;
-            errors: {};
+            errors: DeleteOrganizationErrors;
         };
     };
     "/organizations/{organization_id_or_slug}/agent-handoff/prompts/": {
@@ -1714,6 +1714,17 @@ type AuthDemoLoginRequest = {
 };
 type AuthDetail = {
     detail: string;
+};
+type AuthLoginNextStepResponse = {
+    mfaRequired: boolean;
+    mfaMethods: Array<{
+        id: 'totp' | 'sms' | 'recovery';
+    } | {
+        id: 'u2f';
+    }>;
+} | {
+    emailVerificationRequired: boolean;
+    maskedEmail: string;
 };
 /**
  * Allows parameters to be defined in snake case, but passed as camel case.
@@ -5219,7 +5230,7 @@ type DiscoverSavedQueryModel = {
     /**
      * Maximum number of rows to return
      */
-    limit?: string;
+    limit?: number;
     /**
      * Aggregate functions plotted on the chart
      */
@@ -6438,6 +6449,7 @@ type GetProjectReplay = {
     };
 };
 type GetReplayVideo = Blob | File;
+type GetReplayVideoRange = Blob | File;
 type GroupImpactAssessmentResponse = {
     runId: string;
 };
@@ -9889,10 +9901,10 @@ type ListTracesResponse = {
             [key: string]: string | null;
         };
         /**
-         * Suggestions for improving the query, under the `query` and `columns` keys
+         * Suggestions for improving the query, under the `query` and `columns` keys, or null if there's none
          */
         tips?: {
-            [key: string]: string;
+            [key: string]: string | null;
         };
         /**
          * Why the query ran on a different dataset than requested, or unchanged
@@ -10523,6 +10535,22 @@ type Monitor = {
      */
     config: {
         /**
+         * Timezone the schedule is evaluated in, as a tz database name
+         */
+        timezone?: string | null;
+        /**
+         * Number of consecutive missed or failed check-ins before an issue is created
+         */
+        failure_issue_threshold?: number | null;
+        /**
+         * Number of consecutive successful check-ins before the issue is resolved
+         */
+        recovery_threshold?: number | null;
+        /**
+         * ID of the alert rule linked to the monitor
+         */
+        alert_rule_id?: number | null;
+        /**
          * Type of schedule: crontab or interval
          */
         schedule_type: 'crontab' | 'interval';
@@ -10538,22 +10566,6 @@ type Monitor = {
          * How long in minutes a check-in can stay in progress before it counts as failed
          */
         max_runtime: number | null;
-        /**
-         * Timezone the schedule is evaluated in, as a tz database name
-         */
-        timezone: string | null;
-        /**
-         * Number of consecutive missed or failed check-ins before an issue is created
-         */
-        failure_issue_threshold: number | null;
-        /**
-         * Number of consecutive successful check-ins before the issue is resolved
-         */
-        recovery_threshold: number | null;
-        /**
-         * ID of the alert rule linked to the monitor
-         */
-        alert_rule_id: number | null;
     };
     /**
      * When the monitor was created (ISO 8601)
@@ -10868,6 +10880,22 @@ type MonitorBulkEditResponse = {
          */
         config: {
             /**
+             * Timezone the schedule is evaluated in, as a tz database name
+             */
+            timezone?: string | null;
+            /**
+             * Number of consecutive missed or failed check-ins before an issue is created
+             */
+            failure_issue_threshold?: number | null;
+            /**
+             * Number of consecutive successful check-ins before the issue is resolved
+             */
+            recovery_threshold?: number | null;
+            /**
+             * ID of the alert rule linked to the monitor
+             */
+            alert_rule_id?: number | null;
+            /**
              * Type of schedule: crontab or interval
              */
             schedule_type: 'crontab' | 'interval';
@@ -10883,22 +10911,6 @@ type MonitorBulkEditResponse = {
              * How long in minutes a check-in can stay in progress before it counts as failed
              */
             max_runtime: number | null;
-            /**
-             * Timezone the schedule is evaluated in, as a tz database name
-             */
-            timezone: string | null;
-            /**
-             * Number of consecutive missed or failed check-ins before an issue is created
-             */
-            failure_issue_threshold: number | null;
-            /**
-             * Number of consecutive successful check-ins before the issue is resolved
-             */
-            recovery_threshold: number | null;
-            /**
-             * ID of the alert rule linked to the monitor
-             */
-            alert_rule_id: number | null;
         };
         /**
          * When the monitor was created (ISO 8601)
@@ -11212,6 +11224,22 @@ type MonitorBulkEditResponse = {
          */
         config: {
             /**
+             * Timezone the schedule is evaluated in, as a tz database name
+             */
+            timezone?: string | null;
+            /**
+             * Number of consecutive missed or failed check-ins before an issue is created
+             */
+            failure_issue_threshold?: number | null;
+            /**
+             * Number of consecutive successful check-ins before the issue is resolved
+             */
+            recovery_threshold?: number | null;
+            /**
+             * ID of the alert rule linked to the monitor
+             */
+            alert_rule_id?: number | null;
+            /**
              * Type of schedule: crontab or interval
              */
             schedule_type: 'crontab' | 'interval';
@@ -11227,22 +11255,6 @@ type MonitorBulkEditResponse = {
              * How long in minutes a check-in can stay in progress before it counts as failed
              */
             max_runtime: number | null;
-            /**
-             * Timezone the schedule is evaluated in, as a tz database name
-             */
-            timezone: string | null;
-            /**
-             * Number of consecutive missed or failed check-ins before an issue is created
-             */
-            failure_issue_threshold: number | null;
-            /**
-             * Number of consecutive successful check-ins before the issue is resolved
-             */
-            recovery_threshold: number | null;
-            /**
-             * ID of the alert rule linked to the monitor
-             */
-            alert_rule_id: number | null;
         };
         /**
          * When the monitor was created (ISO 8601)
@@ -13686,7 +13698,7 @@ type OrganizationEventsFacetsResponse = Array<{
     key: string;
     topValues: Array<{
         name: string | null;
-        value: number | string;
+        value: number | string | null;
         count: number;
     }>;
 }>;
@@ -13724,6 +13736,23 @@ type OrganizationEventsStatsResponse = {
         comparisonCount?: number;
         start?: number;
         end?: number;
+    } | {
+        [key: string]: {
+            data: Array<unknown>;
+            meta?: {
+                [key: string]: unknown;
+            };
+            order?: number;
+            isMetricsData?: boolean;
+            isMetricsExtractedData?: boolean;
+            confidence?: Array<unknown>;
+            totals?: {
+                [key: string]: unknown;
+            };
+            comparisonCount?: number;
+            start?: number;
+            end?: number;
+        } | number;
     };
 };
 type OrganizationIssueMetricsResponse = {
@@ -14116,6 +14145,1128 @@ type OrganizationTraceItemMetricContextPut = {
      * Longer free-form notes about the metric. Omit to keep the stored value.
      */
     additionalContext?: string | null;
+};
+type OrganizationWithProjectsAndTeams = {
+    /**
+     * Features enabled for the organization
+     */
+    features?: Array<string>;
+    /**
+     * Server-wide options that the Sentry UI reads
+     */
+    extraOptions?: {
+        [key: string]: {
+            [key: string]: unknown;
+        };
+    };
+    /**
+     * Scopes the requesting user has in the organization
+     */
+    access?: Array<string>;
+    /**
+     * Onboarding tasks the organization has completed or skipped
+     */
+    onboardingTasks?: Array<{
+        /**
+         * Onboarding task key, such as create_project
+         */
+        task: string | null;
+        /**
+         * Task status: complete or skipped
+         */
+        status: string;
+        /**
+         * When the task's completion was marked as seen, or null
+         */
+        completionSeen: string | null;
+        /**
+         * When the task was completed or skipped
+         */
+        dateCompleted: string;
+        /**
+         * Data recorded for the task. Most tasks record none, so it's often empty
+         */
+        data: {
+            /**
+             * ID of the member whose invite completed the invite_member task
+             */
+            invited_member_id?: number;
+            /**
+             * Platform of the first event, for the first_event task
+             */
+            platform?: string | null;
+            /**
+             * Slug of the plugin enabled for the task
+             */
+            plugin?: string;
+            /**
+             * Integration providers installed for the integrations task
+             */
+            providers?: Array<string>;
+        };
+    }>;
+    /**
+     * Organization ID
+     */
+    id: string;
+    /**
+     * Organization slug
+     */
+    slug: string;
+    /**
+     * Organization status
+     */
+    status: {
+        /**
+         * Status ID: active, pending_deletion, deletion_in_progress or relocation_pending_approval
+         */
+        id: string;
+        /**
+         * Status label, such as active or pending deletion
+         */
+        name: string;
+    };
+    /**
+     * Organization name, or its slug when it has no name
+     */
+    name: string;
+    /**
+     * When the organization was created (ISO 8601)
+     */
+    dateCreated: string;
+    /**
+     * Whether the organization is an early adopter
+     */
+    isEarlyAdopter: boolean;
+    /**
+     * Whether members must use two-factor authentication
+     */
+    require2FA: boolean;
+    /**
+     * Organization avatar
+     */
+    avatar: {
+        /**
+         * Avatar type
+         */
+        avatarType?: 'letter_avatar' | 'upload' | 'gravatar';
+        /**
+         * ID of the uploaded avatar image, or null
+         */
+        avatarUuid?: string | null;
+        /**
+         * URL of the avatar image, or null if none is set
+         */
+        avatarUrl?: string | null;
+    };
+    /**
+     * Organization and region URLs
+     */
+    links: {
+        /**
+         * Base URL of the organization
+         */
+        organizationUrl: string;
+        /**
+         * Base URL of the API for the organization's region
+         */
+        regionUrl: string;
+    };
+    /**
+     * Whether SSO is configured for the organization
+     */
+    hasAuthProvider: boolean;
+    /**
+     * Whether members can invite other members
+     */
+    allowMemberInvite: boolean;
+    /**
+     * Whether members can create projects
+     */
+    allowMemberProjectCreation: boolean;
+    /**
+     * Whether Sentry superusers can access the organization
+     */
+    allowSuperuserAccess: boolean;
+    /**
+     * Deprecated, use orgRole
+     */
+    role?: string;
+    /**
+     * The requesting user's role in the organization
+     */
+    orgRole?: string;
+    /**
+     * Sample rate of the organization's plan, from 0 to 1
+     */
+    planSampleRate?: number;
+    /**
+     * Sample rate dynamic sampling aims for, from 0 to 1
+     */
+    desiredSampleRate?: number;
+    /**
+     * Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one, for organizations on token-billed Seer. Null when the organization follows Sentry's default, including when Seer chat no longer offers the model it set
+     */
+    defaultSeerChatModelSelection?: {
+        /**
+         * Model alias, e.g. sonnet-5.5
+         */
+        model: string;
+        /**
+         * Reasoning effort: low, medium, high, xhigh or max
+         */
+        reasoning_effort: string;
+    } | null;
+    /**
+     * Experiment assignments for the organization, mapping each experiment name to active or control
+     */
+    experiments: {
+        [key: string]: string;
+    };
+    /**
+     * Whether this is the default organization of a single-organization install
+     */
+    isDefault: boolean;
+    /**
+     * Whether Sentry staff marked this as a test organization. It can't be changed through the API
+     */
+    isTest: boolean;
+    /**
+     * Role that new members get by default
+     */
+    defaultRole: string;
+    /**
+     * Organization roles available in the organization
+     */
+    orgRoleList: Array<{
+        /**
+         * Role ID, such as member or admin
+         */
+        id: string;
+        /**
+         * Display name of the role
+         */
+        name: string;
+        /**
+         * Description of what the role can do
+         */
+        desc: string;
+        /**
+         * Scopes the role grants in this organization
+         */
+        scopes: Array<string>;
+        /**
+         * Deprecated alias of isAllowed
+         */
+        allowed: boolean;
+        /**
+         * Whether the requesting user can assign this role
+         */
+        isAllowed: boolean;
+        /**
+         * Whether the role is retired and shouldn't be assigned to more members
+         */
+        isRetired: boolean;
+        /**
+         * Whether members with this role can have team-level roles
+         */
+        isTeamRolesAllowed: boolean;
+        /**
+         * Deprecated alias of isGlobal
+         */
+        is_global: boolean;
+        /**
+         * Whether the role gives access to all teams and projects in the organization
+         */
+        isGlobal: boolean;
+        /**
+         * ID of the lowest team role that members with this organization role hold on every team
+         */
+        minimumTeamRole: string;
+    }>;
+    /**
+     * Team roles available in the organization
+     */
+    teamRoleList: Array<{
+        /**
+         * Role ID, such as member or admin
+         */
+        id: string;
+        /**
+         * Display name of the role
+         */
+        name: string;
+        /**
+         * Description of what the role can do
+         */
+        desc: string;
+        /**
+         * Scopes the role grants in this organization
+         */
+        scopes: Array<string>;
+        /**
+         * Deprecated alias of isAllowed
+         */
+        allowed: boolean;
+        /**
+         * Whether the requesting user can assign this role
+         */
+        isAllowed: boolean;
+        /**
+         * Whether the role is retired and shouldn't be assigned to more members
+         */
+        isRetired: boolean;
+        /**
+         * Whether members with this role can have team-level roles
+         */
+        isTeamRolesAllowed: boolean;
+        /**
+         * ID of the organization role whose members hold at least this team role on every team, or null
+         */
+        isMinimumRoleFor: string | null;
+    }>;
+    /**
+     * Whether members can freely join any team
+     */
+    openMembership: boolean;
+    /**
+     * Whether limited details of issues can be shared with anonymous users
+     */
+    allowSharedIssues: boolean;
+    /**
+     * Whether enhanced privacy controls limit personally identifiable information (PII) and source code in things like notifications
+     */
+    enhancedPrivacy: boolean;
+    /**
+     * Whether server-side data scrubbing is required for all projects
+     */
+    dataScrubber: boolean;
+    /**
+     * Whether the default scrubbers apply to all projects, to keep things like passwords and credit cards from being stored
+     */
+    dataScrubberDefaults: boolean;
+    /**
+     * Additional field names that data scrubbing matches in all projects
+     */
+    sensitiveFields: Array<string>;
+    /**
+     * Field names that data scrubbers ignore in all projects
+     */
+    safeFields: Array<string>;
+    /**
+     * How many native crash reports to store per issue; 0 is disabled and -1 is unlimited
+     */
+    storeCrashReports: number;
+    /**
+     * Role required to download event attachments, such as native crash reports or log files
+     */
+    attachmentsRole: string;
+    /**
+     * Role required to download debug information files, ProGuard mappings and source maps
+     */
+    debugFilesRole: string;
+    /**
+     * Whether members can delete events, through the event:admin scope
+     */
+    eventsMemberAdmin: boolean;
+    /**
+     * Whether members can create, edit and delete alert rules, through the alerts:write scope
+     */
+    alertsMemberWrite: boolean;
+    /**
+     * Whether IP addresses are kept from being stored for new events in all projects
+     */
+    scrubIPAddresses: boolean;
+    /**
+     * Whether Sentry scrapes missing JavaScript source context when possible
+     */
+    scrapeJavaScript: boolean;
+    /**
+     * Whether users can request to join the organization
+     */
+    allowJoinRequests: boolean;
+    /**
+     * Advanced data scrubbing rules of the organization as a JSON string, or null
+     */
+    relayPiiConfig: string | null;
+    /**
+     * Relay base URL used when displaying Client Key DSNs, or null
+     */
+    relayDsnEndpoint: string | null;
+    /**
+     * Local Relays registered for the organization
+     */
+    trustedRelays: Array<{
+        /**
+         * Name of the Relay
+         */
+        name?: string;
+        /**
+         * Description of the Relay
+         */
+        description?: string;
+        /**
+         * Public key of the Relay
+         */
+        publicKey?: string;
+        /**
+         * When the Relay was added
+         */
+        created?: string;
+        /**
+         * When the Relay was added or its name or description last changed
+         */
+        lastModified?: string;
+    }>;
+    /**
+     * Number of pending requests to join teams in the organization
+     */
+    pendingAccessRequests: number;
+    /**
+     * Whether AI features are hidden for the organization
+     */
+    hideAiFeatures: boolean;
+    /**
+     * Whether the organization agreed to let Sentry use its data in aggregate
+     */
+    aggregatedDataConsent: boolean;
+    /**
+     * Whether dynamic sampling keeps less than all events, for the organization or any of its projects
+     */
+    isDynamicallySampled: boolean;
+    /**
+     * Whether the Slack integration posts replies in threads for issue alert notifications
+     */
+    issueAlertsThreadFlag: boolean;
+    /**
+     * Whether the Slack integration posts replies in threads for metric alert notifications
+     */
+    metricAlertsThreadFlag: boolean;
+    /**
+     * Whether the requesting user must sign in with SSO to access the organization
+     */
+    requiresSso: boolean;
+    /**
+     * Default Autofix automation tuning for new projects
+     */
+    defaultAutofixAutomationTuning: string;
+    /**
+     * Default issue scanner automation for new projects; on seat-based Seer plans, new projects always have it on
+     */
+    defaultSeerScannerAutomation: boolean;
+    /**
+     * Whether Seer coding is enabled for the organization
+     */
+    enableSeerCoding: boolean;
+    /**
+     * Coding agent that automated Autofix runs on new projects hand off to, or seer; applies to seat-based Seer plans
+     */
+    defaultCodingAgent: string;
+    /**
+     * Integration ID of the default coding agent, or null
+     */
+    defaultCodingAgentIntegrationId: string | null;
+    /**
+     * ID of the Slack channel Seer announces investigations in, or null
+     */
+    seerInvestigationSlackChannelId: string | null;
+    /**
+     * Step where automated Autofix runs on new projects stop by default
+     */
+    defaultAutomatedRunStoppingPoint: string;
+    /**
+     * Agentic triage cohort the organization keeps after moving to token billing, or null
+     */
+    agenticTriageCohort: 'legacy' | 'seat' | 'free' | null;
+    /**
+     * Whether code review is turned on for GitHub repositories when they're added
+     */
+    autoEnableCodeReview: boolean;
+    /**
+     * Whether automated Autofix runs on new projects open pull requests by default
+     */
+    autoOpenPrs: boolean;
+    /**
+     * Code review triggers that GitHub repositories get when they're added
+     */
+    defaultCodeReviewTriggers: Array<string>;
+    /**
+     * Active teams of the organization
+     */
+    teams: Array<{
+        /**
+         * Team ID
+         */
+        id: string;
+        /**
+         * Team slug, unique within the organization
+         */
+        slug: string;
+        /**
+         * Display name of the team
+         */
+        name: string;
+        /**
+         * When the team was created (ISO 8601)
+         */
+        dateCreated: string | null;
+        /**
+         * Whether the requesting user is a member of the team
+         */
+        isMember: boolean;
+        /**
+         * The requesting user's role in the team
+         */
+        teamRole: string | null;
+        /**
+         * Team flags. idp:provisioned is true when the team is managed by an identity provider through SCIM
+         */
+        flags: {
+            [key: string]: boolean;
+        };
+        /**
+         * Scopes the requesting user has on the team through their team role. Empty if the user has no access
+         */
+        access: Array<string>;
+        /**
+         * Whether the requesting user can access the team, as a member, through open membership or through an organization role with access to all teams
+         */
+        hasAccess: boolean;
+        /**
+         * Whether the requesting user has a pending request to join the team
+         */
+        isPending: boolean;
+        /**
+         * Number of members in the team
+         */
+        memberCount: number;
+        /**
+         * Team avatar
+         */
+        avatar: {
+            /**
+             * Avatar type
+             */
+            avatarType?: 'letter_avatar' | 'upload' | 'gravatar';
+            /**
+             * ID of the uploaded avatar image, or null
+             */
+            avatarUuid?: string | null;
+            /**
+             * URL of the avatar image, or null if none is set
+             */
+            avatarUrl?: string | null;
+        };
+        /**
+         * Teams in external providers, such as Slack or GitHub, that are linked to this team
+         */
+        externalTeams?: Array<{
+            /**
+             * ID of the user or team in the provider
+             */
+            externalId?: string;
+            /**
+             * ID of the Sentry user. Only set for user mappings
+             */
+            userId?: string;
+            /**
+             * ID of the Sentry team. Only set for team mappings
+             */
+            teamId?: string;
+            /**
+             * ID of the external actor mapping
+             */
+            id: string;
+            /**
+             * Provider of the external actor, such as github or slack
+             */
+            provider: string;
+            /**
+             * Name of the user or team in the provider, such as @octocat
+             */
+            externalName: string;
+            /**
+             * ID of the integration the mapping belongs to
+             */
+            integrationId: string;
+        }>;
+        /**
+         * Organization the team belongs to
+         */
+        organization?: {
+            /**
+             * Features enabled for the organization
+             */
+            features?: Array<string>;
+            /**
+             * Server-wide options that the Sentry UI reads
+             */
+            extraOptions?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /**
+             * Scopes the requesting user has in the organization
+             */
+            access?: Array<string>;
+            /**
+             * Onboarding tasks the organization has completed or skipped
+             */
+            onboardingTasks?: Array<{
+                /**
+                 * Onboarding task key, such as create_project
+                 */
+                task: string | null;
+                /**
+                 * Task status: complete or skipped
+                 */
+                status: string;
+                /**
+                 * When the task's completion was marked as seen, or null
+                 */
+                completionSeen: string | null;
+                /**
+                 * When the task was completed or skipped
+                 */
+                dateCompleted: string;
+                /**
+                 * Data recorded for the task. Most tasks record none, so it's often empty
+                 */
+                data: {
+                    /**
+                     * ID of the member whose invite completed the invite_member task
+                     */
+                    invited_member_id?: number;
+                    /**
+                     * Platform of the first event, for the first_event task
+                     */
+                    platform?: string | null;
+                    /**
+                     * Slug of the plugin enabled for the task
+                     */
+                    plugin?: string;
+                    /**
+                     * Integration providers installed for the integrations task
+                     */
+                    providers?: Array<string>;
+                };
+            }>;
+            /**
+             * Organization ID
+             */
+            id: string;
+            /**
+             * Organization slug
+             */
+            slug: string;
+            /**
+             * Organization status
+             */
+            status: {
+                /**
+                 * Status ID: active, pending_deletion, deletion_in_progress or relocation_pending_approval
+                 */
+                id: string;
+                /**
+                 * Status label, such as active or pending deletion
+                 */
+                name: string;
+            };
+            /**
+             * Organization name, or its slug when it has no name
+             */
+            name: string;
+            /**
+             * When the organization was created (ISO 8601)
+             */
+            dateCreated: string;
+            /**
+             * Whether the organization is an early adopter
+             */
+            isEarlyAdopter: boolean;
+            /**
+             * Whether members must use two-factor authentication
+             */
+            require2FA: boolean;
+            /**
+             * Organization avatar
+             */
+            avatar: {
+                /**
+                 * Avatar type
+                 */
+                avatarType?: 'letter_avatar' | 'upload' | 'gravatar';
+                /**
+                 * ID of the uploaded avatar image, or null
+                 */
+                avatarUuid?: string | null;
+                /**
+                 * URL of the avatar image, or null if none is set
+                 */
+                avatarUrl?: string | null;
+            };
+            /**
+             * Organization and region URLs
+             */
+            links: {
+                /**
+                 * Base URL of the organization
+                 */
+                organizationUrl: string;
+                /**
+                 * Base URL of the API for the organization's region
+                 */
+                regionUrl: string;
+            };
+            /**
+             * Whether SSO is configured for the organization
+             */
+            hasAuthProvider: boolean;
+            /**
+             * Whether members can invite other members
+             */
+            allowMemberInvite: boolean;
+            /**
+             * Whether members can create projects
+             */
+            allowMemberProjectCreation: boolean;
+            /**
+             * Whether Sentry superusers can access the organization
+             */
+            allowSuperuserAccess: boolean;
+        };
+        /**
+         * Projects the team has access to
+         */
+        projects?: Array<{
+            /**
+             * Counts of non-transaction events per interval over the requested stats period, as [timestamp, count] pairs. Only included when a stats period is requested
+             */
+            stats?: Array<Array<number>> | {
+                [key: string]: number;
+            };
+            /**
+             * Counts of transactions per interval over the requested stats period, as [timestamp, count] pairs. Only included when transaction stats are requested
+             */
+            transactionStats?: Array<Array<number>>;
+            /**
+             * Crash-free session rates for the current and previous stats period. Only included when session stats are requested
+             */
+            sessionStats?: {
+                /**
+                 * Crash-free rate in the current period, as a percentage. Null when there's no session data
+                 */
+                currentCrashFreeRate: number | null;
+                /**
+                 * Crash-free rate in the previous period, as a percentage. Null when there's no session data
+                 */
+                previousCrashFreeRate: number | null;
+                /**
+                 * Whether the project has release health (session) data
+                 */
+                hasHealthData: boolean;
+            };
+            /**
+             * ID of the project
+             */
+            id: string;
+            /**
+             * Slug of the project
+             */
+            slug: string;
+            /**
+             * Name of the project
+             */
+            name: string;
+            /**
+             * Platform of the project
+             */
+            platform: string | null;
+            /**
+             * When the project was created (ISO 8601)
+             */
+            dateCreated: string;
+            /**
+             * Whether the requesting user bookmarked the project
+             */
+            isBookmarked: boolean;
+            /**
+             * Whether the requesting user is a member of a team with access to the project
+             */
+            isMember: boolean;
+            /**
+             * Features enabled for the project
+             */
+            features: Array<string>;
+            /**
+             * When the project received its first event (ISO 8601)
+             */
+            firstEvent: string | null;
+            /**
+             * Whether the project has sent transactions
+             */
+            firstTransactionEvent: boolean;
+            /**
+             * Scopes the requesting user has on the project through team membership and organization role
+             */
+            access: Array<string>;
+            /**
+             * Whether the requesting user has access to the project
+             */
+            hasAccess: boolean;
+            /**
+             * Whether the project has sent user feedback
+             */
+            hasFeedbacks: boolean;
+            /**
+             * Whether the project has sent feature flags
+             */
+            hasFlags: boolean;
+            /**
+             * Whether the project has sent an event with a minified stack trace
+             */
+            hasMinifiedStackTrace: boolean;
+            /**
+             * Whether the project has cron monitors
+             */
+            hasMonitors: boolean;
+            /**
+             * Whether the project has sent user feedback from the user feedback widget
+             */
+            hasNewFeedbacks: boolean;
+            /**
+             * Whether the project has sent profiles
+             */
+            hasProfiles: boolean;
+            /**
+             * Whether the project has sent replays
+             */
+            hasReplays: boolean;
+            /**
+             * Whether the project has sent sessions
+             */
+            hasSessions: boolean;
+            /**
+             * Whether the project has sent HTTP request spans used by Insights
+             */
+            hasInsightsHttp: boolean;
+            /**
+             * Whether the project has sent database spans used by Insights
+             */
+            hasInsightsDb: boolean;
+            /**
+             * Whether the project has sent asset spans used by Insights
+             */
+            hasInsightsAssets: boolean;
+            /**
+             * Whether the project has sent app start spans used by Insights
+             */
+            hasInsightsAppStart: boolean;
+            /**
+             * Whether the project has sent screen load spans used by Insights
+             */
+            hasInsightsScreenLoad: boolean;
+            /**
+             * Whether the project has sent web vitals spans used by Insights
+             */
+            hasInsightsVitals: boolean;
+            /**
+             * Whether the project has sent cache spans used by Insights
+             */
+            hasInsightsCaches: boolean;
+            /**
+             * Whether the project has sent queue spans used by Insights
+             */
+            hasInsightsQueues: boolean;
+            /**
+             * Whether the project has sent AI agent spans used by Insights
+             */
+            hasInsightsAgentMonitoring: boolean;
+            /**
+             * Whether the project has sent MCP spans used by Insights
+             */
+            hasInsightsMCP: boolean;
+            /**
+             * Whether the project has sent logs. Always true outside sentry.io
+             */
+            hasLogs: boolean;
+            /**
+             * Whether the project has sent trace metrics. Always true outside sentry.io
+             */
+            hasTraceMetrics: boolean;
+            /**
+             * Whether the project has sent spans with an AI conversation ID
+             */
+            hasAiConversations: boolean;
+            /**
+             * Whether this is the Sentry install's own internal project
+             */
+            isInternal: boolean;
+            /**
+             * Whether the project is public
+             */
+            isPublic: boolean;
+            /**
+             * Avatar of the project. Always a letter avatar
+             */
+            avatar: {
+                /**
+                 * Avatar type
+                 */
+                avatarType?: 'letter_avatar' | 'upload' | 'gravatar';
+                /**
+                 * ID of the uploaded avatar image, or null
+                 */
+                avatarUuid?: string | null;
+                /**
+                 * URL of the avatar image, or null if none is set
+                 */
+                avatarUrl?: string | null;
+            };
+            /**
+             * Hex color code for the project, derived from its slug unless set explicitly
+             */
+            color: string;
+            /**
+             * Status of the project: active, deleted, or unknown
+             */
+            status: string;
+        }>;
+    }>;
+    /**
+     * Active projects of the organization
+     */
+    projects: Array<{
+        /**
+         * Latest deploy for each environment, keyed by environment name, with its release version and finish time. Omitted when collapsed
+         */
+        latestDeploys?: {
+            [key: string]: {
+                [key: string]: string;
+            };
+        } | null;
+        /**
+         * Requested project options, keyed by option name. Only included when options are requested
+         */
+        options?: {
+            [key: string]: unknown;
+        };
+        /**
+         * Counts of non-transaction events per interval over the requested stats period, as [timestamp, count] pairs. Only included when a stats period is requested
+         */
+        stats?: Array<Array<number>> | {
+            [key: string]: number;
+        };
+        /**
+         * Counts of transactions per interval over the requested stats period, as [timestamp, count] pairs. Only included when transaction stats are requested
+         */
+        transactionStats?: Array<Array<number>>;
+        /**
+         * Crash-free session rates for the current and previous stats period. Only included when session stats are requested
+         */
+        sessionStats?: {
+            /**
+             * Crash-free rate in the current period, as a percentage. Null when there's no session data
+             */
+            currentCrashFreeRate: number | null;
+            /**
+             * Crash-free rate in the previous period, as a percentage. Null when there's no session data
+             */
+            previousCrashFreeRate: number | null;
+            /**
+             * Whether the project has release health (session) data
+             */
+            hasHealthData: boolean;
+        };
+        /**
+         * ID of the project
+         */
+        id: string;
+        /**
+         * Slug of the project
+         */
+        slug: string;
+        /**
+         * Name of the project
+         */
+        name: string;
+        /**
+         * Platform of the project
+         */
+        platform: string | null;
+        /**
+         * When the project was created (ISO 8601)
+         */
+        dateCreated: string;
+        /**
+         * Whether the requesting user bookmarked the project
+         */
+        isBookmarked: boolean;
+        /**
+         * Whether the requesting user is a member of a team with access to the project
+         */
+        isMember: boolean;
+        /**
+         * Features enabled for the project
+         */
+        features: Array<string>;
+        /**
+         * When the project received its first event (ISO 8601)
+         */
+        firstEvent: string | null;
+        /**
+         * Whether the project has sent transactions
+         */
+        firstTransactionEvent: boolean;
+        /**
+         * Scopes the requesting user has on the project through team membership and organization role
+         */
+        access: Array<string>;
+        /**
+         * Whether the requesting user has access to the project
+         */
+        hasAccess: boolean;
+        /**
+         * Whether the project has sent user feedback
+         */
+        hasFeedbacks: boolean;
+        /**
+         * Whether the project has sent feature flags
+         */
+        hasFlags: boolean;
+        /**
+         * Whether the project has sent an event with a minified stack trace
+         */
+        hasMinifiedStackTrace: boolean;
+        /**
+         * Whether the project has cron monitors
+         */
+        hasMonitors: boolean;
+        /**
+         * Whether the project has sent user feedback from the user feedback widget
+         */
+        hasNewFeedbacks: boolean;
+        /**
+         * Whether the project has sent profiles
+         */
+        hasProfiles: boolean;
+        /**
+         * Whether the project has sent replays
+         */
+        hasReplays: boolean;
+        /**
+         * Whether the project has sent sessions
+         */
+        hasSessions: boolean;
+        /**
+         * Whether the project has sent HTTP request spans used by Insights
+         */
+        hasInsightsHttp: boolean;
+        /**
+         * Whether the project has sent database spans used by Insights
+         */
+        hasInsightsDb: boolean;
+        /**
+         * Whether the project has sent asset spans used by Insights
+         */
+        hasInsightsAssets: boolean;
+        /**
+         * Whether the project has sent app start spans used by Insights
+         */
+        hasInsightsAppStart: boolean;
+        /**
+         * Whether the project has sent screen load spans used by Insights
+         */
+        hasInsightsScreenLoad: boolean;
+        /**
+         * Whether the project has sent web vitals spans used by Insights
+         */
+        hasInsightsVitals: boolean;
+        /**
+         * Whether the project has sent cache spans used by Insights
+         */
+        hasInsightsCaches: boolean;
+        /**
+         * Whether the project has sent queue spans used by Insights
+         */
+        hasInsightsQueues: boolean;
+        /**
+         * Whether the project has sent AI agent spans used by Insights
+         */
+        hasInsightsAgentMonitoring: boolean;
+        /**
+         * Whether the project has sent MCP spans used by Insights
+         */
+        hasInsightsMCP: boolean;
+        /**
+         * Whether the project has sent logs. Always true outside sentry.io
+         */
+        hasLogs: boolean;
+        /**
+         * Whether the project has sent trace metrics. Always true outside sentry.io
+         */
+        hasTraceMetrics: boolean;
+        /**
+         * Whether the project has sent spans with an AI conversation ID
+         */
+        hasAiConversations: boolean;
+        /**
+         * First team with access to the project; use teams instead
+         */
+        team: {
+            /**
+             * ID of the team
+             */
+            id: string;
+            /**
+             * Name of the team
+             */
+            name: string;
+            /**
+             * Slug of the team
+             */
+            slug: string;
+        } | null;
+        /**
+         * Teams with access to the project
+         */
+        teams: Array<{
+            /**
+             * ID of the team
+             */
+            id: string;
+            /**
+             * Name of the team
+             */
+            name: string;
+            /**
+             * Slug of the team
+             */
+            slug: string;
+        }>;
+        /**
+         * Platforms seen in the project's events
+         */
+        platforms: Array<string>;
+        /**
+         * Whether the project has received user reports
+         */
+        hasUserReports: boolean;
+        /**
+         * Environments seen in the project's events
+         */
+        environments: Array<string>;
+        /**
+         * Latest release of the project
+         */
+        latestRelease: {
+            /**
+             * Version of the release
+             */
+            version: string;
+        } | null;
+    }>;
 };
 /**
  * Allows parameters to be defined in snake case, but passed as camel case.
@@ -16449,10 +17600,10 @@ type ReplayEventsMetaResponse = {
             [key: string]: string | null;
         };
         /**
-         * Suggestions for improving the query, under the `query` and `columns` keys
+         * Suggestions for improving the query, under the `query` and `columns` keys, or null if there's none
          */
         tips?: {
-            [key: string]: string;
+            [key: string]: string | null;
         };
         /**
          * Why the query ran on a different dataset than requested, or unchanged
@@ -17005,7 +18156,7 @@ type SavedQueryListResponse = Array<{
     /**
      * Maximum number of rows to return
      */
-    limit?: string;
+    limit?: number;
     /**
      * Aggregate functions plotted on the chart
      */
@@ -20392,7 +21543,7 @@ type UptimeAlertList = Array<{
          * Email address of the user. Only set for users
          */
         email?: string;
-    };
+    } | null;
     recoveryThreshold: number;
     downtimeThreshold: number;
 }>;
@@ -20622,7 +21773,7 @@ type UptimeDetector = {
          * Email address of the user. Only set for users
          */
         email?: string;
-    };
+    } | null;
     recoveryThreshold: number;
     downtimeThreshold: number;
 };
@@ -21513,7 +22664,7 @@ type WorkflowCommandRequest = {
      */
     command: 'cancel' | 'provide_input' | 'steer' | 'retry' | 'recheck';
 };
-type WorkflowGroupHistory = {
+type WorkflowGroupHistoryResponse = Array<{
     group: {
         /**
          * Whether the issue includes unhandled events
@@ -22750,7 +23901,7 @@ type WorkflowGroupHistory = {
     detector?: {
         [key: string]: unknown;
     };
-};
+}>;
 type WorkflowNotebookContext = {
     widgets: Array<{
         [key: string]: unknown;
@@ -23173,7 +24324,7 @@ type CreateAuthLoginData = {
 };
 type CreateAuthLoginResponses = {
     200: AuthSuccess;
-    202: AuthMfaRequired;
+    202: AuthLoginNextStepResponse;
 };
 type CreateAuthLoginVerifyData = {
     body: AuthLoginVerifyRequest;
@@ -23413,16 +24564,34 @@ type CreateInternalSeerMetricBreachResponses = {
 type DeleteOrganizationData = {
     body?: never;
     path: {
+        /**
+         * The ID or slug of the organization the resource belongs to.
+         */
         organization_id_or_slug: string;
     };
     query?: never;
     url: '/organizations/{organization_id_or_slug}/';
 };
-type DeleteOrganizationResponses = {
+type DeleteOrganizationErrors = {
     /**
-     * No response body
+     * Bad Request
      */
-    204: void;
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+};
+type DeleteOrganizationResponses = {
+    202: OrganizationWithProjectsAndTeams;
 };
 type CreateOrganizationAgentHandoffPromptData = {
     body?: AgentHandoffRequest;
@@ -24144,7 +25313,7 @@ type ListOrganizationDetectorTypesErrors = {
     404: unknown;
 };
 type ListOrganizationDetectorTypesResponses = {
-    201: ListDetectorTypes;
+    200: ListDetectorTypes;
 };
 type ListOrganizationDetectorAnomalyDataData = {
     body?: never;
@@ -27025,7 +28194,7 @@ type ReplaceOrganizationScimV2UserErrors = {
     404: unknown;
 };
 type ReplaceOrganizationScimV2UserResponses = {
-    201: OrganizationMemberScim;
+    200: OrganizationMemberScim;
 };
 type ListOrganizationNavLinksData = {
     body?: never;
@@ -28121,7 +29290,7 @@ type ListOrganizationWorkflowGroupHistoryErrors = {
     404: unknown;
 };
 type ListOrganizationWorkflowGroupHistoryResponses = {
-    200: WorkflowGroupHistory;
+    200: WorkflowGroupHistoryResponse;
 };
 type GetOrganizationWorkflowProjectScopeData = {
     body?: never;
@@ -29003,6 +30172,7 @@ type GetProjectReplayVideoErrors = {
 };
 type GetProjectReplayVideoResponses = {
     200: GetReplayVideo;
+    206: GetReplayVideoRange;
 };
 type CreateProjectReplayViewedByData = {
     body?: never;
@@ -29285,7 +30455,7 @@ type CreateProjectUptimeErrors = {
     404: unknown;
 };
 type CreateProjectUptimeResponses = {
-    201: UptimeDetector;
+    200: UptimeDetector;
 };
 type DeleteProjectUptimeData = {
     body?: never;
