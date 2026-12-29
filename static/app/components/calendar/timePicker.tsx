@@ -257,6 +257,6 @@ const OptionCell = styled('li')<{isSelected: boolean}>`
   place-items: center;
   width: 44px;
   height: 32px;
-  font-family: ${p => p.theme.font.family.mono};
   font-size: ${p => p.theme.font.size.md};
+  font-variant-numeric: tabular-nums;
 `;
