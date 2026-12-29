@@ -1,7 +1,7 @@
 [build-system]
 # uv runs its bundled copy of this backend in-process, so editable installs
 # need no build environment. Other build frontends fetch uv_build from the index.
-requires = ["uv_build>=0.13.5,<0.14"]
+requires = ["uv_build>=0.13.5,<0.15"]
 build-backend = "uv_build"
 
 [project]
