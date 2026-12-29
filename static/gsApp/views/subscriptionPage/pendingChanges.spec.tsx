@@ -121,10 +121,21 @@ describe('Subscription > PendingChanges', () => {
         transactions: MetricHistoryFixture({reserved: 100_000}),
       },
       onDemandMaxSpend: 10_000,
+      onDemandBudgets: {
+        enabled: true,
+        budgetMode: OnDemandBudgetMode.SHARED,
+        sharedMaxBudget: 10_000,
+        onDemandSpendUsed: 0,
+      },
       pendingChanges: PendingChangesFixture({
         plan: 'am2_business',
         reserved: {errors: 100_000, transactions: 250_000, attachments: 50},
         onDemandMaxSpend: 5_000,
+        onDemandBudgets: {
+          enabled: true,
+          budgetMode: OnDemandBudgetMode.SHARED,
+          sharedMaxBudget: 5_000,
+        },
         effectiveDate: '2021-02-01',
         onDemandEffectiveDate: '2021-02-01',
         planDetails: PlanFixture({
@@ -153,14 +164,16 @@ describe('Subscription > PendingChanges', () => {
     ).toBeInTheDocument();
     expect(getItemWithText('Reserved attachments change to 50 GB')).toBeInTheDocument();
     expect(
-      getItemWithText('On-Demand spend change from $100 to $50')
+      getItemWithText(
+        'On-Demand budget change from shared on-demand budget of $100 to shared on-demand budget of $50'
+      )
     ).toBeInTheDocument();
 
     expect(screen.getAllByRole('listitem')).toHaveLength(5);
   });
 
   it('renders AM plan and pending shared ondemand changes', async () => {
-    const org = OrganizationFixture({features: ['ondemand-budgets']});
+    const org = OrganizationFixture();
     const sub = SubscriptionFixture({
       organization: org,
       plan: 'am1_business',
@@ -208,7 +221,7 @@ describe('Subscription > PendingChanges', () => {
   });
 
   it('renders AM plan and pending per-category ondemand changes', async () => {
-    const org = OrganizationFixture({features: ['ondemand-budgets']});
+    const org = OrganizationFixture();
     const sub = SubscriptionFixture({
       organization: org,
       plan: 'am1_business',
@@ -296,7 +309,6 @@ describe('Subscription > PendingChanges', () => {
   });
 
   it('renders on-demand to pay-as-you go pending changes for legacy to modern', () => {
-    organization.features.push('ondemand-budgets');
     const sub = SubscriptionFixture({
       organization,
       plan: 'am2_team',

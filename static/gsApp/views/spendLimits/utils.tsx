@@ -138,16 +138,10 @@ export function formatOnDemandBudget(
   })} of ${formatCurrency(budget.sharedMaxBudget ?? 0)}`;
 }
 
-export function hasOnDemandBudgetsFeature(
-  organization: undefined | Organization,
-  subscription: undefined | Subscription
-) {
+export function hasOnDemandBudgetsFeature(subscription: undefined | Subscription) {
   // This function determines if the org can access the PAYG budgets UI.
   // Only orgs on the AM plan can access the PAYG budgets UI.
-  return (
-    subscription?.planDetails?.hasOnDemandModes &&
-    organization?.features.includes('ondemand-budgets')
-  );
+  return subscription?.planDetails?.hasOnDemandModes;
 }
 
 export function exceedsInvoicedBudgetLimit(
