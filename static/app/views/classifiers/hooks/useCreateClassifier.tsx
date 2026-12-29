@@ -9,8 +9,8 @@ import {classifierListApiOptions} from './classifierApiOptions';
 
 type CreateClassifierPayload = Pick<
   TelemetryClassifier,
-  'dataset' | 'filterQuery' | 'name' | 'prebuiltClassifierKey' | 'resultAttribute'
-> & {project: number};
+  'dataset' | 'filterQuery' | 'name' | 'resultAttribute'
+> & {project: number} & ({compileId: string} | {prebuiltClassifierKey: string});
 
 export function useCreateClassifier() {
   const organization = useOrganization();

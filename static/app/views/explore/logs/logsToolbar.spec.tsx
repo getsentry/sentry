@@ -738,7 +738,7 @@ describe('LogsToolbar', () => {
       ],
       match: [
         MockApiClient.matchQuery({
-          attributeType: ['string', 'number', 'boolean'],
+          attributeType: ['string', 'number', 'boolean', 'array'],
           itemType: 'logs',
           substringMatch: 'searched',
         }),

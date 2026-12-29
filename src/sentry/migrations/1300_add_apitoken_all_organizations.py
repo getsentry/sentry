@@ -21,7 +21,7 @@ class Migration(CheckedMigration):
     is_post_deployment = False
 
     dependencies = [
-        ("sentry", "1298_add_apiauthorization_all_organizations"),
+        ("sentry", "1299_add_apiauthorization_all_organizations"),
     ]
 
     operations = [

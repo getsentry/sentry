@@ -101,9 +101,12 @@ type FieldState = {indicator: React.ReactNode};
 export function BaseField<T extends HTMLElement>({
   children,
   disabled,
+  error,
   ref: refProp,
 }: BaseFieldProps<T> & {
   children: (props: FieldChildrenProps<T>, state: FieldState) => React.ReactNode;
+  /** Shown in place of the field's validation errors. */
+  error?: string;
 }) {
   const autoSaveContext = useAutoSaveContext();
   const indicator = useAutoSaveIndicator();
@@ -130,7 +133,7 @@ export function BaseField<T extends HTMLElement>({
         {indicator}
       )}
 
-      <FieldMeta.Status disabled={disabled} />
+      <FieldMeta.Status disabled={disabled} error={error} />
     </Flex>
   );
 }

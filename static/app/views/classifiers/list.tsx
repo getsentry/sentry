@@ -5,7 +5,7 @@ import {parseAsString, useQueryStates} from 'nuqs';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
-import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {LinkButton} from '@sentry/scraps/button';
 import {
   Flex,
   Stack,
@@ -13,7 +13,6 @@ import {
   type Responsive,
 } from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
@@ -23,7 +22,7 @@ import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -54,42 +53,6 @@ const CLASSIFIER_COLUMNS: TableColumnConfig[] = [
   {key: 'attribute', resizable: true, visible: {md: true}, width: 300},
   {key: 'data-type', visible: {sm: true}, width: 130},
 ];
-
-function CreateClassifierMenu() {
-  const organization = useOrganization();
-  const pathname = getNewClassifierPath(organization.slug);
-
-  return (
-    <DropdownMenu
-      position="bottom-end"
-      minMenuWidth={260}
-      items={[
-        {
-          key: 'conversation',
-          label: tct('Classifier on [dataset:conversations]', {dataset: <strong />}),
-          textValue: t('Classifier on conversations'),
-          to: {pathname, query: {dataset: 'conversation'}},
-        },
-        {
-          key: 'trace_spans',
-          label: tct('Classifier on [dataset:spans]', {dataset: <strong />}),
-          textValue: t('Classifier on spans'),
-          to: {pathname, query: {dataset: 'trace_spans'}},
-        },
-      ]}
-      trigger={triggerProps => (
-        <OverlayTrigger.Button
-          showChevron={false}
-          {...triggerProps}
-          variant="primary"
-          icon={<IconAdd />}
-        >
-          {t('Create New Classifier')}
-        </OverlayTrigger.Button>
-      )}
-    />
-  );
-}
 
 function ClassifierRow({
   activityLabelSizer,
@@ -233,7 +196,13 @@ export default function ClassifiersList() {
             </PageFilterBar>
             <Flex flex={1} align="center" gap="md">
               <ClassifierSearch initialQuery={query} onSearch={handleSearch} />
-              <CreateClassifierMenu />
+              <LinkButton
+                variant="primary"
+                icon={<IconAdd />}
+                to={getNewClassifierPath(organization.slug)}
+              >
+                {t('Create Conversation Classifier')}
+              </LinkButton>
             </Flex>
           </Flex>
           <ClassifiersTable />

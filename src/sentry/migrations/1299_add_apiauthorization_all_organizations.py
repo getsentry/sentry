@@ -21,7 +21,7 @@ class Migration(CheckedMigration):
     is_post_deployment = False
 
     dependencies = [
-        ("sentry", "1297_drop_groupopenperiod_resolution_activity"),
+        ("sentry", "1298_add_integrationhealth"),
     ]
 
     operations = [
