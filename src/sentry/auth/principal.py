@@ -88,6 +88,7 @@ def get_allowed_organization_ids(request: HttpRequest | Request) -> list[int] | 
     # circular: models import this module
     from sentry import options
     from sentry.models.apitoken import is_api_token_auth
+    from sentry.seer.agent_token import is_agent_auth
 
     # A service, such as Seer, works for the user in one organization. Its request doesn't say
     # which token started the work, but that token had access to this organization.
@@ -96,7 +97,18 @@ def get_allowed_organization_ids(request: HttpRequest | Request) -> list[int] | 
         return [organization_id]
 
     auth = getattr(request, "auth", None)
-    return auth.organization_ids if is_api_token_auth(auth) else None
+    if is_agent_auth(auth):
+        return [] if auth.organization_id is None else [auth.organization_id]
+    if not is_api_token_auth(auth):
+        return None
+
+    organization_ids = auth.organization_ids
+    # Tokens of integrations and of some applications are for a single organization.
+    if isinstance(auth, AuthenticatedToken) and auth.organization_id is not None:
+        if organization_ids is None or auth.organization_id in organization_ids:
+            return [auth.organization_id]
+        return []
+    return organization_ids
 
 
 def is_organization_allowed(request: HttpRequest | Request, organization_id: int) -> bool:

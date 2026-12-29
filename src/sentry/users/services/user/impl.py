@@ -370,12 +370,14 @@ class DatabaseBackedUserService(UserService):
             return self._filter_has_any_key_validator("user_ids", "organization_id", "emails")
 
         def serialize_api(self, serializer_type: UserSerializeType | None) -> Serializer:
-            serializer: Serializer = UserSerializer()
+            serializer_class: type[UserSerializer] = UserSerializer
             if serializer_type == UserSerializeType.DETAILED:
-                serializer = DetailedUserSerializer()
+                serializer_class = DetailedUserSerializer
             if serializer_type == UserSerializeType.SELF_DETAILED:
-                serializer = DetailedSelfUserSerializer()
-            return serializer
+                serializer_class = DetailedSelfUserSerializer
+            # SSO identities name the user's organizations, and the caller's token may not have
+            # access to all of them. This service doesn't know the token.
+            return serializer_class(include_identities=False)
 
         def serialize_rpc(self, user: User) -> RpcUser:
             return serialize_rpc_user(user)

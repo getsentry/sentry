@@ -691,11 +691,11 @@ def get_client_config_query_counts() -> tuple[int, int]:
 def test_client_config_query_count_monolith() -> None:
     # Adding queries to client_config adds them to every HTML page that is rendered.
     # Be careful adding more queries here.
-    assert get_client_config_query_counts() == (10, 6)
+    assert get_client_config_query_counts() == (9, 6)
 
 
 @control_silo_test(cells=create_test_cells("us", "eu"))
 @django_db_all(transaction=True)
 def test_client_config_query_count_control() -> None:
     # Control mode additionally reads OrganizationMapping to route RPC calls to the cell.
-    assert get_client_config_query_counts() == (12, 6)
+    assert get_client_config_query_counts() == (11, 6)

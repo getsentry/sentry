@@ -23,6 +23,8 @@ from sentry.testutils.silo import (
     control_silo_test,
 )
 from sentry.users.models.user import User
+from sentry.users.services.user.serial import serialize_rpc_user
+from sentry.users.services.user.service import user_service
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 SEER_SECRET = "seer-secret"
@@ -147,6 +149,12 @@ class UserIdentitiesTest(TokenOrganizationsTestCase):
         token = self.create_limited_token(self.granted)
 
         assert self.get_identity_organizations(token) == {self.granted.slug}
+
+    def test_user_service_leaves_out_identities(self) -> None:
+        [user] = user_service.serialize_many(
+            filter={"user_ids": [self.member.id]}, as_user=serialize_rpc_user(self.member)
+        )
+        assert "identities" not in user
 
     def test_unlimited_token_lists_every_identity(self) -> None:
         token = ApiToken.objects.create(user=self.member, scope_list=SCOPES)
@@ -349,3 +357,31 @@ class ViewerContextUserDataTest(ViewerContextUserTestCase):
     def test_lists_every_identity_when_off(self) -> None:
         response = self.request_user("sentry-api-0-user-identity-config")
         assert len(response.data) == 2
+
+
+@control_silo_test
+class TokenOrganizationCreateTest(TokenOrganizationsTestCase):
+    def test_limited_token_cannot_create_an_organization(self) -> None:
+        token = self.create_limited_token(self.granted)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token.update(scope_list=["org:write"])
+
+        response = self.client.post(
+            reverse("sentry-api-0-organizations"),
+            {"name": "new"},
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert response.status_code == 403
+
+
+class TokenOrganizationRedirectTest(TokenOrganizationsTestCase):
+    def test_home_redirects_to_a_granted_organization(self) -> None:
+        # `granted` comes first in the user's organizations.
+        for organization in (self.granted, self.other):
+            token = self.create_limited_token(organization)
+
+            response = self.client.get("/", HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+            assert response.status_code == 302
+            assert organization.slug in response["Location"]

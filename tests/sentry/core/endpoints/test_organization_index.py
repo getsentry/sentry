@@ -147,6 +147,9 @@ class OrganizationsListTest(OrganizationIndexTest):
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(org1.id)
 
+        response = self.client.get(reverse(self.endpoint), {"owner": "1"})
+        assert [item["organization"]["id"] for item in response.data] == [str(org1.id)]
+
     def test_internal_integration_token_returns_installing_organization(self) -> None:
         org = self.create_organization(owner=self.user)
         self.create_organization(owner=self.user)
@@ -194,6 +197,9 @@ class OrganizationsControlListTest(OrganizationIndexTest):
 
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(org1.id)
+
+        response = self.client.get(reverse(self.endpoint), {"owner": "1"})
+        assert [item["organization"]["id"] for item in response.data] == [str(org1.id)]
 
     def test_internal_integration_token_returns_installing_organization(self) -> None:
         org = self.create_organization(cell="us", owner=self.user)
