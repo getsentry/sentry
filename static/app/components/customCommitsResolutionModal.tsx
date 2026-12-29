@@ -69,6 +69,7 @@ export function CustomCommitsResolutionModal({
               <field.SelectAsync
                 value={field.state.value}
                 onChange={field.handleChange}
+                isValueEqual={(a, b) => a?.id === b?.id}
                 queryOptions={debouncedInput => {
                   return queryOptions({
                     ...apiOptions.as<Commit[]>()(

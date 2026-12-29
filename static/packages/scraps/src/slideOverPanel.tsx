@@ -197,6 +197,10 @@ const _SlideOverPanel = styled(motion.div, {
               right: 0;
               bottom: 0;
               left: auto;
+
+              /* Flush with the viewport edge, so clear the iOS notch and home indicator */
+              padding-right: var(--safe-area-right, 0px);
+              padding-bottom: var(--safe-area-bottom, 0px);
             `
           : css`
               position: relative;

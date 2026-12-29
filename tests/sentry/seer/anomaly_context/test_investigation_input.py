@@ -7,7 +7,6 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import meteorjson as orjson
-import pytest
 from urllib3.response import HTTPResponse
 
 from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, Signal, as_minute
@@ -137,9 +136,9 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         release = self._start(Signal.ERRORS_BY_RELEASE, Metric.COUNT_UNIQUE_USER, "v1")[
             "anomalyContext"
         ]
-        issue = self._start(
-            Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(event.group_id), request_id="issue"
-        )["anomalyContext"]
+        issue = self._start(Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(event.group_id))[
+            "anomalyContext"
+        ]
 
         assert release["series"][0]["incident_peak"] == 2
         assert issue["series"][0]["incident_peak"] == 1
@@ -147,7 +146,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         by_field = {part["field"]: part["rows"] for part in release["breakdowns"]}
         assert {row["value"]: row["incident"] for row in by_field["release"]} == {"v1": 3, "v2": 1}
 
-    def test_retry_after_scope_removal_cannot_reuse_issue_or_release_details(self) -> None:
+    def test_account_without_read_scopes_gets_no_issue_or_release_details(self) -> None:
         event = self._error(environment="production")
         self.create_release(project=self.project, environments=[self.production], version="v1")
         first = self._start()["anomalyContext"]
@@ -158,46 +157,32 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
             self.account.update(scope_list=["org:read", "seer:write"])
-        retry = self._start()["anomalyContext"]
+        narrowed = self._start()["anomalyContext"]
 
-        assert retry["series"][0]["incident_peak"] == 1
-        assert {part["name"]: part["error"] for part in retry["lookups"]} == {
+        assert narrowed["series"][0]["incident_peak"] == 1
+        assert {part["name"]: part["error"] for part in narrowed["lookups"]} == {
             "deploys": "PermissionDenied",
             "releases": "PermissionDenied",
             "new_issues": "PermissionDenied",
             "feature_flags": None,
         }
 
-    def test_workflow_retry_reuses_partial_results_only_for_the_same_occurrence(self) -> None:
-        self.send.side_effect = [
-            HTTPResponse(status=502),
-            HTTPResponse(status=200, body=b"{}"),
-            HTTPResponse(status=200, body=b"{}"),
-        ]
+    def test_failed_read_leaves_the_rest_of_the_context_and_a_retry_reads_again(self) -> None:
         with patch(
             "sentry.seer.anomaly_context.snuba_measurements.run_errors", side_effect=TimeoutError
         ) as errors:
-            with pytest.raises(RuntimeError, match="502"):
-                self._start()
+            failed = self._start()["anomalyContext"]
             # The comparison, its rate and every breakdown share the failed read.
             errors.assert_called_once()
 
-        with freeze_time(self.now + timedelta(minutes=1)):
-            retry = self._start()["anomalyContext"]
-            another = self._start(request_id="another")["anomalyContext"]
-
-        first = orjson.loads(self.send.call_args_list[0].kwargs["body"])["input"]["anomalyContext"]
-        assert retry == first
-        assert retry["series"][0]["error"] == "TimeoutError"
-        assert all(not part["ok"] for part in retry["breakdowns"])
-        assert all(part["ok"] for part in retry["lookups"]), retry["lookups"]
-        assert another["series"][0]["ok"]
+        assert failed["series"][0]["error"] == "TimeoutError"
+        assert all(not part["ok"] for part in failed["breakdowns"])
+        assert all(part["ok"] for part in failed["lookups"]), failed["lookups"]
+        assert self._start()["anomalyContext"]["series"][0]["ok"]
 
     def test_history_outside_retention_is_not_reported_as_a_day_of_zero_traffic(self) -> None:
         with patch("sentry.quotas.backend.get_event_retention", return_value=1):
             assert "anomalyContext" not in self._start()
-        # Even an omitted context must stay stable for the same occurrence.
-        assert "anomalyContext" not in self._start()
 
     def test_old_replay_starts_without_unavailable_history(self) -> None:
         self.start -= timedelta(days=8)
@@ -210,7 +195,6 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         dimension: str = "",
         *,
         environment: str = "production",
-        request_id: str = "request",
     ) -> dict[str, Any]:
         key = SeriesKey(self.project.id, environment, signal, metric, dimension)
         evidence = AnomalyEvidence(
@@ -225,7 +209,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             project=self.project,
             service_account_id=self.account.id,
             workflow="anomaly_verification_then_full",
-            request_id=request_id,
+            request_id="request",
             input=AnomalyInput(
                 type="anomaly",
                 detectorId=3,

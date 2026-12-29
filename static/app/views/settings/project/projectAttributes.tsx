@@ -83,13 +83,7 @@ function ProjectAttributesSettings() {
 
   const typeOptions = [
     {value: ALL_OPTION_VALUE, label: t('All')},
-    ...Object.keys(ATTRIBUTE_VALUE_TYPES)
-      .filter(
-        type =>
-          type !== 'array' ||
-          organization.features.includes('trace-item-array-query-support')
-      )
-      .map(type => ({value: type, label: type})),
+    ...Object.keys(ATTRIBUTE_VALUE_TYPES).map(type => ({value: type, label: type})),
   ];
 
   const cursor = attributesQuery.cursor || undefined;

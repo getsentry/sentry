@@ -164,6 +164,13 @@ export function EntityHeader({
     <Grid
       as="header"
       padding="md xl"
+      // Run under the notch when the page around it is inset.
+      style={{
+        marginLeft: 'calc(-1 * var(--page-inset-left, 0px))',
+        marginRight: 'calc(-1 * var(--page-inset-right, 0px))',
+        paddingLeft: `calc(${theme.space.xl} + var(--page-inset-left, 0px))`,
+        paddingRight: `calc(${theme.space.xl} + var(--page-inset-right, 0px))`,
+      }}
       background="primary"
       borderBottomColor="primary"
       flexShrink={0}

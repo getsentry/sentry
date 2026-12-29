@@ -24,12 +24,7 @@ from sentry.api.serializers.models.group_stream import StreamGroupSerializerSnub
 from sentry.flags.models import ActionEnum, FlagAuditLogModel
 from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
-from sentry.models.release import (
-    Release,
-    ReleaseStatus,
-    filter_releases_by_environments,
-    filter_releases_by_projects,
-)
+from sentry.models.release import Release, ReleaseStatus
 from sentry.models.releases.release_project import ReleaseProject
 from sentry.seer.anomaly_context.incident_windows import iso
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope, read_error
@@ -115,7 +110,7 @@ class NearbyChanges:
                 minutesBeforeStart=self._minutes_before(finished),
                 projects=[project.slug],
             )
-            if not environment or name == environment:
+            if name == environment:
                 here.append(nearby)
             else:
                 elsewhere.setdefault(name, nearby)
@@ -134,15 +129,13 @@ class NearbyChanges:
 
     def releases(self) -> tuple[str, NearbyReleases]:
         # A release can be created days before it ships to this environment.
-        project_ids = [self.scope.project.id]
         environment_id = self.scope.environment_object.id
-        queryset = Release.objects.filter(
-            Q(status=ReleaseStatus.OPEN) | Q(status=None),
-            organization_id=self.scope.organization.id,
-        )
         releases = list(
-            filter_releases_by_environments(
-                filter_releases_by_projects(queryset, project_ids), project_ids, [environment_id]
+            Release.objects.filter(
+                Q(status=ReleaseStatus.OPEN) | Q(status=None),
+                organization_id=self.scope.organization.id,
+                releaseprojectenvironment__project_id=self.scope.project.id,
+                releaseprojectenvironment__environment_id=environment_id,
             )
             .values_list(
                 "id", "version", "date_released", "date_added", "total_deploys", named=True

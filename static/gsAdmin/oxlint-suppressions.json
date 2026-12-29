@@ -60,14 +60,7 @@
     "@sentry/scraps/no-dom-coupling": {"count": 3},
     "@sentry/scraps/no-manual-table": {"count": 10},
     "@sentry/scraps/no-raw-values": {"count": 3},
-    "@sentry/scraps/prefer-primitives": {"count": 4}
-  },
-  "views/invoiceComparison.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 2},
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
-    "@sentry/scraps/no-manual-table": {"count": 7},
-    "@sentry/scraps/no-raw-values": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/invoiceDetails.tsx": {"@sentry/scraps/no-manual-table": {"count": 11}},
   "views/layout.tsx": {

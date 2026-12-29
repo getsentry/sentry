@@ -182,7 +182,10 @@ export function TagFacetsDistributionMeter({
                   );
 
               const legend = (
-                <LegendRow
+                <Flex
+                  align="center"
+                  padding="xs 0"
+                  cursor="pointer"
                   onMouseOver={() => setHoveredValue(segment)}
                   onMouseLeave={() => setHoveredValue(null)}
                 >
@@ -200,7 +203,7 @@ export function TagFacetsDistributionMeter({
                     </LegendText>
                   </Tooltip>
                   <LegendPercent>{`${pctLabel}%`}</LegendPercent>
-                </LegendRow>
+                </Flex>
               );
 
               return (
@@ -294,13 +297,6 @@ const LegendContainer = styled('ol')`
   list-style: none;
   padding: 0;
   margin: ${p => p.theme.space.md} 0;
-`;
-
-const LegendRow = styled('div')`
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  padding: ${p => p.theme.space.xs} 0;
 `;
 
 const LegendDot = styled('span')<{color: string; focus: boolean}>`

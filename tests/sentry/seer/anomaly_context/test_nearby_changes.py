@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -62,6 +63,16 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         assert deploys[0]["projects"] == [self.project.slug]
         [near] = releases["near"]
         assert (near["version"], near["minutesBeforeStart"]) == ("v1", 5)
+
+    def test_untagged_events_do_not_claim_other_environments_deploys(self) -> None:
+        release = self.create_release(self.project, version="v1", environments=[self.production])
+        self._deploy(release, self.production, -5)
+        untagged = NearbyChanges(replace(self.changes.scope, environment=""))
+
+        summary, [deploy] = untagged.deploys()
+
+        assert summary.startswith("No deploy recorded. Nearest to other environments: ")
+        assert deploy["environment"] == "production"
 
     def test_flags_are_ranked_by_incident_errors_here(self) -> None:
         self._log("beta", {"environments": "staging, production"})

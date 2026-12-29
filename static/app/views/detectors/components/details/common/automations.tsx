@@ -15,8 +15,6 @@ import {toast} from '@sentry/scraps/toast';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
-import {ActionCell} from 'sentry/components/workflowEngine/gridCell/actionCell';
-import {AutomationTitleCell} from 'sentry/components/workflowEngine/gridCell/automationTitleCell';
 import {DetailSection} from 'sentry/components/workflowEngine/ui/detailSection';
 import {t, tct} from 'sentry/locale';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
@@ -25,6 +23,8 @@ import {getPaginationProps, useGetPaginationCaption} from 'sentry/utils/paginati
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {AutomationBuilderDrawerForm} from 'sentry/views/automations/components/automationBuilderDrawerForm';
+import {ActionCell} from 'sentry/views/automations/components/automationListTable/actionCell';
+import {AutomationTitleCell} from 'sentry/views/automations/components/automationListTable/automationTitleCell';
 import {AutomationSearch} from 'sentry/views/automations/components/automationListTable/search';
 import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {getNoAlertWritePermissionTooltip} from 'sentry/views/automations/hooks/useCanEditAutomation';

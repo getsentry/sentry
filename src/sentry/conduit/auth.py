@@ -2,7 +2,7 @@ import base64
 import binascii
 import time
 import uuid
-from typing import NamedTuple
+from dataclasses import dataclass, field
 
 from django.conf import settings
 
@@ -11,8 +11,9 @@ from sentry.utils import jwt, metrics
 TOKEN_TTL_SEC = 600  # 10 minutes
 
 
-class ConduitCredentials(NamedTuple):
-    token: str
+@dataclass(frozen=True)
+class ConduitCredentials:
+    token: str = field(repr=False)
     channel_id: str
     url: str
 
