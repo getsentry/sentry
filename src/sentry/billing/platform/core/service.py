@@ -7,19 +7,24 @@ import hashlib
 import logging
 import time
 from collections.abc import Callable, Generator
-from typing import Any, TypeVar, overload
+from datetime import timedelta
+from typing import Any, ClassVar, Generic, Literal, TypeVar, overload
 
+from django.core.cache import cache
+from django.db import connections
 from google.protobuf.json_format import MessageToDict
 from google.protobuf.message import Message
 from sentry_sdk import traces
 
 from sentry.utils import metrics
+from sentry.utils.env import in_test_environment
 from sentry.utils.sdk import get_trace_id
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=Message)
 R = TypeVar("R", bound=Message)
+DataServiceT = TypeVar("DataServiceT", bound="DataService")
 
 
 class BillingService:
@@ -53,6 +58,95 @@ class BillingService:
         Services should have no __init__ arguments to maintain uniformity.
         """
         pass
+
+
+def _in_transaction() -> bool:
+    # A service can read from several databases. Don't share uncommitted results.
+    if in_test_environment():
+        from sentry.testutils.hybrid_cloud import simulated_transaction_watermarks  # NOQA:S007
+
+        return bool(simulated_transaction_watermarks.connections_above_watermark())
+    return any(conn.in_atomic_block for conn in connections.all(initialized_only=True))
+
+
+class DataService(BillingService):
+    """Billing service with opt-in caching for individual read-only queries.
+
+    Methods marked @service_method(cacheable=True) expose from_cache(request).
+    Calling the method directly always bypasses the cache.
+    """
+
+    cache_ttl: ClassVar[timedelta] = timedelta(minutes=1)
+
+    def _call_from_cache(self, func: Callable[[Any, T], R], request: T) -> R:
+        if _in_transaction():
+            return func(self, request)
+
+        cls = type(self)
+        scope = (
+            f"{cls.__module__}.{cls.__qualname__}:{func.__module__}.{func.__qualname__}:"
+            f"{request.DESCRIPTOR.full_name}:"
+        )
+        digest = hashlib.sha256(scope.encode())
+        digest.update(request.SerializeToString(deterministic=True))
+        key = f"billing:data:v1:{digest.hexdigest()}"
+
+        try:
+            cached: R | None = cache.get(key)
+        except Exception:
+            logger.exception("billing.data_service.cache_read_failed")
+        else:
+            if isinstance(cached, Message):
+                return cached
+
+        result = func(self, request)
+        # Leave invalid responses for @service_method to report without caching them.
+        if isinstance(result, Message):
+            try:
+                cache.set(key, result, timeout=self.cache_ttl.total_seconds())
+            except Exception:
+                logger.exception("billing.data_service.cache_write_failed")
+        return result
+
+
+class _BoundCacheableMethod(Generic[DataServiceT, T, R]):
+    def __init__(self, service: DataServiceT, method: _CacheableMethod[DataServiceT, T, R]) -> None:
+        self._service = service
+        self._method = method
+
+    def __call__(self, request: T) -> R:
+        return self._method.direct(self._service, request)
+
+    def from_cache(self, request: T) -> R:
+        """Return the cached response, running the query on a miss."""
+        return self._method.cached(self._service, request)
+
+
+class _CacheableMethod(Generic[DataServiceT, T, R]):
+    """Bind both instrumented call paths to the instance that accessed the method."""
+
+    def __init__(
+        self, direct: Callable[[DataServiceT, T], R], cached: Callable[[DataServiceT, T], R]
+    ) -> None:
+        self.direct = direct
+        self.cached = cached
+
+    @overload
+    def __get__(
+        self, instance: None, owner: type[DataServiceT]
+    ) -> Callable[[DataServiceT, T], R]: ...
+
+    @overload
+    def __get__(
+        self, instance: DataServiceT, owner: type[DataServiceT]
+    ) -> _BoundCacheableMethod[DataServiceT, T, R]: ...
+
+    def __get__(
+        self, instance: DataServiceT | None, owner: type[DataServiceT]
+    ) -> Callable[[DataServiceT, T], R] | _BoundCacheableMethod[DataServiceT, T, R]:
+        if instance is None:
+            return self.direct
+        return _BoundCacheableMethod(instance, self)
 
 
 _effective_sample_rate: contextvars.ContextVar[float] = contextvars.ContextVar(
@@ -107,15 +201,25 @@ def service_method(func: Callable[[Any, T], R]) -> Callable[[Any, T], R]: ...
 
 @overload
 def service_method(
-    *, trace_log_sample_rate: float = ...
+    *, trace_log_sample_rate: float = ..., cacheable: Literal[False] = ...
 ) -> Callable[[Callable[[Any, T], R]], Callable[[Any, T], R]]: ...
+
+
+@overload
+def service_method(
+    *, trace_log_sample_rate: float = ..., cacheable: Literal[True]
+) -> Callable[[Callable[[DataServiceT, T], R]], _CacheableMethod[DataServiceT, T, R]]: ...
 
 
 def service_method(
     func: Callable[[Any, T], R] | None = None,
     *,
     trace_log_sample_rate: float = 0.001,
-) -> Callable[[Any, T], R] | Callable[[Callable[[Any, T], R]], Callable[[Any, T], R]]:
+    cacheable: bool = False,
+) -> (
+    Callable[[Any, T], R]
+    | Callable[[Callable[[Any, T], R]], Callable[[Any, T], R] | _CacheableMethod[Any, T, R]]
+):
     """
     Decorator for billing service methods.
 
@@ -128,6 +232,10 @@ def service_method(
     The decorated method should accept a protobuf request and return a protobuf response.
 
     Args:
+        cacheable: Expose method.from_cache(request) on a DataService subclass.
+            Calling the method directly always bypasses the cache.
+            Only mark read-only queries whose request fully determines the result,
+            including tenant and permission scope.
         trace_log_sample_rate: Rate at which to log successful calls, based on
             a hash of the trace ID. Defaults to 0.001 (0.1%). Error logs are
             always emitted. The behavior is such that in a call tree of service methods,
@@ -148,7 +256,7 @@ def service_method(
             pass
     """
 
-    def decorator(func: Callable[[Any, T], R]) -> Callable[[Any, T], R]:
+    def instrument(func: Callable[[Any, T], R], *, use_cache: bool) -> Callable[[Any, T], R]:
         @functools.wraps(func)
         def wrapper(self: BillingService, request: T) -> R:
             service_name = self.__class__.__name__
@@ -196,7 +304,15 @@ def service_method(
                             cur_span.set_attribute("organization_id", organization_id)
                         if contract_id is not None:
                             cur_span.set_attribute("contract_id", contract_id)
-                        result = func(self, request)
+                        if cacheable and not isinstance(self, DataService):
+                            raise TypeError(
+                                f"{service_name}.{method_name}: cacheable=True requires "
+                                "a DataService subclass"
+                            )
+                        if use_cache and isinstance(self, DataService):
+                            result = self._call_from_cache(func, request)
+                        else:
+                            result = func(self, request)
 
                     # Validate output is a protobuf message
                     if not isinstance(result, Message):
@@ -258,6 +374,14 @@ def service_method(
 
         return wrapper
 
+    def decorator(
+        func: Callable[[Any, T], R],
+    ) -> Callable[[Any, T], R] | _CacheableMethod[Any, T, R]:
+        direct = instrument(func, use_cache=False)
+        if cacheable:
+            return _CacheableMethod(direct, instrument(func, use_cache=True))
+        return direct
+
     if func is not None:
-        return decorator(func)
+        return instrument(func, use_cache=False)
     return decorator
