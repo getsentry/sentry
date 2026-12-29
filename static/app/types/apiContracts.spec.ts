@@ -1,26 +1,21 @@
 import {expectTypeOf} from 'expect-type';
 
-import type {Group, Tag} from 'sentry/types/group';
-import type {OrganizationIntegration, Repository} from 'sentry/types/integrations';
+import type {ContractApiUrl, ContractResponse} from 'sentry/utils/api/apiContracts';
+import type {DashboardListItem} from 'sentry/views/dashboards/types';
+import type {Monitor} from 'sentry/views/insights/crons/types';
+
+import type {Detector} from './workflowEngine/detectors';
+import type {Group, Tag} from './group';
+import type {OrganizationIntegration, Repository} from './integrations';
 import type {
   DetailedTeam,
   Member,
   Organization,
   OrganizationSummary,
   Team,
-} from 'sentry/types/organization';
-import type {
-  DetailedProject,
-  Environment,
-  Project,
-  ProjectKey,
-} from 'sentry/types/project';
-import type {Release} from 'sentry/types/release';
-import type {Detector} from 'sentry/types/workflowEngine/detectors';
-import type {DashboardListItem} from 'sentry/views/dashboards/types';
-import type {Monitor} from 'sentry/views/insights/crons/types';
-
-import type {ContractApiUrl, ContractResponse} from './apiContracts';
+} from './organization';
+import type {DetailedProject, Environment, Project, ProjectKey} from './project';
+import type {Release} from './release';
 
 /**
  * The response type `@sentry/api` declares for `GET <route>`.
