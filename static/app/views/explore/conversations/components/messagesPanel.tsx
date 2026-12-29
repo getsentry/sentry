@@ -37,6 +37,7 @@ import {
   extractMessagesFromNodes,
   getConversationSystemPrompt,
   isSubAgentCall,
+  isSubConversationCall,
   type MessageBubble,
   messageContainsNode,
   NOT_REPORTED,
@@ -64,6 +65,7 @@ import {AIContentRenderer} from 'sentry/views/performance/traceDetails/traceDraw
 import {ConversationMissingMessagesAlert} from './conversationMissingMessagesAlert';
 import {MessageToolCalls} from './messageToolCalls';
 import {SubAgentRow, type RenderTranscriptMessages} from './subAgentRow';
+import {SubConversationRow} from './subConversationRow';
 import {ToolTag} from './toolTag';
 import {TranscriptSpanRow} from './transcriptSpanRow';
 
@@ -253,7 +255,9 @@ function TranscriptMessages({
   const List = nested ? NestedMessageList : Stack;
 
   return (
-    <List gap="0" width="100%">
+    // A nested list has no fixed width, so its negative margins widen it on both
+    // sides and the rows' meta column lines up with the rows around it.
+    <List gap="0" width={nested ? undefined : '100%'}>
       {blocks.map(block => {
         if (block.type === 'trace') {
           return (
@@ -342,6 +346,17 @@ function TranscriptMessages({
                   call={message.subAgent}
                   nodeMap={nodeMap}
                   selectedNodeId={selectedNodeId}
+                  renderMessages={renderNestedMessages}
+                />
+              </MessageRow>
+            );
+          }
+
+          if (message.subConversation) {
+            return (
+              <MessageRow key={key} from="assistant" density="line">
+                <SubConversationRow
+                  call={message.subConversation}
                   renderMessages={renderNestedMessages}
                 />
               </MessageRow>
@@ -595,6 +610,7 @@ function EventRunGroup({
 
   let tools = 0;
   let subAgents = 0;
+  let subConversations = 0;
   let thinking = 0;
   let spans = 0;
   let errors = 0;
@@ -603,10 +619,12 @@ function EventRunGroup({
   for (const {message} of items) {
     if (message.role !== 'assistant') {
       const node = nodeMap.get(message.nodeId);
-      errors += node && hasError(node) ? 1 : 0;
+      errors += (node && hasError(node)) || message.subConversation?.hasError ? 1 : 0;
       duration += message.duration ?? 0;
       if (message.subAgent) {
         subAgents++;
+      } else if (message.subConversation) {
+        subConversations++;
       } else {
         spans++;
       }
@@ -618,6 +636,8 @@ function EventRunGroup({
       duration += call.duration ?? 0;
       if (isSubAgentCall(call)) {
         subAgents++;
+      } else if (isSubConversationCall(call)) {
+        subConversations++;
       } else {
         tools++;
         const node = nodeMap.get(call.nodeId);
@@ -629,6 +649,8 @@ function EventRunGroup({
   const label = [
     tools && tn('%s tool call', '%s tool calls', tools),
     subAgents && tn('%s sub-agent', '%s sub-agents', subAgents),
+    subConversations &&
+      tn('%s sub-conversation', '%s sub-conversations', subConversations),
     thinking && tn('%s thinking step', '%s thinking steps', thinking),
     spans && tn('%s other span', '%s other spans', spans),
   ]

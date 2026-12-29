@@ -35,6 +35,7 @@
     "./commit": "./fixtures/commit.ts",
     "./commitAuthor": "./fixtures/commitAuthor.ts",
     "./config": "./fixtures/config.ts",
+    "./conversation": "./fixtures/conversation.ts",
     "./dashboard": "./fixtures/dashboard.ts",
     "./dataScrubbingRelayPiiConfig": "./fixtures/dataScrubbingRelayPiiConfig.ts",
     "./debugFile": "./fixtures/debugFile.ts",
