@@ -41,21 +41,28 @@ describe('normalizeToMessages', () => {
       expect(messages).toEqual([{role: 'user', content: 'First part.\nSecond part.'}]);
     });
 
-    it('redacts file parts with a placeholder', () => {
+    it('renders file, uri, and blob parts as placeholders', () => {
       const input = JSON.stringify([
         {
           role: 'user',
           parts: [
             {type: 'text', text: 'See attached:'},
             {type: 'file', mime_type: 'image/png'},
+            {type: 'file', modality: 'document', file_id: 'file_123'},
+            {type: 'uri', modality: 'image', uri: 'https://example.com/photo.jpg'},
+            {type: 'blob', modality: 'audio'},
           ],
         },
       ]);
 
       const {messages} = normalizeToMessages(input, {defaultRole: 'user'});
 
-      expect(messages?.[0]?.content).toContain('See attached:');
-      expect(messages?.[0]?.content).toContain('[redacted content of type "image/png"]');
+      const content = messages?.[0]?.content;
+      expect(content).toContain('See attached:');
+      expect(content).toContain('[redacted content of type "image/png"]');
+      expect(content).toContain('[document: file_123]');
+      expect(content).toContain('[image: https://example.com/photo.jpg]');
+      expect(content).toContain('[redacted content of type "audio"]');
     });
 
     it('falls back to object parts when no text is present', () => {
@@ -73,32 +80,74 @@ describe('normalizeToMessages', () => {
       });
     });
 
-    it('falls back to tool_calls when no text or object parts exist', () => {
+    it('falls back to tool calls, then reasoning, then other parts when no text or object parts exist', () => {
+      const toolCall = {type: 'tool_call', name: 'lookup', arguments: {q: 'foo'}};
+      const serverToolCall = {
+        type: 'server_tool_call',
+        name: 'web_search',
+        server_tool_call: {type: 'search', query: 'foo'},
+      };
+      const otherParts = [
+        {type: 'compaction', id: 'compact_1'},
+        {type: 'openai.mcp_list_tools', server_label: 'test-server'},
+      ];
       const input = JSON.stringify([
         {
           role: 'assistant',
-          parts: [{type: 'tool_call', name: 'lookup', arguments: {q: 'foo'}}],
+          parts: [{type: 'reasoning', content: 'Hmm.'}, toolCall, serverToolCall],
         },
+        {role: 'assistant', parts: [{type: 'reasoning', content: 'Thinking it over.'}]},
+        {role: 'assistant', parts: otherParts},
       ]);
 
       const {messages} = normalizeToMessages(input, {defaultRole: 'assistant'});
 
-      expect(messages?.[0]?.content).toEqual([
-        {type: 'tool_call', name: 'lookup', arguments: {q: 'foo'}},
+      expect(messages).toEqual([
+        {role: 'assistant', content: [toolCall, serverToolCall]},
+        {role: 'assistant', content: 'Thinking it over.'},
+        {role: 'assistant', content: otherParts},
       ]);
     });
 
-    it('reads the response field of tool_call_response parts', () => {
+    it('reads the response of tool_call_response and server_tool_call_response parts', () => {
       const input = JSON.stringify([
         {
           role: 'tool',
           parts: [{type: 'tool_call_response', id: 'tc1', response: 'rainy, 57°F'}],
         },
+        {
+          role: 'tool',
+          parts: [{type: 'tool_call_response', id: 'tc2', response: {temp: '57°F'}}],
+        },
+        {role: 'tool', parts: [{type: 'tool_call_response', id: 'tc3', response: null}]},
+        {
+          role: 'tool',
+          parts: [
+            {
+              type: 'server_tool_call_response',
+              id: 'tc4',
+              server_tool_call_response: {type: 'apply_patch', output: 'patched'},
+            },
+          ],
+        },
+        {
+          role: 'tool',
+          parts: [
+            {type: 'tool_call_response', id: 'tc5', response: 'sunny'},
+            {type: 'tool_call_response', id: 'tc6', response: {temp: '72°F'}},
+          ],
+        },
       ]);
 
       const {messages} = normalizeToMessages(input, {defaultRole: 'user'});
 
-      expect(messages).toEqual([{role: 'tool', content: 'rainy, 57°F'}]);
+      expect(messages).toEqual([
+        {role: 'tool', content: 'rainy, 57°F'},
+        {role: 'tool', content: {temp: '57°F'}},
+        {role: 'tool', content: EMPTY_TEXT_CONTENT},
+        {role: 'tool', content: {type: 'apply_patch', output: 'patched'}},
+        {role: 'tool', content: ['sunny', {temp: '72°F'}]},
+      ]);
     });
 
     it('falls back to the result field of tool_call_response parts', () => {
@@ -375,15 +424,34 @@ describe('normalizeToMessages', () => {
 
 describe('extractAssistantOutput', () => {
   describe('parts-format array', () => {
-    it('splits text, tool_calls, and object parts', () => {
+    it('splits text, tool calls, tool results, object, and other parts', () => {
+      const toolCall = {type: 'tool_call', name: 'search', arguments: {q: 'x'}};
+      const serverToolCall = {
+        type: 'server_tool_call',
+        name: 'web_search',
+        server_tool_call: {type: 'search', query: 'x'},
+      };
+      const toolResponse = {type: 'tool_call_response', id: 'tc1', response: {k: 'v'}};
+      const serverToolResponse = {
+        type: 'server_tool_call_response',
+        id: 'tc2',
+        server_tool_call_response: {type: 'tool_search'},
+      };
+      const program = {type: 'openai.program', code: 'return 42'};
+      const compaction = {type: 'compaction', id: 'compact_1'};
       const input = JSON.stringify([
         {role: 'user', parts: [{type: 'text', text: 'q'}]},
         {
           role: 'assistant',
           parts: [
             {type: 'text', content: 'Here is the result.'},
-            {type: 'tool_call', name: 'search', arguments: {q: 'x'}},
+            toolCall,
+            serverToolCall,
+            toolResponse,
+            serverToolResponse,
             {type: 'object', data: {k: 'v'}},
+            program,
+            compaction,
           ],
         },
       ]);
@@ -391,13 +459,13 @@ describe('extractAssistantOutput', () => {
       const result = extractAssistantOutput(input, {defaultRole: 'assistant'});
 
       expect(result.responseText).toBe('Here is the result.');
-      expect(JSON.parse(result.toolCalls!)).toEqual([
-        {type: 'tool_call', name: 'search', arguments: {q: 'x'}},
-      ]);
+      expect(JSON.parse(result.toolCalls!)).toEqual([toolCall, serverToolCall]);
+      expect(JSON.parse(result.toolResults!)).toEqual([toolResponse, serverToolResponse]);
       expect(JSON.parse(result.responseObject!)).toEqual({
         type: 'object',
         data: {k: 'v'},
       });
+      expect(JSON.parse(result.otherParts!)).toEqual([program, compaction]);
     });
 
     it('returns the placeholder when the only text part has no usable text', () => {
@@ -644,6 +712,8 @@ describe('extractAssistantOutput', () => {
       expect(result.responseText).toBeNull();
       expect(result.responseObject).toBeNull();
       expect(result.toolCalls).toBeNull();
+      expect(result.toolResults).toBeNull();
+      expect(result.otherParts).toBeNull();
     });
 
     it('does not throw on malformed JSON', () => {

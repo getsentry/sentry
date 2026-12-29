@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from threading import Barrier
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from django.db import IntegrityError, close_old_connections, router, transaction
@@ -103,6 +103,51 @@ class ProjectLinkScopingTest(TestCase):
             )
 
         assert not NotebookProject.objects.filter(project_id=foreign_project.id).exists()
+
+
+class WorkflowNotebookEvidenceScopeTest(TestCase):
+    def open(
+        self, run_id: UUID, project_ids: list[int], destination: Notebook | None = None
+    ) -> Notebook:
+        return open_workflow_notebook(
+            self.organization,
+            run_id,
+            destination=destination,
+            creator=user_creator(self.user.id),
+            title="breached_metrics",
+            project_ids=project_ids,
+        )
+
+    def test_writer_reopen_widens_the_launch_scope_to_its_evidence(self) -> None:
+        related = self.create_project(organization=self.organization)
+        run_id = uuid4()
+        launched = self.open(run_id, [self.project.id])
+
+        notebook = self.open(run_id, [self.project.id, related.id])
+
+        assert notebook.id == launched.id
+        assert notebook.version == launched.version + 1
+        assert set(notebook.projects.values_list("id", flat=True)) == {self.project.id, related.id}
+        assert set(notebook.workflow_evidence_project_ids() or []) == {
+            self.project.id,
+            related.id,
+        }
+
+    def test_first_open_into_a_destination_keeps_its_projects(self) -> None:
+        related = self.create_project(organization=self.organization)
+        destination = create_manual_notebook(
+            organization=self.organization,
+            creator=user_creator(self.user.id),
+            title="Chosen",
+            project_ids=[self.project.id],
+            filters={},
+        )
+
+        with pytest.raises(NotebookValidationError) as excinfo:
+            self.open(uuid4(), [self.project.id, related.id], destination=destination)
+
+        assert "projectIds" in excinfo.value.errors
+        assert list(destination.projects.values_list("id", flat=True)) == [self.project.id]
 
 
 def test_default_title_names_the_notebook_type() -> None:

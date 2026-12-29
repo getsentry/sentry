@@ -216,6 +216,7 @@ export function BuildDetailsMetricCards(props: BuildDetailsMetricCardsProps) {
               <Heading as="h3">
                 {card.componentBreakdown ? (
                   <Tooltip
+                    aria-label={t('App size breakdown')}
                     title={
                       <ComponentBreakdownTooltip
                         appValue={card.componentBreakdown.appValue}

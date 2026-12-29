@@ -28,6 +28,20 @@ def test_endpoints() -> None:
 
 
 @responses.activate
+def test_an_organization_listed_twice_is_one_organization() -> None:
+    # Supabase grants a single organization, so a repeated listing mustn't look like two.
+    organization = SUPABASE_SPEC.organization()
+    responses.add(
+        responses.GET,
+        SUPABASE.organizations_url,
+        json=SUPABASE_SPEC.organizations_body(organization, organization),
+    )
+    assert SUPABASE.fetch_organizations("token") == [
+        {"external_id": SUPABASE_SPEC.external_id, "name": "Example"}
+    ]
+
+
+@responses.activate
 @pytest.mark.parametrize("status", [200, 201])
 def test_accepts_both_documented_token_statuses(status: int) -> None:
     responses.add(

@@ -1,4 +1,4 @@
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Container, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';

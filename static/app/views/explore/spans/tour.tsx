@@ -1,9 +1,8 @@
-import {createContext, Fragment, useContext, useEffect, useRef} from 'react';
+import {createContext, useContext, useEffect, useRef} from 'react';
 
 import exploreSpansTourSvg from 'sentry-images/spot/explore-spans-tour.svg';
 
 import {useModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
 
 import {StartTourModal, startTourModalCss} from 'sentry/components/tours/startTour';
 import type {TourContextType} from 'sentry/components/tours/tourContext';
@@ -65,19 +64,13 @@ export function useExploreSpansTourModal() {
       openModal(
         props => (
           <StartTourModal
-            header={
-              <Fragment>
-                <Text as="div" size="sm" bold>
-                  How to Query
-                </Text>
-                {t('Debug Like a Pro')}
-              </Fragment>
-            }
+            eyebrow={t('How to Query')}
+            title={t('Debug Like a Pro')}
             description={t(
               'Aggregate and visualize metrics with your span data in this new query builder. You’ll be able to drill into the exact problems causing your infra bills to spike and your users to grimace.'
             )}
             img={{src: exploreSpansTourSvg, alt: t('Explore Spans Tour')}}
-            closeModal={props.closeModal}
+            {...props}
             onDismissTour={() => {
               mutateAssistant({guide: EXPLORE_SPANS_TOUR_GUIDE_KEY, status: 'dismissed'});
               endTour();

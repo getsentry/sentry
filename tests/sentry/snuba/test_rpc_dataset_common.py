@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from google.protobuf.timestamp_pb2 import Timestamp
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 from sentry_protos.snuba.v1.downsampled_storage_pb2 import DownsampledStorageConfig
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import (
     DataPoint,
@@ -442,7 +442,7 @@ def test_table_orderby_rejects_hidden_api_attribute() -> None:
     snuba_params = SnubaParams(start=start, end=end, organization=organization, projects=[project])
     config = SearchResolverConfig(api_attribute_visibility_item_type=SupportedTraceItemType.SPANS)
     resolver = Spans.get_resolver(snuba_params, config)
-    hidden_attribute = f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
+    hidden_attribute = f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
 
     table_query = TableQuery(
         "",
@@ -772,7 +772,7 @@ def test_timeseries_groupby_rejects_hidden_api_attribute() -> None:
     )
     config = SearchResolverConfig(api_attribute_visibility_item_type=SupportedTraceItemType.SPANS)
     resolver = Spans.get_resolver(snuba_params, config)
-    hidden_attribute = f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
+    hidden_attribute = f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
 
     with pytest.raises(InvalidSearchQuery, match="Could not parse"):
         RPCBase.get_timeseries_query(

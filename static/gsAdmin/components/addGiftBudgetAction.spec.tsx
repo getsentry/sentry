@@ -69,4 +69,34 @@ describe('addGiftBudgetAction', () => {
       })
     );
   });
+
+  it('rejects a ticket URL that is not http or https', async () => {
+    const organization = OrganizationFixture();
+    const subscription = SubscriptionFixture({
+      organization,
+      reservedBudgets: [SeerReservedBudgetFixture({id: '1', reservedBudget: 10_000})],
+    });
+    const submitMock = MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/`,
+      method: 'PUT',
+    });
+
+    renderGlobalModal();
+    act(() => {
+      addGiftBudgetAction({organization, subscription, onSuccess: jest.fn()});
+    });
+
+    const giftAmount = screen.getByRole('spinbutton', {name: 'Gift Amount ($)'});
+    await userEvent.clear(giftAmount);
+    await userEvent.type(giftAmount, '10');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Notes'}), 'Test gift');
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Ticket URL'}),
+      'ttp://example.com'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+
+    expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+    expect(submitMock).not.toHaveBeenCalled();
+  });
 });

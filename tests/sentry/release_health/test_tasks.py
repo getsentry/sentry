@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import time
 from datetime import timedelta
 from unittest import mock
 
@@ -26,11 +25,13 @@ from sentry.release_health.tasks import (
 )
 from sentry.testutils.abstract import Abstract
 from sentry.testutils.cases import BaseMetricsTestCase, TestCase
-from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.datetime import before_now, freeze_time
+from tests.sentry.release_health.release_monitor import MOCK_DATETIME
 
 pytestmark = pytest.mark.sentry_metrics
 
 
+@freeze_time(MOCK_DATETIME)
 class BaseTestReleaseMonitor(TestCase, BaseMetricsTestCase):
     __test__ = Abstract(__module__, __qualname__)
 
@@ -306,7 +307,6 @@ class BaseTestReleaseMonitor(TestCase, BaseMetricsTestCase):
 
         # Make sure re-adopting works
         self.bulk_store_sessions([self.build_session(project_id=self.project1) for _ in range(50)])
-        time.sleep(1)
         process_projects_with_sessions(test_data[0]["org_id"][0], test_data[0]["project_id"])
         assert ReleaseProjectEnvironment.objects.filter(
             project_id=self.project1.id,

@@ -12,6 +12,7 @@ import {
   type BasePlatformOptions,
   type ContentBlock,
   type DocsParams,
+  type NextStep,
   type OnboardingConfig,
   type OnboardingStep,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -416,7 +417,7 @@ export const packageManagerOnboarding: OnboardingConfig<PlatformOptions> = {
   ],
   verify: (params: Params) => getVerifyConfig(params),
   nextSteps: (params: Params) => {
-    const steps = [];
+    const steps: NextStep[] = [];
 
     if (params.isMetricsSelected) {
       steps.push({

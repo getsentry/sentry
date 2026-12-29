@@ -9,7 +9,6 @@ import {Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import type {SelectHandle, StylesConfig} from '@sentry/scraps/select';
 import {Select} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -73,13 +72,8 @@ function autoFocusSelect(select: SelectHandle | null) {
 }
 
 const selectStyles: StylesConfig = {
-  menu: provided => ({
-    ...provided,
-    position: 'initial',
-    boxShadow: 'none',
-    marginBottom: 0,
-  }),
-  option: (provided, state: any) => ({
+  menu: provided => ({...provided, boxShadow: 'none', marginBottom: 0}),
+  option: (provided, state) => ({
     ...provided,
     opacity: state.isDisabled ? 0.6 : 1,
     cursor: state.isDisabled ? 'not-allowed' : 'pointer',
@@ -278,9 +272,7 @@ function ContextPickerContent({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h5">{getHeaderText()}</Heading>
-      </Header>
+      <Header title={getHeaderText()} />
       <Body>
         <Stack gap="md">
           {needOrg && (
@@ -293,7 +285,7 @@ function ContextPickerContent({
               onChange={handleSelectOrganization}
               dropdownIndicator={null}
               styles={selectStyles}
-              isOpen
+              mode="inline"
             />
           )}
 
@@ -404,7 +396,7 @@ function ProjectSelector({
       onChange={onSelectProject}
       dropdownIndicator={null}
       styles={selectStyles}
-      isOpen
+      mode="inline"
     />
   );
 }
@@ -450,7 +442,7 @@ function TeamSelector({
       onChange={onSelectTeam}
       dropdownIndicator={null}
       styles={selectStyles}
-      isOpen
+      mode="inline"
     />
   );
 }

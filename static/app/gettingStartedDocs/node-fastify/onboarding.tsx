@@ -2,6 +2,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 
 import type {
   DocsParams,
+  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -157,7 +158,7 @@ fastify.get("/debug-sentry", function mainHandler(req, res) {${
     },
   ],
   nextSteps: (params: DocsParams) => {
-    const steps = [];
+    const steps: NextStep[] = [];
 
     if (params.isLogsSelected) {
       steps.push({

@@ -40,7 +40,6 @@ describe('DiffModal', () => {
         Footer={styledWrapper()}
         Body={styledWrapper()}
         Header={c => <span>{c.children}</span>}
-        CloseButton={({children}) => <div>{children}</div>}
         closeModal={() => {}}
       />
     );

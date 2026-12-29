@@ -19,6 +19,7 @@ from sentry import features, options, quotas
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.bases.organization_events import (
     LEGACY_DATASETS_BROWNOUT_KEY,
     LEGACY_DATASETS_DEPRECATION_DATE,
@@ -190,6 +191,7 @@ def null_zero(value: float) -> float | None:
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
@@ -255,6 +257,9 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             VisibilityParams.Y_AXIS,
             VisibilityParams.TRANSFORMATIONS,
             VisibilityParams.EXPLORE_QUERY,
+            VisibilityParams.SPAN_QUERY,
+            VisibilityParams.LOG_QUERY,
+            VisibilityParams.METRIC_QUERY,
             VisibilityParams.DISABLE_AGGREGATE_EXTRAPOLATION,
             VisibilityParams.PREVENT_METRIC_AGGREGATES,
             VisibilityParams.EXCLUDE_OTHER,
@@ -310,15 +315,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 )
             if top_events > 0 and comparison_delta is not None:
                 raise ParseError(detail="comparisonDelta is not supported with topEvents")
-
-            if transformations and not features.has(
-                "organizations:explore-interpolation-and-smoothing",
-                organization,
-                actor=request.user,
-            ):
-                raise ParseError(
-                    detail="Timeseries transformations are not enabled for this organization"
-                )
 
             if transformations and dataset not in RPC_DATASETS:
                 raise ParseError(
@@ -685,24 +681,16 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         sentry_sdk.set_tag("query.query_source", query_source.value)
         sentry_sdk.set_attribute("query.query_source", query_source.value)
 
-        # We are going to start ratcheting usage of this endpoint for legacy
-        # datasets. For now, log all external usage but still permit the
-        # request. Logging allowlisted (unblocked) orgs too lets us see who
-        # still relies on these datasets before shrinking the allowlist.
+        # Log external callers unaffected by the brownout (orgs without the
+        # organizations:legacy-datasets-api-brownout flag).
         is_external_api_request = request.auth and referrer == Referrer.API_AUTH_TOKEN_EVENTS
         is_legacy_dataset = dataset in {transactions, discover}
-        is_blocked = features.has(
-            "organizations:events-endpoint-transactions-discover-blocked",
-            organization,
-            actor=request.user,
-        )
         if is_external_api_request and is_legacy_dataset:
             sdk_logger.warning(
                 "events endpoint called with legacy dataset",
                 attributes={
                     "org_id": organization.id,
                     "org_slug": organization.slug,
-                    "is_blocked": is_blocked,
                     "effective_dataset": DATASET_LABELS.get(dataset, ""),
                     "requested_dataset": request.GET.get("dataset", ""),
                     "endpoint_name": "organization-events-timeseries",

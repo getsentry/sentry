@@ -259,7 +259,7 @@ class OrganizationAuthTokensEndpoint(ControlSiloOrganizationEndpoint):
             if missing_scopes:
                 raise InsufficientScope(missing_scopes)
 
-        token = OrgAuthToken.objects.create(
+        token = OrgAuthToken(
             name=name,
             organization_id=organization.id,
             scope_list=sorted(set(scopes)),
@@ -272,6 +272,8 @@ class OrganizationAuthTokensEndpoint(ControlSiloOrganizationEndpoint):
             token.full_clean()
         except ValidationError as e:
             return Response({"detail": list(e.messages)}, status=400)
+
+        token.save()
 
         self.create_audit_entry(
             request,

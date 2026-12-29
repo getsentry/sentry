@@ -2,10 +2,12 @@ import {useState} from 'react';
 
 import {t} from 'sentry/locale';
 import {
+  ExtractionAttachedFiles,
   ExtractionResults,
   ExtractionSource,
 } from 'sentry/views/insights/pages/agents/components/extractionContent';
 import {
+  getAttachedFilesLabel,
   getExtractionRows,
   type Extraction,
 } from 'sentry/views/insights/pages/agents/utils/extraction';
@@ -18,16 +20,10 @@ import {
 } from './evaluationSpanTab';
 import {EmptySpanTab} from './spanTabContent';
 
-/**
- * The source text with each found value highlighted, followed by each field
- * with its extracted value. Hovering a value or a field emphasizes its
- * counterpart. When a recorded message isn't in the extraction format, both
- * messages are shown as recorded instead.
- */
 export function ExtractionTab({extraction}: {extraction: Extraction}) {
   const [showRaw, setShowRaw] = useState(false);
   const [hoveredKeys, setHoveredKeys] = useState<string[] | null>(null);
-  const {input, answers, rawInput, rawOutput} = extraction;
+  const {input, answers, source, rawInput, rawOutput} = extraction;
 
   if (!rawInput && !rawOutput) {
     return <EmptySpanTab message={t('No extraction for this span')} />;
@@ -47,17 +43,24 @@ export function ExtractionTab({extraction}: {extraction: Extraction}) {
   }
 
   const sections: SectionProps[] = [];
-  if (input) {
+  if (source) {
     sections.push({
       title: t('Source'),
       children: (
         <ExtractionSource
-          source={input.source}
+          source={source}
           answers={answers}
           activeKeys={hoveredKeys}
           onHoverKeys={setHoveredKeys}
         />
       ),
+    });
+  }
+  const attachedFiles = getAttachedFilesLabel(input);
+  if (attachedFiles) {
+    sections.push({
+      title: t('Attached Files'),
+      children: <ExtractionAttachedFiles label={attachedFiles} />,
     });
   }
   const rows = getExtractionRows(input?.fields, answers);
@@ -67,11 +70,16 @@ export function ExtractionTab({extraction}: {extraction: Extraction}) {
       children: (
         <ExtractionResults
           rows={rows}
+          source={source}
           activeKeys={hoveredKeys}
           onHoverKeys={setHoveredKeys}
         />
       ),
     });
+  }
+
+  if (sections.length === 0) {
+    return <Sections sections={getRawSections(rawInput, rawOutput, false)} />;
   }
 
   return <Sections sections={sections} toggle={toggle} />;

@@ -1,7 +1,6 @@
 import styled from '@emotion/styled';
 import {IconCalendar} from '@sentry/icons/calendar';
 import {IconDelete} from '@sentry/icons/delete';
-import invariant from 'invariant';
 
 import {ProjectAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import {DateTime} from '@sentry/scraps/dateTime';
@@ -54,10 +53,11 @@ export function ReplayBadge({replay}: Props) {
     );
   }
 
-  invariant(
-    replay.started_at,
-    'For TypeScript: replay.started_at is implied because replay.is_archived is false'
-  );
+  if (!replay.started_at) {
+    throw new Error(
+      'For TypeScript: replay.started_at is implied because replay.is_archived is false'
+    );
+  }
 
   return (
     <Wrapper columns="24px minmax(0, 1fr)" gap="md" align="center" justify="center">

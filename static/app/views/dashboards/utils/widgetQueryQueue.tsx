@@ -1,5 +1,6 @@
 import type {RefObject} from 'react';
 import {createContext, useContext, useMemo, useRef} from 'react';
+import {useLocation} from 'react-router';
 import {metrics} from '@sentry/react';
 import {
   asyncQueuerOptions,
@@ -7,7 +8,6 @@ import {
   type ReactAsyncQueuer,
 } from '@tanstack/react-pacer';
 
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 type FetchDataFn = () => Promise<void>;

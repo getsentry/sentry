@@ -42,6 +42,7 @@ from sentry.api.utils import (
 )
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
+    RESPONSE_CONFLICT,
     RESPONSE_FORBIDDEN,
     RESPONSE_NO_CONTENT,
     RESPONSE_NOT_FOUND,
@@ -427,6 +428,7 @@ class OrganizationGroupIndexEndpoint(OrganizationEndpoint):
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
+            409: RESPONSE_CONFLICT,
         },
         examples=IssueExamples.ORGANIZATION_GROUP_INDEX_PUT,
     )

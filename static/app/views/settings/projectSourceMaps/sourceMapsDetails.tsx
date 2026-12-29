@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
 import {IconDownload} from '@sentry/icons/download';
@@ -25,7 +26,6 @@ import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {isUUID} from 'sentry/utils/string/isUUID';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -80,6 +80,7 @@ function ArtifactsTableRow({
       </AlignedRightColumn>
       <Table.RowCell justify="end">
         <Tooltip
+          aria-label={t('Source map permissions')}
           title={tct(
             'Artifacts can only be downloaded by users with organization [downloadRole] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
             {

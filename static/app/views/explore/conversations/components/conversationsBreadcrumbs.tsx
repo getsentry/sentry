@@ -2,24 +2,32 @@ import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {isUUID} from 'sentry/utils/string/isUUID';
+import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {
-  EXPLORE_AGENTS_SUB_PATH,
-  CONVERSATIONS_SIDEBAR_LABEL,
-} from 'sentry/views/explore/conversations/settings';
+import {CONVERSATIONS_SIDEBAR_LABEL} from 'sentry/views/explore/conversations/settings';
 import {getConversationDisplayId} from 'sentry/views/explore/conversations/utils/conversationDisplayId';
+import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 const COPY_ID_LABEL = t('Copy conversation ID');
 
 interface ConversationsBreadcrumbsProps {
   conversationId: string;
+  /**
+   * Conversations above this one in its `gen_ai.conversation.tree`, from the root
+   * down to its parent. Each one becomes a crumb.
+   */
+  ancestorIds?: string[];
+  /** The conversation's project, where its ancestors are looked up. */
+  projectId?: number;
 }
 
 export function ConversationsBreadcrumbs({
   conversationId,
+  ancestorIds = [],
+  projectId,
 }: ConversationsBreadcrumbsProps) {
   const organization = useOrganization();
   const location = useLocation();
@@ -61,6 +69,16 @@ export function ConversationsBreadcrumbs({
           label: CONVERSATIONS_SIDEBAR_LABEL,
           to: {pathname: conversationsBaseUrl, query},
         },
+        // No time range: the detail view searches back far enough to find them.
+        ...ancestorIds.map(ancestorId => ({
+          type: 'link' as const,
+          label: t('Conversation %s', getConversationDisplayId(ancestorId)),
+          to: getConversationDetailUrl(organization.slug, {
+            conversationId: ancestorId,
+            projects: projectId === undefined ? undefined : [projectId],
+            referrer: 'conversation-tree-ancestor',
+          }),
+        })),
       ]}
     />
   );

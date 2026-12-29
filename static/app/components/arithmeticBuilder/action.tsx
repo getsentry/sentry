@@ -13,6 +13,7 @@ export type FocusOverride = {itemKey: Key};
 type ArithmeticBuilderDeleteAction = {
   token: Token;
   type: 'DELETE_TOKEN';
+  commit?: boolean;
   focusOverride?: FocusOverride;
 };
 
@@ -20,6 +21,7 @@ type ArithmeticBuilderReplaceAction = {
   text: string;
   token: Token;
   type: 'REPLACE_TOKEN';
+  commit?: boolean;
   focusOverride?: FocusOverride;
 };
 

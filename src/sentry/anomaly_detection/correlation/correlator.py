@@ -17,6 +17,7 @@ from sentry.anomaly_detection.contracts import (
     EpisodeKey,
     Metric,
     Minute,
+    Promotion,
     SeriesKey,
     Service,
     Signal,
@@ -46,7 +47,9 @@ AnomalyActionKind = Literal["open", "join", "localize", "urgency", "update", "re
 
 
 class FootprintSource(Protocol):
-    def footprint(self, episode: Episode, observation_end: Minute, /) -> FootprintResult: ...
+    def footprint(
+        self, episode: Episode, detected_at: Minute, observation_end: Minute, /
+    ) -> FootprintResult: ...
 
 
 @dataclass
@@ -82,6 +85,10 @@ class CorrelatorConfig:
 class MemberState:
     episode: Episode
     ratio: float
+    # When the episode became unusual: the escalation admission promoted it on, else its start.
+    onset: Minute
+    # When the episode was found unusual, by its detector or by admission's promotion.
+    detected_at: Minute
     escalated: bool = False
     closed_at: Minute | None = None
     footprint: TraceFootprint | None = None
@@ -144,8 +151,26 @@ class AnomalyAction:
     independent_count: int = 1
 
 
-def episode_key(episode: Episode) -> EpisodeKey:
-    return EpisodeKey(episode.key, episode.change_type, episode.start)
+def _member(
+    episode: Episode, promotion: Promotion | None = None, *, routine: bool = False
+) -> MemberState:
+    """`episode` as it opens: as its detector reported it, or as admission promoted it."""
+    if promotion is None:
+        return MemberState(
+            episode,
+            episode.open_ratio,
+            episode.start,
+            episode.detected_at or episode.start,
+            routine=routine,
+        )
+    return MemberState(
+        episode,
+        promotion.ratio,
+        promotion.unusual_since or episode.start,
+        promotion.at,
+        escalated=promotion.unusual_since is not None,
+        routine=routine,
+    )
 
 
 class Correlator:
@@ -181,8 +206,18 @@ class Correlator:
     def shared(self, value: SharedDependencies) -> None:
         self.state.shared = value
 
-    def step(self, t: Minute, actions: Sequence[EpisodeAction]) -> list[AnomalyAction]:
-        """Consume detector actions in event time, including empty ticks for quiet close."""
+    def step(
+        self,
+        t: Minute,
+        actions: Sequence[EpisodeAction],
+        promotions: Mapping[EpisodeKey, Promotion] | None = None,
+    ) -> list[AnomalyAction]:
+        """Consume detector actions in event time, including empty ticks for quiet close.
+
+        `promotions` are admission's promotions of routine episodes, keyed like the "open"
+        actions that report them.
+        """
+        promotions = promotions or {}
         self._emitted, self._independent_counts = [], {}
         opened: list[MemberState] = []
         new_routine: list[Episode] = []
@@ -190,18 +225,14 @@ class Correlator:
         # Register routine episodes and collect new opens. Apply updates to existing members
         # first, so this minute's escalations count when the new opens are matched.
         for action, episode in actions:
-            key = episode_key(episode)
+            key = episode.key
             owner = self.by_episode.get(key)
             if action == "routine" and owner is None:
                 self.state.routine[key] = episode
                 new_routine.append(episode)
             elif action == "open" and owner is None:
                 self.state.routine.pop(key, None)
-                opened.append(
-                    MemberState(
-                        episode, episode.open_ratio, escalated=episode.unusual_since is not None
-                    )
-                )
+                opened.append(_member(episode, promotions.get(key)))
             elif owner is not None and action in ("open", "escalate") and owner.closed_at is None:
                 member = owner.members[key]
                 if member.closed_at is not None:
@@ -215,8 +246,9 @@ class Correlator:
                         member.ratio = episode.escalations[-1][1]
                     member.escalated = True
                 else:
-                    member.ratio = episode.open_ratio
-                    member.escalated = episode.unusual_since is not None
+                    promoted = _member(episode, promotions.get(key))
+                    member.ratio, member.escalated = promoted.ratio, promoted.escalated
+                    member.onset, member.detected_at = promoted.onset, promoted.detected_at
                 owner.last_activity = t
                 self._emit(t, owner, "update", episode)
                 self._update_anomaly(t, owner)
@@ -226,7 +258,7 @@ class Correlator:
         for action, episode in actions:
             if action not in ("close", "expire"):
                 continue
-            key = episode_key(episode)
+            key = episode.key
             self.state.routine.pop(key, None)
             owner = self.by_episode.get(key)
             if owner is not None and owner.members[key].closed_at is None:
@@ -241,16 +273,16 @@ class Correlator:
         # Place causes observed in the same minute before their effects.
         opened.sort(
             key=lambda m: (
-                -self._call_graph.call_path_sort_key(m.episode.key),
+                -self._call_graph.call_path_sort_key(m.episode.series_key),
                 m.episode.start,
-                episode_key(m.episode),
+                m.episode.key,
             )
         )
         for member in opened:
-            if episode_key(member.episode) not in self.by_episode:
+            if member.episode.key not in self.by_episode:
                 self._on_open(t, member)
         for episode in new_routine:
-            if episode_key(episode) in self.state.routine:
+            if episode.key in self.state.routine:
                 self._attach_new_routine(t, episode)
 
         for anomaly in list(self.state.open_anomalies.values()):
@@ -319,7 +351,7 @@ class Correlator:
         """
         routine_by_series = self._routine_by_series()
         for anomaly in self.anomalies:
-            root_key = episode_key(anomaly.root)
+            root_key = anomaly.root.key
             # Keep members a pending routine episode would restart: `prune` and
             # `_continued_anomaly` need them to continue the anomaly when that episode opens.
             expired = {
@@ -353,12 +385,12 @@ class Correlator:
             # Localization can name peers that are no longer members. Fall back to the
             # retained root without relocalizing (which may query trace evidence).
             if services - set(anomaly.blast_radius):
-                anomaly.localization = _localize(anomaly.root.key)
+                anomaly.localization = _localize(anomaly.root.series_key)
 
     def _routine_by_series(self) -> dict[SeriesKey, list[Episode]]:
         routine_by_series: dict[SeriesKey, list[Episode]] = defaultdict(list)
         for routine in self.state.routine.values():
-            routine_by_series[routine.key].append(routine)
+            routine_by_series[routine.series_key].append(routine)
         return routine_by_series
 
     def _awaits_routine_restart(
@@ -371,7 +403,7 @@ class Correlator:
         return any(
             (anomaly.closed_at is None or routine.start <= anomaly.closed_at)
             and linking.is_restart(routine, member, self.cfg.tolerance)
-            for routine in routine_by_series.get(member.episode.key, ())
+            for routine in routine_by_series.get(member.episode.series_key, ())
         )
 
     def drop_projects(
@@ -389,7 +421,7 @@ class Correlator:
         demoted: list[EpisodeKey] = []
         for anomalies in (state.open_anomalies, state.closed_anomalies):
             for anomaly_id, anomaly in list(anomalies.items()):
-                root_project = anomaly.root.key.project_id
+                root_project = anomaly.root.series_key.project_id
                 if (
                     owners.get(anomaly_id, root_project) in keep
                     and root_project in keep
@@ -443,7 +475,7 @@ class Correlator:
             self._record_aliases(anomaly, member, links)
             self._emit(t, anomaly, "join", episode, best.detail)
             for other, link, other_links in candidates[1:]:
-                if linking.also_merges(episode, best, link, self.cfg.timing_only_onset_gap) or any(
+                if linking.also_merges(member, best, link, self.cfg.timing_only_onset_gap) or any(
                     identity.bridges_anomalies for identity in other_links
                 ):
                     self._merge(t, anomaly, other)
@@ -489,14 +521,14 @@ class Correlator:
             opened_at=t,
             root=episode,
             last_activity=t,
-            localization=_localize(episode.key),
+            localization=_localize(episode.series_key),
         )
         self.state.open_anomalies[anomaly.id] = anomaly
         self._add_member(anomaly, member)
         return anomaly
 
     def _add_member(self, anomaly: Anomaly, member: MemberState) -> None:
-        key = episode_key(member.episode)
+        key = member.episode.key
         anomaly.members[key] = member
         self.by_episode[key] = anomaly
 
@@ -525,13 +557,13 @@ class Correlator:
     def _failure_mode_home(self, t: Minute, episode: Episode) -> Anomaly | None:
         if episode.change_type != ChangeType.NEW_FAILURE_MODE:
             return None
-        service = service_of(episode.key)
+        service = service_of(episode.series_key)
         for anomaly in self.state.open_anomalies.values():
             if any(
-                service_of(member.episode.key) == service
+                service_of(member.episode.series_key) == service
                 and (
                     abs(member.episode.start - episode.start) <= self.cfg.tolerance
-                    or linking.worsened_near(member.episode, episode.start, self.cfg.tolerance, t)
+                    or linking.worsened_near(member, episode.start, self.cfg.tolerance, t)
                 )
                 for member in self._live_members(t, anomaly)
             ):
@@ -540,7 +572,7 @@ class Correlator:
 
     def _anomaly_with_same_issue(self, t: Minute, anomaly: Anomaly) -> Anomaly | None:
         issue_keys = {
-            (episode.key.project_id, issue)
+            (episode.series_key.project_id, issue)
             for episode in anomaly.episodes
             for issue in episode.issue_ids
         }
@@ -551,7 +583,7 @@ class Correlator:
                 other is not anomaly
                 and t - other.opened_at <= self.cfg.tolerance
                 and any(
-                    (episode.key.project_id, issue) in issue_keys
+                    (episode.series_key.project_id, issue) in issue_keys
                     for episode in other.episodes
                     for issue in episode.issue_ids
                 )
@@ -585,7 +617,7 @@ class Correlator:
             return support
         # A restart stays pending: if it opens, it continues the anomaly as the same series.
         if (
-            routine.key == source.episode.key
+            routine.series_key == source.episode.series_key
             and linking.overlaps(source.episode, routine, self.cfg.tolerance)
             and not linking.is_restart(routine, source, self.cfg.tolerance)
         ):
@@ -595,9 +627,9 @@ class Correlator:
     def _attach_shared_support(
         self, t: Minute, anomaly: Anomaly, source: MemberState, routine: Episode
     ) -> MemberState | None:
-        if self.shared.evidence_for(routine.key, source.episode.key) is None:
+        if self.shared.evidence_for(routine.series_key, source.episode.series_key) is None:
             return None
-        support = MemberState(routine, routine.open_ratio, routine=True)
+        support = _member(routine, routine=True)
         link = linking.link(self, t, support, source)
         if link is None or link.kind != "shared":
             return None
@@ -621,11 +653,11 @@ class Correlator:
         *,
         alias_of: MemberState | None = None,
     ) -> MemberState:
-        member = MemberState(episode, episode.open_ratio, routine=True)
+        member = _member(episode, routine=True)
         self._add_member(anomaly, member)
         if alias_of is not None:
             self._union(anomaly, member, alias_of)
-        self.state.routine.pop(episode_key(episode), None)
+        self.state.routine.pop(episode.key, None)
         self._emit(t, anomaly, "join", episode, detail)
         return member
 
@@ -664,7 +696,7 @@ class Correlator:
     @staticmethod
     def representative(anomaly: Anomaly, member: MemberState) -> EpisodeKey:
         """The member's alias-class representative (union-find with path compression)."""
-        key = episode_key(member.episode)
+        key = member.episode.key
         path = []
         while (parent := anomaly.members[key].alias_parent) is not None:
             path.append(key)
@@ -701,12 +733,12 @@ class Correlator:
             return False
 
         def is_upstream_symptom(member: MemberState) -> bool:
-            key = member.episode.key
+            key = member.episode.series_key
             footprint = self.footprint(member, t)
             for other in members:
                 if other is member:
                     continue
-                other_key = other.episode.key
+                other_key = other.episode.series_key
                 related = service_of(key) == service_of(other_key) or (
                     footprint is not None and footprint.touches(other_key, self.cfg.min_trace_share)
                 )
@@ -722,9 +754,9 @@ class Correlator:
         def shared_coverage(member: MemberState) -> int:
             return len(
                 {
-                    service_of(other.episode.key)
+                    service_of(other.episode.series_key)
                     for other in members
-                    if self.shared.evidence_for(member.episode.key, other.episode.key)
+                    if self.shared.evidence_for(member.episode.series_key, other.episode.series_key)
                 }
             )
 
@@ -737,17 +769,17 @@ class Correlator:
             (m for m in candidates if m.episode.start <= earliest + self.cfg.tolerance),
             key=lambda m: (
                 size_of(m.ratio),
-                self._call_graph.call_path_sort_key(m.episode.key),
-                not is_service_wide(m.episode.key),
+                self._call_graph.call_path_sort_key(m.episode.series_key),
+                not is_service_wide(m.episode.series_key),
             ),
         )
-        key = best.episode.key
+        key = best.episode.series_key
         localization = _localize(key)
         shared = sorted(
             {
-                service_of(m.episode.key)
+                service_of(m.episode.series_key)
                 for m in members
-                if self.shared.evidence_for(key, m.episode.key)
+                if self.shared.evidence_for(key, m.episode.series_key)
             }
         )
         if shared:
@@ -791,7 +823,7 @@ class Correlator:
         """The member's trace footprint, loaded once; also learns the call map from it."""
         if self.footprints is not None and not member.footprint_loaded:
             footprint = self.footprints.footprint(
-                member.episode, observation_minute + timedelta(minutes=1)
+                member.episode, member.detected_at, observation_minute + timedelta(minutes=1)
             )
             if footprint is FOOTPRINT_DEFERRED:
                 return None
@@ -840,7 +872,7 @@ def urgency(members: Sequence[MemberState], high_urgency_users: float) -> Urgenc
     if (
         failing
         or any(member.escalated for member in members)
-        or len({member.episode.key.project_id for member in members}) > 1
+        or len({member.episode.series_key.project_id for member in members}) > 1
     ):
         return Urgency.MEDIUM
     return Urgency.LOW
@@ -853,7 +885,7 @@ def _observed_increase(episode: Episode) -> float:
 
 
 def _is_failing(episode: Episode) -> bool:
-    key = episode.key
+    key = episode.series_key
     if key.signal in ERROR_SIGNALS:
         return True
     return (
@@ -863,13 +895,13 @@ def _is_failing(episode: Episode) -> bool:
 
 def _gained_many_users(episode: Episode, high_urgency_users: float) -> bool:
     return (
-        episode.key.metric == Metric.COUNT_UNIQUE_USER
+        episode.series_key.metric == Metric.COUNT_UNIQUE_USER
         and _observed_increase(episode) >= high_urgency_users
     )
 
 
 def _anomaly_id(episode: Episode) -> AnomalyKey:
-    key = episode.key
+    key = episode.series_key
     # The ID must stay stable for open anomalies across deploys and checkpoint format
     # changes. Keep hashing the project as a string.
     identity = (

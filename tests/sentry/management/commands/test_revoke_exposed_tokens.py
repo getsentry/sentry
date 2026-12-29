@@ -57,7 +57,7 @@ class RevokeExposedTokensCommandTest(TestCase):
         output = self.run_command("--file", self.path)
 
         assert "Dry run" in output
-        assert "revoked" in output and "skipped_unsupported" in output
+        assert "revoked" in output and "not_found" in output
         assert "Total: 2 unique token(s)." in output
         assert "Notices are sent after the revocations" in output
         assert self.plaintext not in output

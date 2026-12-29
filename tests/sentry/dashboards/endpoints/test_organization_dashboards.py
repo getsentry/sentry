@@ -933,7 +933,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     @with_feature(
         [
-            "organizations:service-accounts",
             "organizations:dashboards-prebuilt-insights-dashboards",
         ]
     )
@@ -3160,6 +3159,43 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.status_code == 200, response.data
         assert not Dashboard.objects.filter(organization=org, title="Project Filters").exists()
 
+    def test_post_dashboard_with_accessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=1)  # allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Open Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 201, response.data
+        dashboard = Dashboard.objects.get(organization=org, title="Open Org Project")
+        assert list(dashboard.projects.values_list("id", flat=True)) == [project.id]
+
+    def test_post_dashboard_with_inaccessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=0)  # no allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Closed Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 403
+        assert not Dashboard.objects.filter(organization=org, title="Closed Org Project").exists()
+
     @patch("sentry.search.events.builder.base.in_test_environment", return_value=False)
     def test_post_validation_errors_when_no_project_is_accessible(
         self, mock_in_test_environment: MagicMock
@@ -3401,7 +3437,6 @@ class OrganizationDashboardsGranularScopesTest(OrganizationDashboardWidgetTestCa
         assert response.status_code == 201, response.content
 
 
-@with_feature("organizations:explore-interpolation-and-smoothing")
 class OrganizationDashboardTransformationsTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -3730,12 +3765,6 @@ class OrganizationDashboardTransformationsTest(APITestCase):
                 "revision_id": revision.id,
             },
         )
-        with self.feature({"organizations:explore-interpolation-and-smoothing": False}):
-            response = self.client.post(url)
-        assert response.status_code == 400, response.data
-        assert DashboardRevision.objects.filter(dashboard_id=dashboard_id).count() == 1
-        assert DashboardWidgetQuery.objects.filter(widget_id=widget["id"]).count() == 2
-
         response = self.client.post(url)
         assert response.status_code == 200, response.data
         assert response.data["widgets"][0]["queries"][0]["id"] != old_query_id
@@ -3881,34 +3910,25 @@ class OrganizationDashboardTransformationsTest(APITestCase):
         query = DashboardWidgetQuery.objects.get(id=response.data["widgets"][0]["queries"][0]["id"])
         assert query.transformations is None
 
-    def test_feature_disabled_rejects_new_transformations(self) -> None:
-        with self.feature({"organizations:explore-interpolation-and-smoothing": False}):
-            response = self.client.post(self.url, self.data)
-        assert response.status_code == 400, response.data
-        assert response.data["widgets"][0]["queries"][0]["transformations"] == [
-            "Transformations are not enabled for this organization."
-        ]
-
-    def test_feature_disabled_preserves_and_clears_saved_transformations(self) -> None:
+    def test_update_preserves_and_clears_saved_transformations(self) -> None:
         response = self.client.post(self.url, self.data)
         assert response.status_code == 201, response.data
         url = self.details_url(response.data["id"])
         widget = response.data["widgets"][0]
         query_id = widget["queries"][0]["id"]
-        with self.feature({"organizations:explore-interpolation-and-smoothing": False}):
-            response = self.client.put(url, {"title": "Renamed dashboard"})
-            assert response.status_code == 200, response.data
-            assert response.data["widgets"][0]["queries"][0]["transformations"] == {
-                "0": ["fill(locf)", "smooth(sma,3)"],
-                "1": ["fill(zero)"],
-            }
-            response = self.client.put(
-                url,
-                {
-                    "widgets": [
-                        {"id": widget["id"], "queries": [{"id": query_id, "transformations": {}}]}
-                    ]
-                },
-            )
+        response = self.client.put(url, {"title": "Renamed dashboard"})
+        assert response.status_code == 200, response.data
+        assert response.data["widgets"][0]["queries"][0]["transformations"] == {
+            "0": ["fill(locf)", "smooth(sma,3)"],
+            "1": ["fill(zero)"],
+        }
+        response = self.client.put(
+            url,
+            {
+                "widgets": [
+                    {"id": widget["id"], "queries": [{"id": query_id, "transformations": {}}]}
+                ]
+            },
+        )
         assert response.status_code == 200, response.data
         assert response.data["widgets"][0]["queries"][0]["transformations"] == {}

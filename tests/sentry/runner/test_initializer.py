@@ -19,6 +19,7 @@ from sentry.runner.initializer import (
     apply_legacy_settings,
     bind_cache_to_option_store,
     bootstrap_options,
+    remove_self_hosted_only_schedules,
     validate_options,
     validate_outbox_config,
 )
@@ -1341,3 +1342,26 @@ def test_saas_single_org_does_not_reverse_map_empty_app_credentials(
     assert "github-app.client-id" not in settings.SENTRY_OPTIONS
     assert "github-app.client-secret" not in settings.SENTRY_OPTIONS
     assert (settings.GITHUB_APP_ID, settings.GITHUB_API_SECRET) == ("", "")
+
+
+@pytest.mark.parametrize(
+    ("self_hosted", "expected"),
+    [
+        (True, {"sync-options", "sync-options-control", "other"}),
+        (False, {"other"}),
+    ],
+    ids=["self-hosted", "saas"],
+)
+def test_remove_self_hosted_only_schedules(
+    settings: types.SimpleNamespace, self_hosted: bool, expected: set[str]
+) -> None:
+    settings.SENTRY_SELF_HOSTED = self_hosted
+    settings.TASKWORKER_SCHEDULES = {
+        "sync-options": {},
+        "sync-options-control": {},
+        "other": {},
+    }
+
+    remove_self_hosted_only_schedules(settings)
+
+    assert set(settings.TASKWORKER_SCHEDULES) == expected

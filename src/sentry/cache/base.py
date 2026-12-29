@@ -10,13 +10,6 @@ def wrap_key(prefix: str, version: Any, key: Any) -> str:
     return f"{prefix}:{version}:{key}"
 
 
-def unwrap_key(prefix: str, version: Any, value: str) -> str:
-    header = f"{prefix}:{version}"
-    if value[: len(header)] != header:
-        raise ValueError("invalid key header")
-    return value[len(header) + 1 :]
-
-
 class BaseCache(local):
     prefix = "c"
 

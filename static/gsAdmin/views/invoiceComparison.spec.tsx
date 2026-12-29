@@ -387,6 +387,7 @@ describe('InvoiceComparison', () => {
     const {router} = renderComparison({page_size: '200'});
 
     await waitFor(() => expect(router.location.query.page_size).toBe('50'));
+    expect(router.historyAction).toBe('REPLACE');
     expect(router.location.query.start).toEqual(expect.any(String));
     expect(router.location.query.end).toEqual(expect.any(String));
   });
@@ -400,6 +401,7 @@ describe('InvoiceComparison', () => {
     const {router} = renderComparison({rows_page: '99'});
 
     await waitFor(() => expect(router.location.query.rows_page).toBe('2'));
+    expect(router.historyAction).toBe('REPLACE');
     expect(router.location.query.start).toEqual(expect.any(String));
     expect(router.location.query.end).toEqual(expect.any(String));
   });

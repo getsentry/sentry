@@ -8,7 +8,6 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Optional, TypedDict, cast
 from urllib.parse import parse_qs, urlparse
 
-import sentry_sdk
 from django.db.models import Count
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
@@ -42,13 +41,11 @@ from sentry.silo.base import cell_silo_function
 from sentry.users.services.user import RpcUser
 from sentry.utils.committers import (
     AuthorCommitsSerialized,
-    get_serialized_committers,
     get_serialized_event_file_committers,
 )
 from sentry.web.helpers import render_to_string
 
 if TYPE_CHECKING:
-    from sentry.notifications.notifications.activity.base import ActivityNotification
     from sentry.notifications.notifications.user_report import UserReportNotification
 
 
@@ -150,28 +147,6 @@ def process_serialized_committers(
                     commit_data["pull_request"] = commit["pullRequest"]
                 commits[commit["id"]] = commit_data
     return commits
-
-
-def get_suspect_commits_by_group_id(
-    project: Project,
-    group_id: int,
-) -> Sequence[Mapping[str, Any]]:
-    """
-    Get suspect commits for workflow notifications that only have a group ID (no Event).
-
-    Uses Commit Context (SCM integrations) only - no release-based fallback.
-    Returns commits sorted by recency, not suspicion score.
-    """
-    commits: MutableMapping[str, Mapping[str, Any]] = {}
-    try:
-        committers = get_serialized_committers(project, group_id)
-    except (Commit.DoesNotExist, Release.DoesNotExist):
-        pass
-    except Exception as exc:
-        sentry_sdk.capture_exception(exc)
-    else:
-        commits = process_serialized_committers(committers=committers, commits=commits)
-    return list(commits.values())
 
 
 def get_commits(project: Project, event: Event | GroupEvent) -> Sequence[Mapping[str, Any]]:
@@ -335,7 +310,7 @@ def get_notification_group_title(
         return event_title
 
 
-def send_activity_notification(notification: ActivityNotification | UserReportNotification) -> None:
+def send_activity_notification(notification: UserReportNotification) -> None:
     from sentry.notifications.notify import notify
 
     participants_by_provider = notification.get_participants_with_group_subscription_reason()

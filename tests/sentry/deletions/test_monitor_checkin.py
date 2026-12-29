@@ -93,11 +93,13 @@ class DeleteMonitorCheckInTest(APITestCase, TransactionTestCase, HybridCloudTest
         infos = [mock.Mock(wait_time=0.2), mock.Mock(wait_time=0)]
         with mock.patch("sentry.deletions.base.LeakyBucketRateLimiter") as mock_limiter_cls:
             mock_limiter_cls.return_value.use_and_get_info.side_effect = infos
-            with mock.patch("sentry.deletions.base.time.sleep") as mock_sleep:
+            # Patch the module's own `time` reference. Patching `time.sleep` would also count the
+            # sleeps of every other thread in the test process.
+            with mock.patch("sentry.deletions.base.time") as mock_time:
                 with self.tasks():
                     run_scheduled_deletions()
 
-        mock_sleep.assert_called_once_with(0.2)
+        mock_time.sleep.assert_called_once_with(0.2)
         assert not MonitorCheckIn.objects.exists()
 
     def test_delete_monitor_does_not_mark_checkins_in_progress(self) -> None:

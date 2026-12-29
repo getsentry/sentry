@@ -37,7 +37,10 @@ import {PrimaryNavSeerConfigReminder} from 'getsentry/components/primaryNavSeerC
 import {ProductSelectionAvailability} from 'getsentry/components/productSelectionAvailability';
 import {ProductUnavailableCTA} from 'getsentry/components/productUnavailableCTA';
 import {ReplayInit} from 'getsentry/components/replayInit';
-import {SignupForm} from 'getsentry/components/signupForm/signupForm';
+import {
+  AuthSignupForm,
+  hasSignupForm,
+} from 'getsentry/components/signupForm/authSignupForm';
 import {
   shouldExcludeOrg,
   SuperuserWarning,
@@ -60,7 +63,6 @@ import {getOrgRoles} from 'getsentry/overrides/organizationRoles';
 import {OrgStatsBanner} from 'getsentry/overrides/orgStatsBanner';
 import {OrgStatsProfilingBanner} from 'getsentry/overrides/orgStatsProfilingBanner';
 import {rootRoutes} from 'getsentry/overrides/rootRoutes';
-import {ScmGithubMultiOrgInstall} from 'getsentry/overrides/scmGithubMultiOrgInstall';
 import {
   seerSettingsRoutes,
   seerProjectSettingsRoutes,
@@ -75,9 +77,11 @@ import {useExperiment} from 'getsentry/overrides/useExperiment';
 import {useMetricDetectorLimit} from 'getsentry/overrides/useMetricDetectorLimit';
 import {useReplayForCriticalFlow} from 'getsentry/overrides/useReplayForCriticalFlow';
 import {useScmFeatureMeta} from 'getsentry/overrides/useScmFeatureMeta';
+import {useTracingByDefaultEligibility} from 'getsentry/overrides/useTracingByDefaultEligibility';
 import {rawTrackAnalyticsEvent} from 'getsentry/utils/rawTrackAnalyticsEvent';
 import SeerAutomationTrial from 'getsentry/views/seerAutomation/trial';
 
+import {GsAdminCommandPaletteActions} from './components/gsAdminCommandPaletteActions';
 import {GsBillingCommandPaletteActions} from './components/gsBillingCommandPaletteActions';
 import {PrimaryNavigationQuotaExceeded} from './components/navBillingStatus';
 import {ContinuousProfilingBillingRequirementBanner} from './components/profiling/alerts';
@@ -150,6 +154,11 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
    * Registers usage & billing org settings as globally-available CMDK actions.
    */
   'cmdk:global-settings-actions': () => <GsBillingCommandPaletteActions />,
+
+  /**
+   * Registers staff-only SaaS actions in the CMDK Admin group.
+   */
+  'cmdk:admin-actions': () => <GsAdminCommandPaletteActions />,
 
   /**
    * Provides billing-related items for the org settings navigation.
@@ -226,7 +235,6 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'component:first-party-integration-alert': () => FirstPartyIntegrationAlertHook,
   'component:first-party-integration-additional-cta': () =>
     FirstPartyIntegrationAdditionalCTA,
-  'component:scm-github-multi-org-install': () => ScmGithubMultiOrgInstall,
   'component:replay-settings-alert': () => ReplaySettingsAlert,
   'component:product-unavailable-cta': () => ProductUnavailableCTA,
   'component:product-selection-availability': () => ProductSelectionAvailability,
@@ -244,11 +252,13 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'react-hook:use-experiment': useExperiment,
   'react-hook:use-replay-for-critical-flow': useReplayForCriticalFlow,
   'react-hook:use-scm-feature-meta': useScmFeatureMeta,
+  'react-hook:use-tracing-by-default-eligibility': useTracingByDefaultEligibility,
   'component:partnership-agreement': p => (
     <LazyLoad LazyComponent={PartnershipAgreement} {...p} />
   ),
   'component:dashboards-limit-provider': () => DashboardsLimitProvider,
-  'component:signup-form': () => SignupForm,
+  'auth:has-signup-form': hasSignupForm,
+  'component:signup-form': () => AuthSignupForm,
   'component:data-consent-banner': () => DataConsentBanner,
   'component:data-consent-priority-learn-more': () => DataConsentPriorityLearnMore,
   'component:organization-membership-settings': () => OrganizationMembershipSettingsForm,

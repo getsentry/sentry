@@ -9,7 +9,6 @@ from sentry.grouping.api import _load_default_grouping_config, load_grouping_con
 from sentry.grouping.grouping_info import get_grouping_info
 from sentry.interfaces.stacktrace import StacktraceOrder
 from sentry.testutils.cases import APITestCase, PerformanceIssueTestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode_of
 from sentry.testutils.skips import requires_snuba
 from sentry.users.models.user_option import UserOption
@@ -51,7 +50,6 @@ class EventGroupingInfoEndpointTestCase(APITestCase, PerformanceIssueTestCase):
         assert content["variants"]["system_exception_stacktrace"]["type"] == "component"
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret-32-bytes-long")
-    @with_feature("organizations:service-accounts")
     def test_service_account(self) -> None:
         event = self.store_event(data=load_data(platform="javascript"), project_id=self.project.id)
         service_account = self.create_service_account(
@@ -250,7 +248,7 @@ class EventGroupingInfoEndpointTestCase(APITestCase, PerformanceIssueTestCase):
             get_grouping_info(default_grouping_config, self.project, javascript_event)
 
         mock_metrics.incr.assert_called_with("event_grouping_info.hash_mismatch")
-        mock_logger.error.assert_called_with(
+        mock_logger.info.assert_called_with(
             "event_grouping_info.hash_mismatch",
             extra={"project_id": self.project.id, "event_id": javascript_event.event_id},
         )

@@ -1,5 +1,5 @@
 import {Fragment, useId} from 'react';
-import {useReducedMotion} from 'framer-motion';
+import {useReducedMotion} from 'motion/react';
 
 import type {SVGIconProps} from './svgIcon';
 import {SvgIcon} from './svgIcon';

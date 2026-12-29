@@ -1,7 +1,7 @@
 import {useEffect, useRef} from 'react';
 import {useDraggable} from '@dnd-kit/core';
 import {IconDelete} from '@sentry/icons/delete';
-import {motion, type MotionProps} from 'framer-motion';
+import {motion, type MotionProps} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
@@ -85,7 +85,9 @@ export function OpContainer({
               {...listeners}
               {...attributes}
             />
-            {tooltip && <InfoTip size="xs" title={tooltip} />}
+            {tooltip && (
+              <InfoTip size="xs" aria-label={t('Assertion details')} title={tooltip} />
+            )}
           </Flex>
           <Grid columns="1fr max-content" align="center" gap="sm">
             {children}

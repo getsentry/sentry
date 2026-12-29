@@ -1,14 +1,11 @@
-import pytest
+from datetime import date
 
 from django.db.migrations.state import StateApps
 from sentry.testutils.cases import SnubaTestCase, TestMigrations
 
 
-@pytest.mark.skip(
-    reason="Test fixtures build rows with the current model, which fails once a model "
-    "gains a field newer than migrate_from's schema"
-)
 class MigrateTransactionsToSpansWidgetsSelfHostedTest(TestMigrations, SnubaTestCase):
+    run_until = date(2026, 7, 18)
     migrate_from = "1125_transactions_to_spans_alerts_self_hosted"
     migrate_to = "1126_transactions_to_spans_widgets_self_hosted"
 

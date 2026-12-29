@@ -575,7 +575,7 @@ function ItemCheckbox({disabled, value}: {disabled: boolean; value: string}) {
       onMouseUp={e => e.stopPropagation()}
       onClick={e => e.stopPropagation()}
     >
-      <CheckWrap role="presentation">
+      <Flex align="center" justify="center" padding="2xs 0 2xs 2xs" role="presentation">
         <Checkbox
           checked={selected}
           disabled={disabled}
@@ -598,7 +598,7 @@ function ItemCheckbox({disabled, value}: {disabled: boolean; value: string}) {
           aria-label={t('Toggle %s', value)}
           tabIndex={-1}
         />
-      </CheckWrap>
+      </Flex>
     </Grid>
   );
 }
@@ -618,6 +618,7 @@ function ValueComboboxCustomMenu(
     showDatePicker,
     token,
     valueHint,
+    valueRowCanScroll,
     wrapperRef,
   } = useValueComboboxMenuContext();
 
@@ -637,7 +638,7 @@ function ValueComboboxCustomMenu(
     <ValueListBox
       {...props}
       portalTarget={
-        canSelectMultipleValues
+        valueRowCanScroll
           ? // oxlint-disable-next-line react/refs
             (props.portalTarget ?? wrapperRef.current)
           : props.portalTarget
@@ -709,6 +710,7 @@ export function SearchQueryBuilderValueCombobox({
   );
   const valueType = getFilterValueType(token, fieldDefinition);
   const isRegexValue = isRegexOperator(token.operator);
+  const valueRowCanScroll = canSelectMultipleValues || isRegexValue;
   const canUseWildcard =
     disallowWildcard || isRegexValue
       ? false
@@ -966,6 +968,7 @@ export function SearchQueryBuilderValueCombobox({
       showDatePicker,
       token,
       valueHint,
+      valueRowCanScroll,
       wrapperRef: topLevelWrapperRef,
     }),
     [
@@ -981,6 +984,7 @@ export function SearchQueryBuilderValueCombobox({
       showDatePicker,
       token,
       topLevelWrapperRef,
+      valueRowCanScroll,
     ]
   );
 
@@ -1483,7 +1487,7 @@ export function SearchQueryBuilderValueCombobox({
   // A multi-value row scrolls sideways, unless every value is to stay in view,
   // in which case the chips wrap onto new lines instead.
   const rowWraps = canSelectMultipleValues && showAllFilterValues;
-  const rowScrolls = (canSelectMultipleValues || isRegexValue) && !rowWraps;
+  const rowScrolls = valueRowCanScroll && !rowWraps;
 
   return (
     <ValueComboboxContext.Provider value={valueComboboxContextValue}>
@@ -1581,14 +1585,4 @@ const ValueChipRemove = styled('button')`
 const ValueCount = styled('span')`
   font-variant-numeric: tabular-nums;
   color: ${p => p.theme.tokens.content.secondary};
-`;
-
-const CheckWrap = styled('div')`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: ${p => p.theme.space['2xs']};
-  padding-right: 0;
-  padding-bottom: ${p => p.theme.space['2xs']};
-  padding-left: ${p => p.theme.space['2xs']};
 `;

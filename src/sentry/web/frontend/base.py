@@ -447,7 +447,7 @@ class BaseView(View, OrganizationMixin):
             and organization_slug is None
         ):
             organization_slug = request.subdomain
-        self.active_organization = determine_active_organization(request, organization_slug)
+        self.active_organization = self.get_active_organization(request, organization_slug)
 
         if self.csrf_protect:
             # Debug logging for CSRF issues on auth paths
@@ -522,6 +522,11 @@ class BaseView(View, OrganizationMixin):
         self.default_context = self.get_context_data(request, *args, **kwargs)
 
         return self.handle(request, *args, **kwargs)
+
+    def get_active_organization(
+        self, request: HttpRequest, organization_slug: str | None
+    ) -> RpcUserOrganizationContext | None:
+        return determine_active_organization(request, organization_slug)
 
     def test_csrf(self, request: HttpRequest) -> HttpResponseBase | None:
         middleware = CsrfViewMiddleware(placeholder_get_response)

@@ -211,4 +211,5 @@ const IconWrapper = styled('div')<{backgroundColor: string}>`
   height: 40px;
   border-radius: ${p => p.theme.radius.md};
   background: ${p => p.backgroundColor};
+  color: ${p => p.theme.tokens.content.onVibrant.light};
 `;

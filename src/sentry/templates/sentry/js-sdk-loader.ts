@@ -188,33 +188,28 @@ declare const __LOADER__QUEUEABLE_APIS__: any;
     const integrationNames = integrations.map(integration => integration.name);
 
     // Add necessary integrations based on config
-    if (config.tracesSampleRate && integrationNames.indexOf('BrowserTracing') === -1) {
-      if (SDK.browserTracingIntegration) {
-        // (Post-)v8 version of the BrowserTracing integration
-        integrations.push(SDK.browserTracingIntegration({enableInp: true}));
-      } else if (SDK.BrowserTracing) {
-        // Pre v8 version of the BrowserTracing integration
-        integrations.push(new SDK.BrowserTracing());
-      }
+    if (
+      config.tracesSampleRate &&
+      integrationNames.indexOf('BrowserTracing') === -1 &&
+      SDK.browserTracingIntegration
+    ) {
+      integrations.push(SDK.browserTracingIntegration({enableInp: true}));
     }
 
     if (
       (config.replaysSessionSampleRate || config.replaysOnErrorSampleRate) &&
-      integrationNames.indexOf('Replay') === -1
+      integrationNames.indexOf('Replay') === -1 &&
+      SDK.replayIntegration
     ) {
-      if (SDK.replayIntegration) {
-        // (Post-)v8 version of the Replay integration
-        integrations.push(SDK.replayIntegration());
-      } else if (SDK.Replay) {
-        // Pre v8 version of the Replay integration
-        integrations.push(new SDK.Replay());
-      }
+      integrations.push(SDK.replayIntegration());
     }
 
-    if (config.autoInjectFeedback && integrationNames.indexOf('Feedback') === -1) {
-      if (SDK.feedbackIntegration) {
-        integrations.push(SDK.feedbackIntegration());
-      }
+    if (
+      config.autoInjectFeedback &&
+      integrationNames.indexOf('Feedback') === -1 &&
+      SDK.feedbackIntegration
+    ) {
+      integrations.push(SDK.feedbackIntegration());
     }
 
     config.integrations = integrations;

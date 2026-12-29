@@ -107,6 +107,48 @@ describe('StacktraceLink', () => {
     });
   });
 
+  it.each([
+    {filename: 'utils.dart', absPath: '/build/app/lib/utils.dart'},
+    {filename: 'res://ui/base.gd', absPath: 'res://ui/base.gd'},
+    {filename: 'core.clj', absPath: null},
+  ])('shows the setup button for $filename on the java platform', async paths => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${org.slug}/${project.slug}/stacktrace-link/`,
+      body: {config: null, sourceUrl: null, integrations: [integration]},
+    });
+    render(
+      <StacktraceLink
+        frame={{...frame, ...paths, module: null}}
+        event={{...event, platform: 'java'}}
+        line=""
+        disableSetup={false}
+      />
+    );
+    expect(await screen.findByText('Set up Code Mapping')).toBeInTheDocument();
+  });
+
+  it('shows the setup button for javascript frames in java events', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${org.slug}/${project.slug}/stacktrace-link/`,
+      body: {config: null, sourceUrl: null, integrations: [integration]},
+    });
+    render(
+      <StacktraceLink
+        frame={{
+          ...frame,
+          filename: 'app.js',
+          module: 'app.js',
+          absPath: null,
+          platform: 'javascript',
+        }}
+        event={{...event, platform: 'java'}}
+        line=""
+        disableSetup={false}
+      />
+    );
+    expect(await screen.findByText('Set up Code Mapping')).toBeInTheDocument();
+  });
+
   it('should show setup button for native platforms', async () => {
     MockApiClient.addMockResponse({
       url: `/projects/${org.slug}/${project.slug}/stacktrace-link/`,
@@ -176,6 +218,56 @@ describe('StacktraceLink', () => {
     await waitFor(() => {
       expect(container).toBeEmptyDOMElement();
     });
+  });
+
+  describe('java frames without a source file', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(async () => {
+      try {
+        cleanup();
+        await act(() => jest.runOnlyPendingTimersAsync());
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it.each([
+      {eventPlatform: 'java', framePlatform: null},
+      {eventPlatform: 'javascript', framePlatform: 'java'},
+    ] as const)(
+      'hides the setup button for $framePlatform frames in $eventPlatform events',
+      async ({eventPlatform, framePlatform}) => {
+        const request = MockApiClient.addMockResponse({
+          url: `/projects/${org.slug}/${project.slug}/stacktrace-link/`,
+          body: {config: null, sourceUrl: null, integrations: [integration]},
+        });
+        const className = 'com.example.Foo';
+        const {container} = render(
+          <StacktraceLink
+            frame={{
+              ...frame,
+              filename: className,
+              module: className,
+              absPath: null,
+              platform: framePlatform,
+            }}
+            event={{...event, platform: eventPlatform}}
+            line=""
+            disableSetup={false}
+          />
+        );
+
+        // Let the hover delay pass, then let the response render
+        await act(() => jest.advanceTimersByTimeAsync(100));
+        expect(request).toHaveBeenCalledTimes(1);
+        await act(() => jest.advanceTimersByTimeAsync(100));
+
+        expect(container).toBeEmptyDOMElement();
+      }
+    );
   });
 
   describe('without a project', () => {

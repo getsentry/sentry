@@ -8,9 +8,11 @@ from sentry.agent_handoff.runbook import MARKDOWN_JINJA_ENV, escape_label
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.auth import access
 from sentry.constants import ObjectStatus
+from sentry.organizations.services.organization.model import RpcUserOrganizationContext
 from sentry.organizations.services.organization.service import organization_service
 from sentry.projects.services.project import project_service
 from sentry.projects.services.project.model import RpcProject
+from sentry.users.models.user import User
 
 
 def get_accessible_project(
@@ -58,16 +60,18 @@ class AddFeatureFlow(Flow[AddFeatureContext]):
     def get_context_serializer(self) -> type[AddFeatureContextSerializer]:
         return AddFeatureContextSerializer
 
-    def render(self, context: object, *, user_id: int, organization_id: int) -> str:
+    def render(
+        self, context: object, *, user: User, organization_context: RpcUserOrganizationContext
+    ) -> str:
         parsed = AddFeatureContext.parse_obj(context)
         project = get_accessible_project(
-            organization_id=organization_id,
-            user_id=user_id,
+            organization_id=organization_context.organization.id,
+            user_id=user.id,
             project_id=parsed.project_id,
         )
         if project is None:
             raise InvalidHandoffContext("Project is unavailable")
         return MARKDOWN_JINJA_ENV.get_template("sentry/agent_handoff/add_feature.md").render(
-            product=parsed.product,
+            product=parsed.product.label,
             project_slug=escape_label(project.slug),
         )

@@ -326,10 +326,16 @@ def parse_and_validate_actor(actor_identifier: str | None, organization_id: int)
 def validate_actor(actor: Actor, organization_id: int) -> None:
     from sentry.models.organizationmember import OrganizationMember
     from sentry.models.team import Team
+    from sentry.service_accounts.identity import is_service_account_user_id
 
     try:
         obj = actor.resolve()
     except Actor.InvalidActor:
+        # No user has an account's public id, so only an unknown user can be one.
+        if actor.is_user and is_service_account_user_id(actor.id, organization_id):
+            raise serializers.ValidationError(
+                "Service accounts can't be assigned, mentioned or set as owners."
+            )
         raise serializers.ValidationError(f"{actor.actor_type} does not exist")
 
     if isinstance(obj, Team):

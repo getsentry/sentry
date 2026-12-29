@@ -2,7 +2,7 @@ import styled from '@emotion/styled';
 
 type ListGroupItemProps = {centered?: boolean};
 
-const ListGroupItem = styled('li')<ListGroupItemProps>`
+export const ListGroupItem = styled('li')<ListGroupItemProps>`
   position: relative;
   display: block;
   min-height: 36px;
@@ -22,5 +22,3 @@ const ListGroupItem = styled('li')<ListGroupItemProps>`
     border-bottom-right-radius: ${p => p.theme.radius.md};
   }
 `;
-
-export {ListGroupItem};

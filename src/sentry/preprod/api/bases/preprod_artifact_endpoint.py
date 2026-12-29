@@ -14,6 +14,7 @@ from sentry.constants import ObjectStatus
 from sentry.models.project import Project
 from sentry.preprod.authentication import LaunchpadRpcSignatureAuthentication
 from sentry.preprod.models import PreprodArtifact
+from sentry.preprod.retention import is_expired
 
 
 class PreprodArtifactResourceDoesNotExist(APIException):
@@ -37,7 +38,6 @@ class ProjectPreprodArtifactPermission(OrganizationEventPermission):
         "GET": ["event:read", "event:write", "event:admin"],
         # Some simple actions, like triggering comparisons, should be allowed
         "POST": ["event:read", "event:write", "event:admin"],
-        "PUT": ["event:read", "event:write", "event:admin"],
         "DELETE": ["event:admin"],
     }
 
@@ -74,7 +74,7 @@ class PreprodArtifactEndpoint(OrganizationEndpoint):
         except (PreprodArtifact.DoesNotExist, ValueError):
             raise HeadPreprodArtifactResourceDoesNotExist
 
-        if head_artifact.project.organization_id != organization.id:
+        if head_artifact.project.organization_id != organization.id or is_expired(head_artifact):
             raise HeadPreprodArtifactResourceDoesNotExist
 
         project = head_artifact.project
@@ -131,7 +131,7 @@ class PreprodArtifactEndpoint(OrganizationEndpoint):
         except (PreprodArtifact.DoesNotExist, ValueError):
             raise BasePreprodArtifactResourceDoesNotExist
 
-        if base_artifact.project_id != project.id:
+        if base_artifact.project_id != project.id or is_expired(base_artifact):
             raise BasePreprodArtifactResourceDoesNotExist
 
         kwargs["base_artifact"] = base_artifact

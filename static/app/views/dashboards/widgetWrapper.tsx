@@ -1,6 +1,6 @@
 import type {ComponentPropsWithRef} from 'react';
 import {css} from '@emotion/react';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Container} from '@sentry/scraps/layout';
 

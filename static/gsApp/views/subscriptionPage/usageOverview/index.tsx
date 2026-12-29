@@ -107,7 +107,7 @@ export function UsageOverview({
               })}
             </Heading>
           </Stack>
-          <UsageOverviewActions organization={organization} subscription={subscription} />
+          <UsageOverviewActions organization={organization} />
         </Flex>
         <UsageOverviewTable
           subscription={subscription}

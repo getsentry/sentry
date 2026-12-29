@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import * as Sentry from '@sentry/react';
 import {useMutation} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
 
@@ -58,9 +59,9 @@ function clipboardError() {
  * directly from the user gesture that authorizes clipboard access.
  *
  * Codes are single-use. Once a copied code could have been pasted into an agent, which
- * means the page was hidden after the copy, the next copy mints a fresh code. Repeated
- * copies while the page stays visible reuse the code, so mashing the button does not
- * mint a pile of unused codes.
+ * means the window lost focus and regained it after the copy, the next copy mints a fresh
+ * code. Repeated copies while the window keeps focus reuse the code, so mashing the
+ * button does not mint a pile of unused codes.
  */
 export function useAgentHandoff<Flow extends AgentHandoffFlow>(
   flow: Flow,
@@ -82,13 +83,15 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
   });
 
   useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.hidden && handoff.current?.copied) {
+    // Focus rather than visibilitychange, because switching to a terminal that leaves the
+    // browser partly visible never hides the page.
+    const onFocus = () => {
+      if (handoff.current?.copied) {
         handoff.current = null;
       }
     };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
   async function getPrompt(
@@ -117,6 +120,9 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
         data: {flow, context: promptTarget},
       });
       handoff.current = {...minted, ...promptContext};
+      // Tags feedback, errors, and replays from this session so they can be joined to
+      // the agent_handoff.* analytics events for the agent run.
+      Sentry.setTag('agent_handoff.id', minted.handoffId);
 
       return {
         handoffId: minted.handoffId,
@@ -159,9 +165,7 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
 
         const cachedHandoff = handoff.current;
         if (cachedHandoff?.handoffId === promptResult.value.handoffId) {
-          // The page can be hidden before the clipboard write settles, and then no
-          // visibilitychange will follow to retire the code.
-          handoff.current = document.hidden ? null : {...cachedHandoff, copied: true};
+          handoff.current = {...cachedHandoff, copied: true};
         }
         return promptResult.value.handoffId;
       }

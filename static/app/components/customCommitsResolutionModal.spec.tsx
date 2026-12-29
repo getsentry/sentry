@@ -4,8 +4,6 @@ import {CommitFixture} from 'sentry-fixture/commit';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
 import {CustomCommitsResolutionModal} from './customCommitsResolutionModal';
 
 describe('CustomCommitsResolutionModal', () => {
@@ -30,7 +28,6 @@ describe('CustomCommitsResolutionModal', () => {
         projectSlug="project-slug"
         onSelected={onSelected}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -75,7 +72,6 @@ describe('CustomCommitsResolutionModal', () => {
         projectSlug="project-slug"
         onSelected={onSelected}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -121,7 +117,6 @@ describe('CustomCommitsResolutionModal', () => {
         projectSlug="project-slug"
         onSelected={onSelected}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -144,5 +139,41 @@ describe('CustomCommitsResolutionModal', () => {
         inCommit: {commit: 'abc123filtered', repository: 'example/repo-name'},
       })
     );
+  });
+
+  it('lists a commit picked from search results once', async () => {
+    // Both responses have the commit, but as different objects.
+    MockApiClient.addMockResponse({
+      url: '/projects/org-slug/project-slug/commits/',
+      body: [CommitFixture(), CommitFixture({id: 'other', message: 'Other commit'})],
+    });
+    const searchMock = MockApiClient.addMockResponse({
+      url: '/projects/org-slug/project-slug/commits/',
+      body: [CommitFixture()],
+      match: [MockApiClient.matchQuery({query: 'f7f'})],
+    });
+
+    const wrapper = styled((p: any) => p.children);
+    render(
+      <CustomCommitsResolutionModal
+        Header={p => <span>{p.children}</span>}
+        Body={wrapper()}
+        Footer={wrapper()}
+        orgSlug="org-slug"
+        projectSlug="project-slug"
+        onSelected={jest.fn()}
+        closeModal={jest.fn()}
+      />
+    );
+
+    await userEvent.type(screen.getByRole('combobox'), 'f7f');
+    await waitFor(() => {
+      expect(searchMock).toHaveBeenCalled();
+    });
+    await userEvent.click(await screen.findByRole('option', {name: /Spike-Protection/}));
+
+    await selectEvent.openMenu(screen.getByRole('combobox'));
+    expect(await screen.findByRole('option', {name: /Other commit/})).toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(2);
   });
 });

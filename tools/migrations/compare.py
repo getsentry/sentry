@@ -25,12 +25,22 @@ SET_COMPRESSION = re.compile(
 )
 
 
+# Table storage parameters (e.g. vacuum_truncate, autovacuum_*) are set with raw SQL
+# because Django can't model them, so they never appear in the migration state.
+# pg_dump writes them as a WITH clause after the closing paren of CREATE TABLE.
+STORAGE_PARAMETERS = re.compile(r"^\)\nWITH \([^;]*\);$", re.M)
+
+
 def _remove_migrations_tables(s: str) -> str:
     return DJANGO_TABLES.sub("", s)
 
 
 def _remove_set_compression(s: str) -> str:
     return SET_COMPRESSION.sub("", s)
+
+
+def _remove_storage_parameters(s: str) -> str:
+    return STORAGE_PARAMETERS.sub(");", s)
 
 
 def norm(s: str) -> dict[str, str]:
@@ -43,6 +53,7 @@ def norm(s: str) -> dict[str, str]:
 
     s = _remove_migrations_tables(s)
     s = _remove_set_compression(s)
+    s = _remove_storage_parameters(s)
 
     for line in s.splitlines(True):
         if line.startswith(r"\connect "):

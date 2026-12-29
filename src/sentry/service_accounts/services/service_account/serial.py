@@ -20,6 +20,8 @@ def serialize_service_account(
         is_active=service_account.is_active,
         all_projects=service_account.all_projects,
         project_ids=sorted(project_ids),
+        date_added=service_account.date_added,
+        public_user_id=service_account.public_user_id,
     )
 
 

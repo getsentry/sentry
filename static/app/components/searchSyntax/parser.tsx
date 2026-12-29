@@ -19,10 +19,7 @@ import {
   TermOperator,
   Token,
   wildcardOperators,
-  type WildcardOperator,
 } from './tokens';
-import {getKeyName} from './utils';
-
 export {
   BooleanOperator,
   FilterType,
@@ -30,8 +27,9 @@ export {
   TermOperator,
   Token,
   wildcardOperators,
-};
-export type {WildcardOperator};
+} from './tokens';
+export type {WildcardOperator} from './tokens';
+import {getKeyName} from './utils';
 
 type TextFn = () => string;
 type LocationFn = () => LocationRange;
@@ -78,7 +76,9 @@ export const comparisonOperators = [
  * src/sentry/api/event_search.py, which rejects longer patterns outright.
  * fixtures/search-syntax/regex_operator.json pins the two together.
  */
-const MAX_REGEX_PATTERN_LENGTH = 64;
+const MAX_REGEX_PATTERN_LENGTH = 256;
+
+const MAX_REGEX_FILTERS_PER_QUERY = 16;
 
 function getRegexPatternLength(pattern: string) {
   return pattern.replaceAll(/\\./g, '_').length;
@@ -270,6 +270,7 @@ export enum InvalidReason {
   INVALID_DATE_FORMAT = 'invalid-date-format',
   PARENS_NOT_ALLOWED = 'parens-not-allowed',
   REGEX_PATTERN_TOO_LONG = 'regex-pattern-too-long',
+  TOO_MANY_REGEX_FILTERS = 'too-many-regex-filters',
   INVALID_REGEX = 'invalid-regex',
 }
 
@@ -358,6 +359,11 @@ export class TokenConverter {
   text: TextFn;
   location: LocationFn;
   config: SearchConfig;
+  // Keyed by offset because paren groups parse their filters again.
+  regexFilterResults = new Map<
+    number,
+    ReturnType<TokenConverter['getInvalidRegexPattern']>
+  >();
 
   constructor({text, location, config}: TokenConverterOpts) {
     this.text = text;
@@ -909,14 +915,16 @@ export class TokenConverter {
     operator: FilterMap[T]['operator']
   ) => {
     const keyName = getKeyName(key);
+    const {validateKeys, supportedTags, supportedTagAliases} = this.config;
 
     // Text filter is the "fall through" filter that will match when other
     // filter predicates fail.
     if (
-      this.config.validateKeys &&
-      this.config.supportedTags &&
+      validateKeys &&
+      (supportedTags || supportedTagAliases) &&
       keyName !== CROSS_ATTRIBUTE_KEY &&
-      !Object.hasOwn(this.config.supportedTags, keyName)
+      !(supportedTags && Object.hasOwn(supportedTags, keyName)) &&
+      !(supportedTagAliases && Object.hasOwn(supportedTagAliases, keyName))
     ) {
       return {
         type: InvalidReason.INVALID_KEY,
@@ -1051,14 +1059,33 @@ export class TokenConverter {
       };
     }
 
-    if (getRegexPatternLength(value.value) > MAX_REGEX_PATTERN_LENGTH) {
+    const {offset} = value.location.start;
+    const cached = this.regexFilterResults.get(offset);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const result = this.getInvalidRegexPattern(value.value);
+    this.regexFilterResults.set(offset, result);
+    return result;
+  };
+
+  getInvalidRegexPattern = (pattern: string) => {
+    if (this.regexFilterResults.size >= MAX_REGEX_FILTERS_PER_QUERY) {
+      return {
+        type: InvalidReason.TOO_MANY_REGEX_FILTERS,
+        reason: this.config.invalidMessages[InvalidReason.TOO_MANY_REGEX_FILTERS],
+      };
+    }
+
+    if (getRegexPatternLength(pattern) > MAX_REGEX_PATTERN_LENGTH) {
       return {
         type: InvalidReason.REGEX_PATTERN_TOO_LONG,
         reason: this.config.invalidMessages[InvalidReason.REGEX_PATTERN_TOO_LONG],
       };
     }
 
-    const invalidRegexReason = this.config.validateRegexPattern?.(value.value);
+    const invalidRegexReason = this.config.validateRegexPattern?.(pattern);
     if (invalidRegexReason) {
       return {
         type: InvalidReason.INVALID_REGEX,
@@ -1394,6 +1421,8 @@ export type AggregateFilter = AggregateFilterType & {
   text: string;
 };
 
+type KeyLookup = Pick<ReadonlySet<string>, 'has'>;
+
 /**
  * Configures behavior of search parsing
  */
@@ -1406,11 +1435,11 @@ export type SearchConfig = {
   /**
    * Keys considered valid for boolean filter types
    */
-  booleanKeys: Set<string>;
+  booleanKeys: KeyLookup;
   /**
    * Keys considered valid for date filter types
    */
-  dateKeys: Set<string>;
+  dateKeys: KeyLookup;
   /**
    * Disallow free text search
    */
@@ -1434,7 +1463,7 @@ export type SearchConfig = {
   /**
    * Keys which are considered valid for duration filters
    */
-  durationKeys: Set<string>;
+  durationKeys: KeyLookup;
   /**
    * Configures the associated messages for invalid reasons
    */
@@ -1442,20 +1471,20 @@ export type SearchConfig = {
   /**
    * Keys considered valid for numeric filter types
    */
-  numericKeys: Set<string>;
+  numericKeys: KeyLookup;
   /**
    * Keys considered valid for the percentage aggregate and may have percentage
    * search values
    */
-  percentageKeys: Set<string>;
+  percentageKeys: KeyLookup;
   /**
    * Keys considered valid for size filter types
    */
-  sizeKeys: Set<string>;
+  sizeKeys: KeyLookup;
   /**
    * Text filter keys we allow to have operators
    */
-  textOperatorKeys: Set<string>;
+  textOperatorKeys: KeyLookup;
   /**
    * When true, the parser will not parse paren groups and will return individual paren tokens
    */
@@ -1469,11 +1498,15 @@ export type SearchConfig = {
    */
   parse?: boolean;
   /**
-   * If validateKeys is set to true, tag keys that don't exist in supportedTags will be consider invalid
+   * Additional names accepted during key validation, without changing field types.
+   */
+  supportedTagAliases?: TagCollection;
+  /**
+   * Tags accepted during key validation.
    */
   supportedTags?: TagCollection;
   /**
-   * If set to true, tag keys that don't exist in supportedTags will be consider invalid
+   * Reject keys missing from both supportedTags and supportedTagAliases.
    */
   validateKeys?: boolean;
   /**
@@ -1558,6 +1591,10 @@ export const defaultConfig: SearchConfig = {
     [InvalidReason.REGEX_PATTERN_TOO_LONG]: t(
       'Regex patterns are limited to %s characters. To search for a literal value that starts with //, quote it: "//..."',
       MAX_REGEX_PATTERN_LENGTH
+    ),
+    [InvalidReason.TOO_MANY_REGEX_FILTERS]: t(
+      'Queries are limited to %s regex filters.',
+      MAX_REGEX_FILTERS_PER_QUERY
     ),
     [InvalidReason.INVALID_REGEX]: t('Invalid regex (RE2 syntax)'),
   },

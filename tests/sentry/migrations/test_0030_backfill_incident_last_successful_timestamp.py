@@ -1,3 +1,4 @@
+from datetime import date
 from datetime import timedelta
 
 from django.utils import timezone
@@ -8,6 +9,7 @@ from sentry.testutils.cases import TestMigrations
 
 class BackfillIncidentLastSuccessfulTimestampTest(TestMigrations):
     app = "monitors"
+    run_until = date(2026, 12, 3)
     migrate_from = "0029_add_incident_last_successful_timestamp"
     migrate_to = "0030_backfill_incident_last_successful_timestamp"
     connection = "secondary"

@@ -1,6 +1,8 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import moment from 'moment-timezone';
+
+import {Container} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -70,12 +72,11 @@ export function getRelativeTimeFromEventDateCreated(
   return (
     <Fragment>
       {timestamp}
-      <RelativeTime>{relativeTime}</RelativeTime>
+      <Container as="span" marginLeft="xs">
+        <Text variant="muted" monospace>
+          {relativeTime}
+        </Text>
+      </Container>
     </Fragment>
   );
 }
-
-const RelativeTime = styled('span')`
-  color: ${p => p.theme.tokens.content.secondary};
-  margin-left: ${p => p.theme.space.xs};
-`;

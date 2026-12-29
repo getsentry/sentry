@@ -174,14 +174,6 @@ class IntegrationExamples:
                                     "featureGate": "integrations-commits",
                                 },
                                 {
-                                    "description": "Create Bitbucket issues from Sentry",
-                                    "featureGate": "integrations-issue-basic",
-                                },
-                                {
-                                    "description": "Link Sentry issues to existing Bitbucket issues",
-                                    "featureGate": "integrations-issue-basic",
-                                },
-                                {
                                     "description": "Link your Sentry stack traces back to your Bitbucket source code with stack\n        trace linking.",
                                     "featureGate": "integrations-stacktrace-link",
                                 },

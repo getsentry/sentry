@@ -235,7 +235,6 @@ class OrganizationIntegrationRequestTest(APITestCase):
         )
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret-32-bytes-long")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_request_integration(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["org:read"]

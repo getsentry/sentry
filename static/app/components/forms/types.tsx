@@ -39,7 +39,7 @@ interface BaseField {
   confirm?: Record<string, React.ReactNode | boolean>;
   defaultValue?: FieldValue;
   disabled?: boolean | ((props: any) => boolean);
-  disabledReason?: React.ReactNode | ((props: any) => React.ReactNode);
+  disabledReason?: string | ((props: any) => string);
   extraHelp?: string;
   flexibleControlStateSize?: boolean;
   formatLabel?: (value: number | '') => React.ReactNode;

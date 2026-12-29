@@ -152,7 +152,7 @@ export function CustomRepositories({
                           ...item,
                           onAction: () => handleAddRepository(item.key),
                         }))}
-                      isDisabled={addRepositoryButtonDisabled}
+                      disabled={addRepositoryButtonDisabled}
                       position="bottom-end"
                     />
                   </Tooltip>

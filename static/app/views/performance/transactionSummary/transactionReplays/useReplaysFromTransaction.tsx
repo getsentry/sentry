@@ -17,10 +17,10 @@ type Options = {
   replayIdsEventView: EventView;
 };
 
-export type EventSpanData = {
+type SegmentSpanRow = {
   'count()': number;
   replayId: string;
-  'span_ops_breakdown.relative': string;
+  'span.duration': number;
   'spans.browser': null | number;
   'spans.db': null | number;
   'spans.http': null | number;
@@ -28,6 +28,10 @@ export type EventSpanData = {
   'spans.ui': null | number;
   timestamp: string;
   trace: string;
+};
+
+// The replay table's slowest transaction column renders `transaction.duration`.
+export type EventSpanData = Omit<SegmentSpanRow, 'span.duration'> & {
   'transaction.duration': number;
 };
 
@@ -56,7 +60,7 @@ export function useReplaysFromTransaction({
   const {cursor} = location.query;
   const fetchReplayIds = useCallback(async () => {
     try {
-      const [{data}, _textStatus, resp] = await doDiscoverQuery<{data: EventSpanData[]}>(
+      const [{data}, _textStatus, resp] = await doDiscoverQuery<{data: SegmentSpanRow[]}>(
         api,
         `/organizations/${organization.slug}/events/`,
         replayIdsEventView.getEventsAPIPayload({
@@ -67,7 +71,10 @@ export function useReplaysFromTransaction({
       setResponse({
         pageLinks: resp?.getResponseHeader('Link') ?? '',
         replayIds: data.map(record => String(record.replayId)),
-        events: data || [],
+        events: (data || []).map(({'span.duration': duration, ...rest}) => ({
+          ...rest,
+          'transaction.duration': duration,
+        })),
       });
     } catch (err) {
       Sentry.captureException(err);

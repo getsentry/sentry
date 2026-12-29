@@ -76,4 +76,34 @@ describe('Broadcasts', () => {
     expect(JSON.parse(JSON.stringify(requestData))).not.toHaveProperty('region');
     expect(requestData.dateExpires).toBeNull();
   });
+
+  it('rejects URLs that are not http or https', async () => {
+    ConfigStore.loadInitialData(ConfigFixture({user: mockUser}));
+    renderMockRequests();
+    const createRequest = MockApiClient.addMockResponse({
+      url: '/broadcasts/',
+      method: 'POST',
+      body: {id: '1'},
+    });
+
+    render(<Broadcasts />);
+    renderGlobalModal();
+
+    await userEvent.click(screen.getByRole('button', {name: 'New Broadcast'}));
+    await userEvent.type(screen.getByRole('textbox', {name: 'Title'}), 'Test broadcast');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Message'}), 'Test message');
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Link'}),
+      'ttp://example.com'
+    );
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Image URL'}),
+      'ttp://example.com'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    expect(await screen.findByText('Invalid URL')).toBeInTheDocument();
+    expect(screen.getByText('Invalid image URL')).toBeInTheDocument();
+    expect(createRequest).not.toHaveBeenCalled();
+  });
 });

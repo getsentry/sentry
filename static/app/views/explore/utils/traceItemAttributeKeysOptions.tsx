@@ -66,14 +66,9 @@ export function traceItemAttributeKeysOptions({
     (defined(projects) ? projects.map(project => project.id) : selection.projects);
 
   const substringMatch = search || undefined;
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
-  const attributeType =
-    Array.isArray(type) && !supportsArrays
-      ? type.filter(attrType => attrType !== 'array')
-      : type;
   const options: TraceItemAttributeKeyOptions = {
     itemType: traceItemType,
-    attributeType,
+    attributeType: type,
     project: projectIds?.map(String),
     environment: environments ?? selection.environments,
     query,
@@ -126,15 +121,16 @@ export function selectTraceItemTagCollection(
 export function selectTraceItemTagCollection(
   type?: TraceItemAttributeKeysOptions['type']
 ): (data: ApiResponse<TraceItemAttribute[]>) => TagCollection | TraceItemTagCollections {
-  return function (data: ApiResponse<TraceItemAttribute[]>) {
-    const {json} = selectJsonWithHeaders(data);
+  if (type === undefined || Array.isArray(type)) {
+    return selectAllAttributes;
+  }
 
-    if (type === undefined || Array.isArray(type)) {
-      return getTraceItemTagCollection(json);
-    }
+  return data => getTraceItemTagCollection(selectJsonWithHeaders(data).json, type);
+}
 
-    return getTraceItemTagCollection(json, type);
-  };
+// React Query reuses the selected result while the selector and response are stable.
+function selectAllAttributes(data: ApiResponse<TraceItemAttribute[]>) {
+  return getTraceItemTagCollection(selectJsonWithHeaders(data).json);
 }
 
 export function getTraceItemTagCollection(

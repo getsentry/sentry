@@ -16,6 +16,17 @@ if TYPE_CHECKING:
     from sentry.db.models.base import Model as SentryModel
 
 
+def fits_ascii_column(model: type[Model], field_name: str, value: str) -> bool:
+    """
+    Whether `value` could be stored in a character column that only holds ASCII text,
+    such as a generated credential: it is ASCII and no longer than the column.
+
+    No row holds any other value, so callers can skip the lookup.
+    """
+    max_length = getattr(model._meta.get_field(field_name), "max_length", None)
+    return value.isascii() and (max_length is None or len(value) <= max_length)
+
+
 def is_model_attr_cached(model: Model, attr: str) -> bool:
     """
     This method will check to see if the given attribute is already annotated / cached

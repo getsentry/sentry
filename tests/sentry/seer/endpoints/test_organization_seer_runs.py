@@ -302,6 +302,13 @@ class OrganizationSeerRunsEndpointTest(APITestCase):
             self.organization.slug, qs_params={"query": "unknownkey:foo"}, status_code=400
         )
 
+    def test_array_includes_key_outside_allowed_keys_returns_400(self) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            qs_params={"query": "organization__slug[*]:a*"},
+            status_code=400,
+        )
+
     def test_invalid_type_returns_400(self) -> None:
         self.get_error_response(
             self.organization.slug, qs_params={"query": "type:bogus"}, status_code=400

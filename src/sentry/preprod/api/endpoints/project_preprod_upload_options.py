@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.utils import generate_locality_url
 from sentry.models.project import Project
 from sentry.objectstore import UsecaseId, get_session
@@ -19,9 +19,9 @@ from sentry.objectstore.types import ObjectstoreUploadOptions
 from sentry.utils.http import absolute_uri
 
 
-class SnapshotUploadPermission(ProjectReleasePermission):
+class SnapshotUploadPermission(ProjectArtifactPermission):
     # This GET issues a write credential, so require the same scopes as publishing a snapshot.
-    scope_map = {"GET": ProjectReleasePermission.scope_map["POST"]}
+    scope_map = {"GET": ProjectArtifactPermission.scope_map["POST"]}
 
 
 @cell_silo_endpoint

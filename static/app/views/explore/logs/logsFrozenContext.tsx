@@ -30,7 +30,12 @@ interface LogsFrozenForTraceProviderProps {
 }
 
 interface LogsFrozenForSpanProviderProps {
-  span: {spanId: string; traceId: string; projectIds?: number[]};
+  span: {
+    spanId: string;
+    traceId: string;
+    descendantSpanIds?: string[];
+    projectIds?: number[];
+  };
 }
 
 interface LogsFrozenForReplayProviderProps {
@@ -152,12 +157,16 @@ export function LogsFrozenContextProvider(
     if (isLogsFrozenForSpanProviderWithChildrenProps(props)) {
       const search = new MutableSearch('');
       search.addFilterValue(OurLogKnownFieldKey.TRACE_ID, props.span.traceId);
+      const descendantSpanIds = props.span.descendantSpanIds ?? [];
+      const spanIds = descendantSpanIds.length
+        ? `[${[props.span.spanId, ...descendantSpanIds].join(',')}]`
+        : props.span.spanId;
       // SDKs before sentry-conventions 0.5.0 emit `trace.parent_span_id` attribute,
       // newer ones set the log's `span_id` field.
       search.addOp('(');
-      search.addFilterValue(OurLogKnownFieldKey.SPAN_ID, props.span.spanId);
+      search.addFilterValue(OurLogKnownFieldKey.SPAN_ID, spanIds);
       search.addOp('OR');
-      search.addFilterValue(OurLogKnownFieldKey.PARENT_SPAN_ID, props.span.spanId);
+      search.addFilterValue(OurLogKnownFieldKey.PARENT_SPAN_ID, spanIds);
       search.addOp(')');
       return {
         frozen: true,

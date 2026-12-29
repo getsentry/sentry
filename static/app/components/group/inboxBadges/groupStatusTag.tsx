@@ -1,6 +1,5 @@
-import styled from '@emotion/styled';
-
 import {Tag} from '@sentry/scraps/badge';
+import {Text} from '@sentry/scraps/text';
 
 interface GroupStatusBadgeProps {
   children: string;
@@ -12,14 +11,10 @@ interface GroupStatusBadgeProps {
  */
 export function GroupStatusTag({fontSize = 'sm', children}: GroupStatusBadgeProps) {
   return (
-    <StyledTag variant="muted" fontSize={fontSize}>
-      {children}
-    </StyledTag>
+    <Tag variant="muted">
+      <Text size={fontSize} variant="inherit" ellipsis>
+        {children}
+      </Text>
+    </Tag>
   );
 }
-
-const StyledTag = styled(Tag, {shouldForwardProp: p => p !== 'fontSize'})<{
-  fontSize: 'sm' | 'md';
-}>`
-  font-size: ${p => (p.fontSize === 'sm' ? p.theme.font.size.sm : p.theme.font.size.md)};
-`;

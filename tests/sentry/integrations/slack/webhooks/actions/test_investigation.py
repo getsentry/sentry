@@ -17,7 +17,6 @@ from sentry.integrations.slack.webhooks.actions.investigation import (
     MissingInvestigationAction,
     _get_investigation_source,
 )
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
 from sentry.issues.action_log.types import (
     ActionSource,
@@ -32,7 +31,6 @@ from sentry.notifications.models.notificationthread import (
     NotificationThreadObjectType,
 )
 from sentry.notifications.platform.tracking import NotificationLink
-from sentry.notifications.platform.types import NotificationSource
 from sentry.seer.entrypoints.cache import SeerOperatorInvestigationCache
 from sentry.seer.entrypoints.operator import process_investigation_updates
 from sentry.seer.entrypoints.slack.investigation import (
@@ -46,7 +44,6 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.tasks.seer.investigation import dispatch_metric_workflow
 from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.helpers.options import override_options
 from sentry.viewer_context import ActorType, get_viewer_context
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel
@@ -273,9 +270,6 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         assert not Notebook.objects.exists()
 
     @with_feature(FEATURES)
-    @override_options(
-        {"notifications.tracking.sources": [NotificationSource.SEER_INVESTIGATION_STARTED]}
-    )
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
     @patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
     def test_creates_investigation(
@@ -309,13 +303,13 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         started_call, status_call = self.mock_post_message.call_args_list
         assert started_call.kwargs["channel"] == CHANNEL_ID
         assert started_call.kwargs["thread_ts"] == MESSAGE_TS
-        assert link not in str(started_call.kwargs["blocks"])
+        assert f"[Seer investigation]({link}?referrer=" in str(started_call.kwargs["blocks"])
         assert started_call.kwargs["text"] == (
             f"<@{self.external_id}> started a Seer investigation for this alert."
         )
         alert_update_call, thread_post_call = mock_record_sent.call_args_list
         assert alert_update_call.kwargs["links"] == {NotificationLink.INVESTIGATION}
-        assert not thread_post_call.kwargs.get("links")
+        assert thread_post_call.kwargs["links"] == {NotificationLink.INVESTIGATION}
         assert status_call.kwargs["channel"] == CHANNEL_ID
         assert status_call.kwargs["thread_ts"] == MESSAGE_TS
         assert status_call.kwargs["text"] == "Investigating Checkout errors"
@@ -347,7 +341,6 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         (notebook,) = self.investigations()
         assert notebook.workflow_launch is not None
         enqueue.assert_called_once_with(notebook.id, notebook.workflow_launch["attempt"])
-        assert not InvestigationOrchestrationRun.objects.filter(investigation=notebook).exists()
 
         def reject(*args: Any, **kwargs: Any) -> Response:
             viewer = get_viewer_context()
@@ -401,7 +394,7 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         assert response.status_code == 200
         self.mock_update.assert_not_called()
         self.mock_post_message.assert_called_once()
-        mock_record_sent.assert_called_once_with(ANY, links=set())
+        mock_record_sent.assert_called_once_with(ANY, links={NotificationLink.INVESTIGATION})
 
     @with_feature(FEATURES)
     @patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")

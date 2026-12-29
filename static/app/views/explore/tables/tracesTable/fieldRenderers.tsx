@@ -109,6 +109,7 @@ export function ProjectsRenderer({
       {numCollapsedProjects > 0 && (
         <Tooltip
           skipWrapper
+          aria-label={t('Trace projects')}
           title={
             <Stack gap="xs" width="200px">
               {tn(
@@ -370,6 +371,7 @@ export function SpanBreakdownSliceRenderer({
       onMouseEnter={onMouseEnter}
     >
       <Tooltip
+        aria-label={t('Trace details')}
         title={
           <div>
             <FlexContainer>
@@ -466,6 +468,7 @@ export function SpanIdRenderer({
     return (
       <InfoText
         variant="muted"
+        aria-label={t('Similar spans')}
         title={
           <Text>
             {tct('Span is older than 30 days. [similarSpans] in the past 24 hours.', {
@@ -555,6 +558,7 @@ export function TraceIdRenderer({
     return (
       <Tooltip
         showUnderline
+        aria-label={t('Similar traces')}
         title={
           <Text>
             {tct('Trace is older than 30 days. [similarTraces] in the past 24 hours.', {

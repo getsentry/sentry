@@ -47,6 +47,7 @@ export function ProjectProguardRow({mapping, onDelete, downloadUrl, orgSlug}: Pr
       <Table.RowCell justify="end">
         <Grid flow="column" align="center" gap="xs">
           <Tooltip
+            aria-label={t('Mapping file permissions')}
             title={tct(
               'Mappings can only be downloaded by users with organization [downloadRole] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
               {

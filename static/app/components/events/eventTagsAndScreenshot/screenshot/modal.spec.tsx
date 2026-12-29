@@ -35,7 +35,6 @@ describe('ScreenshotModal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         onDelete={jest.fn()}
         onDownload={jest.fn()}
@@ -71,7 +70,6 @@ describe('ScreenshotModal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         onDelete={jest.fn()}
         onDownload={jest.fn()}
@@ -98,7 +96,6 @@ describe('ScreenshotModal', () => {
         Header={stubEl}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         onDelete={jest.fn()}
         onDownload={jest.fn()}

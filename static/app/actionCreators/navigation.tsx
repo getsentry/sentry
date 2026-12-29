@@ -1,19 +1,18 @@
-import type {Location, Query} from 'history';
+import type {To} from 'react-router';
+import type {Query} from 'history';
 
 import {openModal} from '@sentry/scraps/modal';
 
 import {ContextPickerModalContainer as ContextPickerModal} from 'sentry/components/contextPickerModal';
+import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 export function navigateTo(
   to: string | {pathname: string; query?: Query},
-  navigate: ReactRouter3Navigate,
-  location: Location | undefined
+  navigate: (to: To) => void,
+  projectIds: readonly string[]
 ) {
   let pathname: string;
   if (typeof to === 'string') {
@@ -25,9 +24,6 @@ export function navigateTo(
   const needOrg = pathname.includes(':orgId');
   const needProject = pathname.includes(':projectId') || pathname.includes(':project');
   const needTeam = pathname.includes(':teamId');
-  const projectIds = location
-    ? loadQueryParamsFromLocation(pageFilterParsers, location).project
-    : [];
   const [projectId] = projectIds;
   const projectById =
     projectIds.length === 1 && projectId ? ProjectsStore.getById(projectId) : undefined;
@@ -43,7 +39,10 @@ export function navigateTo(
           needTeam={needTeam}
           onFinish={path => {
             modalProps.closeModal();
-            return window.setTimeout(() => navigate(normalizeUrl(path)), 0);
+            return window.setTimeout(
+              () => navigate(legacyLocationDescriptorToTo(normalizeUrl(path))),
+              0
+            );
           }}
         />
       ),
@@ -57,6 +56,10 @@ export function navigateTo(
       });
     }
     // Preserve query string
-    navigate(normalizeUrl(typeof to === 'string' ? pathname : {...to, pathname}));
+    navigate(
+      legacyLocationDescriptorToTo(
+        normalizeUrl(typeof to === 'string' ? pathname : {...to, pathname})
+      )
+    );
   }
 }

@@ -46,7 +46,7 @@ interface FlamegraphDrawerProps {
   transactionSpan?: TransactionSpan;
 }
 
-const FlamegraphDrawer = memo(function FlamegraphDrawerImpl(
+export const FlamegraphDrawer = memo(function FlamegraphDrawerImpl(
   props: FlamegraphDrawerProps
 ) {
   const params = useParams();
@@ -353,5 +353,3 @@ const Separator = styled('li')`
 `;
 
 const StyledButton = Button;
-
-export {FlamegraphDrawer};

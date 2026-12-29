@@ -97,11 +97,15 @@ def is_newer_release(
 
 
 def clear_get_first_last_release_for_group_cache(instance: GroupRelease, **kwargs: Any) -> None:
+    clear_first_last_release_cache(instance.group_id)
+
+
+def clear_first_last_release_cache(group_id: int) -> None:
     model_ages_types = [ModelAgeType.NEWEST, ModelAgeType.OLDEST]
     order_types = [val for val in LatestReleaseOrders]
     first_last_release_cache.delete_many(
         [
-            FirstLastReleaseCacheKey(instance.group_id, model_age_type, order_type)
+            FirstLastReleaseCacheKey(group_id, model_age_type, order_type)
             for model_age_type, order_type in product(model_ages_types, order_types)
         ]
     )

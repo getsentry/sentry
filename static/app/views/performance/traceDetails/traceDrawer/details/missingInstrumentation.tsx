@@ -9,35 +9,39 @@ import {
   ProfileContext,
   ProfilesProvider,
 } from 'sentry/views/explore/profiling/profilesProvider';
-import {useTransaction} from 'sentry/views/performance/traceDetails/traceApi/useTransaction';
 import {getCustomInstrumentationLink} from 'sentry/views/performance/traceDetails/traceConfigurations';
 import type {TraceTreeNodeDetailsProps} from 'sentry/views/performance/traceDetails/traceDrawer/tabs/traceTreeNodeDetails';
 import type {NoInstrumentationNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/noInstrumentationNode';
 
 import {ProfilePreview} from './profiling/profilePreview';
 import {TraceDrawerComponents} from './styles';
-import {getProfileMeta} from './utils';
 
 export function MissingInstrumentationNodeDetails({
   ...props
 }: TraceTreeNodeDetailsProps<NoInstrumentationNode>) {
   const {node} = props;
   const {projects} = useProjects();
-  const previous = node.previous;
+  const transaction = node.findParentEapTransaction();
+  const profileId = transaction?.profileId;
+  const profilerId = transaction?.profilerId;
 
-  const {data: eventTransaction = null} = useTransaction({
-    event_id: previous.transactionId ?? '',
-    organization: props.organization,
-    project_slug: previous.projectSlug ?? '',
-  });
+  const profileMeta = useMemo(() => {
+    if (profileId) {
+      return profileId;
+    }
 
-  const profileMeta = useMemo(
-    () => getProfileMeta(eventTransaction) || '',
-    [eventTransaction]
-  );
+    if (transaction && profilerId) {
+      return {
+        profiler_id: profilerId,
+        start: new Date(transaction.value.start_timestamp * 1000).toISOString(),
+        end: new Date(transaction.value.end_timestamp * 1000).toISOString(),
+      };
+    }
 
-  const project = projects.find(proj => proj.slug === eventTransaction?.projectSlug);
-  const profileContext = eventTransaction?.contexts?.profile ?? {};
+    return '';
+  }, [transaction, profileId, profilerId]);
+
+  const project = projects.find(proj => proj.slug === transaction?.projectSlug);
 
   return (
     <TraceDrawerComponents.DetailContainer>
@@ -70,24 +74,22 @@ export function MissingInstrumentationNodeDetails({
             }
           )}
         </p>
-        {eventTransaction ? (
+        {transaction ? (
           <ProfilesProvider
             orgSlug={props.organization.slug}
-            projectSlug={eventTransaction?.projectSlug ?? ''}
-            profileMeta={profileMeta || ''}
+            projectSlug={transaction.projectSlug ?? ''}
+            profileMeta={profileMeta}
           >
             <ProfileContext.Consumer>
               {profiles => (
                 <ProfileGroupProvider
                   type="flamechart"
                   input={profiles?.type === 'resolved' ? profiles.data : null}
-                  traceID={profileContext.profile_id ?? ''}
+                  traceID={profileId ?? ''}
                 >
                   <ProfilePreview
                     project={project}
-                    profileID={profileContext.profile_id ?? ''}
-                    profilerID={profileContext.profiler_id ?? ''}
-                    event={eventTransaction}
+                    transaction={transaction}
                     missingInstrumentationNode={node}
                   />
                 </ProfileGroupProvider>

@@ -34,7 +34,6 @@ from sentry.services.eventstore.models import Event
 from sentry.services.eventstore.snuba.backend import SnubaEventStorage
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.types.group import PriorityLevel
 from sentry.utils.samples import load_data
@@ -195,11 +194,7 @@ class IssueOccurrenceProcessMessageTest(IssueOccurrenceTestBase):
         group = Group.objects.filter(grouphash__hash=occurrence.fingerprint[0]).get()
         assert group.priority == PriorityLevel.LOW
 
-    @with_feature("projects:first-event-severity-calculation")
-    @mock.patch("sentry.event_manager._get_severity_score")
-    def test_issue_platform_override_priority(
-        self, mock_get_severity_score: mock.MagicMock
-    ) -> None:
+    def test_issue_platform_override_priority(self) -> None:
         # test explicitly set priority of HIGH
         message = get_test_message(self.project.id)
         message["priority"] = PriorityLevel.HIGH.value
@@ -207,9 +202,9 @@ class IssueOccurrenceProcessMessageTest(IssueOccurrenceTestBase):
         assert result is not None
         occurrence = result[0]
         assert occurrence is not None
-        assert mock_get_severity_score.call_count == 0
         group = Group.objects.filter(grouphash__hash=occurrence.fingerprint[0]).get()
         assert group.priority == PriorityLevel.HIGH
+        assert group.get_event_metadata()["initial_priority"] == PriorityLevel.HIGH
         assert "severity" not in group.data["metadata"]
 
     def test_issue_platform_updates_priority(self) -> None:

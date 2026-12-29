@@ -22,7 +22,7 @@ export const HYPOTHESES_ELEMENT_ID = 'investigation-hypotheses';
 export const ACTIVITY_ELEMENT_ID = 'investigation-activity';
 
 /** Space kept between the top bar and the outline, and whatever it scrolls to. */
-const OFFSET_BELOW_TOP_BAR = 16;
+export const OFFSET_BELOW_TOP_BAR = 16;
 
 /** How long the page goes without scrolling before a jump counts as finished. */
 const SCROLL_SETTLE_MS = 150;

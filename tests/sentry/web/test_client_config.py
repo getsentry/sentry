@@ -117,7 +117,8 @@ def test_self_hosted_version_reads_beacon_result() -> None:
 @django_db_all
 @override_settings(SENTRY_SELF_HOSTED=False)
 def test_saas_version_ignores_stored_latest_version() -> None:
-    options.set("sentry:latest_version", "999.0.0")
+    with override_settings(SENTRY_SELF_HOSTED=True):
+        options.set("sentry:latest_version", "999.0.0")
     version = get_client_config()["version"]
     assert version["latest"] == version["current"]
     assert version["upgradeAvailable"] is False
@@ -127,7 +128,6 @@ def test_saas_version_ignores_stored_latest_version() -> None:
 @django_db_all
 @override_settings(SENTRY_SELF_HOSTED=False)
 def test_saas_never_needs_upgrade_or_records_configured_version() -> None:
-    options.delete("sentry:version-configured")
     assert _needs_upgrade() is False
     assert not options.isset("sentry:version-configured")
 
@@ -676,8 +676,10 @@ def get_client_config_query_counts() -> tuple[int, int]:
     return count_non_option_queries(control_queries), count_non_option_queries(cell_queries)
 
 
+# Render in autocommit like a normal request. An outer test transaction bypasses
+# the organization option caches and inflates the query counts in both modes.
 @no_silo_test
-@django_db_all
+@django_db_all(transaction=True)
 def test_client_config_query_count_monolith() -> None:
     # Adding queries to client_config adds them to every HTML page that is rendered.
     # Be careful adding more queries here.
@@ -685,7 +687,7 @@ def test_client_config_query_count_monolith() -> None:
 
 
 @control_silo_test(cells=create_test_cells("us", "eu"))
-@django_db_all
+@django_db_all(transaction=True)
 def test_client_config_query_count_control() -> None:
     # Control mode additionally reads OrganizationMapping to route RPC calls to the cell.
     assert get_client_config_query_counts() == (12, 6)

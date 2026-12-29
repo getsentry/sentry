@@ -1,5 +1,4 @@
-import omit from 'lodash/omit';
-
+import {omit} from 'sentry/utils/object/omit';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {parseAsTransformations} from 'sentry/views/dashboards/utils/transformations';
 import {

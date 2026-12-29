@@ -125,20 +125,49 @@ class ObjectstoreArtifactLookupTest(APITestCase):
         )
         assert response.status_code == 404
 
-    def test_internal_redirect(self) -> None:
-        bundle = self.create_bundle()
+    def _get_redirect(self, bundle: ArtifactBundle, *, internal: bool) -> str:
         with (
-            mock.patch("sentry.auth.system.is_internal_ip", return_value=True),
+            mock.patch("sentry.auth.system.is_internal_ip", return_value=internal),
             mock.patch("sentry.objectstore._IS_SYMBOLICATOR_CONTAINER", False),
         ):
             response = self.get_response(
                 self.organization.slug, self.project.slug, download=f"artifact_bundle/{bundle.id}"
             )
         assert response.status_code == 302
-        assert "/v1/objects/artifact_bundles/" in response["Location"]
-        downloaded = requests.get(response["Location"], timeout=10)
+        return response["Location"]
+
+    def test_internal_redirect(self) -> None:
+        bundle = self.create_bundle()
+        location = self._get_redirect(bundle, internal=True)
+        assert "/v1/objects/artifact_bundles/" in location
+        assert "os_auth=" in location
+        downloaded = requests.get(location, timeout=10)
         assert downloaded.status_code == 200
         assert sha1(downloaded.content).hexdigest() == bundle.get_checksum()
+
+    @override_options({"sourcemaps.artifact-bundles.presigned-urls": True})
+    def test_presigned_internal_redirect(self) -> None:
+        bundle = self.create_bundle()
+        location = self._get_redirect(bundle, internal=True)
+        assert "os_sig=" in location
+        downloaded = requests.get(location, timeout=10)
+        assert downloaded.status_code == 200
+        assert sha1(downloaded.content).hexdigest() == bundle.get_checksum()
+
+    @override_options({"sourcemaps.artifact-bundles.presigned-urls": True})
+    def test_presigned_external_redirect(self) -> None:
+        bundle = self.create_bundle()
+        location = self._get_redirect(bundle, internal=False)
+        assert (
+            f"/organizations/{self.organization.id}/objectstore/v1/objects/artifact_bundles/"
+            in location
+        )
+        assert "os_sig=" in location
+        assert "os_duration=300" in location
+        assert "os_auth=" not in location
+        downloaded = self.client.get(location)
+        assert downloaded.status_code == 200
+        assert sha1(close_streaming_response(downloaded)).hexdigest() == bundle.get_checksum()
 
 
 class ArtifactLookupTest(APITestCase):

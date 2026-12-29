@@ -96,6 +96,29 @@ describe('TempestSettings', () => {
     });
   });
 
+  it('opens Issues filtered to PlayStation from the last DevKit step', async () => {
+    const organization = OrganizationFixture({enabledConsolePlatforms: ['playstation']});
+    setupMocks(organization);
+    const {router} = render(<TempestSettings />, {
+      organization,
+      outletContext: {project},
+      initialRouterConfig: {
+        route: '/settings/:orgId/projects/:projectId/playstation/',
+        location: {
+          pathname: '/settings/org-slug/projects/project-slug/playstation/',
+          query: {guidedStep: '3'},
+        },
+      },
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'View DevKit Issues'})
+    );
+
+    expect(router.location.pathname).toBe(`/organizations/${organization.slug}/issues/`);
+    expect(router.location.query).toEqual({query: 'os.name:PlayStation'});
+  });
+
   describe('Tabs', () => {
     it('clears the guided step and setup instructions when switching tabs', async () => {
       const organization = OrganizationFixture({

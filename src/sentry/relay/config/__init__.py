@@ -148,9 +148,6 @@ def get_filter_settings(project: Project) -> Mapping[str, Any]:
         logs=features.has("organizations:ourlogs-ingestion", organization),
         metrics=features.has("organizations:tracemetrics-ingestion", organization),
         custom_inbound_filters_v2=features.has("organizations:inbound-filters-v2", organization),
-        generic_ip_filter=features.has(
-            "organizations:inbound-filters-generic-ip-filter", organization
-        ),
     )
 
     if filter_features.custom_inbound_filters:
@@ -163,7 +160,7 @@ def get_filter_settings(project: Project) -> Mapping[str, Any]:
             filter_settings["errorMessages"] = {"patterns": error_messages}
 
     blacklisted_ips = project.get_option("sentry:blacklisted_ips")
-    if blacklisted_ips and not filter_features.generic_ip_filter:
+    if blacklisted_ips:
         filter_settings["clientIps"] = {"blacklistedIps": blacklisted_ips}
 
     csp_disallowed_sources: list[str] = []
@@ -303,17 +300,22 @@ def _should_extract_abnormal_mechanism(project: Project) -> bool:
 
 
 def _browser_name_one_of(*args: str) -> dict[str, object]:
-    """Returns a condition that matches if an event
-    or span's browser name is one of the options in `args`.
+    """Returns a condition that matches if an event, span
+    or trace metric's browser name is one of the options in `args`.
 
     For events and V1 spans, this checks the `event.contexts.browser.name` field.
     For V2 spans, it checks the `span.attributes.browser.name.value` field.
+    For trace metrics, it checks the `trace_metric.attributes.browser.name.value` field.
     """
     return {
         "op": "or",
         "inner": [
             {"op": "eq", "name": field, "value": browser}
-            for field in ["event.contexts.browser.name", "span.attributes.browser.name.value"]
+            for field in [
+                "event.contexts.browser.name",
+                "span.attributes.browser.name.value",
+                "trace_metric.attributes.browser.name.value",
+            ]
             for browser in args
         ],
     }

@@ -25,7 +25,6 @@ import {
   FieldValueType,
   prettifyTagKey,
 } from 'sentry/utils/fields';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {buildAttributeOptions} from 'sentry/views/explore/components/attributeOption';
 import {
   DASHBOARD_ONLY_SPAN_ATTRIBUTES,
@@ -126,9 +125,7 @@ export function ColumnEditorModal({
     >
       {({insertColumn, updateColumnAtIndex, deleteColumnAtIndex, editableColumns}) => (
         <Fragment>
-          <Header closeButton data-test-id="editor-header">
-            <h4>{t('Edit Table')}</h4>
-          </Header>
+          <Header data-test-id="editor-header" title={t('Edit Table')} />
           <Body data-test-id="editor-body">
             {editableColumns.map((column, i) => {
               return (
@@ -159,27 +156,25 @@ export function ColumnEditorModal({
             </RowContainer>
           </Body>
           <Footer data-test-id="editor-footer">
-            <Grid flow="column" align="center" gap="md">
-              {!isDocsButtonHidden && (
-                <LinkButton variant="secondary" href={SPAN_PROPS_DOCS_URL} external>
-                  {t('Read the Docs')}
-                </LinkButton>
-              )}
-              {handleReset ? (
-                <Button
-                  aria-label={t('Reset')}
-                  onClick={() => {
-                    handleReset();
-                    closeModal();
-                  }}
-                >
-                  {t('Reset')}
-                </Button>
-              ) : null}
-              <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
-                {t('Apply')}
+            {!isDocsButtonHidden && (
+              <LinkButton variant="secondary" href={SPAN_PROPS_DOCS_URL} external>
+                {t('Read the Docs')}
+              </LinkButton>
+            )}
+            {handleReset ? (
+              <Button
+                aria-label={t('Reset')}
+                onClick={() => {
+                  handleReset();
+                  closeModal();
+                }}
+              >
+                {t('Reset')}
               </Button>
-            </Grid>
+            ) : null}
+            <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
+              {t('Apply')}
+            </Button>
           </Footer>
         </Fragment>
       )}
@@ -216,11 +211,6 @@ function ColumnEditorRow({
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebouncedValue(search, {wait: 250});
   const hasSearch = debouncedSearch.length > 0;
-
-  // Array attributes are gated behind the array feature flag. When it's off the
-  // array search is disabled, matching the empty base options the modal receives.
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
 
   // The parent's tag collections come pre-filtered: useSpanItemAttributes folds in
   // DASHBOARD_ONLY_SPAN_ATTRIBUTES, and log callers pass HiddenColumnEditorLogFields
@@ -272,7 +262,7 @@ function ColumnEditorRow({
       traceItemType,
       {
         search: debouncedSearch,
-        enabled: hasSearch && supportsArrays,
+        enabled: hasSearch,
         staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
       },
       'array',
@@ -427,7 +417,7 @@ function buildColumnOptions({
   validatedFieldTypes,
 }: BuildColumnOptionsParams) {
   const hidden = new Set(hiddenKeys);
-  return buildAttributeOptions({
+  const options = buildAttributeOptions({
     numberTags: removeHiddenKeys(numberTags, hidden),
     stringTags: removeHiddenKeys(stringTags, hidden),
     booleanTags: removeHiddenKeys(booleanTags, hidden),
@@ -438,7 +428,8 @@ function buildColumnOptions({
     ),
     extraColumnKind: column =>
       fieldKindFromFieldType(validatedFieldTypes?.[column]) ?? classifyTagKey(column),
-  }).toSorted((a, b) => sortKnownAttributes(a, b, traceItemType));
+  });
+  return sortKnownAttributes(options, traceItemType);
 }
 
 function fieldKindFromFieldType(fieldType?: FieldValueType) {

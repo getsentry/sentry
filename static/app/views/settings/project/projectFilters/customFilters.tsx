@@ -149,6 +149,7 @@ function ValueTag({value}: {value: string}) {
     <Tag variant="muted">
       <InfoText
         mode="overflowOnly"
+        aria-label={t('Filter value')}
         title={<ValueText value={value} />}
         maxWidth={VALUE_TOOLTIP_WIDTH}
         monospace
@@ -204,6 +205,7 @@ function ConditionSummary({
             <InfoText
               size="sm"
               maxWidth={VALUE_TOOLTIP_WIDTH}
+              aria-label={t('Filter values')}
               title={
                 <ValueList
                   values={hidden.slice(0, MAX_TOOLTIP_VALUES)}
@@ -391,7 +393,16 @@ function FilteredVolumeCells({
     },
   });
 
-  const colors = theme.chart.getColorPalette(Math.max(categories.length, 1));
+  // A category keeps one color in every row, so a color means the same data type all
+  // down the table. A color picked by rank would change with what else a row dropped.
+  const palette = theme.chart.getColorPalette(STATS_CATEGORIES.length - 1);
+  const colors = categories.length
+    ? categories.map(
+        ({category}) =>
+          palette[STATS_CATEGORIES.indexOf(category)] ??
+          theme.tokens.graphics.neutral.moderate
+      )
+    : [palette[0]];
 
   const series = categories.length
     ? categories.map(({category, values}, index) => ({
@@ -678,6 +689,7 @@ export function CustomFilters({project}: {project: Project}) {
                       <InfoText
                         ellipsis
                         maxWidth={VALUE_TOOLTIP_WIDTH}
+                        aria-label={t('Filter notes')}
                         title={<NoteTooltip note={filter.notes} canWrite={canWrite} />}
                       >
                         {filter.name}

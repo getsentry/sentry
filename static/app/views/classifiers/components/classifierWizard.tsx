@@ -10,7 +10,12 @@ import {
 
 interface ClassifierWizardProps extends Omit<
   ClassifierFiltersStepProps,
-  'onNext' | 'onSelectPrebuilt' | 'prebuilt'
+  | 'customPromptForm'
+  | 'isCustom'
+  | 'onNext'
+  | 'onSelectCustom'
+  | 'onSelectPrebuilt'
+  | 'prebuilt'
 > {
   filterQuery: string;
 }
@@ -21,19 +26,36 @@ export function ClassifierWizard({
   ...filtersStepProps
 }: ClassifierWizardProps) {
   const [step, setStep] = useState(1);
-  const {form, prebuilt, selectPrebuilt} = useClassifierForm({dataset, filterQuery});
+  const {
+    customPromptForm,
+    isCustom,
+    prebuilt,
+    selectCustom,
+    selectPrebuilt,
+    submitCustomPrompt,
+    ...detailsStepProps
+  } = useClassifierForm({dataset, filterQuery, onStepChange: setStep});
 
   if (step === 1) {
     return (
       <ClassifierFiltersStep
         {...filtersStepProps}
         dataset={dataset}
+        customPromptForm={customPromptForm}
+        isCustom={isCustom}
         prebuilt={prebuilt}
-        onNext={() => setStep(2)}
+        onNext={isCustom ? submitCustomPrompt : () => setStep(2)}
+        onSelectCustom={selectCustom}
         onSelectPrebuilt={selectPrebuilt}
       />
     );
   }
 
-  return <ClassifierDetailsStep form={form} onBack={() => setStep(1)} />;
+  return (
+    <ClassifierDetailsStep
+      {...detailsStepProps}
+      dataset={dataset}
+      onBack={() => setStep(1)}
+    />
+  );
 }

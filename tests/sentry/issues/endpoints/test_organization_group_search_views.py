@@ -147,7 +147,6 @@ class OrganizationGroupSearchViewsGetTest(GroupSearchViewAPITestCase):
         assert not response.data[2]["starred"]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_sees_shared_views_without_personal_state(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["member:read"]
@@ -205,7 +204,8 @@ class OrganizationGroupSearchViewsGetTest(GroupSearchViewAPITestCase):
         response = self.get_success_response(self.organization.slug, createdBy="others")
 
         service_account_view = next(v for v in response.data if v["id"] == str(view.id))
-        assert service_account_view["createdBy"] is None
+        assert service_account_view["createdBy"]["id"] == str(service_account.public_user_id)
+        assert service_account_view["createdBy"]["kind"] == "service_account"
 
         response = self.get_success_response(self.organization.slug, createdBy="me")
         assert str(view.id) not in {v["id"] for v in response.data}

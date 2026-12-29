@@ -23,7 +23,6 @@ export enum DetectorConfigAdmin {
   TRANSACTION_DURATION_REGRESSION_ENABLED = 'transaction_duration_regression_detection_enabled',
   FUNCTION_DURATION_REGRESSION_ENABLED = 'function_duration_regression_detection_enabled',
   DB_QUERY_INJECTION_ENABLED = 'db_query_injection_detection_enabled',
-  WEB_VITALS_ENABLED = 'web_vitals_detection_enabled',
   AI_ISSUE_DETECTION_ENABLED = 'ai_issue_detection_enabled',
   AI_DETECTED_HTTP_ENABLED = 'ai_detected_http_enabled',
   AI_DETECTED_DB_ENABLED = 'ai_detected_db_enabled',
@@ -49,7 +48,6 @@ export enum DetectorConfigCustomer {
   CONSECUTIVE_HTTP_MIN_TIME_SAVED = 'consecutive_http_spans_min_time_saved_threshold',
   HTTP_OVERHEAD_REQUEST_DELAY = 'http_request_delay_threshold',
   SQL_INJECTION_QUERY_VALUE_LENGTH = 'sql_injection_query_value_length_threshold',
-  WEB_VITALS_COUNT = 'web_vitals_count',
 }
 
 export const regressionAdminSchema = z.object({

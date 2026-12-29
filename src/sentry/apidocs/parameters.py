@@ -328,6 +328,15 @@ class ReleaseParams:
         type=OpenApiTypes.STR,
         description="Case-insensitive substring match against the release version.",
     )
+    LIST_QUERY = OpenApiParameter(
+        name="query",
+        location="query",
+        required=False,
+        type=OpenApiTypes.STR,
+        description="""Only return releases that match this search, such as `release:1.2.*` or `environment:production`. Text without a key is a case-insensitive substring match against the release version.
+
+An `environment:` term also selects environments the way the `environment` parameter does, so the issue counts, first and last seen times, adoption and `healthData` of the returned releases, and the `sort` values based on sessions or adoption, cover the environments it names. A negated term, such as `!environment:staging`, only filters releases. If you send both, `environment:` terms narrow the environments selected by the parameter. If they have none in common, the parameter decides. `release.stage` terms need exactly one selected environment.""",
+    )
     PROJECT_ID = OpenApiParameter(
         name="project_id",
         location="query",
@@ -371,7 +380,7 @@ class ReleaseParams:
 - `date`: most recently created first.
 - `build`: highest build number first. Only releases with a numeric build number are returned, which needs a version of the form `package@version+build`.
 - `semver`: highest semantic version first. Releases whose version is not semver of the form `package@version` come last.
-- `adoption`: most recently adopted first, never adopted last. A release can be returned more than once unless you send exactly one `project` and one `environment`.
+- `adoption`: most recently adopted first, never adopted last. A release can be returned more than once unless you select exactly one `project` and one environment.
 - `sessions`, `users`: most sessions or users in the last 14 days first.
 - `crash_free_sessions`, `crash_free_users`: highest session or user crash rate in the last 14 days first.
 - `sessions_24h`, `users_24h`: most sessions or users in the last 24 hours first.
@@ -390,22 +399,24 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
         name="health",
         location="query",
         required=False,
-        type=bool,
-        description="Whether or not to include health data with the release. By default, this is false.",
+        type=str,
+        enum=["0", "1"],
+        description="Set to `1` to include release health in `projects[].healthData`, such as crash-free sessions and users, session and user counts, and adoption. Only `1` turns it on; `true` is ignored. `crashFreeSessions`, `crashFreeUsers`, `totalSessions`, `totalUsers`, `sessionsCrashed` and `sessionsErrored` cover `summaryStatsPeriod`. `adoption`, `sessionsAdoption` and the `*24h` totals always cover the last 24 hours.",
     )
     ADOPTION_STAGES = OpenApiParameter(
         name="adoptionStages",
         location="query",
         required=False,
-        type=bool,
-        description="Whether or not to include adoption stages with the release. By default, this is false.",
+        type=str,
+        enum=["0", "1"],
+        description="Set to `1` to include the adoption stage of the release in each project. Only `1` turns it on; `true` is ignored.",
     )
     SUMMARY_STATS_PERIOD = OpenApiParameter(
         name="summaryStatsPeriod",
         location="query",
         required=False,
         type=str,
-        description="The period of time used to query summary stats for the release. By default, this is 14d.",
+        description="The period of time used to query summary stats for the release, such as the crash-free rates and totals in `healthData`, but not adoption or the `*24h` totals. It also sets the window and resolution of the `healthData.stats` series. By default, this is 14d.",
         enum=list(STATS_PERIODS.keys()),
     )
     HEALTH_STATS_PERIOD = OpenApiParameter(
@@ -413,8 +424,17 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
         location="query",
         required=False,
         type=str,
-        description="The period of time used to query health stats for the release. By default, this is 24h if health is enabled.",
+        description='Set to include the `healthData.stats` time series, keyed by this value. The series covers `summaryStatsPeriod`, not this period: with `summaryStatsPeriod=14d&healthStatsPeriod=1h`, `stats["1h"]` holds 14 days of data. By default, this is 24h if health is enabled.',
         enum=list(STATS_PERIODS.keys()),
+    )
+    HEALTH_STAT = OpenApiParameter(
+        name="healthStat",
+        location="query",
+        required=False,
+        type=str,
+        default="sessions",
+        enum=["sessions", "users"],
+        description="Whether the time series in `healthData.stats` counts sessions or users. By default, this is `sessions`.",
     )
     SORT = OpenApiParameter(
         name="sort",
@@ -938,6 +958,23 @@ class SentryAppStatusParams:
     )
 
 
+def _cross_trace_query_param(name: str, item: str, example: str) -> OpenApiParameter:
+    """A filter on other items in the same trace, read by `get_additional_queries`."""
+    return OpenApiParameter(
+        name=name,
+        location="query",
+        required=False,
+        type=str,
+        many=True,
+        description=f"""Only return results from traces that also contain {item} matching this [query](/concepts/search/).
+Pass the parameter more than once to require more matches: a trace must match every `spanQuery`, `logQuery`, and `metricQuery`, each with any of its items.
+Aggregate conditions aren't supported. Ignored by the `errors` dataset.
+
+Example: `{name}={example}`
+""",
+    )
+
+
 class VisibilityParams:
     ALLOW_AGGREGATE_CONDITIONS = OpenApiParameter(
         name="allowAggregateConditions",
@@ -972,6 +1009,11 @@ See [regular expressions](/concepts/search/#regular-expressions-logs-only) for m
 
 Example: `query=message://^Timeout after \\d+ms//`
 """,
+    )
+    SPAN_QUERY = _cross_trace_query_param("spanQuery", "a span", "span.op:db span.duration:>1s")
+    LOG_QUERY = _cross_trace_query_param("logQuery", "a log", "severity:error")
+    METRIC_QUERY = _cross_trace_query_param(
+        "metricQuery", "a metric sample", "metric.name:checkout.failed"
     )
     FIELD = OpenApiParameter(
         name="field",
@@ -1839,10 +1881,11 @@ class NotebookParams:
         name="trigger",
         location="query",
         type=str,
-        enum=["me", "user", "automation"],
+        enum=["me", "user", "automation", "detector"],
         description=(
             "Return investigations started this way: me (created by the requesting user), "
-            "user (created by any user), or automation (started by a Seer automation run)."
+            "user (created by any user), automation (started by a Seer automation run), or "
+            "detector (started by a detector's trigger, such as an anomaly)."
         ),
     )
     STRATEGY = OpenApiParameter(
@@ -1851,7 +1894,7 @@ class NotebookParams:
         type=str,
         description=(
             "Return investigations started by an automation with this strategy, for example "
-            "breached_metric_investigation. Can't be combined with trigger=me or trigger=user."
+            "breached_metric_investigation. Can only be combined with trigger=automation."
         ),
     )
     RUN_STATUS = OpenApiParameter(

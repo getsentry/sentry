@@ -1,23 +1,29 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    // Volar needs react-jsx to process JSX in MDX files (base uses "preserve")
-    "jsx": "react-jsx"
+    // The content mapper emits JSX for react-jsx (base uses "preserve")
+    "jsx": "react-jsx",
+    // ESM blocks in MDX are JavaScript
+    "allowJs": true
   },
-  "mdx": {"checkMdx": true},
-  "include": [
-    // MDX files to typecheck
-    "static/**/*.mdx",
-    // Include the app source so transitive imports resolve correctly
-    "static/app"
+  "contentMappers": [
+    {
+      "package": "@mdx-js/content-mapper",
+      // tsrs 7.1.0-beta requires this; TypeScript 7.1 RC reads the default from the package
+      "extensions": [".mdx"],
+      "options": {
+        "checkMdx": true,
+        "remarkPlugins": ["remark-frontmatter", "remark-mdx-frontmatter", "remark-gfm"]
+      }
+    }
   ],
-  "exclude": [
-    "node_modules",
-    // Exclude test files — not needed for MDX type resolution
-    "**/*.spec.*",
-    "**/*.snapshots.*",
-    "**/*.stories.tsx",
-    "tests",
-    "static/app/serviceWorker/worker"
-  ]
+  "include": [
+    "static/**/*.mdx",
+    // Ambient declarations that MDX imports rely on
+    "static/app/**/*.d.ts",
+    "static/app/types/system.tsx",
+    "static/gsAdmin/types/index.tsx",
+    "static/packages/scraps/src/**/*.d.ts"
+  ],
+  "exclude": ["node_modules"]
 }
