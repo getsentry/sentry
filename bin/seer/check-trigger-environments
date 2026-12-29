@@ -19,12 +19,13 @@ from rest_framework.test import APIClient
 from sentry import features, options
 from sentry.hybridcloud.models.outbox import CellOutbox
 from sentry.hybridcloud.tasks.deliver_from_outbox import drain_outbox_shards
+from sentry.models.environment import Environment
 from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.projectkey import ProjectKey
 from sentry.models.team import Team
-from sentry.seer.models.workflow import SeerWorkflowRun
+from sentry.seer.models.workflow import SeerWorkflowConfig, SeerWorkflowRun
 from sentry.seer.workflows.base import REQUIRED_SERVICE_ACCOUNT_SCOPES
 from sentry.users.models.user import User
 
@@ -130,6 +131,9 @@ def main() -> None:
     drain()
     write(f"Project {project.id} {project.slug}")
 
+    for name in ("production", "staging"):
+        Environment.objects.get_or_create(organization_id=org.id, name=name)
+
     write("--- API")
     production = create(
         "envs: production only", projectIds=[project.id], environments=["production"]
@@ -138,14 +142,24 @@ def main() -> None:
     check("environments returned", body(production).get("environments"), ["production"])
     everywhere = create("envs: all environments", projectIds=[project.id])
     check("no environments means all", body(everywhere).get("environments"), [])
-    rejected = create(
-        "envs: rejected",
+    stored = SeerWorkflowConfig.objects.get(id=body(production)["id"]).backing_workflow
+    check(
+        "stored as the workflow's environment",
+        stored.environment.name if stored.environment else None,
+        "production",
+    )
+    unknown = create("envs: unknown", projectIds=[project.id], environments=["nope"])
+    check("rejects an environment the org doesn't have", unknown.status_code, 400)
+    write(f"      {str(unknown.data)[:220]}")
+    two = create("envs: two", projectIds=[project.id], environments=["production", "staging"])
+    check("rejects more than one environment", two.status_code, 400)
+    resolved = create(
+        "envs: resolved in production",
         projectIds=[project.id],
         triggers=["issue.resolved"],
         environments=["production"],
     )
-    check("rejects environments with the resolved trigger", rejected.status_code, 400)
-    write(f"      {str(rejected.data)[:220]}")
+    check("resolved trigger with an environment accepted", resolved.status_code // 100, 2)
     staging = create("envs: all, then staging", projectIds=[project.id])
     updated = put(body(staging)["id"], environments=["staging"])
     check("update sets environments", body(updated).get("environments"), ["staging"])
@@ -197,6 +211,32 @@ def main() -> None:
     for label, (response, runs) in expected.items():
         actual = [ran(response, name) for name in sent]
         check(f"'{label}' ran for {[n for n, r in zip(sent, runs) if r]} only", actual, runs)
+
+    write("--- Resolve the production and staging issues")
+    for name in ("production", "staging"):
+        response = client.put(
+            f"/api/0/organizations/{org.slug}/issues/{groups[name].id}/",
+            {"status": "resolved"},
+            format="json",
+        )
+        check(f"{name} issue resolved", response.status_code, 200)
+    resolved_id = body(resolved)["id"]
+
+    def resolved_ran(name: str) -> bool:
+        return SeerWorkflowRun.objects.filter(
+            workflow_config_id=resolved_id,
+            trigger_key__startswith=f"issue.resolved:{groups[name].id}",
+        ).exists()
+
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline and not resolved_ran("production"):
+        time.sleep(2)
+    time.sleep(15)
+    check(
+        "'resolved in production' ran for the production issue only",
+        [resolved_ran("production"), resolved_ran("staging")],
+        [True, False],
+    )
 
     base = f"{prefix}/organizations/{org.slug}"
     for response in (production, staging, everywhere):
