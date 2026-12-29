@@ -77,16 +77,20 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         release = self.create_release(self.project, version="v1", environments=[self.production])
         url = "https://storefront-abc123.vercel.app"
         self._deploy(release, self.production, -1, url=url, user_agent="sentry_vercel/1.0")
-        self._deploy(release, self.production, -2, user_agent="sentry-cli/2.40.0 (linux; x64)")
-        self._deploy(release, self.production, -3, user_agent="")
-        self._deploy(release, self.production, -4)
-        self._deploy(release, self.staging, -5, url=url, user_agent="sentry_vercel/1.0")
+        self._deploy(release, self.production, -2, user_agent="sentry-cli/2.58.5 vite-plugin/5.3.0")
+        self._deploy(
+            release, self.production, -3, user_agent="python-requests/2.32.3 (linux; x64) a/1 b/2"
+        )
+        self._deploy(release, self.production, -4, user_agent="")
+        self._deploy(release, self.production, -5)
+        self._deploy(release, self.staging, -6, url=url, user_agent="sentry_vercel/1.0")
 
         _, deploys = self.changes.deploys()
 
         assert [(d["environment"], d["url"], d["user_agent"]) for d in deploys] == [
             ("production", url, "sentry_vercel/1.0"),
-            ("production", None, "sentry-cli/2.40.0"),
+            ("production", None, "sentry-cli/2.58.5 vite-plugin/5.3.0"),
+            ("production", None, "python-requests/2.32.3 a/1"),
             ("production", None, None),
             ("production", None, None),
             ("staging", url, "sentry_vercel/1.0"),

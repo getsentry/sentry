@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -43,7 +44,7 @@ class NearbyDeploy(TypedDict):
     minutes_before_start: float
     projects: list[str]
     url: str | None
-    user_agent: str | None  # Name and version of the client that recorded it.
+    user_agent: str | None  # The client that recorded it, and the build plugin that ran it.
 
 
 class NearbyRelease(TypedDict):
@@ -352,8 +353,13 @@ def _when(minutes_before: float) -> str:
 
 
 def _client_name(user_agent: str | None) -> str | None:
-    """Keep the first product of a user agent, such as sentry-cli/2.40.0."""
-    return next(iter((user_agent or "").split()), None)
+    """Keep the first two products of a user agent, without its comments.
+
+    A bundler plugin records its deploys through sentry-cli, during the build, and only the
+    second product says so: sentry-cli/2.58.5 vite-plugin/5.3.0.
+    """
+    products = re.sub(r"\([^)]*\)?", " ", user_agent or "").split()
+    return " ".join(products[:2]) or None
 
 
 def _describe_deploy(deploy: NearbyDeploy) -> str:
