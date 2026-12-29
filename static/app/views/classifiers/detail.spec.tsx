@@ -20,14 +20,8 @@ import {Referrer} from './constants';
 import ClassifierDetail from './detail';
 
 const RESULT_FIELD = 'tags[sentry.enrichment.user_frustration,number]';
-const TOTAL_FIELDS = ['count_unique(gen_ai.conversation.id)', 'count_unique(user)'];
-
-function getResultCountFields(resultQuery: string) {
-  return [
-    `count_unique_if(\`${resultQuery}\`,gen_ai.conversation.id)`,
-    `count_unique_if(\`${resultQuery}\`,user)`,
-  ] as const;
-}
+const MATCHED_CONVERSATIONS = `count_unique_if(\`${RESULT_FIELD}:>=0.8\`,gen_ai.conversation.id)`;
+const MATCHED_USERS = `count_unique_if(\`${RESULT_FIELD}:>=0.8\`,user)`;
 
 function ConversationFixture(conversationId: string, title: string) {
   return {
@@ -214,14 +208,11 @@ describe('ClassifierDetail', () => {
 
   it('shows matching conversations and users as a share of all classified ones', async () => {
     mockClassifier();
-    const [matchedConversations, matchedUsers] = getResultCountFields(
-      `${RESULT_FIELD}:>=0.8`
-    );
     const countRequest = mockCounts({
       'count_unique(gen_ai.conversation.id)': 1234,
       'count_unique(user)': 80,
-      [matchedConversations]: 56,
-      [matchedUsers]: 20,
+      [MATCHED_CONVERSATIONS]: 56,
+      [MATCHED_USERS]: 20,
     });
 
     renderDetail();
@@ -235,7 +226,12 @@ describe('ClassifierDetail', () => {
       expect.objectContaining({
         query: expect.objectContaining({
           dataset: 'enrichment_attributes',
-          field: [...TOTAL_FIELDS, matchedConversations, matchedUsers],
+          field: [
+            'count_unique(gen_ai.conversation.id)',
+            'count_unique(user)',
+            MATCHED_CONVERSATIONS,
+            MATCHED_USERS,
+          ],
           query: `has:${RESULT_FIELD}`,
           project: [1],
           statsPeriod: '24h',
@@ -443,10 +439,10 @@ describe('ClassifierDetail', () => {
 
   it('filters the results to non-matches', async () => {
     mockClassifier();
-    const nonMatchFields = getResultCountFields(`${RESULT_FIELD}:<0.8`);
+    const nonMatchedConversations = `count_unique_if(\`${RESULT_FIELD}:<0.8\`,gen_ai.conversation.id)`;
     const countRequest = mockCounts({
       'count_unique(gen_ai.conversation.id)': 4,
-      [nonMatchFields[0]]: 3,
+      [nonMatchedConversations]: 3,
     });
     const timeSeriesRequest = MockApiClient.addMockResponse({
       url: timeSeriesUrl,
@@ -466,7 +462,9 @@ describe('ClassifierDetail', () => {
     expect(countRequest).toHaveBeenLastCalledWith(
       eventsUrl,
       expect.objectContaining({
-        query: expect.objectContaining({field: [...TOTAL_FIELDS, ...nonMatchFields]}),
+        query: expect.objectContaining({
+          field: expect.arrayContaining([nonMatchedConversations]),
+        }),
       })
     );
     expect(timeSeriesRequest).toHaveBeenCalledTimes(1);

@@ -42,7 +42,7 @@ function ClassifiedCount({
         ? t('%(count)s of %(total)s (%(rate)s)', {
             count: formatAbbreviatedNumber(count),
             total: totalLabel,
-            rate: formatPercentage(count / total, 1, {minimumValue: 0.001}),
+            rate: formatPercentage(count / total, 1),
           })
         : totalLabel}
     </Text>
