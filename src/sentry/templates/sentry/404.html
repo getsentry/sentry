@@ -1,25 +1,41 @@
-{% extends "sentry/bases/modal.html" %}
+{% extends "sentry/bases/plain.html" %}
 
 {% load i18n %}
 {% load sentry_assets %}
 
 {% block title %}{% trans "Page Not Found" %} | {{ block.super }}{% endblock %}
 
+{% block styles %}
+  {{ block.super }}
+  <style>
+    .not-found {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+    .not-found img {
+      width: 360px;
+    }
+  </style>
+{% endblock %}
+
 {% block main %}
-  <section class="body">
+  <div class="not-found">
     <picture>
       {# Browsers don't pass prefers-reduced-motion into <img> SVGs, so select the still frame here. #}
       <source
         media="(prefers-reduced-motion: reduce)"
         srcset="{% absolute_asset_url "sentry" "images/404.svg" %}#still"
       />
-      <img src="{% absolute_asset_url "sentry" "images/404.svg" %}" alt="" width="100%" />
+      <img src="{% absolute_asset_url "sentry" "images/404.svg" %}" alt="" />
     </picture>
-    <h3>{% trans "404 — Page not found." %}</h3>
-    <p>{% trans "We looked, and then we gave up." %}</p>
-    <p>
+    <div>
+      <h1>{% trans "404 — Page not found." %}</h1>
+      <p>{% trans "We looked, and then we gave up." %}</p>
       <a class="btn btn-primary" href="{% url 'sentry' %}">{% trans "Go to Sentry" %}</a>
       <a class="btn btn-default" href="https://sentry.io/support/">{% trans "Contact us" %}</a>
-    </p>
-  </section>
+    </div>
+  </div>
 {% endblock %}
