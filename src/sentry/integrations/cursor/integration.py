@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from django.http.request import HttpRequest
 from django.utils.translation import gettext_lazy as _
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from requests import HTTPError
 from rest_framework.fields import CharField
 
@@ -41,8 +41,8 @@ FEATURES = [
 
 
 class CursorIntegrationMetadata(BaseModel):
-    api_key: str
-    webhook_secret: str
+    api_key: str = Field(repr=False)
+    webhook_secret: str = Field(repr=False)
     domain_name: Literal["cursor.sh"] = "cursor.sh"
     api_key_name: str | None = None
     user_email: str | None = None
