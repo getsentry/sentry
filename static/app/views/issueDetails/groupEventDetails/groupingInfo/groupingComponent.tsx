@@ -94,7 +94,7 @@ export function GroupingComponent({component, showNonContributing}: Props) {
           folded={folded}
           className="collapse-button"
           variant="link"
-          icon={<IconChevron direction={folded ? 'right' : 'down'} legacySize="10px" />}
+          icon={<IconChevron direction={folded ? 'right' : 'down'} size="xs" />}
           onClick={() => setFolded(!folded)}
           aria-label={component.name || component.id}
           aria-expanded={!folded}
