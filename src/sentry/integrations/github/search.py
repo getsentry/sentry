@@ -11,7 +11,10 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionType,
     SourceCodeSearchEndpointHaltReason,
 )
-from sentry.integrations.source_code_management.search import SourceCodeSearchEndpoint
+from sentry.integrations.source_code_management.search import (
+    PROVIDER_ERRORS,
+    SourceCodeSearchEndpoint,
+)
 from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.shared_integrations.exceptions import ApiError, IntegrationError
 
@@ -55,11 +58,12 @@ class GithubSharedSearchEndpoint(_SearchEndpointBase):
 
             try:
                 response = installation.search_issues(query=f"repo:{repo} {query}")
-            except ApiError as err:
-                if err.code == 403:
+            except PROVIDER_ERRORS as error:
+                if isinstance(error, ApiError) and error.code == 403:
                     lifecycle.record_halt(str(SourceCodeSearchEndpointHaltReason.RATE_LIMITED))
                     return Response({"detail": "Rate limit exceeded"}, status=429)
-                raise
+                assert isinstance(installation, self.installation_class)
+                return self.handle_provider_error(installation, error, lifecycle)
 
             assert isinstance(response, dict)
             return Response(

@@ -6,9 +6,11 @@ from sentry.api.base import control_silo_endpoint
 from sentry.integrations.gitlab.integration import GitlabIntegration
 from sentry.integrations.source_code_management.issues import SourceCodeIssueIntegration
 from sentry.integrations.source_code_management.metrics import SCMIntegrationInteractionType
-from sentry.integrations.source_code_management.search import SourceCodeSearchEndpoint
+from sentry.integrations.source_code_management.search import (
+    PROVIDER_ERRORS,
+    SourceCodeSearchEndpoint,
+)
 from sentry.integrations.types import IntegrationProviderSlug
-from sentry.shared_integrations.exceptions import ApiError
 
 T = TypeVar("T", bound=SourceCodeIssueIntegration)
 
@@ -50,9 +52,9 @@ class GitlabIssueSearchEndpoint(_SearchEndpointBase):
 
             try:
                 response = installation.search_issues(query=full_query, project_id=repo, iids=iids)
-            except ApiError as e:
-                lifecycle.record_failure(e)
-                return Response({"detail": str(e)}, status=400)
+            except PROVIDER_ERRORS as error:
+                assert isinstance(installation, self.installation_class)
+                return self.handle_provider_error(installation, error, lifecycle)
 
             assert isinstance(response, list)
             return Response(

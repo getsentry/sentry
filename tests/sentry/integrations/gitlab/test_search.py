@@ -11,7 +11,7 @@ from fixtures.gitlab import GitLabTestCase
 from sentry.integrations.gitlab.client import GitLabApiClient
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.types import EventLifecycleOutcome, IntegrationProviderSlug
-from sentry.shared_integrations.constants import ERR_HTML_RESPONSE
+from sentry.shared_integrations.constants import ERR_HTML_RESPONSE, ERR_UNAUTHORIZED
 from sentry.testutils.asserts import assert_middleware_metrics
 from sentry.testutils.silo import control_silo_test
 
@@ -324,17 +324,51 @@ class GitlabSearchTest(GitLabTestCase):
     @responses.activate
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_search_issues_request_fails(self, mock_record: MagicMock) -> None:
-        responses.add(responses.GET, "https://example.gitlab.com/api/v4/issues", status=503)
+        responses.get(
+            "https://example.gitlab.com/api/v4/projects/5/issues",
+            body="<html>internal-host.example.com</html>",
+            status=500,
+        )
         resp = self.client.get(
             self.url, data={"field": "externalIssue", "query": "GetSentry", "project": "5"}
         )
         assert resp.status_code == 400
+        assert resp.data == {"detail": "Error Communicating with GitLab (HTTP 500): unknown error"}
         assert len(mock_record.mock_calls) == 6
         middleware_calls = mock_record.mock_calls[:3] + mock_record.mock_calls[-1:]
         assert_middleware_metrics(middleware_calls)
         start, failure = mock_record.mock_calls[3:-1]
         assert start.args[0] == EventLifecycleOutcome.STARTED
         assert failure.args[0] == EventLifecycleOutcome.FAILURE
+
+    @responses.activate
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_search_issues_halts_on_broken_integration(self, mock_record: MagicMock) -> None:
+        # GitLab answers 401 to a revoked token, then refuses to refresh it.
+        responses.post(
+            "https://example.gitlab.com/oauth/token", status=400, json={"error": "invalid_grant"}
+        )
+        for status, detail in (
+            (200, ERR_HTML_RESPONSE.format(provider="GitLab")),
+            (401, ERR_UNAUTHORIZED),
+        ):
+            mock_record.reset_mock()
+            responses.upsert(
+                responses.GET,
+                "https://example.gitlab.com/api/v4/projects/5/issues",
+                body="<!DOCTYPE html><html><head><title>Sign in</title></head></html>",
+                content_type="text/html",
+                status=status,
+            )
+            resp = self.client.get(
+                self.url, data={"field": "externalIssue", "query": "GetSentry", "project": "5"}
+            )
+
+            assert resp.status_code == 400, status
+            assert resp.data == {"detail": detail}
+            outcomes = [call.args[0] for call in mock_record.mock_calls]
+            assert EventLifecycleOutcome.HALTED in outcomes, status
+            assert EventLifecycleOutcome.FAILURE not in outcomes, status
 
     @responses.activate
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")

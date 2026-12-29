@@ -512,14 +512,27 @@ class GithubSearchTest(APITestCase):
 
     # Distributed System Issues
     @responses.activate
-    def test_search_issues_request_fails(self) -> None:
-        responses.add(
-            responses.GET, self.base_url + "/search/issues?q=repo:example%20ex", status=503
-        )
-        resp = self.client.get(
-            self.url, data={"field": "externalIssue", "query": "ex", "repo": "example"}
-        )
-        assert resp.status_code == 503
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_search_issues_request_fails(self, mock_record: MagicMock) -> None:
+        for status, outcome in (
+            (500, EventLifecycleOutcome.FAILURE),
+            (503, EventLifecycleOutcome.HALTED),
+        ):
+            mock_record.reset_mock()
+            responses.upsert(
+                responses.GET,
+                self.base_url + "/search/issues",
+                body="<html>internal-host.example.com</html>",
+                status=status,
+            )
+            resp = self.client.get(
+                self.url, data={"field": "externalIssue", "query": "ex", "repo": "example"}
+            )
+
+            assert resp.status_code == 400, status
+            assert f"(HTTP {status})" in resp.data["detail"]
+            assert "internal-host" not in resp.data["detail"]
+            assert outcome in [call.args[0] for call in mock_record.mock_calls], status
 
     @responses.activate
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")

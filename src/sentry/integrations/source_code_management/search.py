@@ -29,6 +29,9 @@ T = TypeVar("T", bound=SourceCodeIssueIntegration)
 
 PREFETCH_PAGE_LIMIT = 1
 
+# The response parser raises ValueError when the provider answers with a web page.
+PROVIDER_ERRORS = (ApiError, IntegrationError, IdentityNotValid, ValueError)
+
 
 class SourceCodeSearchSerializer(serializers.Serializer[dict[str, str]]):
     field = serializers.CharField(required=True)
@@ -99,8 +102,7 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
                 repositories = installation.get_repositories(
                     query or None, page_number_limit=None if query else PREFETCH_PAGE_LIMIT
                 )
-            except (ApiError, IntegrationError, IdentityNotValid, ValueError) as error:
-                # The response parser raises ValueError when the provider answers with a web page.
+            except PROVIDER_ERRORS as error:
                 return self.handle_search_repositories_error(installation, error, lifecycle)
             return Response(
                 [
@@ -110,6 +112,14 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
             )
 
     def handle_search_repositories_error(
+        self,
+        installation: T,
+        error: Exception,
+        lifecycle: EventLifecycle,
+    ) -> Response:
+        return self.handle_provider_error(installation, error, lifecycle)
+
+    def handle_provider_error(
         self,
         installation: T,
         error: Exception,
