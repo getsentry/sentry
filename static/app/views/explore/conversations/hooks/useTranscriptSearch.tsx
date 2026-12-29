@@ -41,11 +41,16 @@ function findMatches(root: HTMLElement, query: string): TranscriptMatch[] {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     // Only text inside transcript blocks, which carry the span they render. Skip
     // collapsed blocks' titles: they preview the block's own text, so it would count
-    // twice until the block opens.
+    // twice until the block opens. Skip sub-conversations too: their spans belong to
+    // another conversation, so they can't be selected here.
     const element = node.parentElement;
     const block = element?.closest<HTMLElement>('[data-node-id]');
     const spanId = block?.dataset.nodeId;
-    if (!spanId || element?.closest('summary')) {
+    if (
+      !spanId ||
+      element?.closest('summary') ||
+      element?.closest('[data-sub-conversation]')
+    ) {
       continue;
     }
     const message = MESSAGE_BUBBLES.find(bubble => bubble === block.dataset.message);

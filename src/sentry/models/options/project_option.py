@@ -307,7 +307,7 @@ class ProjectOption(Model):
             models.Index(fields=["key"]),
         ]
 
-    __repr__ = sane_repr("project_id", "key", "value")
+    __repr__ = sane_repr("project_id", "key")
 
     def write_relocation_import(
         self, _s: ImportScope, _f: ImportFlags

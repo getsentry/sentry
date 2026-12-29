@@ -118,7 +118,7 @@ describe('InvestigationAutomationForm', () => {
             cronSchedules: [{crontab: '0 0 * * *', timezone: 'UTC'}],
             strategy: 'scheduled_investigation',
             name: 'Agentic Triage',
-            enabled: false,
+            enabled: true,
             actionSettings: {skill: 'agentic_triage'},
             projectIds: [-1],
             environments: [],

@@ -228,6 +228,7 @@ class SeerSlackRendererTest(TestCase):
         assert element.text is not None
         assert element.text.text == "Fix with Seer"
         assert element.value == AutofixStoppingPoint.ROOT_CAUSE.value
+        assert "style" not in element.to_dict()
 
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
@@ -254,6 +255,7 @@ class SeerSlackRendererTest(TestCase):
         # Second button is trigger for next stage
         assert isinstance(actions_block.elements[1], ButtonElement)
         assert actions_block.elements[1].value == AutofixStoppingPoint.SOLUTION.value
+        assert actions_block.elements[1].style == "primary"
 
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
@@ -759,6 +761,7 @@ class SeerSlackRendererAutomationTest(TestCase):
 
 
 class SeerSlackRendererInvestigationTest(TestCase):
+    @override_options({"system.url-prefix": "https://sentry.io"})
     def test_render_investigation_started_without_user(self) -> None:
         renderable, links = NotificationService.render_template(
             data=SeerInvestigationStarted(
@@ -769,12 +772,15 @@ class SeerSlackRendererInvestigationTest(TestCase):
             provider=SlackNotificationProvider,
         )
 
-        text = "Sentry started a Seer investigation for this alert."
-        assert renderable["text"] == text
+        assert renderable["text"] == "Sentry started a Seer investigation for this alert."
         (message,) = renderable["blocks"]
         assert isinstance(message, MarkdownBlock)
-        assert message.text == text
-        assert links == set()
+        assert message.text.startswith(
+            "Sentry started a [Seer investigation](https://example.sentry.io/seer/investigations/1/"
+            "?referrer=seer-investigation-started-slack"
+        )
+        assert message.text.endswith(") for this alert.")
+        assert links == {NotificationLink.INVESTIGATION}
 
     def test_render_investigation_started(self) -> None:
         renderable, _ = NotificationService.render_template(
@@ -787,11 +793,13 @@ class SeerSlackRendererInvestigationTest(TestCase):
             provider=SlackNotificationProvider,
         )
 
-        text = "<@U0123456789> started a Seer investigation for this alert."
-        assert renderable["text"] == text
+        assert renderable["text"] == ("<@U0123456789> started a Seer investigation for this alert.")
         (block,) = renderable["blocks"]
         assert isinstance(block, MarkdownBlock)
-        assert block.text == text
+        assert block.text.startswith(
+            "<@U0123456789> started a [Seer investigation]"
+            "(https://example.sentry.io/seer/investigations/1/"
+        )
 
     @override_options({"system.url-prefix": "https://sentry.io"})
     def test_render_investigation_link_button(self) -> None:

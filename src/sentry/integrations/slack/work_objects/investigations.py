@@ -27,6 +27,7 @@ from sentry.integrations.slack.work_objects.base import (
     users_field,
 )
 from sentry.investigations.services.card import (
+    get_investigation_card_fields,
     get_investigation_chart,
     get_latest_workflow,
     get_next_step,
@@ -251,9 +252,8 @@ def build_investigation_entity(
     messages that carry or update the Work Object leave it out, which hides the card's refresh
     button. Messages posted before the notebook is written pass their own `title` and `summary`.
     """
-    binding, run = get_latest_workflow(notebook)
-    next_step = get_next_step(binding=binding) if app_unfurl_url else None
-    status = get_status(notebook=notebook, run=run)
+    # Only unfurls show the next step.
+    card = get_investigation_card_fields(notebook, include_next_step=bool(app_unfurl_url))
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),
@@ -262,34 +262,28 @@ def build_investigation_entity(
         display_type=DISPLAY_TYPE,
         url=notebook.get_absolute_url(),
         app_unfurl_url=app_unfurl_url,
-        title=title or notebook.title,
-        last_modified=max(notebook.date_updated, run.date_updated)
-        if run
-        else notebook.date_updated,
+        title=title or card.title,
+        last_modified=card.last_modified,
         fields=IncidentEntityFields(
-            status=EntityStringField(value=status, tag_color=STATUS_COLORS[status])
+            status=EntityStringField(value=card.status, tag_color=STATUS_COLORS[card.status])
         ),
         custom_fields=[
             # Slack labels the standard description field, so the summary is a custom field.
-            text_field(key="summary", label="", value=summary or notebook.summary),
+            text_field(key="summary", label="", value=summary or card.summary),
             image_field(
                 key="chart",
                 # Slack doesn't show image labels, but they're the image's alt text.
-                label=get_trigger_name(notebook) or "Breached metric",
-                image_url=get_investigation_chart(notebook),
+                label=card.chart_alt_text,
+                image_url=card.chart_url,
             ),
-            text_field(
-                key="next_step",
-                label="Next step",
-                value=next_step.title if next_step else None,
-            ),
+            text_field(key="next_step", label="Next step", value=card.next_step),
             users_field(
                 key="participants",
                 label="Participants",
                 users=slack_users(
                     integration=integration,
                     organization_id=notebook.organization_id,
-                    people=get_participants(run),
+                    people=card.participants,
                 ),
             ),
         ],

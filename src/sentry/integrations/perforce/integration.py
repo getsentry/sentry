@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import errno
 import hashlib
 import logging
 import re
-from collections.abc import Mapping
+import socket
+import ssl
+from collections.abc import Iterator, Mapping
 from types import SimpleNamespace
 from typing import Any, TypedDict, cast
 
@@ -16,6 +19,7 @@ from rest_framework import serializers
 from rest_framework.fields import CharField, ChoiceField
 
 from sentry.api.serializers.rest_framework.base import CamelSnakeSerializer
+from sentry.exceptions import RestrictedIPAddress
 from sentry.integrations.base import (
     FeatureDescription,
     IntegrationData,
@@ -28,8 +32,10 @@ from sentry.integrations.models.organization_integration import OrganizationInte
 from sentry.integrations.perforce.client import (
     InvalidP4Port,
     PerforceClient,
+    PerforceConfigurationError,
     validate_p4port_transport,
 )
+from sentry.integrations.perforce.p4protocol.protocol import P4Exception
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.repository import RpcRepository
 from sentry.integrations.source_code_management.commit_context import CommitContextIntegration
@@ -37,6 +43,7 @@ from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
+from sentry.integrations.types import HaltReason
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.pipeline.types import PipelineStepResult
@@ -178,6 +185,26 @@ _CONFIG_DATA_ALLOWLIST = frozenset(
 )
 
 
+# Errnos for a host or network Sentry has no route to.
+_UNREACHABLE_ERRNOS = frozenset({errno.EHOSTUNREACH, errno.ENETUNREACH})
+
+# What the server says when the login ticket has expired or was never valid.
+_EXPIRED_LOGIN_MESSAGES = (
+    "Your session has expired",
+    "Perforce password (P4PASSWD) invalid or unset",
+)
+
+
+def _error_chain(exc: BaseException) -> Iterator[BaseException]:
+    """The error, then each error it was raised from or while handling."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        yield current
+        current = current.__cause__ or current.__context__
+
+
 class PerforceIntegration(RepositoryIntegration[PerforceClient], CommitContextIntegration):
     """
     Integration for P4 Core version control system.
@@ -197,6 +224,36 @@ class PerforceIntegration(RepositoryIntegration[PerforceClient], CommitContextIn
     ):
         super().__init__(model=model, organization_id=organization_id)
         self._client: PerforceClient | None = None
+
+    def is_customer_hosted(self) -> bool:
+        return True
+
+    def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
+        if isinstance(exc, PerforceConfigurationError):
+            return "configuration_error"
+        for cause in _error_chain(exc):
+            # An untrusted certificate fails until the settings change. Other SSL errors, such as
+            # a dropped connection, are left to retry.
+            if isinstance(cause, (RestrictedIPAddress, ssl.SSLCertVerificationError)):
+                return "configuration_error"
+            if isinstance(cause, ssl.SSLError):
+                break
+            if isinstance(cause, TimeoutError):
+                return "host_timeout"
+            if isinstance(cause, (ConnectionResetError, BrokenPipeError)):
+                return "connection_reset"
+            # Refused connections and host names that don't resolve. Other OSErrors, such as a
+            # full disk on Sentry's side, aren't the customer's.
+            if isinstance(cause, (ConnectionRefusedError, socket.gaierror)) or (
+                isinstance(cause, OSError) and cause.errno in _UNREACHABLE_ERRNOS
+            ):
+                return "host_unreachable"
+            # The server rejects every command once the login ticket expires.
+            if isinstance(cause, P4Exception) and any(
+                message in str(cause) for message in _EXPIRED_LOGIN_MESSAGES
+            ):
+                return "identity_not_valid"
+        return super().is_broken_integration_error(exc)
 
     def get_repo_external_id(self, repo: Mapping[str, Any]) -> str:
         """

@@ -49,7 +49,6 @@ export function useLogsSearchQueryBuilderProps({
   validatedSearchQueryData?: EventValidationData;
 }) {
   const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   const hasCrossAttributeSearch = organization.features.includes(
     'ourlogs-cross-attribute-searches'
   );
@@ -67,7 +66,7 @@ export function useLogsSearchQueryBuilderProps({
     invalidFilterKeys,
   } = useMemo(() => {
     const localInvalidFilterKeys: string[] = [];
-    const localArrayAttributes = supportsArrays ? {...arrayAttributes} : {};
+    const localArrayAttributes = {...arrayAttributes};
     const localBooleanAttributes = {...booleanAttributes};
     const localNumberAttributes = {...numberAttributes};
     const localStringAttributes = {...stringAttributes};
@@ -104,7 +103,7 @@ export function useLogsSearchQueryBuilderProps({
             };
           }
 
-          if (supportsArrays && item.attrType === 'array' && item.name) {
+          if (item.attrType === 'array' && item.name) {
             localArrayAttributes[item.name] ??= {
               key: item.name,
               name: prettifyAttributeName(item.name),
@@ -133,7 +132,6 @@ export function useLogsSearchQueryBuilderProps({
     booleanAttributes,
     numberAttributes,
     stringAttributes,
-    supportsArrays,
     validatedSearchQueryData,
   ]);
 
