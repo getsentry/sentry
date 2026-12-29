@@ -24,7 +24,7 @@ Compiler replaces complete `filter` nodes by source position and keeps Boolean s
 """
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from math import isfinite
 
 from parsimonious.exceptions import ParseError
@@ -72,34 +72,22 @@ _CONVERSATION_TREE_LOOKUP_RE = re.compile(
 )
 
 
-# The one sort that doesn't depend on which of a conversation's spans are counted.
-_SPAN_INDEPENDENT_SORT_EXPRESSIONS = {"gen_ai.conversation.id"}
+def get_tree_lookup_span_filter(query: str, sort: str) -> str | None:
+    """Return the span filter for a sub-conversation lookup, or None for other queries.
 
+    A compiled conversation query groups every conversation in scope before it checks
+    their trees. Every span its terms count, grandchildren included, matches the
+    descendant filter, so also filtering spans by it first returns the same
+    conversations, much faster. Totals are recomputed over all spans afterwards.
 
-def _get_tree_lookup_span_filter(query: str, sorts: Sequence[str] | None) -> str | None:
-    """Return the span filter of a sub-conversation lookup, or None for other queries.
-
-    Only spans that carry the tree are grouped then, so sorting by a total such as
-    cost, or by the latest span, would leave out the conversation's other spans. Only
-    lookups sorted by conversation ID filter spans first. Callers that don't say how
-    they sort (`sorts` is None) keep grouping every span too, since they may filter or
-    sort by totals themselves.
+    Only lookups sorted by conversation ID can do this: any other sort, such as cost or
+    the latest span, would only count the spans that carry the tree.
     """
-    if sorts is None:
+    field = AI_CONVERSATIONS_FIELDS.get(sort.removeprefix("-"))
+    if field is None or field[0] != "gen_ai.conversation.id":
         return None
     match = _CONVERSATION_TREE_LOOKUP_RE.match(query.strip())
-    if match is None:
-        return None
-    for sort in sorts:
-        field = AI_CONVERSATIONS_FIELDS.get(sort.removeprefix("-"))
-        if field is None or field[0] not in _SPAN_INDEPENDENT_SORT_EXPRESSIONS:
-            return None
-    return match["descendants"]
-
-
-def is_conversation_tree_lookup(query: str, sorts: Sequence[str]) -> bool:
-    """Whether the query is a sub-conversation lookup that filters spans before grouping."""
-    return _get_tree_lookup_span_filter(query, sorts) is not None
+    return match["descendants"] if match else None
 
 
 def _nodes(node: Node, names: set[str], depth: int = 0) -> Iterator[Node]:
@@ -277,26 +265,15 @@ def split_classifier_filters(query: str, resolver: SearchResolver) -> tuple[str,
     return query, filters
 
 
-def compile_conversation_query(
-    query: str, resolver: SearchResolver, sorts: Sequence[str] | None = None
-) -> str:
+def compile_conversation_query(query: str, resolver: SearchResolver) -> str:
     """Turn span filters into conversation filters while keeping Boolean logic.
 
     For example, `gen_ai.tool.name:search OR conversation.errors:>0` can match either
     any search span or the conversation's error total.
-
-    `sorts` are the sorts the conversations will be ordered by. Only callers that pass
-    them get the sub-conversation lookup's span filter.
     """
     conversation_scope = "has:gen_ai.conversation.id has:gen_ai.operation.type"
     if is_conversation_id_lookup(query):
         return f"{conversation_scope} AND ({query.strip()})"
-    if tree_span_filter := _get_tree_lookup_span_filter(query, sorts):
-        # Otherwise every conversation in scope is grouped before HAVING checks its tree.
-        # Every span the HAVING terms count, grandchildren included, matches the
-        # descendant filter, so filtering spans by it first returns the same conversations.
-        # Returned totals are recomputed over all of their spans.
-        conversation_scope = f"{conversation_scope} {tree_span_filter}"
 
     try:
         conditions = list(_nodes(event_search_grammar.parse(query), {"filter", "free_text"}))

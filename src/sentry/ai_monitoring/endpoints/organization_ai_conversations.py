@@ -19,8 +19,8 @@ from sentry.ai_monitoring.conversation_aggregates import (
 from sentry.ai_monitoring.conversation_query import (
     CONVERSATION_RESOLVER_CONFIG,
     compile_conversation_query,
+    get_tree_lookup_span_filter,
     is_conversation_id_lookup,
-    is_conversation_tree_lookup,
     split_classifier_filters,
 )
 from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
@@ -66,7 +66,6 @@ from sentry.search.eap.types import AdditionalQueries, EAPResponse, FieldsACL, S
 from sentry.search.events.types import SAMPLING_MODES, SnubaParams
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
-from sentry.utils import metrics
 
 type QueryRow = Mapping[str, Any]
 
@@ -260,9 +259,8 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
 
         validated_data = serializer.validated_data
         user_query = validated_data.get("query", "")
-        sorts = validated_data["sort"]
         direct_id_lookup = is_conversation_id_lookup(user_query)
-        tree_lookup = is_conversation_tree_lookup(user_query, sorts)
+        tree_filter = get_tree_lookup_span_filter(user_query, validated_data["sort"][0])
 
         has_classifiers = features.has(
             "organizations:classifiers-ui", organization, actor=request.user
@@ -274,7 +272,13 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
             if has_classifiers:
                 user_query, classifier_filters = split_classifier_filters(user_query, resolver)
                 additional_queries = AdditionalQueries(enrichment=classifier_filters)
-            query_string = compile_conversation_query(user_query, resolver, sorts)
+            query_string = compile_conversation_query(user_query, resolver)
+            referrer = Referrer.API_AI_CONVERSATIONS
+            if tree_filter:
+                # Sub-conversation lookups filter spans before grouping, and get their own
+                # referrer to tell their latency apart from other searches.
+                query_string = f"{tree_filter} {query_string}"
+                referrer = Referrer.API_AI_CONVERSATIONS_TREE
 
             def data_fn(offset: int, limit: int) -> list[AIConversationResponse]:
                 return self._get_conversations(
@@ -283,9 +287,9 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                     limit=limit,
                     query_string=query_string,
                     sampling_mode=validated_data["samplingMode"],
-                    sorts=sorts,
+                    sorts=validated_data["sort"],
                     additional_queries=additional_queries,
-                    tree_lookup=tree_lookup,
+                    referrer=referrer,
                 )
 
             def on_results(
@@ -327,7 +331,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         sorts: Sequence[str],
         sampling_mode: SAMPLING_MODES = "NORMAL",
         additional_queries: AdditionalQueries | None = None,
-        tree_lookup: bool = False,
+        referrer: Referrer = Referrer.API_AI_CONVERSATIONS,
     ) -> list[AIConversationResponse]:
         conversation_ids_results = self._fetch_conversation_ids(
             snuba_params,
@@ -337,7 +341,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
             sampling_mode,
             sorts,
             additional_queries,
-            tree_lookup,
+            referrer,
         )
         conversation_ids = _extract_conversation_ids(conversation_ids_results)
 
@@ -381,7 +385,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         sampling_mode: SAMPLING_MODES,
         sorts: Sequence[str],
         additional_queries: AdditionalQueries | None,
-        tree_lookup: bool,
+        referrer: Referrer,
     ) -> EAPResponse:
         # Keep groups with missing sort attributes: EAP filters for the presence
         # of at least one selected aggregate attribute. Timestamp is always present.
@@ -399,27 +403,18 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         if not any(column.removeprefix("-") == "gen_ai.conversation.id" for column in orderby):
             orderby.append("gen_ai.conversation.id")
 
-        # Sub-conversation lookups that filter spans first get their own referrer and timer
-        # tag, so their latency and failures can be told apart from other searches.
-        referrer = (
-            Referrer.API_AI_CONVERSATIONS_TREE if tree_lookup else Referrer.API_AI_CONVERSATIONS
+        return Spans.run_table_query(
+            params=snuba_params,
+            query_string=query_string,
+            selected_columns=selected_columns,
+            orderby=orderby,
+            offset=offset,
+            limit=limit,
+            referrer=referrer.value,
+            config=CONVERSATION_RESOLVER_CONFIG,
+            sampling_mode=sampling_mode,
+            additional_queries=additional_queries,
         )
-        with metrics.timer(
-            "ai_monitoring.conversations.fetch_ids",
-            tags={"lookup": "tree" if tree_lookup else "search"},
-        ):
-            return Spans.run_table_query(
-                params=snuba_params,
-                query_string=query_string,
-                selected_columns=selected_columns,
-                orderby=orderby,
-                offset=offset,
-                limit=limit,
-                referrer=referrer.value,
-                config=CONVERSATION_RESOLVER_CONFIG,
-                sampling_mode=sampling_mode,
-                additional_queries=additional_queries,
-            )
 
     @traces.trace
     def _get_conversations_data(

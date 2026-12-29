@@ -9,7 +9,7 @@ from django.urls import reverse
 from sentry.ai_monitoring.constants import AI_CONVERSATIONS_FIELDS
 from sentry.ai_monitoring.conversation_query import (
     compile_conversation_query,
-    is_conversation_tree_lookup,
+    get_tree_lookup_span_filter,
 )
 from sentry.ai_monitoring.endpoints.organization_ai_conversations import (
     OrganizationAIConversationsEndpoint,
@@ -246,19 +246,14 @@ def test_group_filter_compiles_conversation_id_alias() -> None:
         ),
     ],
 )
-@pytest.mark.parametrize(
-    "sorts", [[], ["conversation.conversationId"], ["-conversation.conversationId"]]
-)
-def test_group_filter_filters_spans_for_tree_lookup(
-    query: str, descendants: str, sorts: list[str]
-) -> None:
+@pytest.mark.parametrize("sort", ["conversation.conversationId", "-conversation.conversationId"])
+def test_tree_lookup_span_filter(query: str, descendants: str, sort: str) -> None:
+    span_filter = get_tree_lookup_span_filter(query, sort)
+    assert span_filter == descendants
     resolver = Spans.get_resolver(SnubaParams(), SearchResolverConfig())
-    assert is_conversation_tree_lookup(query, sorts)
-    compiled = compile_conversation_query(query, resolver, sorts)
-    assert compiled.startswith(
-        f"has:gen_ai.conversation.id has:gen_ai.operation.type {descendants} AND (count_if("
+    where, having, _ = resolver.resolve_query(
+        f"{span_filter} {compile_conversation_query(query, resolver)}"
     )
-    where, having, _ = resolver.resolve_query(compiled)
     assert "gen_ai.conversation.tree" in str(where)
     assert "gen_ai.conversation.tree" in str(having)
 
@@ -275,13 +270,8 @@ def test_group_filter_filters_spans_for_tree_lookup(
         "gen_ai.conversation.tree:root~*",
     ],
 )
-def test_group_filter_matches_other_tree_queries_per_conversation(query: str) -> None:
-    resolver = Spans.get_resolver(SnubaParams(), SearchResolverConfig())
-    assert not is_conversation_tree_lookup(query, ["conversation.conversationId"])
-    compiled = compile_conversation_query(query, resolver, ["conversation.conversationId"])
-    where, having, _ = resolver.resolve_query(compiled)
-    assert "gen_ai.conversation.tree" not in str(where)
-    assert "gen_ai.conversation.tree" in str(having)
+def test_tree_lookup_span_filter_ignores_other_queries(query: str) -> None:
+    assert get_tree_lookup_span_filter(query, "conversation.conversationId") is None
 
 
 @pytest.mark.parametrize(
@@ -294,19 +284,13 @@ def test_group_filter_matches_other_tree_queries_per_conversation(query: str) ->
         "max(timestamp)",
     ],
 )
-def test_group_filter_matches_tree_lookups_sorted_by_span_values_per_conversation(
-    sort: str,
-) -> None:
+def test_tree_lookup_span_filter_ignores_sorts_by_span_values(sort: str) -> None:
     # Filtering spans first would leave spans without the tree out of the sorted value.
-    query = 'gen_ai.conversation.tree:"root~*"'
-    resolver = Spans.get_resolver(SnubaParams(), SearchResolverConfig())
-    assert not is_conversation_tree_lookup(query, [sort])
-    where, _, _ = resolver.resolve_query(compile_conversation_query(query, resolver, [sort]))
-    assert "gen_ai.conversation.tree" not in str(where)
+    assert get_tree_lookup_span_filter('gen_ai.conversation.tree:"root~*"', sort) is None
 
 
-def test_group_filter_matches_tree_lookups_per_conversation_without_sorts() -> None:
-    # Callers such as classifier selection filter and sort by totals themselves.
+def test_group_filter_matches_tree_lookups_per_conversation() -> None:
+    # The compiler itself never filters spans by the tree; classifier selection relies on it.
     query = 'gen_ai.conversation.tree:"root~*"'
     resolver = Spans.get_resolver(SnubaParams(), SearchResolverConfig())
     where, _, _ = resolver.resolve_query(compile_conversation_query(query, resolver))
