@@ -156,15 +156,11 @@ export default function AutomationDetail() {
             : tn('%s project', '%s projects', config.projects.length)}
       </Text>
       <Stack.Separator />
-      <AutomationTimestamp
-        kind="created"
-        userId={config.createdBy}
-        date={config.dateAdded}
-      />
+      <UpdateTimestamp kind="created" userId={config.createdBy} date={config.dateAdded} />
       {wasUpdated && (
         <Fragment>
           <Stack.Separator />
-          <AutomationTimestamp
+          <UpdateTimestamp
             kind="updated"
             userId={config.updatedBy}
             date={config.dateUpdated}
@@ -400,7 +396,7 @@ export default function AutomationDetail() {
 /**
  * When the automation was created or last updated, and by whom if that user can be found.
  */
-function AutomationTimestamp({
+function UpdateTimestamp({
   kind,
   userId,
   date,
@@ -409,7 +405,7 @@ function AutomationTimestamp({
   kind: 'created' | 'updated';
   userId: string | undefined;
 }) {
-  // The updater can be "bot", which has no user to look up
+  // userId can be NaN for bot updates
   const id = Number(userId);
   const {data: user, isLoading} = useUserFromId({id: Number.isNaN(id) ? undefined : id});
 
