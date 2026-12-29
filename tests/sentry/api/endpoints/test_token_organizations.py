@@ -250,7 +250,7 @@ class EditTokenOrganizationsTest(TokenOrganizationsTestCase):
         self.assert_organizations(token, self.second)
         [email] = mail.outbox
         assert email.to == [self.member.email]
-        assert "Your personal token my token can now access" in email.body
+        assert 'Your personal token "my token" can now access' in email.body
         assert "- Second" in email.body
 
     def test_succeeds_when_the_outbox_fails_after_the_commit(self) -> None:

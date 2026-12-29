@@ -51,9 +51,7 @@ class OrganizationSelection:
 
 class NotAMember(serializers.ValidationError):
     def __init__(self) -> None:
-        super().__init__(
-            {"organizationIds": ["You aren't a member of one of these organizations."]}
-        )
+        super().__init__({"organizationIds": ["Choose only organizations you're a member of."]})
 
 
 class TokenOrganizationIdsField(serializers.ListField):
@@ -61,7 +59,7 @@ class TokenOrganizationIdsField(serializers.ListField):
 
     def to_internal_value(self, data: list[object]) -> list[int]:
         if not are_token_organizations_enabled():
-            raise serializers.ValidationError("Choosing organizations isn't available yet.")
+            raise serializers.ValidationError("You can't choose organizations yet.")
         return super().to_internal_value(data)
 
 

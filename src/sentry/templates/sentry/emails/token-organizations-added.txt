@@ -1,7 +1,9 @@
 {% extends "sentry/emails/security_base.txt" %}
 
-{% block security_body %}
-{{ token_label }} can now access these organizations:
+{% load sentry_helpers %}
 
-{% for organization in organizations %}- {{ organization }}
+{% block security_body %}
+{{ token_label|sanitize_periods }} can now access these organizations:
+
+{% for organization in organizations %}- {{ organization|sanitize_periods }}
 {% endfor %}{% endblock %}
