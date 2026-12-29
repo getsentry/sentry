@@ -36,7 +36,7 @@ describe('Bars', () => {
   it('stripes low confidence bars, but not incomplete ones', () => {
     const [series] = new Bars(timeSeries).toSeries({
       ...plottingOptions,
-      lowConfidenceStripes: true,
+      showConfidence: true,
     });
     const data = series!.data as Array<{itemStyle?: {decal?: unknown}}>;
 

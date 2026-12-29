@@ -65,19 +65,20 @@ export type ContinuousTimeSeriesPlottingOptions = {
   yAxisPosition: 'left' | 'right';
   /**
    * The first and last timestamps of all the data on the chart. Marks over whole
-   * buckets, such as `lowConfidenceStripes`, are trimmed to them, because the X
+   * buckets, such as low confidence stripes, are trimmed to them, because the X
    * axis grows to fit any series that runs past the data
    */
   bounds?: TimeRange;
   /**
-   * Hatches the plottable's low confidence marks with lines in a contrasting
-   * shade of the plottable's color
-   */
-  lowConfidenceStripes?: boolean;
-  /**
    * Which item properties get their own visual treatment (e.g., incomplete or low-confidence buckets). Defaults to `['completeness']`
    */
   segmentBy?: readonly TimeSeriesSegmentField[];
+  /**
+   * Whether to mark low confidence buckets, in a contrasting shade of the
+   * plottable's color. `Area` and `Bars` draw stripes over them, and `Line` draws
+   * a thicker line over them
+   */
+  showConfidence?: boolean;
 };
 
 /**

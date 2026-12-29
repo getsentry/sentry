@@ -123,7 +123,7 @@ describe('Line', () => {
       color: '#7553ff',
       unit: lowTimeSeries.meta.valueUnit,
       yAxisPosition: 'right' as const,
-      lowConfidenceHighlights: true,
+      showConfidence: true,
     };
 
     function highlightsSeries(line: Line): CustomSeriesOption | undefined {
@@ -222,7 +222,7 @@ describe('Line', () => {
     it('draws no highlights without the option', () => {
       const series = new Line(lowTimeSeries).toSeries({
         ...highlightOptions,
-        lowConfidenceHighlights: false,
+        showConfidence: false,
       });
 
       expect(series.every(s => s.type === 'line')).toBe(true);

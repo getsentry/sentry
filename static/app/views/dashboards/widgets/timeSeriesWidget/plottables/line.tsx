@@ -21,23 +21,15 @@ import {
 } from './continuousTimeSeries';
 import type {Plottable} from './plottable';
 
-type LinePlottingOptions = ContinuousTimeSeriesPlottingOptions & {
-  /**
-   * Highlights the line's low confidence time ranges, drawing them thicker than
-   * the rest of it, and in a contrasting shade of its color
-   */
-  lowConfidenceHighlights?: boolean;
-};
-
 export class Line extends ContinuousTimeSeries implements Plottable {
   toSeries(
-    plottingOptions: LinePlottingOptions
+    plottingOptions: ContinuousTimeSeriesPlottingOptions
   ): Array<LineSeriesOption | CustomSeriesOption> {
     const {config = {}} = this;
     const segmentBy = plottingOptions.segmentBy ?? DEFAULT_SEGMENT_BY;
 
     const color = plottingOptions.color ?? config.color ?? undefined;
-    const highlightLowConfidence = plottingOptions.lowConfidenceHighlights && color;
+    const highlightLowConfidence = plottingOptions.showConfidence && color;
 
     const commonOptions: LineSeriesOption = {
       name: this.name,
@@ -78,7 +70,7 @@ export class Line extends ContinuousTimeSeries implements Plottable {
    * thicker and in `highlightColor`, and clipped to them
    */
   private lowConfidenceHighlightsSeries(
-    {bounds, unit, yAxisPosition}: LinePlottingOptions,
+    {bounds, unit, yAxisPosition}: ContinuousTimeSeriesPlottingOptions,
     highlightColor: string
   ): CustomSeriesOption {
     const {
