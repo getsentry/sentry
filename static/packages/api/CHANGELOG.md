@@ -1,3 +1,9 @@
+## 4.17.0
+
+### New Features ✨
+
+- (ai-monitoring) Return conversation trees and record their adoption by @obostjancic in [#136017](https://github.com/getsentry/sentry/pull/136017)
+
 ## 4.16.0
 
 ### Bug Fixes 🐛
