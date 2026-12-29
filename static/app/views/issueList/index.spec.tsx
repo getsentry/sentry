@@ -175,18 +175,18 @@ describe('IssueListContainer', () => {
       await screen.findByText('Foo');
 
       await waitFor(() => {
-        expect(router.location.query).toEqual({
-          project: '1',
-          environment: 'prod',
-          sort: IssueSortOptions.DATE,
-          statsPeriod: '7d',
-          query: 'is:unresolved',
+        expect(PageFiltersStore.getState().selection).toMatchObject({
+          projects: [1],
+          environments: ['prod'],
+          datetime: {period: '7d'},
         });
       });
-      expect(PageFiltersStore.getState().selection).toMatchObject({
-        projects: [1],
-        environments: ['prod'],
-        datetime: {period: '7d'},
+      expect(router.location.query).toEqual({
+        project: '1',
+        environment: 'prod',
+        sort: IssueSortOptions.DATE,
+        statsPeriod: '7d',
+        query: 'is:unresolved',
       });
     });
   });
