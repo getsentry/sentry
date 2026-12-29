@@ -2,7 +2,7 @@
 
 Load this reference when fixing violations of a specific `@sentry` or `@sentry/scraps` rule. It covers every incubator rule, then the other Scraps rules with manual fixes. None of the incubator rules has an autofix.
 
-When a violation of an incubator rule can't be fixed without changing behavior, skip it: it stays counted in the file's entry in `oxlint-suppressions.json` and stays in the backlog. Don't hide it with an `oxlint-disable` comment. Use an `oxlint-disable-next-line <rule>` comment only to keep deliberate behavior that the rule can't tell apart from a violation, and say why in the comment.
+When a violation of an incubator rule can't be fixed without changing behavior, skip it: it stays counted in the file's entry in `oxlint-suppressions.json` and stays in the backlog. Don't hide it with an `oxlint-disable` comment, even when the behavior is deliberate and the rule can't tell it apart from a violation. In this reference, "leave it suppressed" means leave it in the budget.
 
 Lines that already carry an `oxlint-disable` comment for the rule are deliberate exceptions, not backlog: the backlog doesn't list them, and they aren't yours to fix. Leave the comment and the code under it as they are.
 
@@ -95,7 +95,7 @@ Don't swap `span` for `[class*="..."]` or an Emotion-generated class: those depe
 | `panelHeaderColumns` | A `PanelHeader` laid out as columns (a grid template)                                                                 |
 | `sharedGridTemplate` | A grid template of 3+ tracks shared by a header and rows rendered with `.map()`/`.flatMap()`: a `Grid` or styled grid |
 
-**Fix**: Rebuild the table with `SimpleTable` from `sentry/components/tables/simpleTable`. The old grid template becomes `columns`, one `TableColumnConfig` per cell, in render order.
+**Fix**: Rebuild the table with `Table` from `@sentry/scraps/table`. The old grid template becomes `columns`, one `TableColumnConfig` per cell, in render order.
 
 ```tsx
 // Before
@@ -117,9 +117,7 @@ const ROW = 'minmax(0, 1fr) 150px 200px';
 </Panel>;
 
 // After
-import type {TableColumnConfig} from '@sentry/scraps/table';
-
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'project', width: 'minmax(0, 1fr)'},
@@ -127,40 +125,40 @@ const COLUMNS: TableColumnConfig[] = [
   {key: 'created', width: '200px'},
 ];
 
-<SimpleTable
+<Table
   columns={COLUMNS}
   header={
-    <SimpleTable.HeaderRow>
-      <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-      <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-      <SimpleTable.HeaderCell>{t('Created')}</SimpleTable.HeaderCell>
-    </SimpleTable.HeaderRow>
+    <Table.HeaderRow>
+      <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+      <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+      <Table.HeaderCell>{t('Created')}</Table.HeaderCell>
+    </Table.HeaderRow>
   }
 >
   {projects.map(project => (
-    <SimpleTable.Row key={project.id}>
-      <SimpleTable.RowCell>
+    <Table.Row key={project.id}>
+      <Table.RowCell>
         <ProjectBadge project={project} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>{project.status}</SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>{project.status}</Table.RowCell>
+      <Table.RowCell>
         <TimeSince date={project.dateCreated} />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   ))}
-</SimpleTable>;
+</Table>;
 ```
 
 **Map the old features**:
 
-- Loading, error, and empty states: `SimpleTable.Loading`, `SimpleTable.Error`, `SimpleTable.Empty` as the body.
+- Loading, error, and empty states: `Table.Loading`, `Table.Error`, `Table.Empty` as the body.
 - Columns hidden at a width (`@media`/`display: none`): `visible: {md: true}` on the column config. Don't keep a media query; that's a `prefer-container-responsive-props` violation.
-- Sortable headers: `sort`, `handleSortClick` or `to`, and `align` on `SimpleTable.HeaderCell`.
-- Clickable rows: `SimpleTable.rowLinkStyle`. A cell that spans every column: `SimpleTable.FullWidthRow`.
+- Sortable headers: `sort`, `handleSortClick` or `to`, and `align` on `Table.HeaderCell`.
+- Clickable rows: `Table.rowLinkStyle`. A cell that spans every column: `Table.FullWidthRow`.
 - Row padding: `density` (`compressed`, `default`, `comfortable`), not overrides on cells.
 - Height-limited scrolling: `scrollable` and `maxHeight`.
 
-Read `static/app/components/tables/simpleTable/index.stories.tsx` for the rest. When the layout isn't a table (cards, a form, a list with one column), keep it and suppress the line with a reason. When the grid has no header row, it isn't flagged.
+Read `static/packages/scraps/src/table/table.mdx` for the rest. When the layout isn't a table (cards, a form, a list with one column), leave it in the budget. When the grid has no header row, it isn't flagged.
 
 ### @sentry/scraps/prefer-primitives
 
@@ -242,19 +240,13 @@ const Layout = styled('div')`
 | Before                                             | After                                                                      |
 | -------------------------------------------------- | -------------------------------------------------------------------------- |
 | `@media (max-width: ...) { display: none; }`       | `display={{zero: 'none', sm: 'block'}}` on the primitive                   |
-| Media query on a `SimpleTable` column              | `visible: {md: true}` in its `TableColumnConfig`                           |
+| Media query on a `Table` column                    | `visible: {md: true}` in its `TableColumnConfig`                           |
 | `useMedia(`(min-width: ${theme.breakpoints.md})`)` | `useContainerBreakpoint()` from `@sentry/scraps/layout`, compared to a key |
 | `{'screen:md': 'row'}`                             | `{md: 'row'}`                                                              |
 
 **Check the result.** Container and viewport widths differ: a sidebar or drawer is much narrower than the viewport. Look at the page at a few widths, and pick the breakpoint that matches the old layout in its real container, not the same name. A component that needs to reflow by its own width gets a parent `<Container containerType="inline-size">`.
 
-Leave `screen:` keys that already have a suppression alone. When the behavior you're fixing has to follow the viewport (for example, hiding text the whole page layout depends on), use a `screen:` key with a suppression that says why. Don't use one just to avoid choosing a container breakpoint:
-
-```tsx
-// Hide by viewport width; a container query would change where first seen appears.
-// oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
-display={{zero: 'none', 'screen:md': 'flex'}}
-```
+Leave `screen:` keys that already have a suppression alone. When the behavior you're fixing has to follow the viewport (for example, hiding text the whole page layout depends on), leave the violation in the budget.
 
 ### @sentry/scraps/no-legacy-colors
 
@@ -283,6 +275,7 @@ Other steps, such as `gray800`, `surface200`, `surface100`, and the `200` and `3
 
 - If the value equals a token, use it: `padding: 8px` → `padding: ${p => p.theme.space.md}`.
 - If it doesn't, pick the nearest token and check that the layout still looks right. When the exact value matters (for example, to line up with an icon or a third-party element), leave it suppressed.
+- For spacing, round ties down: `10px` → `theme.space.md` (8px). Don't round to zero: `1px` → `theme.space['2xs']` (2px). Leave spacing above `theme.space['3xl']` (32px) suppressed, because no token is close.
 - Font weights off the scale (`bold`, `600`) are reported on purpose, so code moves to the scale. The nearest weight changes how the text looks, so check it.
 - For colors, pick the semantic token for the element's role (`theme.tokens.content.*`, `background.*`, `border.*`), not the token whose light-mode value matches. The color changes in dark mode, so check both schemes.
 - In an inline `style` on a Scraps primitive, use the primitive's prop when it has one: `<Stack padding="xl">`.
@@ -447,7 +440,7 @@ Use the suggested components. If you need custom behavior, wrap your content in 
 
 - In a `styled` template, apply the suggestion: `padding: ${p => p.theme.space.md};`.
 - In a `css` template or an object style, use the `theme` already in scope (`p.theme`, a `theme => css` callback, or `useTheme()`).
-- In an inline `style` on a Scraps primitive, use the primitive's prop instead when it has one: `<Stack padding="xl">`, `<Flex marginBottom="md">`.
+- In an inline `style` on a Scraps primitive, use the primitive's prop instead when it has one: `<Stack padding="xl">`. The `margin` props are deprecated, so replace a margin with `gap` on the parent.
 - When several tokens match, pick the one that fits the element: `font.weight.mono.*` only for monospace text.
 
 Size, radius, border, and typography tokens have the same value in every theme, so these fixes don't change rendering. Color tokens change in dark mode: replace a raw color only when the token is the color the element should have in both schemes. Leave colors that copy another product's UI, such as notification previews, suppressed.
