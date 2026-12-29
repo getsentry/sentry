@@ -154,6 +154,7 @@ class NotebookCommonFields(TypedDict):
     participants: list[str]
     chart_url: str | None
     chart_alt_text: str
+    enhanced_privacy: bool
 
 
 def _get_common_fields(*, subject: Notebook, url: str) -> NotebookCommonFields:
@@ -171,6 +172,7 @@ def _get_common_fields(*, subject: Notebook, url: str) -> NotebookCommonFields:
         "participants": [person["name"] for person in card.participants],
         "chart_url": card.chart_url,
         "chart_alt_text": card.chart_alt_text,
+        "enhanced_privacy": bool(organization.flags.enhanced_privacy),
     }
 
 

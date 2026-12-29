@@ -127,6 +127,22 @@ class NotebookInboxNotificationsTest(TestCase):
         assert resource_id == "recipient@example.com"
 
     @with_feature(FEATURES)
+    def test_enhanced_privacy_is_passed_to_the_notification(self, notify_async: MagicMock) -> None:
+        self.organization.flags.enhanced_privacy = True
+        self.organization.save()
+
+        create_comment(
+            notebook=self.notebook,
+            author_id=self.author.id,
+            body="take a look",
+            mentions=[Actor.from_object(self.recipient)],
+        )
+
+        [(data, _, _)] = _sent(notify_async)
+        assert isinstance(data, NotebookMentioned)
+        assert data.enhanced_privacy is True
+
+    @with_feature(FEATURES)
     def test_threads_email_and_slack_by_notebook(self, notify_async: MagicMock) -> None:
         integration = install_slack(self.organization)
         add_identity(integration, self.recipient, external_id="U123")
