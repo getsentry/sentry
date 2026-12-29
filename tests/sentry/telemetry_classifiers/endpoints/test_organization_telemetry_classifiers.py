@@ -709,6 +709,20 @@ class OrganizationTelemetryClassifiersCreateCustomTest(APITestCase):
         assert created.data == compiled.data
         assert not TelemetryClassifier.objects.exists()
 
+    @patch("sentry.telemetry_classifiers.compile.USER_COMPILES_PER_MINUTE", 0)
+    def test_limits_on_demand_compiles(self) -> None:
+        with self.feature(self.features):
+            self.get_error_response(
+                self.organization.slug,
+                **self.payload(naturalLanguagePrompt="refund requests"),
+                status_code=429,
+            )
+            self.get_success_response(
+                self.organization.slug, **self.payload(compileId=self.compile()), status_code=201
+            )
+
+        self.run_oneshot.assert_not_called()
+
     def test_rejects_unusable_compile_ids(self) -> None:
         other_project = self.create_project(organization=self.organization, teams=[self.team])
         compile_id = self.compile()
