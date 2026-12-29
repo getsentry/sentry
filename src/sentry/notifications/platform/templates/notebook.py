@@ -8,6 +8,7 @@ is. The notifier gathers everything they show, so rendering needs no lookups.
 from typing import Any
 
 from sentry.notifications.platform.registry import template_registry
+from sentry.notifications.platform.templates.activity.base import ENHANCED_PRIVACY_PUSH_BODY
 from sentry.notifications.platform.types import (
     BoldTextBlock,
     LinkTextBlock,
@@ -16,6 +17,7 @@ from sentry.notifications.platform.types import (
     NotificationData,
     NotificationRenderedAction,
     NotificationRenderedImage,
+    NotificationRenderedPush,
     NotificationRenderedTemplate,
     NotificationSection,
     NotificationSource,
@@ -44,6 +46,8 @@ class NotebookNotificationData(NotificationData):
     chart_url: str | None = None
     chart_alt_text: str | None = None
     """What the investigation's card shows, gathered when the notification is built."""
+    enhanced_privacy: bool = False
+    """Whether the organization hides details from notifications shown outside Sentry."""
 
 
 class NotebookMentioned(NotebookNotificationData):
@@ -120,6 +124,20 @@ def _build_investigation(data: NotebookNotificationData) -> list[NotificationSec
     return sections
 
 
+def _build_push(
+    data: NotebookNotificationData, *, title: str, private_title: str, body: str
+) -> NotificationRenderedPush:
+    """
+    Anyone nearby can read a push on the lock screen, so with enhanced privacy it leaves out the
+    investigation's title and contents.
+    """
+    if data.enhanced_privacy:
+        return NotificationRenderedPush(
+            title=private_title, body=ENHANCED_PRIVACY_PUSH_BODY, url=data.url
+        )
+    return NotificationRenderedPush(title=title, body=body, url=data.url)
+
+
 def _build_chart(data: NotebookNotificationData) -> NotificationRenderedImage | None:
     if not data.chart_url:
         return None
@@ -151,6 +169,12 @@ class NotebookMentionedTemplate(NotificationTemplate[NotebookMentioned]):
             subject=f"{get_mention_lead(data)} in {data.notebook_title}",
             body=[_quote(get_comment_excerpt(data)), *_build_investigation(data)],
             actions=[NotificationRenderedAction(label=REPLY_LABEL, link=data.url)],
+            push=_build_push(
+                data,
+                title=f"{get_mention_lead(data)} in {data.notebook_title}",
+                private_title=f"{get_mention_lead(data)} in an investigation",
+                body=get_comment_excerpt(data),
+            ),
             chart=_build_chart(data),
             footer=_build_footer(data),
             email_subject=get_email_subject(data),
@@ -167,6 +191,12 @@ class NotebookParticipantAddedTemplate(NotificationTemplate[NotebookParticipantA
             subject=f"You've been added as a participant to {data.notebook_title}",
             body=_build_investigation(data),
             actions=[NotificationRenderedAction(label=OPEN_LABEL, link=data.url)],
+            push=_build_push(
+                data,
+                title=f"You've been added to {data.notebook_title}",
+                private_title="You've been added to an investigation",
+                body=data.summary or "",
+            ),
             chart=_build_chart(data),
             footer=_build_footer(data),
             email_subject=get_email_subject(data),

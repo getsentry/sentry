@@ -11,6 +11,7 @@ from sentry.notifications.platform.types import (
     MarkdownSection,
     NotificationRenderedAction,
     NotificationRenderedImage,
+    NotificationRenderedPush,
     ParagraphSection,
     PlainTextBlock,
 )
@@ -108,6 +109,28 @@ class NotebookInvestigationTest(TestCase):
         ]
         assert rendered.chart is None
 
+    def test_push_shows_the_comment(self) -> None:
+        rendered = NotebookMentionedTemplate().render(
+            _mentioned(actor_name="Jane Doe", comment_text="  take a look  ")
+        )
+
+        assert rendered.push == NotificationRenderedPush(
+            title="Jane Doe mentioned you in Checkout latency spike",
+            body="take a look",
+            url=URL,
+        )
+
+    def test_push_with_enhanced_privacy_hides_the_investigation(self) -> None:
+        rendered = NotebookMentionedTemplate().render(
+            _mentioned(actor_name="Jane Doe", team_mention=True, enhanced_privacy=True)
+        )
+
+        assert rendered.push == NotificationRenderedPush(
+            title="Jane Doe mentioned your team in an investigation",
+            body="Details are hidden because your organization uses enhanced privacy.",
+            url=URL,
+        )
+
 
 class NotebookParticipantAddedTemplateTest(TestCase):
     def test_render(self) -> None:
@@ -127,3 +150,38 @@ class NotebookParticipantAddedTemplateTest(TestCase):
         assert rendered.footer_text == f"Manage Preferences ({SETTINGS_URL})"
         # Matches the mention email's subject, so mail clients thread them together.
         assert rendered.email_subject == "Investigation: Checkout latency spike"
+
+    def test_push_shows_the_summary(self) -> None:
+        rendered = NotebookParticipantAddedTemplate().render(
+            NotebookParticipantAdded(
+                organization_id=1,
+                notebook_title="Checkout latency spike",
+                url=URL,
+                settings_url=SETTINGS_URL,
+                summary="A slow query blocked checkout.",
+            )
+        )
+
+        assert rendered.push == NotificationRenderedPush(
+            title="You've been added to Checkout latency spike",
+            body="A slow query blocked checkout.",
+            url=URL,
+        )
+
+    def test_push_with_enhanced_privacy_hides_the_investigation(self) -> None:
+        rendered = NotebookParticipantAddedTemplate().render(
+            NotebookParticipantAdded(
+                organization_id=1,
+                notebook_title="Checkout latency spike",
+                url=URL,
+                settings_url=SETTINGS_URL,
+                summary="A slow query blocked checkout.",
+                enhanced_privacy=True,
+            )
+        )
+
+        assert rendered.push == NotificationRenderedPush(
+            title="You've been added to an investigation",
+            body="Details are hidden because your organization uses enhanced privacy.",
+            url=URL,
+        )

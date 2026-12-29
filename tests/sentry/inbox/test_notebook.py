@@ -2,7 +2,11 @@ from unittest.mock import MagicMock, patch
 
 from django.db import router, transaction
 
-from sentry.inbox.notebook import NOTEBOOK_PARTICIPANT_ADDED, NotebookParticipantAddedData
+from sentry.inbox.notebook import (
+    NOTEBOOK_PARTICIPANT_ADDED,
+    NotebookMentionedData,
+    NotebookParticipantAddedData,
+)
 from sentry.inbox.types import SYSTEM_ACTOR
 from sentry.notebooks.comments import create_comment
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
@@ -61,7 +65,7 @@ class NotebookInboxNotificationsTest(TestCase):
 
     @with_feature(FEATURES)
     def test_user_mention_notifies_recipient(self, notify_async: MagicMock) -> None:
-        create_comment(
+        comment = create_comment(
             notebook=self.notebook,
             author_id=self.author.id,
             body="take a look",
@@ -73,7 +77,7 @@ class NotebookInboxNotificationsTest(TestCase):
                 NotebookMentioned(
                     organization_id=self.organization.id,
                     notebook_title="Checkout latency spike",
-                    url=self.inbox_url,
+                    url=f"{self.inbox_url}?comments=open&comment={comment.id}",
                     settings_url=self.settings_url,
                     summary="A slow query blocked checkout.",
                     status="Draft",
@@ -125,6 +129,22 @@ class NotebookInboxNotificationsTest(TestCase):
             notification_uuid=data.notification_uuid,
         )
         assert resource_id == "recipient@example.com"
+
+    @with_feature(FEATURES)
+    def test_enhanced_privacy_is_passed_to_the_notification(self, notify_async: MagicMock) -> None:
+        self.organization.flags.enhanced_privacy = True
+        self.organization.save()
+
+        create_comment(
+            notebook=self.notebook,
+            author_id=self.author.id,
+            body="take a look",
+            mentions=[Actor.from_object(self.recipient)],
+        )
+
+        [(data, _, _)] = _sent(notify_async)
+        assert isinstance(data, NotebookMentioned)
+        assert data.enhanced_privacy is True
 
     @with_feature(FEATURES)
     def test_threads_email_and_slack_by_notebook(self, notify_async: MagicMock) -> None:
@@ -180,3 +200,13 @@ class NotebookInboxNotificationsTest(TestCase):
         )
 
         assert _sent(notify_async) == []
+
+
+def test_mention_url_opens_the_comment() -> None:
+    url = "https://example.sentry.io/organizations/acme/inbox/notebook/1/"
+
+    assert NotebookMentionedData(comment_id=5).get_url(url) == f"{url}?comments=open&comment=5"
+    assert (
+        NotebookMentionedData(comment_id=5, block_id=7).get_url(url)
+        == f"{url}?comments=open&comment=5&commentsBlock=7"
+    )
