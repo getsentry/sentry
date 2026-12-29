@@ -1073,6 +1073,45 @@ describe('MessagesPanel', () => {
     );
   });
 
+  it('adds system instructions that only the LLM call of the agent has', () => {
+    const inputMessages = JSON.stringify([
+      {role: 'system', content: 'You sort emails into labels.'},
+      {role: 'user', content: 'Label this email'},
+    ]);
+    const agent = createMockNode({
+      id: 'agent',
+      startTimestamp: 1000,
+      endTimestamp: 2000,
+      attributes: {
+        [SpanFields.GEN_AI_OPERATION_TYPE]: 'agent',
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: inputMessages,
+      },
+    });
+    const generation = createMockNode({
+      id: 'gen-1',
+      parentId: 'agent',
+      startTimestamp: 1100,
+      endTimestamp: 1900,
+      attributes: {
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: inputMessages,
+        [SpanFields.GEN_AI_SYSTEM_INSTRUCTIONS]: 'Be concise.',
+        [SpanFields.GEN_AI_RESPONSE_TEXT]: 'newsletter',
+      },
+    });
+
+    render(
+      <MessagesPanel
+        nodes={[agent, generation] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    const row = screen.getByText('System prompt', {exact: false});
+    expect(row).toHaveTextContent('You sort emails into labels.');
+    expect(row).toHaveTextContent('Be concise.');
+  });
+
   it('keeps reasoning text in the DOM inside a collapsed details element', () => {
     const node = createMockNode({
       id: 'span-1',

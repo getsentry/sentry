@@ -2714,6 +2714,22 @@ describe('parseSystemPrompt', () => {
     expect(parseSystemPrompt(node as any)).toBe('Be concise.');
   });
 
+  it('appends gen_ai.system_instructions to the system message', () => {
+    const node = createMockNode({
+      id: 'span-1',
+      attributes: {
+        [SpanFields.GEN_AI_SYSTEM_INSTRUCTIONS]: JSON.stringify([
+          {type: 'text', content: 'Be concise.'},
+        ]),
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: JSON.stringify([
+          {role: 'system', content: [{type: 'text', text: 'Sort emails.'}]},
+          {role: 'user', content: [{type: 'text', text: 'Hi'}]},
+        ]),
+      },
+    });
+    expect(parseSystemPrompt(node as any)).toBe('Sort emails.\n\nBe concise.');
+  });
+
   it('returns null without a system prompt', () => {
     const node = createMockNode({
       id: 'span-1',

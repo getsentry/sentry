@@ -101,6 +101,41 @@ describe('AIInputSection', () => {
     ).toBeVisible();
   });
 
+  it('appends system instructions to the system message', () => {
+    render(
+      <AIInputSection
+        node={makeAiNodeWithAttributes({
+          'gen_ai.input.messages': JSON.stringify([
+            {role: 'system', content: 'You are a geography assistant.'},
+            {role: 'user', content: 'User message'},
+          ]),
+          'gen_ai.system_instructions': JSON.stringify([
+            {type: 'text', content: 'Answer in one sentence.'},
+          ]),
+        })}
+      />
+    );
+
+    expect(screen.getAllByText('system')).toHaveLength(1);
+    expect(screen.getByText(/You are a geography assistant\./)).toBeVisible();
+    expect(screen.getByText(/Answer in one sentence\./)).toBeVisible();
+  });
+
+  it('does not repeat system instructions the system message already has', () => {
+    render(
+      <AIInputSection
+        node={makeAiNodeWithAttributes({
+          'gen_ai.input.messages': JSON.stringify([
+            {role: 'system', content: 'Answer in one sentence.'},
+          ]),
+          'gen_ai.system_instructions': 'Answer in one sentence.',
+        })}
+      />
+    );
+
+    expect(screen.getByText('Answer in one sentence.')).toBeVisible();
+  });
+
   it('renders Code Mode input with its summary', async () => {
     const code = 'for x in range(3):\n    print(x)';
     MockApiClient.addMockResponse({
