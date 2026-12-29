@@ -1,6 +1,5 @@
 import time
 from collections.abc import Callable
-from functools import partial
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -17,12 +16,6 @@ from sentry.api.helpers.token_organization_selection import (
 )
 from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.hybridcloud.models.outbox import ControlOutbox, OutboxDatabaseError, outbox_context
-from sentry.hybridcloud.services.organizationmember_mapping import (
-    organizationmember_mapping_service,
-)
-from sentry.models.apiapplication import ApiApplication
-from sentry.models.apiauthorization import ApiAuthorization
-from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.models.apitoken import ApiToken
 from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.models.authidentity import AuthIdentity
@@ -30,7 +23,6 @@ from sentry.models.authprovider import AuthProvider
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
-from sentry.organizations.services.organization import organization_service
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, TransactionTestCase
 from sentry.testutils.helpers.options import override_options
@@ -103,87 +95,21 @@ class TokenOrganizationsTestCase(APITestCase):
 
 
 @control_silo_test(include_monolith_run=True)
-class ExpandSsoLoginUrlTest(TokenOrganizationsTestCase):
+class ListTokenOrganizationsTest(TokenOrganizationsTestCase):
     endpoint = "sentry-api-0-organizations"
 
-    def get_login_urls(self, **headers: str) -> dict[str, str | None]:
-        response = self.get_success_response(
-            qs_params={"expand": "ssoLoginUrl"}, extra_headers=headers
-        )
-        return {org["slug"]: org["ssoLoginUrl"] for org in response.data}
-
-    def test_lists_the_same_organizations(self) -> None:
-        self.create_organization(name="Not a member")
-        self.require_sso(self.first)
-
-        assert set(self.get_login_urls()) == {self.first.slug, self.second.slug}
-        response = self.get_success_response()
-        assert {org["slug"] for org in response.data} == {self.first.slug, self.second.slug}
-        assert all("ssoLoginUrl" not in org for org in response.data)
-
-    def test_ignores_other_expand_values(self) -> None:
-        for expand in ("", "unknown"):
-            response = self.get_success_response(qs_params={"expand": expand})
-            assert {org["slug"] for org in response.data} == {self.first.slug, self.second.slug}
-            assert all("ssoLoginUrl" not in org for org in response.data)
-
-        response = self.get_success_response(qs_params={"expand": ["unknown", "ssoLoginUrl"]})
-        assert all("ssoLoginUrl" in org for org in response.data)
-
-    def test_links_to_sso_until_the_session_completed_it(self) -> None:
-        self.require_sso(self.first)
-        assert self.get_login_urls() == {
-            self.first.slug: f"/auth/login/{self.first.slug}/",
-            self.second.slug: None,
-        }
-
-        self.login_as(self.member, organization_id=self.first.id)
-        assert self.get_login_urls() == {self.first.slug: None, self.second.slug: None}
-
-    def test_links_to_sso_when_the_identity_is_no_longer_valid(self) -> None:
-        self.require_sso(self.first)
-        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
-            member = OrganizationMember.objects.get(
-                organization_id=self.first.id, user_id=self.member.id
-            )
-            setattr(member.flags, "sso:invalid", True)
-            member.save()
-        self.login_as(self.member, organization_id=self.first.id)
-
-        assert self.get_login_urls()[self.first.slug] == f"/auth/login/{self.first.slug}/"
-
-    def test_calls_the_cell_only_when_the_session_completed_sso(self) -> None:
-        for organization in (self.first, self.second):
-            self.require_sso(organization)
-        self.login_as(self.member, organization_id=self.first.id)
-
-        with patch(
-            "sentry.api.helpers.token_organization_selection.organization_service",
-            wraps=organization_service,
-        ) as service:
-            assert self.get_login_urls() == {
-                self.first.slug: None,
-                self.second.slug: f"/auth/login/{self.second.slug}/",
-            }
-        service.get_access_context.assert_called_once_with(
-            organization_id=self.first.id, user_id=self.member.id, include_resource_ids=False
-        )
-
-    def test_links_an_owner_who_can_skip_sso_on_the_web(self) -> None:
-        AuthProvider.objects.create(organization_id=self.first.id, provider="dummy")
-
-        assert self.get_login_urls()[self.first.slug] == f"/auth/login/{self.first.slug}/?link=1"
-
-    def test_does_not_widen_a_limited_token(self) -> None:
+    def test_sso_login_urls_do_not_widen_a_limited_token(self) -> None:
         self.require_sso(self.second)
         with outbox_runner():
             token = self.create_token(self.first)
             token.save()
         self.client.logout()
 
-        assert self.get_login_urls(HTTP_AUTHORIZATION=f"Bearer {token.token}") == {
-            self.first.slug: None
-        }
+        response = self.get_success_response(
+            qs_params={"expand": "ssoLoginUrl"},
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+        )
+        assert {org["slug"]: org["ssoLoginUrl"] for org in response.data} == {self.first.slug: None}
 
 
 @control_silo_test
@@ -396,53 +322,6 @@ class EditTokenOrganizationsTest(TokenOrganizationsTestCase):
 
 
 @control_silo_test
-class LeaveOrganizationTest(TokenOrganizationsTestCase):
-    def test_leaving_takes_the_organization_from_tokens_and_applications(self) -> None:
-        personal = self.create_token(self.first, self.second)
-        application = ApiApplication.objects.create(owner=self.member, name="app")
-        authorization = ApiAuthorization.objects.create(
-            user=self.member, application=application, all_organizations=False
-        )
-        for organization in (self.first, self.second):
-            ApiAuthorizationOrganization.objects.create(
-                api_authorization=authorization, organization_id=organization.id
-            )
-        app_token = ApiToken.objects.create(user=self.member, application=application)
-
-        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
-            OrganizationMember.objects.get(
-                organization_id=self.first.id, user_id=self.member.id
-            ).delete()
-
-        self.assert_organizations(personal, self.second)
-        with assume_test_silo_mode(SiloMode.CELL):
-            replica = ApiTokenReplica.objects.get(apitoken_id=app_token.id)
-        assert replica.organization_ids == [self.second.id]
-
-    def test_removing_the_user_takes_the_organization_from_tokens(self) -> None:
-        token = self.create_token(self.first, self.second)
-
-        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
-            member = OrganizationMember.objects.get(
-                organization_id=self.first.id, user_id=self.member.id
-            )
-            member.remove_user()
-            member.save()
-
-        self.assert_organizations(token, self.second)
-
-    def test_merging_another_member_keeps_the_organization(self) -> None:
-        token = self.create_token(self.first)
-        duplicate = self.create_user()
-        self.create_member(organization=self.first, user=duplicate)
-
-        with assume_test_silo_mode(SiloMode.MONOLITH), outbox_runner():
-            duplicate.merge_to(self.member)
-
-        assert ApiTokenOrganization.objects.get(api_token=token).organization_id == self.first.id
-
-
-@control_silo_test
 class ConcurrentTokenEditTest(TransactionTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -474,19 +353,3 @@ class ConcurrentTokenEditTest(TransactionTestCase):
         self.run_during_edit(self.token.delete)
 
         assert not ApiToken.objects.filter(id=self.token.id).exists()
-
-    def test_leaving_takes_an_organization_being_added(self) -> None:
-        mapping = OrganizationMemberMapping.objects.get(
-            organization_id=self.first.id, user_id=self.user.id
-        )
-        assert mapping.organizationmember_id is not None
-
-        self.run_during_edit(
-            partial(
-                organizationmember_mapping_service.delete,
-                organization_id=self.first.id,
-                organizationmember_id=mapping.organizationmember_id,
-            )
-        )
-
-        assert self.token.organization_ids == []

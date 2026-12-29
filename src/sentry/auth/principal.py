@@ -79,26 +79,6 @@ def is_owned_by_acting_user(principal: RequestPrincipal, field: str = "user_id")
     return Q(**{field: user_id}) if user_id is not None else Q(pk__in=[])
 
 
-def get_token_organization_ids(auth: object) -> list[int] | None:
-    """The organizations that ``request.auth`` is limited to, or None when it isn't limited."""
-    # circular: models import this module
-    from sentry.models.apitoken import is_api_token_auth
-    from sentry.seer.agent_token import is_agent_auth
-
-    if is_agent_auth(auth):
-        return [] if auth.organization_id is None else [auth.organization_id]
-    if not is_api_token_auth(auth):
-        return None
-
-    organization_ids = auth.organization_ids
-    # Tokens of integrations and of some applications are for a single organization.
-    if isinstance(auth, AuthenticatedToken) and auth.organization_id is not None:
-        if organization_ids is None or auth.organization_id in organization_ids:
-            return [auth.organization_id]
-        return []
-    return organization_ids
-
-
 def get_allowed_organization_ids(request: HttpRequest | Request) -> list[int] | None:
     """
     The organizations the credential is limited to, or None when it isn't limited.
@@ -106,15 +86,10 @@ def get_allowed_organization_ids(request: HttpRequest | Request) -> list[int] | 
     This doesn't check that the user behind it is a member.
     """
     # circular: models import this module
-    from sentry import options
+    from sentry.models.apitoken import is_api_token_auth
 
-    # A service, such as Seer, works for the user in one organization. Its request doesn't say
-    # which token started the work, but that token had access to this organization.
-    organization_id = getattr(request, "viewer_context_organization_id", None)
-    if organization_id is not None and options.get("api.token-organizations.enabled"):
-        return [organization_id]
-
-    return get_token_organization_ids(getattr(request, "auth", None))
+    auth = getattr(request, "auth", None)
+    return auth.organization_ids if is_api_token_auth(auth) else None
 
 
 def is_organization_allowed(request: HttpRequest | Request, organization_id: int) -> bool:
