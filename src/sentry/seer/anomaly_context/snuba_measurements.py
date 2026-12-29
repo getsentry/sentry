@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
@@ -122,11 +123,7 @@ class SnubaMeasurements:
             now=period.end.timestamp(),
             query_start=period.start.timestamp(),
             query_end=period.end.timestamp(),
-            complete_through=(
-                self._spans_complete_through
-                if dataset == "spans"
-                else period.end.timestamp() - INGESTION_DELAY
-            ),
+            complete_through=self._complete_through(dataset),
         )
         points = {}
         for row in rows:
@@ -179,6 +176,18 @@ class SnubaMeasurements:
                 return status.complete_through.timestamp()
         return self.scope.windows.incident.end.timestamp() - INGESTION_DELAY
 
+    def _complete_through(self, dataset: InventoryDataset) -> float:
+        if dataset == "spans":
+            return self._spans_complete_through
+        return self.scope.windows.incident.end.timestamp() - INGESTION_DELAY
+
+    def _ranking_period(self, dataset: InventoryDataset) -> Period:
+        """The incident's complete minutes, so an unfinished one can't change the top values."""
+        incident = self.scope.windows.incident
+        complete_through = datetime.fromtimestamp(self._complete_through(dataset), UTC)
+        end = min(incident.end, complete_through).replace(second=0, microsecond=0)
+        return Period(incident.start, end) if end > incident.start else incident
+
     def _span_filters(self, events: EventSet) -> ScopedSpans:
         filters = [("environment", (self.scope.environment,))]
         if events.dimension:
@@ -189,14 +198,14 @@ class SnubaMeasurements:
     def _top_span_minutes(
         self, events: EventSet, field: str, aggregate: str, limit: int
     ) -> dict[FieldValue, list[SnubaRow]]:
-        incident = self.scope.windows.incident
+        period = self._ranking_period(events.dataset)
         query = events.query
         if aggregate == FAILURE_COUNT:
             # Without this, the samples would include successful requests.
             query = f"({query}) {_FAILURES}" if query else _FAILURES
         top = Spans.run_table_query(
             params=replace(
-                self._spans_params, start=incident.start, end=incident.end, granularity_secs=None
+                self._spans_params, start=period.start, end=period.end, granularity_secs=None
             ),
             query_string=query,
             selected_columns=[field, aggregate],
@@ -246,7 +255,7 @@ class SnubaMeasurements:
         ranking = ErrorsQueryBuilder(
             Dataset.Events,
             {},
-            snuba_params=self._error_params(self.scope.windows.incident),
+            snuba_params=self._error_params(self._ranking_period(events.dataset)),
             query=events.query,
             selected_columns=[field, aggregate],
             orderby=[f"-{aggregate}"],

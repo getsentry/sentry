@@ -249,6 +249,29 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert errors["incident_peak"] == 1
         assert len(errors["incident_values"]) <= 10
 
+    def test_the_unfinished_minute_does_not_choose_the_top_values(self) -> None:
+        releases = [(f"v{i}", 0) for i in range(5)] + [("late", 10)] * 3
+        for release, offset in releases:
+            self._error(environment="production", release=release, offset=offset)
+        self.store_spans(
+            [
+                self.create_span(
+                    {
+                        "is_segment": True,
+                        "sentry_tags": {"environment": "production", "release": release},
+                    },
+                    start_ts=self.start + timedelta(minutes=offset),
+                    duration=50,
+                )
+                for release, offset in releases
+            ]
+        )
+
+        for signal in (Signal.ERRORS, Signal.REQUESTS):
+            context = self._context(signal, Metric.COUNT)
+            [breakdown] = [part for part in context["breakdowns"] if part["field"] == "release"]
+            assert {row["value"] for row in breakdown["rows"]} == {f"v{i}" for i in range(5)}
+
     def test_history_outside_retention_is_not_reported_as_a_day_of_zero_traffic(self) -> None:
         with self.options({"system.event-retention-days": 1}):
             assert self._read() is None
@@ -258,43 +281,39 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert self._read() is None
 
     @with_feature("organizations:investigations")
-    def test_investigation_input_includes_the_context_for_one_project(self) -> None:
+    def test_investigation_input_includes_the_context(self) -> None:
         self._error(environment="production")
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization,
-                project_ids=[self.project.id, self.other.id],
+                project_ids=[self.project.id],
                 scope_list=[*_READ_SCOPES, "seer:write"],
             )
 
-        inputs = []
-        for project_ids in ([self.project.id], [self.project.id, self.other.id]):
-            with patch(
-                "sentry.investigations.services.workflow_client.make_signed_seer_api_request",
-                return_value=HTTPResponse(status=200, body=b"{}"),
-            ) as send:
-                assert start_detector_investigation_workflow(
-                    organization=self.organization,
-                    service_account_id=account.id,
-                    project_ids=project_ids,
-                    workflow="anomaly_verification_then_full",
-                    request_id="request",
-                    input=AnomalyInput(
-                        type="anomaly",
-                        detectorId=3,
-                        projectIds=project_ids,
-                        environment="production",
-                        groupKey="group",
-                        urgency="medium",
-                        detectedAt=self.start.isoformat(),
-                        evidence=self._evidence(),
-                    ),
-                )
-            inputs.append(orjson.loads(send.call_args.kwargs["body"])["input"])
+        with patch(
+            "sentry.investigations.services.workflow_client.make_signed_seer_api_request",
+            return_value=HTTPResponse(status=200, body=b"{}"),
+        ) as send:
+            assert start_detector_investigation_workflow(
+                organization=self.organization,
+                service_account_id=account.id,
+                project=self.project,
+                workflow="anomaly_verification_then_full",
+                request_id="request",
+                input=AnomalyInput(
+                    type="anomaly",
+                    detectorId=3,
+                    projectIds=[self.project.id],
+                    environment="production",
+                    groupKey="group",
+                    urgency="medium",
+                    detectedAt=self.start.isoformat(),
+                    evidence=self._evidence(),
+                ),
+            )
 
-        one_project, several_projects = inputs
-        assert one_project["anomalyContext"]["series"][0]["incident_peak"] == 1
-        assert "anomalyContext" not in several_projects
+        sent = orjson.loads(send.call_args.kwargs["body"])["input"]
+        assert sent["anomalyContext"]["series"][0]["incident_peak"] == 1
 
     def _context(
         self,
@@ -320,7 +339,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
     ) -> AnomalyContext | None:
         return get_anomaly_context(
             organization=self.organization,
-            project_ids=[self.project.id],
+            project=self.project,
             access=ServiceAccountAccess(
                 service_account_id=1,
                 organization_id=self.organization.id,
