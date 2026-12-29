@@ -140,6 +140,32 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
                 "v2": 0,
             }
 
+    def test_breakdowns_keep_the_five_most_common_values(self) -> None:
+        counts = {f"v{count}": count for count in range(1, 7)}
+        for release, count in counts.items():
+            for _ in range(count):
+                self._error(environment="production", release=release)
+        self.store_spans(
+            [
+                self.create_span(
+                    {
+                        "is_segment": True,
+                        "sentry_tags": {"environment": "production", "release": release},
+                    },
+                    start_ts=self.start,
+                    duration=50,
+                )
+                for release, count in counts.items()
+                for _ in range(count)
+            ]
+        )
+        del counts["v1"]
+
+        for signal in (Signal.ERRORS, Signal.REQUESTS):
+            context = self._context(signal, Metric.COUNT)
+            [releases] = [part for part in context["breakdowns"] if part["field"] == "release"]
+            assert {row["value"]: row["incident"] for row in releases["rows"]} == counts
+
     def test_failed_requests_are_divided_by_all_requests(self) -> None:
         self._requests()
         context = self._context(Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)
