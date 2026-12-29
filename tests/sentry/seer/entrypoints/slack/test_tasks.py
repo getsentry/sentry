@@ -106,7 +106,7 @@ class ProcessMentionForSlackTest(TestCase):
         assert call_kwargs["organization"] == self.organization
         assert call_kwargs["user"] is mock_user
         assert call_kwargs["prompt"] == "What is causing this issue?"
-        assert call_kwargs["on_page_context"] is None
+        assert call_kwargs["slack_context"] is None
         assert call_kwargs["slack_thread"] == {
             "integration_id": 123,
             "channel_id": "C1234567890",
@@ -288,9 +288,9 @@ class ProcessMentionForSlackTest(TestCase):
             thread_ts="1234567890.000001",
         )
         call_kwargs = mock_operator.trigger_agent.call_args[1]
-        assert call_kwargs["on_page_context"] is not None
-        assert "<@U111>: help me debug this" in call_kwargs["on_page_context"]
-        assert "<@U222>: sure, what's the error?" in call_kwargs["on_page_context"]
+        assert call_kwargs["slack_context"] is not None
+        assert "<@U111>: help me debug this" in call_kwargs["slack_context"]
+        assert "<@U222>: sure, what's the error?" in call_kwargs["slack_context"]
 
         mock_count_linked.assert_called_once()
         assert mock_count_linked.call_args.kwargs["slack_user_ids"] == {
@@ -350,8 +350,8 @@ class ProcessMentionForSlackTest(TestCase):
             channel_id="C1234567890",
             thread_ts="1234567890.000001",
         )
-        on_page_context = mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert on_page_context == (
+        slack_context = mock_operator.trigger_agent.call_args[1]["slack_context"]
+        assert slack_context == (
             "This Slack thread is about Seer investigation 7\n\n<@U0BOT>: Checkout is slow"
         )
         with self.feature("organizations:seer-slack-turn-queue"):
@@ -384,7 +384,7 @@ class ProcessMentionForSlackTest(TestCase):
 
         mock_entrypoint.install.get_thread_history.assert_not_called()
         call_kwargs = mock_operator.trigger_agent.call_args[1]
-        assert call_kwargs["on_page_context"] is None
+        assert call_kwargs["slack_context"] is None
 
     @patch("sentry.analytics.record")
     @patch("sentry.seer.entrypoints.slack.tasks._count_linked_users")
@@ -657,7 +657,7 @@ class ProcessMentionSeerCreditsTest(TestCase):
 
 
 class LinkedMessagesContextTest(TestCase):
-    """Tests for the Slack-permalink → on_page_context wiring."""
+    """Tests for the Slack-permalink → slack_context wiring."""
 
     LINKED_PERMALINK = "https://acme.slack.com/archives/C9999LINKED/p1700000000222222"
 
@@ -747,10 +747,10 @@ class LinkedMessagesContextTest(TestCase):
             limit=1,
         )
 
-        on_page_context = self.mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert on_page_context is not None
-        assert "User linked a Slack message in <#C9999LINKED>:" in on_page_context
-        assert "<@ULINK>: linked body" in on_page_context
+        slack_context = self.mock_operator.trigger_agent.call_args[1]["slack_context"]
+        assert slack_context is not None
+        assert "User linked a Slack message in <#C9999LINKED>:" in slack_context
+        assert "<@ULINK>: linked body" in slack_context
 
     def test_threaded_permalink_fetches_only_the_linked_reply(self) -> None:
         """A permalink into a thread reply must NOT pull the whole thread —
@@ -786,11 +786,11 @@ class LinkedMessagesContextTest(TestCase):
             inclusive=True,
             limit=1,
         )
-        on_page_context = self.mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert "User linked a Slack message in <#C9999LINKED>:" in on_page_context
-        assert "<@UREPLY>: reply" in on_page_context
+        slack_context = self.mock_operator.trigger_agent.call_args[1]["slack_context"]
+        assert "User linked a Slack message in <#C9999LINKED>:" in slack_context
+        assert "<@UREPLY>: reply" in slack_context
         # The thread parent must be filtered out client-side.
-        assert "UPARENT" not in on_page_context
+        assert "UPARENT" not in slack_context
 
     def test_unfurl_attachment_short_circuits_api_call(self) -> None:
         """If the inbound app_mention event already includes the unfurled
@@ -816,10 +816,10 @@ class LinkedMessagesContextTest(TestCase):
         history_calls = self.mock_entrypoint.install.get_thread_history.call_args_list
         assert all(call.kwargs["channel_id"] != "C9999LINKED" for call in history_calls)
 
-        on_page_context = self.mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert on_page_context is not None
-        assert "User linked a Slack message in <#C9999LINKED>:" in on_page_context
-        assert "<@ULINK>: linked body" in on_page_context
+        slack_context = self.mock_operator.trigger_agent.call_args[1]["slack_context"]
+        assert slack_context is not None
+        assert "User linked a Slack message in <#C9999LINKED>:" in slack_context
+        assert "<@ULINK>: linked body" in slack_context
 
     def test_unfurl_attachment_with_blocks_preserves_rich_text(self) -> None:
         """Rich-text blocks on the unfurl attachment are preferred over flat text."""
@@ -858,10 +858,10 @@ class LinkedMessagesContextTest(TestCase):
 
         self._run(text=f"<@U0BOT> what about <{self.LINKED_PERMALINK}>", attachments=attachments)
 
-        on_page_context = self.mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert on_page_context is not None
-        assert "<@ULINK>: rich body" in on_page_context
-        assert "fallback flat text" not in on_page_context
+        slack_context = self.mock_operator.trigger_agent.call_args[1]["slack_context"]
+        assert slack_context is not None
+        assert "<@ULINK>: rich body" in slack_context
+        assert "fallback flat text" not in slack_context
 
     def test_attachment_for_other_link_falls_through_to_api(self) -> None:
         """When the attachment's (channel_id, ts) doesn't match any link in
@@ -898,9 +898,9 @@ class LinkedMessagesContextTest(TestCase):
             inclusive=True,
             limit=1,
         )
-        on_page_context = self.mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert "<@UFETCH>: fetched body" in on_page_context
-        assert "irrelevant" not in on_page_context
+        slack_context = self.mock_operator.trigger_agent.call_args[1]["slack_context"]
+        assert "<@UFETCH>: fetched body" in slack_context
+        assert "irrelevant" not in slack_context
 
     def test_private_channel_skipped_and_user_notified(self) -> None:
         self._build_mocks(
@@ -914,7 +914,7 @@ class LinkedMessagesContextTest(TestCase):
 
         # We didn't try to fetch the message from a private channel.
         self.mock_entrypoint.install.get_thread_history.assert_not_called()
-        assert self.mock_operator.trigger_agent.call_args[1]["on_page_context"] is None
+        assert self.mock_operator.trigger_agent.call_args[1]["slack_context"] is None
 
         renderable_text = self.mock_entrypoint.install.send_threaded_ephemeral_message.call_args[1][
             "renderable"
@@ -937,7 +937,7 @@ class LinkedMessagesContextTest(TestCase):
             inclusive=True,
             limit=1,
         )
-        assert self.mock_operator.trigger_agent.call_args[1]["on_page_context"] is None
+        assert self.mock_operator.trigger_agent.call_args[1]["slack_context"] is None
 
         self.mock_entrypoint.install.send_threaded_ephemeral_message.assert_called_once()
         call_kwargs = self.mock_entrypoint.install.send_threaded_ephemeral_message.call_args[1]
@@ -962,8 +962,8 @@ class LinkedMessagesContextTest(TestCase):
         )
         self._run(text=text, thread_ts=None)
 
-        on_page_context = self.mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert "<@UOK>: ok" in on_page_context
+        slack_context = self.mock_operator.trigger_agent.call_args[1]["slack_context"]
+        assert "<@UOK>: ok" in slack_context
 
         self.mock_entrypoint.install.send_threaded_ephemeral_message.assert_called_once()
         renderable_text = self.mock_entrypoint.install.send_threaded_ephemeral_message.call_args[1][
@@ -1004,13 +1004,13 @@ class LinkedMessagesContextTest(TestCase):
 
         self._run(text=f"<@U0BOT> see <{self.LINKED_PERMALINK}>")
 
-        on_page_context = self.mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert on_page_context is not None
-        linked_idx = on_page_context.index("User linked a Slack message")
-        thread_idx = on_page_context.index("<@UTHREAD>")
+        slack_context = self.mock_operator.trigger_agent.call_args[1]["slack_context"]
+        assert slack_context is not None
+        linked_idx = slack_context.index("User linked a Slack message")
+        thread_idx = slack_context.index("<@UTHREAD>")
         assert linked_idx < thread_idx
-        assert "<@ULINK>: linked body" in on_page_context
-        assert "<@UTHREAD>: earlier in thread" in on_page_context
+        assert "<@ULINK>: linked body" in slack_context
+        assert "<@UTHREAD>: earlier in thread" in slack_context
 
     def test_other_workspace_link_is_skipped(self) -> None:
         # domain_name is "acme.slack.com"; this link targets "other.slack.com".
@@ -1019,7 +1019,7 @@ class LinkedMessagesContextTest(TestCase):
 
         self.mock_entrypoint.install.get_thread_history.assert_not_called()
         self.mock_entrypoint.install.send_threaded_ephemeral_message.assert_not_called()
-        assert self.mock_operator.trigger_agent.call_args[1]["on_page_context"] is None
+        assert self.mock_operator.trigger_agent.call_args[1]["slack_context"] is None
 
 
 class BuildInaccessibleLinksRenderableTest(TestCase):

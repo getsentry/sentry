@@ -20,7 +20,7 @@ const generateThemePrismVariables = (theme: Theme, blockBackground: string) => (
 });
 
 export const codeBlockStyles = (theme: Theme) => css`
-  ${generateThemePrismVariables(theme, theme.tokens.background.secondary)};
+  ${generateThemePrismVariables(theme, theme.tokens.background.tertiary)};
   pre[class*='language-'] {
     overflow-x: auto;
     padding: ${theme.space.md} ${theme.space.xl};

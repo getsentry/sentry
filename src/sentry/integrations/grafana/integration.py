@@ -44,6 +44,8 @@ logger = logging.getLogger(__name__)
 DESCRIPTION = """
 Connect your Grafana Cloud stack so Seer can query your metrics and logs while
 investigating issues — shared across everyone in your organization.
+
+See the [installation docs](https://docs.sentry.io/integrations/debugging/grafana-seer/) for setup steps.
 """
 
 FEATURES = [
