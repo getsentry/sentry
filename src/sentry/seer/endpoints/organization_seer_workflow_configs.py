@@ -494,6 +494,15 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         allow_empty=False,
     )
+    environments = serializers.ListField(
+        child=serializers.CharField(max_length=64),
+        default=list,
+        allow_empty=True,
+        help_text=(
+            "Environments to run in; `[]` means all. Can't be combined with the "
+            "`issue.resolved` trigger, since an issue resolves without an event."
+        ),
+    )
     actionSettings = PromptSettingsSerializer()
 
     def scope_project_ids(self, organization: Organization) -> list[int]:
@@ -525,6 +534,7 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
             extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
             action_settings=data.get("actionSettings"),
             triggers=[IssueTrigger(trigger) for trigger in data["triggers"]],
+            environments=data["environments"],
             service_account_grant=data["serviceAccount"],
         )
 
@@ -609,6 +619,15 @@ class TriggeredUpdateSerializer(TriggeredScopeFields, WorkflowConfigUpdateSerial
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         required=False,
         allow_empty=False,
+    )
+    environments = serializers.ListField(
+        child=serializers.CharField(max_length=64),
+        required=False,
+        allow_empty=True,
+        help_text=(
+            "Environments to run in; `[]` means all. Can't be combined with the "
+            "`issue.resolved` trigger, since an issue resolves without an event."
+        ),
     )
     actionSettings = PromptSettingsSerializer(required=False)
 

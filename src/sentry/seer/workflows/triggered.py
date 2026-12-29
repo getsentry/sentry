@@ -196,6 +196,18 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             config.filters = config.filters | filters.dict()
             update.mark("filters")
 
+    def sync(self, config: SeerWorkflowConfig) -> None:
+        workflow = config.backing_workflow
+        if (
+            workflow is not None
+            and SeerWorkflowFilters.parse_obj(config.filters).environments
+            and IssueTrigger.ISSUE_RESOLVED in self.triggers(workflow)
+        ):
+            # An issue resolves without an event, so it has no environment to match.
+            raise WorkflowUpdateError(
+                "The issue.resolved trigger cannot be limited to environments."
+            )
+
     def fired_trigger(self, event_data: WorkflowEventData) -> IssueTrigger | None:
         """Which trigger happened; workflow engine only says that one of the conditions passed."""
         event = event_data.event

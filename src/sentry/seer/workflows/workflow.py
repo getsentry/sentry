@@ -147,6 +147,7 @@ class SeerWorkflow:
         strategy: Literal[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION],
         enabled: bool = ...,
         scope: SelectedMonitors,
+        environments: Sequence[str] = ...,
         name: str | None = ...,
         created_by_id: int | None = ...,
         extras: SeerWorkflowConfigExtras | None = ...,

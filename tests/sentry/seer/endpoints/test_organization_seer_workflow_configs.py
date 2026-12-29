@@ -2123,6 +2123,32 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert swapped.data["monitorIds"] == [error_monitor.id]
         assert swapped.data["projects"] == [other_project.id]
 
+    def test_triggered_automation_environments(self) -> None:
+        created = self.get_success_response(
+            self.organization.slug,
+            strategy="triggered_investigation",
+            actionSettings=PROMPT,
+            triggers=["issue.created"],
+            projectIds=[self.project.id],
+            environments=["production"],
+            status_code=201,
+        )
+        assert created.data["environments"] == ["production"]
+
+        url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{created.data['id']}/"
+        resolved = self.client.put(
+            url, {"triggers": ["issue.created", "issue.resolved"]}, format="json"
+        )
+        assert resolved.status_code == 400
+        assert resolved.data["detail"] == (
+            "The issue.resolved trigger cannot be limited to environments."
+        )
+        swapped = self.client.put(
+            url, {"triggers": ["issue.resolved"], "environments": []}, format="json"
+        )
+        assert swapped.data["triggers"] == ["issue.resolved"]
+        assert swapped.data["environments"] == []
+
     @freeze_time("2024-03-08 12:00:00")
     def test_creates_config_with_defaults(self) -> None:
         response = self.get_success_response(
