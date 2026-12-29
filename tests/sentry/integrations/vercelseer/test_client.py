@@ -147,6 +147,30 @@ def test_refuses_a_grant_that_reads_no_team() -> None:
 
 
 @responses.activate
+def test_explains_an_empty_list_of_teams() -> None:
+    mock_teams_page([])
+    with pytest.raises(IntegrationConfigurationError, match="Vercel didn't share a team"):
+        VERCEL_SEER.fetch_organizations("access-token")
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        ({"code": "forbidden", "invalidToken": True}, "authorization_error"),
+        ({"code": "forbidden"}, "permissions_error"),
+    ],
+)
+def test_tells_an_invalid_token_from_a_missing_permission(
+    error: dict[str, Any], message: str
+) -> None:
+    responses.add(responses.GET, VERCEL_SEER.organizations_url, json={"error": error}, status=403)
+    with pytest.raises(IntegrationConfigurationError) as excinfo:
+        VERCEL_SEER.fetch_organizations("access-token")
+    assert str(excinfo.value) == getattr(VERCEL_SEER, message)
+
+
+@responses.activate
 def test_refuses_more_teams_than_it_can_check() -> None:
     mock_teams_page([team(f"t{i}") for i in range(MAX_ORGANIZATIONS)], next_page=1700000000000)
     mock_teams_page([team("onetoomany")], until=1700000000000)

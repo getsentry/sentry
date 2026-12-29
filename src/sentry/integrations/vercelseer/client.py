@@ -41,6 +41,12 @@ class VercelSeerOAuthApp(SeerContextOAuthApp):
         "offline_access and set every API permission to Read Only. Save the changes, then "
         "connect again."
     )
+    # Vercel lists no teams, rather than returning an error, when the app has no API permissions.
+    no_organizations_error = (
+        "Vercel didn't share a team with Sentry. If the Vercel authorization screen asked for a "
+        "team, select one you belong to, then connect again. If it didn't, the Vercel App is "
+        "missing its API permissions."
+    )
     no_granted_organizations_error = (
         "Seer can't read projects in any of your Vercel teams. On the Vercel authorization "
         "screen, select a team whose projects you can access, then connect again."
@@ -84,6 +90,11 @@ class VercelSeerOAuthApp(SeerContextOAuthApp):
     def organizations(self, body: Any) -> list[Any] | None:
         teams = body.get("teams") if isinstance(body, dict) else None
         return teams if isinstance(teams, list) else None
+
+    def organizations_error_status(self, body: Any) -> int | None:
+        # Vercel rejects an invalid token with a 403, the status of a missing permission.
+        error = body.get("error") if isinstance(body, dict) else None
+        return 401 if isinstance(error, dict) and error.get("invalidToken") is True else None
 
     def organizations_query(self, previous_body: Any | None) -> dict[str, Any] | None:
         if previous_body is None:
