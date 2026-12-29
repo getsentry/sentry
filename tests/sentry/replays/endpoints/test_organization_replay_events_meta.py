@@ -149,6 +149,12 @@ class OrganizationEventsMetaTest(APITestCase, SnubaTestCase, OccurrenceTestMixin
             "data": [
                 {
                     "id": "abc123",
+                    "error.type": "",
+                    "issue.id": 1,
+                    "issue": "BAR-1",
+                    "level": "error",
+                    "project.name": self.project.slug,
+                    "title": "Old event",
                     "timestamp": self.min_ago.isoformat(),
                     "timestamp_ms": None,
                 }

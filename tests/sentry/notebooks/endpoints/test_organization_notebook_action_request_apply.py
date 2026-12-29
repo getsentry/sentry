@@ -1098,7 +1098,7 @@ class SharedApplyPathTest(APITestCase):
         self.action_request.refresh_from_db()
         assert self.action_request.state == NotebookActionRequestState.APPLIED
         assert self.action_request.applied_by_id == self.user.id
-        assert self.action_request.applied_details == {"target": "a"}
+        assert self.action_request.applied_details == {"provider": "datadog"}
         assert self.action_request.followup_request_id is None
         assert self.follow_ups() == {}
 

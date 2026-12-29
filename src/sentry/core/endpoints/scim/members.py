@@ -396,7 +396,7 @@ class OrganizationSCIMMemberDetails(SCIMEndpoint, OrganizationMemberEndpoint):
             "SCIMMemberReplace", fields={"sentryOrgRole": serializers.CharField()}
         ),
         responses={
-            201: OrganizationMemberSCIMSerializer,
+            200: OrganizationMemberSCIMSerializer,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
