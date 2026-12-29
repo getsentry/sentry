@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from django.db.models import Exists, Max, OuterRef, Q, prefetch_related_objects
+from django.db.models import Max, Q, prefetch_related_objects
 
 from sentry import search, tagstore
 from sentry.api.bases.organization import (
@@ -25,7 +25,6 @@ from sentry.flags.models import ActionEnum, FlagAuditLogModel
 from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
 from sentry.models.release import Release, ReleaseStatus
-from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.models.releases.release_project import ReleaseProject
 from sentry.seer.anomaly_context.incident_windows import iso
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope, read_error
@@ -130,22 +129,13 @@ class NearbyChanges:
 
     def releases(self) -> tuple[str, NearbyReleases]:
         # A release can be created days before it ships to this environment.
-        project_id = self.scope.project.id
         environment_id = self.scope.environment_object.id
         releases = list(
             Release.objects.filter(
                 Q(status=ReleaseStatus.OPEN) | Q(status=None),
-                Exists(
-                    ReleaseProject.objects.filter(release=OuterRef("pk"), project_id=project_id)
-                ),
-                Exists(
-                    ReleaseProjectEnvironment.objects.filter(
-                        release=OuterRef("pk"),
-                        project_id=project_id,
-                        environment_id=environment_id,
-                    )
-                ),
                 organization_id=self.scope.organization.id,
+                releaseprojectenvironment__project_id=self.scope.project.id,
+                releaseprojectenvironment__environment_id=environment_id,
             )
             .values_list(
                 "id", "version", "date_released", "date_added", "total_deploys", named=True
