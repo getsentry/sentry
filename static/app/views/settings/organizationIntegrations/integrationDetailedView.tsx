@@ -218,7 +218,14 @@ export default function IntegrationDetailedView() {
     retry: false,
   });
 
-  const {healthById} = useIntegrationHealth(organization);
+  const {
+    healthById,
+    checkStatusById,
+    checkAgain,
+    refreshHealth,
+    awaitReconnectCheck,
+    cancelCheck,
+  } = useIntegrationHealth(organization, configurations);
 
   const integrationType = 'first_party';
   const provider = information?.providers[0];
@@ -490,8 +497,15 @@ export default function IntegrationDetailedView() {
                 provider={provider}
                 integration={integration}
                 health={healthById.get(integration.id)}
+                checkStatus={checkStatusById.get(integration.id)}
+                onCheckAgain={checkAgain}
+                onReconnectStart={refreshHealth}
+                onReconnected={awaitReconnectCheck}
                 onInstall={onInstall}
-                onRemove={onRemove}
+                onRemove={removed => {
+                  cancelCheck(removed);
+                  onRemove(removed);
+                }}
                 onDisable={onDisable}
                 data-test-id={integration.id}
                 trackIntegrationAnalytics={eventKey => {
@@ -513,6 +527,11 @@ export default function IntegrationDetailedView() {
   }, [
     configurations,
     healthById,
+    checkStatusById,
+    checkAgain,
+    refreshHealth,
+    awaitReconnectCheck,
+    cancelCheck,
     provider,
     onInstall,
     onRemove,
