@@ -1129,48 +1129,31 @@ export function parseSystemPrompt(node: AITraceSpanNode): string | null {
  * The system prompt of the conversation's first LLM call or agent span that
  * has one. Later calls (follow-up turns, sub-agents) usually repeat it or set
  * up a different agent, so only the first is shown, at the top of the
- * transcript. When that is an agent span and one of its LLM calls sent a longer
- * version of the prompt, the longer one is shown. Returns the span it came from
- * too, so the row can select it.
+ * transcript. Returns the span it came from too, so the row can select it.
  */
 export function getConversationSystemPrompt(
   nodes: AITraceSpanNode[]
 ): {node: AITraceSpanNode; prompt: string} | null {
-  let first: {node: AITraceSpanNode; prompt: string} | null = null;
-  let firstStart = Infinity;
+  const {generationSpans} = partitionSpansByType(nodes);
   // Agent spans count too: some SDKs send the prompt, as messages or as
   // `gen_ai.system_instructions`, only on the agent span.
-  const {generationSpans} = partitionSpansByType(nodes);
-  const candidates = [...generationSpans, ...nodes.filter(isAgentNode)];
+  const candidates = [...generationSpans, ...nodes.filter(isAgentNode)].sort(
+    (a, b) => getNodeStartTimestamp(a) - getNodeStartTimestamp(b)
+  );
   for (const node of candidates) {
-    const start = getNodeStartTimestamp(node);
-    if (start >= firstStart) {
+    const prompt = blankToNull(parseSystemPrompt(node));
+    if (!prompt) {
       continue;
     }
-    const prompt = blankToNull(parseSystemPrompt(node));
-    if (prompt) {
-      first = {node, prompt};
-      firstStart = start;
-    }
+    // Some SDKs set `gen_ai.system_instructions` only on the LLM call, so the
+    // agent span has just the start of the prompt.
+    const call = generationSpans.find(span => span.value?.parent_span_id === node.id);
+    const callPrompt = call ? parseSystemPrompt(call) : null;
+    return call && callPrompt?.startsWith(prompt)
+      ? {node: call, prompt: callPrompt}
+      : {node, prompt};
   }
-  if (!first || !isAgentNode(first.node)) {
-    return first;
-  }
-
-  // Some SDKs set `gen_ai.system_instructions` only on the LLM call, so the
-  // agent span has just part of the prompt.
-  const {node: agent, prompt: agentPrompt} = first;
-  const nodesById = new Map(nodes.map(node => [node.id, node]));
-  const agentCalls = generationSpans
-    .filter(node => getSpanPlacement(node, nodesById).agent === agent)
-    .sort((a, b) => getNodeStartTimestamp(a) - getNodeStartTimestamp(b));
-  for (const node of agentCalls) {
-    const prompt = parseSystemPrompt(node);
-    if (prompt && prompt.length > agentPrompt.length && prompt.includes(agentPrompt)) {
-      return {node, prompt};
-    }
-  }
-  return first;
+  return null;
 }
 
 /**
