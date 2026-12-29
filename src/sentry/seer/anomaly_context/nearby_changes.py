@@ -111,7 +111,7 @@ class NearbyChanges:
                 minutesBeforeStart=self._minutes_before(finished),
                 projects=[project.slug],
             )
-            if not environment or name == environment:
+            if name == environment:
                 here.append(nearby)
             else:
                 elsewhere.setdefault(name, nearby)
