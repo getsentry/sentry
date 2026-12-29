@@ -91,6 +91,11 @@ SYNC_BATCH_SIZE = 100
 DISABLE_ACTIVITY_CUTOFF_DAYS = 30
 
 
+# Some installs also queue tasks that link or migrate repositories. The delay gives them a head
+# start, so the sync is less likely to work on the same repositories at the same time.
+SYNC_AFTER_INSTALL_DELAY_SECONDS = 60
+
+
 def bump_org_integration_last_sync(
     organization_integration_id: int, *, repos_changed: bool = False
 ) -> None:
@@ -688,6 +693,24 @@ def rename_repos_batch(
         amount=len(renamed_ids),
         tags={"provider": provider_key},
         sample_rate=1.0,
+    )
+
+
+def queue_sync_after_install(*, organization_id: int, integration_id: int) -> None:
+    """Sync after an install or reinstall, instead of waiting for the daily sync."""
+    org_integration = integration_service.get_organization_integration(
+        integration_id=integration_id, organization_id=organization_id
+    )
+    if org_integration is None:
+        logger.warning(
+            "sync_repos.after_install.no_org_integration",
+            extra={"integration_id": integration_id, "organization_id": organization_id},
+        )
+        return
+
+    sync_repos_for_org.apply_async(
+        kwargs={"organization_integration_id": org_integration.id},
+        countdown=SYNC_AFTER_INSTALL_DELAY_SECONDS,
     )
 
 
