@@ -106,6 +106,11 @@ export const DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES = [
   'team:read',
 ];
 
+/**
+ * The API rejects automations whose service account lacks these
+ */
+export const REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES = ['seer:write'];
+
 const RESOURCE_ORDER = [
   'Event',
   'Alerts',
@@ -378,10 +383,16 @@ export function ServiceAccountPermissions({
   value,
   disabled,
   onChange,
+  requiredScopes = [],
 }: {
   disabled: boolean;
   onChange: (scopes: string[]) => void;
   value: string[];
+  /**
+   * Scopes the automation can't run without. A permission locks once it grants
+   * one, so an account saved without it can still be fixed.
+   */
+  requiredScopes?: string[];
 }) {
   const organization = useOrganization();
   const grantable = new Set<string>(organization.access);
@@ -404,6 +415,10 @@ export function ServiceAccountPermissions({
           choices.flatMap(([, choice]) => choice.scopes)
         );
         const level = getPermissionLevel(permission, selected);
+        const isRequired =
+          permission.choices[level]?.scopes.some(scope =>
+            requiredScopes.includes(scope)
+          ) ?? false;
         return (
           <Table.Row key={permission.resource}>
             <Table.RowCell>
@@ -419,7 +434,7 @@ export function ServiceAccountPermissions({
                 size="sm"
                 strategy="fixed"
                 position="bottom-end"
-                disabled={disabled}
+                disabled={disabled || isRequired}
                 value={level}
                 options={choices.map(([choiceLevel, choice]) => {
                   const cannotGrant =
@@ -448,6 +463,15 @@ export function ServiceAccountPermissions({
                   <OverlayTrigger.Button
                     {...triggerProps}
                     aria-label={t('%s permission', label)}
+                    icon={isRequired ? <IconLock locked /> : undefined}
+                    // A disabled button with a tooltip stays focusable, so the
+                    // arrow keys would still open the menu
+                    onKeyDown={isRequired ? undefined : triggerProps.onKeyDown}
+                    tooltipProps={{
+                      title: isRequired
+                        ? t('Automations need this to run investigations.')
+                        : undefined,
+                    }}
                   />
                 )}
               />
