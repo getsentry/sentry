@@ -95,12 +95,13 @@ function isSafeDestination(
 }
 
 function getLabel(path: string, {orgSlug, projectSlugs}: KnownResources): string {
-  const name = path.split('/').findLast(Boolean) ?? '';
-  // Slugs can be long, so name the kind of page instead.
-  if (projectSlugs.has(name)) {
+  const [parent, name = ''] = ['', ...path.split('/').filter(Boolean)].slice(-2);
+  // Slugs can be long, so name the kind of page instead. A slug can also match a page
+  // name, such as `security`, so check where it is in the path.
+  if (parent === 'projects' && projectSlugs.has(name)) {
     return t('project');
   }
-  if (name === orgSlug) {
+  if ((parent === 'organizations' || parent === 'settings') && name === orgSlug) {
     return t('organization');
   }
   return name.replaceAll('-', ' ');

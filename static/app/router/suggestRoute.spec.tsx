@@ -64,6 +64,15 @@ describe('suggestRoute', () => {
     expect(suggestRoute(buildRoutes(), pathname, known)?.label).toBe(label);
   });
 
+  it('does not mistake a page for a project with the same slug', () => {
+    expect(
+      suggestRoute(buildRoutes(), '/settings/account/securty/', {
+        orgSlug: 'acme',
+        projectSlugs: new Set(['security']),
+      })
+    ).toEqual({label: 'security', path: '/settings/account/security/'});
+  });
+
   it('suggests paths without the organization on customer domains', () => {
     jest.spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get').mockReturnValue(true);
     const routes = buildRoutes();

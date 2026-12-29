@@ -30,6 +30,7 @@ export function NotFound({returnTo}: NotFoundProps) {
   return (
     <EmptyState
       padding="xl"
+      justify="center"
       illustration={
         <picture>
           {/* Browsers don't pass prefers-reduced-motion into <img> SVGs, so select the still frame here. */}

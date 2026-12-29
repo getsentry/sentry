@@ -566,14 +566,12 @@ function GroupDetailsContentError({
   switch (errorType) {
     case ERROR_TYPES.GROUP_NOT_FOUND:
       return (
-        <Container padding="xl">
-          <NotFound
-            returnTo={{
-              label: t('Go to issues'),
-              to: `/organizations/${organization.slug}/issues/`,
-            }}
-          />
-        </Container>
+        <NotFound
+          returnTo={{
+            label: t('Go to issues'),
+            to: `/organizations/${organization.slug}/issues/`,
+          }}
+        />
       );
 
     case ERROR_TYPES.MISSING_MEMBERSHIP:

@@ -609,19 +609,26 @@ export default function SentryApplicationDetails() {
     sentryAppTokensApiOptions({appSlug: appSlug ?? null})
   );
 
-  return (
-    <div>
-      <BreadcrumbTitle title={appSlug ? (app?.name ?? '') : t('New')} />
-
-      {isLoading || isPlaceholderData ? (
-        <LoadingIndicator />
-      ) : isNotFoundError(error) ? (
+  if (isNotFoundError(error)) {
+    return (
+      <Fragment>
+        <BreadcrumbTitle title="" />
         <NotFound
           returnTo={{
             label: t('Go to integrations'),
             to: `/settings/${organization.slug}/developer-settings/`,
           }}
         />
+      </Fragment>
+    );
+  }
+
+  return (
+    <div>
+      <BreadcrumbTitle title={appSlug ? (app?.name ?? '') : t('New')} />
+
+      {isLoading || isPlaceholderData ? (
+        <LoadingIndicator />
       ) : isError ? (
         <LoadingError onRetry={refetch} />
       ) : template && templateFormSlug && TEMPLATE_FORMS[templateFormSlug] ? (
