@@ -189,7 +189,7 @@ export function useConversations({
     error,
     refetch,
   } = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/agents/conversations/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/agents/conversations/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {
         cursor,

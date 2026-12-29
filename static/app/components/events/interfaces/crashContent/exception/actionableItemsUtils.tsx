@@ -213,7 +213,7 @@ export const useFetchProguardMappingFiles = ({
     isSuccess,
     isPending,
   } = useQuery({
-    ...apiOptions('/projects/$organizationIdOrSlug/$projectIdOrSlug/files/dsyms/', {
+    ...apiOptions.query('/projects/$organizationIdOrSlug/$projectIdOrSlug/files/dsyms/', {
       path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
       query: {query: proGuardImageUuid, file_formats: 'proguard'},
       staleTime: Infinity,

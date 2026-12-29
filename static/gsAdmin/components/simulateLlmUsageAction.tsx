@@ -68,7 +68,7 @@ function SimulateLlmUsageModal({
     isError,
     refetch,
   } = useQuery(
-    apiOptions('/organizations/$organizationIdOrSlug/projects/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/projects/', {
       path: {organizationIdOrSlug: orgId},
       query: {all_projects: '1'},
       staleTime: 0,

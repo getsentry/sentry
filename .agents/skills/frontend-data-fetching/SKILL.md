@@ -14,7 +14,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 
 // Basic usage: the response type comes from the API contract
 const query = useQuery(
-  apiOptions('/organizations/$organizationIdOrSlug/teams/', {
+  apiOptions.query('/organizations/$organizationIdOrSlug/teams/', {
     path: {organizationIdOrSlug: organization.slug},
     staleTime: 30_000,
   })
@@ -39,11 +39,11 @@ const query = useQuery(
 
 Key rules:
 
-- **Call `apiOptions(path, options)` when the route's endpoint declares a schema.** It takes the response type from `@sentry/api` for published endpoints, and from `static/app/utils/api/internalApiRoutes.generated.ts` for unpublished ones, instead of a hand-written one. `apiOptions.infinite()` is the infinite version. Routes without a schema don't typecheck there; use `as<T>()` or `asInfinite<T>()` for them, for routes whose response depends on the request (like `events/` with its `field` params), and where the declared type lacks fields your code needs. To type a private endpoint, add `@extend_schema` to it (the **`document-api-endpoint`** skill) and run `make build-internal-api-contracts`.
+- **Call `apiOptions.query(path, options)` when the route's endpoint declares a schema.** It takes the response type from `@sentry/api` for published endpoints, and from `static/app/utils/api/internalApiRoutes.generated.ts` for unpublished ones, instead of a hand-written one. `apiOptions.infiniteQuery()` is the infinite version. Routes without a schema don't typecheck there; use `as<T>()` or `asInfinite<T>()` for them, for routes whose response depends on the request (like `events/` with its `field` params), and where the declared type lacks fields your code needs. To type a private endpoint, add `@extend_schema` to it (the **`document-api-endpoint`** skill) and run `make build-internal-api-contracts`.
 - **`staleTime` is required** — you must choose a value (`0`, a number in ms, `Infinity`, or `'static'`).
 - **Build abstractions over `apiOptions`**, not over `useQuery`. Return the options object so consumers can pass it to `useQuery`, `useQueries`, `prefetchQuery`, etc.
 - **Cache stores `{json, headers}`**, not just the body. `apiOptions` uses `select` to extract `.json` by default, but `getQueryData`, `setQueryData`, `retry` functions, and `predicate` callbacks all receive the raw `ApiResponse<T>` shape.
-- **never** use `api.requestPromise` for a Query - it returns the wrong structure. If you must make a manual `queryFn`, use `apiFetch`, and give it the `queryKey` of an `apiOptions(...)` call.
+- **never** use `api.requestPromise` for a Query - it returns the wrong structure. If you must make a manual `queryFn`, use `apiFetch`, and give it the `queryKey` of an `apiOptions` call.
 - **Path params are strings.** Convert numeric ids with `String(id)`.
 
 ## Query keys and cache filters
@@ -80,7 +80,7 @@ apiOptions.queryFilter('/organizations/$organizationIdOrSlug/issues/', {
 - Pass the filter directly to cache operations such as `invalidateQueries`, `setQueriesData`, and `queryCache.findAll`. Spread it to add options such as `refetchType`. The filter sets `exact: false` even for a URL without `*`.
 - Use the full `queryKey` from `apiOptions.as` or `apiOptions.asInfinite` for exact access such as `getQueryData`, `setQueryData`, or `queryCache.find` with its default matching behavior.
 - A url without `*` needs every path param. A `/*` prefix needs a `path` object, but each param in it is optional.
-- The `queryKey` of a full `apiOptions(...)` call is also a valid filter, for example `queryClient.invalidateQueries({queryKey: itemOptions.queryKey})`.
+- The `queryKey` of a full `apiOptions` call is also a valid filter, for example `queryClient.invalidateQueries({queryKey: itemOptions.queryKey})`.
 - Prefer a filter over a `predicate`. Use a `predicate` only when a filter can not express the match, for example a regular expression on the url.
 - ❌ `queryKey: [getApiUrl(...)]` and `queryKey: [url]` match nothing.
 

@@ -21,7 +21,7 @@ export default function LatestBaseSnapshotResolver() {
   const {projectId, appId} = useParams<{appId: string; projectId: string}>();
 
   const {data, isError} = useQuery({
-    ...apiOptions(
+    ...apiOptions.query(
       '/organizations/$organizationIdOrSlug/preprodartifacts/snapshots/latest-base/',
       {
         path: {organizationIdOrSlug: organization.slug},

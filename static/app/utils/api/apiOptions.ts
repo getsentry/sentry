@@ -99,7 +99,7 @@ function _apiOptions<
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
   TManualData = never,
   TApiPath extends KnownApiUrl = KnownApiUrl,
-  // `apiOptions.as<T>()` passes T. `apiOptions()` passes the
+  // `apiOptions.as<T>()` passes T. `apiOptions.query()` passes the
   // response type that `@sentry/api` declares for the route.
   TActualData = TManualData,
 >(
@@ -200,7 +200,7 @@ function _apiOptionsInfinite<
 /**
  * Type-safe factory for TanStack Query options that hit Sentry API endpoints.
  *
- * `apiOptions(path, options)` takes its response type from Sentry's API
+ * `apiOptions.query(path, options)` takes its response type from Sentry's API
  * contract: the 2xx response that `@sentry/api` declares for `GET <path>`, or
  * for an unpublished endpoint that declares a schema, the one in
  * `internalApiRoutes.generated.ts`. Routes without a schema don't typecheck;
@@ -212,7 +212,7 @@ function _apiOptionsInfinite<
  * @example Basic usage
  * ```ts
  * const query = useQuery(
- *   apiOptions('/organizations/$organizationIdOrSlug/projects/', {
+ *   apiOptions.query('/organizations/$organizationIdOrSlug/projects/', {
  *     path: {organizationIdOrSlug: organization.slug},
  *     staleTime: 30_000,
  *   })
@@ -231,7 +231,7 @@ function _apiOptionsInfinite<
  * @example Conditional fetching
  * ```ts
  * const query = useQuery(
- *   apiOptions('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
+ *   apiOptions.query('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
  *     path: projectSlug
  *       ? {organizationIdOrSlug: organization.slug, projectIdOrSlug: projectSlug}
  *       : skipToken,
@@ -255,63 +255,64 @@ function _apiOptionsInfinite<
  * const pageLinks = data?.headers.Link;
  * ```
  */
-export const apiOptions = Object.assign(
-  <TApiPath extends ContractApiUrl & KnownApiUrl>(
+export const apiOptions = {
+  /**
+   * Query options, with the response type from the API contract.
+   */
+  query: <TApiPath extends ContractApiUrl & KnownApiUrl>(
     path: TApiPath,
     options: Options & PathParamOptions<TApiPath>
   ) => _apiOptions<ContractResponse<TApiPath>, TApiPath>(path, options as never),
-  {
-    /**
-     * Options with a hand-written response type `T`, for routes without a
-     * schema and for responses that depend on the request.
-     */
-    as:
-      <TManualData>() =>
-      <TApiPath extends KnownApiUrl = KnownApiUrl>(
-        path: TApiPath,
-        options: Options & PathParamOptions<TApiPath>
-      ) =>
-        _apiOptions<TManualData>(path, options as never),
 
-    /**
-     * Infinite query options with a hand-written response type `T` for each page.
-     */
-    asInfinite:
-      <TManualData>() =>
-      <TApiPath extends KnownApiUrl = KnownApiUrl>(
-        path: TApiPath,
-        options: Options & PathParamOptions<TApiPath>
-      ) =>
-        _apiOptionsInfinite<TManualData>(path, options as never),
+  /**
+   * Infinite query options, with each page's response type from the API
+   * contract.
+   */
+  infiniteQuery: <TApiPath extends ContractApiUrl & KnownApiUrl>(
+    path: TApiPath,
+    options: Options & PathParamOptions<TApiPath>
+  ) => _apiOptionsInfinite<ContractResponse<TApiPath>, TApiPath>(path, options as never),
 
-    /**
-     * Infinite query options, with each page's response type from the API
-     * contract, like `apiOptions()`.
-     */
-    infinite: <TApiPath extends ContractApiUrl & KnownApiUrl>(
+  /**
+   * Options with a hand-written response type `T`, for routes without a
+   * schema and for responses that depend on the request.
+   */
+  as:
+    <TManualData>() =>
+    <TApiPath extends KnownApiUrl = KnownApiUrl>(
       path: TApiPath,
       options: Options & PathParamOptions<TApiPath>
     ) =>
-      _apiOptionsInfinite<ContractResponse<TApiPath>, TApiPath>(path, options as never),
+      _apiOptions<TManualData>(path, options as never),
 
-    /**
-     * A cache filter for operations such as `invalidateQueries`,
-     * `setQueriesData`, and `queryCache.findAll`. Pass it directly to those operations.
-     *
-     * A url without `*` matches exactly that url, with any other options. A prefix
-     * ending in `/*` matches that url and everything below it, and leaves path
-     * params that are not passed open.
-     *
-     * @example
-     * ```ts
-     * apiOptions.queryFilter('/organizations/$organizationIdOrSlug/repos/', {
-     *   path: {organizationIdOrSlug: organization.slug},
-     * });
-     * apiOptions.queryFilter('/organizations/$organizationIdOrSlug/issues/*', {
-     *   path: {organizationIdOrSlug: organization.slug},
-     * });
-     * ```
-     */
-    queryFilter,
-  }
-);
+  /**
+   * Infinite query options with a hand-written response type `T` for each page.
+   */
+  asInfinite:
+    <TManualData>() =>
+    <TApiPath extends KnownApiUrl = KnownApiUrl>(
+      path: TApiPath,
+      options: Options & PathParamOptions<TApiPath>
+    ) =>
+      _apiOptionsInfinite<TManualData>(path, options as never),
+
+  /**
+   * A cache filter for operations such as `invalidateQueries`,
+   * `setQueriesData`, and `queryCache.findAll`. Pass it directly to those operations.
+   *
+   * A url without `*` matches exactly that url, with any other options. A prefix
+   * ending in `/*` matches that url and everything below it, and leaves path
+   * params that are not passed open.
+   *
+   * @example
+   * ```ts
+   * apiOptions.queryFilter('/organizations/$organizationIdOrSlug/repos/', {
+   *   path: {organizationIdOrSlug: organization.slug},
+   * });
+   * apiOptions.queryFilter('/organizations/$organizationIdOrSlug/issues/*', {
+   *   path: {organizationIdOrSlug: organization.slug},
+   * });
+   * ```
+   */
+  queryFilter,
+};

@@ -133,7 +133,7 @@ function useSourceMapUploads({
   );
 
   const {data: releasesData, isPending: releasesLoading} = useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/releases/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/releases/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {project: [project.id], query: `release:[${releaseVersions.join(',')}]`},
       staleTime: Infinity,

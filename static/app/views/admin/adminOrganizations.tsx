@@ -38,7 +38,7 @@ export default function AdminOrganizations() {
   });
 
   const {data, isPending, isError, refetch} = useQuery({
-    ...apiOptions('/organizations/', {
+    ...apiOptions.query('/organizations/', {
       query: {show: 'all', query, sortBy, cursor: cursor ?? undefined},
       staleTime: 0,
     }),

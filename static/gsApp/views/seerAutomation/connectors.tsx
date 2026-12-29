@@ -24,7 +24,7 @@ const SEER_CONTEXT_FEATURE = 'seer-context';
 
 // Cheap query to get all providers available to the org, plus their integration features.
 function configIntegrationsQueryOptions(orgSlug: string) {
-  return apiOptions('/organizations/$organizationIdOrSlug/config/integrations/', {
+  return apiOptions.query('/organizations/$organizationIdOrSlug/config/integrations/', {
     path: {organizationIdOrSlug: orgSlug},
     staleTime: 0,
   });

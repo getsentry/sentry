@@ -10,7 +10,7 @@ export function useRepositories({
   enabled?: boolean;
 }) {
   return useQuery({
-    ...apiOptions('/organizations/$organizationIdOrSlug/repos/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/repos/', {
       path: {organizationIdOrSlug: orgSlug},
       staleTime: Infinity,
     }),

@@ -12,14 +12,17 @@ interface Props {
 
 export function useFetchCrashReport({crashReportId, organization, projectSlug}: Props) {
   const {data: eventData, isFetching: isEventFetching} = useQuery({
-    ...apiOptions('/projects/$organizationIdOrSlug/$projectIdOrSlug/events/$eventId/', {
-      path: {
-        organizationIdOrSlug: organization.slug,
-        projectIdOrSlug: projectSlug,
-        eventId: crashReportId,
-      },
-      staleTime: 0,
-    }),
+    ...apiOptions.query(
+      '/projects/$organizationIdOrSlug/$projectIdOrSlug/events/$eventId/',
+      {
+        path: {
+          organizationIdOrSlug: organization.slug,
+          projectIdOrSlug: projectSlug,
+          eventId: crashReportId,
+        },
+        staleTime: 0,
+      }
+    ),
     // The default delay starts at 1000ms and doubles with each try. That's too slow, we'll just show the error quickly instead.
     retryDelay: 250,
   });

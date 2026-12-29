@@ -32,7 +32,7 @@ function EventFlamegraphContent({event, project}: Props) {
   const organization = useOrganization();
   const [selectedAttachment, setSelectedAttachment] = useState<string>();
   const attachmentsQuery = useQuery({
-    ...apiOptions(
+    ...apiOptions.query(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/events/$eventId/attachments/',
       {
         path: {
@@ -51,7 +51,7 @@ function EventFlamegraphContent({event, project}: Props) {
   const attachment =
     attachments.find(item => item.id === selectedAttachment) ?? attachments[0];
   const attachmentQuery = useQuery({
-    ...apiOptions(
+    ...apiOptions.query(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/events/$eventId/attachments/$attachmentId/',
       {
         path: attachment

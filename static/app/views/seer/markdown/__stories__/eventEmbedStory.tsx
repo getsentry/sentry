@@ -22,7 +22,7 @@ const STORY_TAG_KEYS = ['browser', 'os', 'device', 'release', 'url', 'environmen
 const STORY_TAG_KEY_COUNT = 3;
 
 function recentIssueApiOptions(organizationSlug: string) {
-  return apiOptions('/organizations/$organizationIdOrSlug/issues/', {
+  return apiOptions.query('/organizations/$organizationIdOrSlug/issues/', {
     path: {organizationIdOrSlug: organizationSlug},
     query: {
       project: '-1',

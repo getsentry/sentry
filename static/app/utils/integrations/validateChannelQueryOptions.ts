@@ -17,7 +17,7 @@ export function validateChannelQueryOptions({
   channel?: IntegrationChannel;
   integrationId?: string;
 }) {
-  return apiOptions(
+  return apiOptions.query(
     '/organizations/$organizationIdOrSlug/integrations/$integrationId/channel-validate/',
     {
       path: integrationId

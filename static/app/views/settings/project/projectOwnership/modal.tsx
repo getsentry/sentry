@@ -126,7 +126,7 @@ export function ProjectOwnershipModal({
     isPending: isOwnershipPending,
     isError: isOwnershipError,
   } = useQuery(
-    apiOptions('/projects/$organizationIdOrSlug/$projectIdOrSlug/ownership/', {
+    apiOptions.query('/projects/$organizationIdOrSlug/$projectIdOrSlug/ownership/', {
       path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
       staleTime: 0,
     })

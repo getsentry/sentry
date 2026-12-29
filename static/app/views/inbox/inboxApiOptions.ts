@@ -51,7 +51,7 @@ export function inboxUnreadCountApiOptions(
   filters: InboxFilters
 ) {
   return {
-    ...apiOptions('/organizations/$organizationIdOrSlug/inbox/count/', {
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/inbox/count/', {
       path: shouldFetchInboxItems(filters)
         ? {organizationIdOrSlug: organization.slug}
         : skipToken,
