@@ -16,7 +16,7 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
-import {SessionFieldWithOperation} from 'sentry/types/organization';
+import {SessionFieldWithOperation, SessionStatus} from 'sentry/types/organization';
 import {HealthStatsPeriodOption} from 'sentry/types/release';
 import {percent} from 'sentry/utils';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -103,9 +103,16 @@ function makeHealthData(
     )?.totals[field];
   };
 
+  // The sessions API counts unhandled sessions under errored as well, so the
+  // unhandled group is left out to count each session once.
   const getSessionCount = (version: string, project: number) =>
     statusCountByReleaseInPeriod?.groups
-      .filter(({by}) => by.release === version && by.project === project)
+      .filter(
+        ({by}) =>
+          by.release === version &&
+          by.project === project &&
+          by['session.status'] !== SessionStatus.UNHANDLED
+      )
       ?.reduce(
         (acc, group) => acc + group.totals[SessionFieldWithOperation.SESSIONS]!,
         0
