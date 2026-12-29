@@ -5,7 +5,7 @@ import {CanvasPoolManager, CanvasScheduler} from 'sentry/utils/profiling/canvasS
 
 import {FlamegraphTreeTable} from './flamegraphTreeTable';
 
-const flamegraph = makeFlamegraph(
+const shortFlamegraph = makeFlamegraph(
   {
     endValue: 10,
     events: [
@@ -22,7 +22,19 @@ const flamegraph = makeFlamegraph(
   [{name: 'root'}, {name: 'parent'}, {name: 'child'}, {name: 'another'}]
 );
 
-function renderTreeTable() {
+// Has more rows than the table renders at once
+const longFlamegraph = makeFlamegraph(
+  {
+    endValue: 20,
+    events: Array.from({length: 20}, (_, frame) => [
+      {type: 'O' as const, at: frame, frame},
+      {type: 'C' as const, at: frame + 1, frame},
+    ]).flat(),
+  },
+  Array.from({length: 20}, (_, frame) => ({name: `frame-${frame}`}))
+);
+
+function renderTreeTable(flamegraph = shortFlamegraph) {
   const canvasPoolManager = new CanvasPoolManager();
   const canvasScheduler = new CanvasScheduler();
 
@@ -105,6 +117,36 @@ describe('FlamegraphTreeTable', () => {
     expect(getRow('child')).toHaveFocus();
   });
 
+  it('moves focus with the selection when Cmd and an arrow key jump to the last or first row', async () => {
+    renderTreeTable();
+    await userEvent.click(within(getRow('root')).getByRole('button', {name: 'Expand'}));
+    await userEvent.click(getRow('parent'));
+
+    await userEvent.keyboard('{Meta>}{ArrowDown}{/Meta}');
+    expect(getRow('another')).toHaveAttribute('aria-selected', 'true');
+    expect(getRow('another')).toHaveFocus();
+
+    await userEvent.keyboard('{Meta>}{ArrowUp}{/Meta}');
+    expect(getRow('root')).toHaveAttribute('aria-selected', 'true');
+    expect(getRow('root')).toHaveFocus();
+  });
+
+  it('scrolls to and focuses the last or first row when Cmd and an arrow key jump out of the rendered rows', async () => {
+    renderTreeTable(longFlamegraph);
+    const table = screen.getByRole('treegrid', {name: 'Call tree'});
+    await userEvent.click(getRow('frame-0'));
+
+    await userEvent.keyboard('{Meta>}{ArrowDown}{/Meta}');
+    expect(table.scrollTop).toBe(480);
+    expect(getRow('frame-19')).toHaveAttribute('aria-selected', 'true');
+    expect(getRow('frame-19')).toHaveFocus();
+
+    await userEvent.keyboard('{Meta>}{ArrowUp}{/Meta}');
+    expect(table.scrollTop).toBe(0);
+    expect(getRow('frame-0')).toHaveAttribute('aria-selected', 'true');
+    expect(getRow('frame-0')).toHaveFocus();
+  });
+
   it('selects the first row when it is tabbed to without a selection', async () => {
     renderTreeTable();
 
@@ -166,9 +208,21 @@ describe('FlamegraphTreeTable', () => {
     expect(getFrameNames()).toEqual(['root', 'another', 'parent']);
   });
 
+  it('keeps the selected frame when frames are sorted after several were expanded', async () => {
+    renderTreeTable();
+    await userEvent.click(within(getRow('root')).getByRole('button', {name: 'Expand'}));
+    await userEvent.click(within(getRow('parent')).getByRole('button', {name: 'Expand'}));
+    await userEvent.click(getRow('child'));
+
+    await userEvent.click(screen.getByRole('button', {name: /Self Time/}));
+
+    expect(getFrameNames()).toEqual(['root', 'parent', 'child', 'another']);
+    expect(getRow('child')).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('selects and reveals a frame when the flamegraph shows it in the table', () => {
     const {canvasScheduler} = renderTreeTable();
-    const child = flamegraph.frames.find(frame => frame.frame.name === 'child')!;
+    const child = shortFlamegraph.frames.find(frame => frame.frame.name === 'child')!;
 
     act(() => canvasScheduler.dispatch('show in table view', child));
 
@@ -184,7 +238,7 @@ describe('FlamegraphTreeTable', () => {
     await userEvent.click(screen.getByRole('menuitem', {name: 'Show on flamegraph'}));
 
     expect(dispatch).toHaveBeenCalledWith('zoom at frame', [
-      flamegraph.root.children[0],
+      shortFlamegraph.root.children[0],
       'exact',
     ]);
   });

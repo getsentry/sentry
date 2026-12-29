@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {Navigate, Outlet, useNavigate} from 'react-router';
+import {Navigate, Outlet, useLocation, useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
@@ -45,9 +45,8 @@ import {useDisableRouteAnalytics} from 'sentry/utils/routeAnalytics/useDisableRo
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -94,19 +93,19 @@ const allProjectsQueryParsers = {_allp: parseAsString, project: parseAsString};
 
 const loadAllProjectsQuery = createLoader(allProjectsQueryParsers);
 
-const seerRedirectQueryParsers = {
+const loadSeerRedirectQuery = createLoader({
   seerDrawer: parseAsStringLiteral(['true']),
   seerDrawerAction: parseAsString,
-};
+});
 
-const trackViewQueryParsers = {
+const loadTrackViewQuery = createLoader({
   alert_date: parseAsString,
   alert_rule_id: parseAsString,
   alert_type: parseAsString,
   notification_uuid: parseAsString,
   query: parseAsString,
   ref_fallback: parseAsString,
-};
+});
 
 type FetchGroupDetailsState = {
   error: boolean;
@@ -148,7 +147,7 @@ function getReprocessingNewRoute({
   group,
   currentTab,
   baseUrl,
-  location,
+  search,
   currentGroupId,
 }: {
   /**
@@ -156,13 +155,14 @@ function getReprocessingNewRoute({
    */
   currentGroupId: string;
   group: Group;
-  location: ReturnType<typeof useLocation>;
   orgSlug: string;
+  search: string;
 } & ReturnType<typeof useGroupDetailsRoute>) {
   const {id: nextGroupId} = group;
 
   const reprocessingStatus = getGroupReprocessingStatus(group);
-  const isActivityDrawerOpen = location.query.drawer === IssueDrawer.ACTIVITY;
+  const query = qs.parse(search);
+  const isActivityDrawerOpen = query.drawer === IssueDrawer.ACTIVITY;
 
   if (currentGroupId !== nextGroupId) {
     // Redirects to the activity drawer
@@ -172,14 +172,14 @@ function getReprocessingNewRoute({
     ) {
       return makeIssueDrawerLocation({
         drawer: IssueDrawer.ACTIVITY,
-        location: {pathname: baseUrl, query: location.query},
+        location: {pathname: baseUrl, query},
         query: {groupId: nextGroupId},
       });
     }
 
     return {
       pathname: normalizeUrl(`/organizations/${orgSlug}/issues/${nextGroupId}/`),
-      search: location.search,
+      search,
     };
   }
 
@@ -187,7 +187,7 @@ function getReprocessingNewRoute({
     reprocessingStatus === ReprocessingStatus.REPROCESSING &&
     currentTab !== Tab.DETAILS
   ) {
-    return {pathname: baseUrl, search: location.search};
+    return {pathname: baseUrl, search};
   }
 
   if (
@@ -197,7 +197,7 @@ function getReprocessingNewRoute({
   ) {
     return makeIssueDrawerLocation({
       drawer: IssueDrawer.ACTIVITY,
-      location: {pathname: baseUrl, query: location.query},
+      location: {pathname: baseUrl, query},
     });
   }
 
@@ -254,7 +254,7 @@ function useSyncGroupStore(groupId: string, incomingEnvs: string[]) {
 export function useFetchGroupDetails(): FetchGroupDetailsState {
   const api = useApi();
   const organization = useOrganization();
-  const location = useLocation();
+  const {search} = useLocation();
   const {eventId} = useParams<{eventId?: string}>();
   const groupId = useGroupId();
   const navigate = useNavigate();
@@ -346,7 +346,7 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
       const reprocessingNewRoute = getReprocessingNewRoute({
         group,
         currentTab,
-        location,
+        search,
         baseUrl,
         currentGroupId: groupId,
         orgSlug: organization.slug,
@@ -356,7 +356,7 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
         navigate(reprocessingNewRoute, {replace: true});
       }
     }
-  }, [group, event, location, currentTab, baseUrl, navigate, organization.slug, groupId]);
+  }, [group, event, search, currentTab, baseUrl, navigate, organization.slug, groupId]);
 
   useEffect(() => {
     const matchingProjectSlug = group?.project?.slug;
@@ -492,9 +492,9 @@ function useTrackView({
   tab: Tab;
   project?: Project;
 }) {
-  const location = useLocation();
+  const {search} = useLocation();
   const {alert_date, alert_rule_id, alert_type, ref_fallback, query, notification_uuid} =
-    loadQueryParams(trackViewQueryParsers, location.query);
+    loadTrackViewQuery(search);
   const groupEventType = useLoadedEventType();
   const user = useUser();
 
@@ -627,7 +627,7 @@ function GroupDetailsContentInner({
 }: GroupDetailsContentProps) {
   const organization = useOrganization();
   const {currentTab} = useGroupDetailsRoute();
-  const location = useLocation();
+  const {search} = useLocation();
   const {openSeerDrawer} = useOpenSeerDrawer({group, project});
   const {isAnyDrawerOpen} = useDrawer();
 
@@ -646,7 +646,7 @@ function GroupDetailsContentInner({
   // Autofix has its own tab behind the flag, so legacy `?seerDrawer=true` links
   // are redirected there instead of opening the drawer. This reads the router
   // location, which updates with the redirect, so it renders only once.
-  const seerRedirectQuery = loadQueryParams(seerRedirectQueryParsers, location.query);
+  const seerRedirectQuery = loadSeerRedirectQuery(search);
   const redirectToAutofixTab = autofixPage && seerRedirectQuery.seerDrawer === 'true';
 
   const {hasAutofixQuota} = useAiConfig(group, project);
@@ -723,7 +723,7 @@ function GroupDetailsContentInner({
           organization,
           groupId: group.id,
           action: seerRedirectQuery.seerDrawerAction ?? undefined,
-          query: location.query,
+          search,
         })}
       />
     );

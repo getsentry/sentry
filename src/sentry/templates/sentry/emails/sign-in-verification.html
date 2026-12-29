@@ -1,0 +1,13 @@
+{% extends "sentry/emails/base.html" %}
+
+{% block main %}
+    <h3>Your sign-in code</h3>
+    <p>Enter this code to sign in to Sentry as {{ email }}:</p>
+    <p style="font-size: 24px; font-weight: bold; letter-spacing: 2px;">{{ code }}</p>
+    <p>It expires in {{ minutes_valid }} minutes and only works in the browser where you're signing in.</p>
+    <p>Sign-in attempt from:</p>
+    <p><pre>
+IP address: {{ ip_address }}
+Date: {{ datetime|date:"N j, Y, P e" }}</pre></p>
+    <p>Not you? Someone has your password. Don't share this code, and <a href="{{ recover_url }}">reset your password</a> now.</p>
+{% endblock %}

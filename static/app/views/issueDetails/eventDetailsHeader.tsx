@@ -220,6 +220,7 @@ export function EventDetailsHeader({
           <Flex
             direction={{zero: 'column', md: 'row'}}
             gap={{zero: 'sm', md: 'lg'}}
+            // oxlint-disable-next-line react/todo
             css={cssTheme => css`
               & > * {
                 background: ${cssTheme.tokens.background.primary};

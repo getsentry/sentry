@@ -697,7 +697,7 @@ class TestSyncStatusInbound(TestCase):
             TaskActivation(
                 retry_state=RetryState(
                     attempts=SYNC_STATUS_INBOUND_RETRY_TIMES - 1,
-                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES + 1,
+                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES,
                 )
             )
         )
@@ -765,7 +765,7 @@ class TestSyncStatusInbound(TestCase):
             TaskActivation(
                 retry_state=RetryState(
                     attempts=SYNC_STATUS_INBOUND_RETRY_TIMES - 1,
-                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES + 1,
+                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES,
                 )
             )
         )

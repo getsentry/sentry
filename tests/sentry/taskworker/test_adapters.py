@@ -27,7 +27,7 @@ from sentry.taskworker.adapters import (
     reset_broken_database_connections,
 )
 from sentry.taskworker.runtime import app
-from sentry.testutils.cases import TestCase, TransactionTestCase
+from sentry.testutils.cases import TransactionTestCase
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user_option import UserOption
 from sentry.utils.cache import cache
@@ -207,7 +207,7 @@ class TestViewerContextHook:
         assert isinstance(cm, contextlib.nullcontext)
 
 
-class TestLocalCacheClearHook(TestCase):
+class TestLocalCacheClearHook(TransactionTestCase):
     def test_a_later_task_reads_options_saved_after_an_earlier_task(self) -> None:
         hook = LocalCacheClearHook()
         OrganizationOption.objects.set_value(self.organization, "foo", "bar")

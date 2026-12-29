@@ -538,6 +538,18 @@ class OrganizationExamples:
         )
     ]
 
+    RETRIEVE_SDK_DEFAULTS = [
+        OpenApiExample(
+            "Retrieve an organization's SDK setup defaults",
+            value={
+                "replaysSessionSampleRate": 0.1,
+                "replaysOnErrorSampleRate": 1.0,
+            },
+            status_codes=["200"],
+            response_only=True,
+        ),
+    ]
+
     UPDATE_ORG_MEMBER = [
         OpenApiExample(
             "Update organization member",

@@ -253,7 +253,14 @@ function makeRun(
   blocks: Block[],
   overrides: Partial<ExplorerAutofixState> = {}
 ): ExplorerAutofixState {
-  return {run_id: 123, blocks, status: 'completed', updated_at: TIMESTAMP, ...overrides};
+  return {
+    run_id: 123,
+    blocks,
+    status: 'completed',
+    updated_at: TIMESTAMP,
+    billing_feature: 1,
+    ...overrides,
+  };
 }
 
 /**
@@ -438,6 +445,14 @@ function makeStoppedSingleRun(withRootCause: boolean): ExplorerAutofixState {
 }
 
 export default Storybook.story('SeerDrawerContent', story => {
+  story('Legacy run: restart from the current step', () => (
+    <DrawerStory
+      description="An unattributed run from before billing-feature persistence is read-only. The warning offers to restart from the root-cause step in a new attributed run."
+      runState={makeRun([ROOT_CAUSE], {billing_feature: null})}
+      hasEnoughCredits
+    />
+  ));
+
   story('Single run: stopped early after the root cause', () => (
     <DrawerStory
       description="A single run wrote a root cause, then stopped before changing code. A “Seer stopped early” card below the root cause card shows the next step and why Seer stopped."

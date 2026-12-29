@@ -136,6 +136,36 @@ class OrganizationDashboardDetailsGetTest(OrganizationDashboardDetailsTestCase):
         assert len(widgets[1]["queries"]) == 1
         self.assert_serialized_widget_query(widgets[1]["queries"][0], self.widget_2_data_1)
 
+    def test_get_preserves_legacy_on_demand_state(self) -> None:
+        states = DashboardWidgetQueryOnDemand.OnDemandExtractionState
+        DashboardWidgetQueryOnDemand.objects.bulk_create(
+            [
+                DashboardWidgetQueryOnDemand(
+                    dashboard_widget_query=self.widget_1_data_1,
+                    spec_version=1,
+                    extraction_state=states.ENABLED_ENROLLED,
+                ),
+                DashboardWidgetQueryOnDemand(
+                    dashboard_widget_query=self.widget_1_data_1,
+                    spec_version=2,
+                    extraction_state=states.DISABLED_MANUAL,
+                ),
+            ]
+        )
+
+        response = self.do_request("get", self.url(self.dashboard.id))
+
+        assert response.status_code == 200, response.content
+        queries = response.data["widgets"][0]["queries"]
+        assert queries[0]["onDemand"] == [
+            {
+                "enabled": True,
+                "extractionState": "enabled:enrolled",
+                "dashboardWidgetQueryId": self.widget_1_data_1.id,
+            }
+        ]
+        assert queries[1]["onDemand"] == []
+
     def test_get_created_by_is_none_when_creator_deleted(self) -> None:
         # Simulate a dashboard whose creator has been deleted: user_service returns
         # an empty list for that user ID, which should yield createdBy=None instead
@@ -4548,6 +4578,8 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
                     "aggregates": ["count()"],
                     "columns": ["project"],
                     "conditions": "event.type:transaction",
+                    "onDemandExtraction": {"enabled": True},
+                    "onDemandExtractionDisabled": False,
                 }
             ],
         }

@@ -10,7 +10,6 @@ malformed public_key could delete keys from unrelated projects.
 """
 
 from sentry.hybridcloud.models.outbox import CellOutbox
-from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.projectkey import ProjectKey
 from sentry.projects.services.project_key.service import project_key_service
 from sentry.testutils.factories import Factories
@@ -200,20 +199,4 @@ def test_project_key_writes_do_not_emit_outboxes() -> None:
         public_key=key.public_key,
     )
 
-    assert not CellOutbox.objects.filter(category=OutboxCategory.PROJECT_KEY_UPDATE.value).exists()
-
-
-@django_db_all(transaction=True)
-def test_leftover_project_key_outbox_drains_cleanly() -> None:
-    # Rows queued before the deploy still drain once nothing handles the category.
-    org = Factories.create_organization()
-    outbox = OutboxCategory.PROJECT_KEY_UPDATE.as_cell_outbox(
-        shard_identifier=org.id,
-        object_identifier=123,
-        payload={"public_key": "abc"},
-    )
-    outbox.save()
-
-    outbox.drain_shard(flush_all=True)
-
-    assert not CellOutbox.objects.filter(category=OutboxCategory.PROJECT_KEY_UPDATE.value).exists()
+    assert not CellOutbox.objects.exists()

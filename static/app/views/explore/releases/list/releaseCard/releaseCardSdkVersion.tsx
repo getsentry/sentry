@@ -19,6 +19,7 @@ export function ReleaseCardSdkVersion({sdkVersions}: Props) {
 
   return (
     <Tooltip
+      aria-label={t('SDK versions')}
       title={
         <Stack gap="xs" align="start">
           {sdkVersions.map(sdk => (

@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {IconList} from '@sentry/icons/list';
 import {z} from 'zod';
 
@@ -268,7 +268,9 @@ function NotificationConfigurator() {
 
   // onSubmit closes over the form once, so read the latest sources via a ref.
   const imageSourcesRef = useRef(imageSources);
-  imageSourcesRef.current = imageSources;
+  useEffect(() => {
+    imageSourcesRef.current = imageSources;
+  }, [imageSources]);
 
   const imageSourceOptions = useMemo(
     (): Array<{label: string; value: ImageSource; disabled?: boolean}> => [
@@ -301,7 +303,6 @@ function NotificationConfigurator() {
         const result = await controller.postMessage(message);
         setResponses(prev => [result, ...prev]);
       } catch (error) {
-        // oxlint-disable-next-line react/invariant
         setResponses(prev => [error, ...prev]);
       }
     },

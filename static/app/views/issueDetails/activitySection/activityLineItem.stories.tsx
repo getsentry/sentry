@@ -417,16 +417,12 @@ const investigationLinkActivities = [
 
 const investigationStartActivities = [
   {
-    ...activity(GroupActivityType.INVESTIGATION_STARTED, {
-      investigation: {...investigation, runStatus: 'pending'},
-    }),
+    ...activity(GroupActivityType.INVESTIGATION_STARTED, {investigation}),
     id: 'investigation-started-by-user',
     source: 'web',
   },
   {
-    ...activity(GroupActivityType.INVESTIGATION_STARTED, {
-      investigation: {...investigation, runStatus: 'processing', runPhase: 'broad_scan'},
-    }),
+    ...activity(GroupActivityType.INVESTIGATION_STARTED, {investigation}),
     id: 'investigation-started-from-slack',
     source: 'slack',
   },

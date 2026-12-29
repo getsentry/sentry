@@ -251,6 +251,15 @@ class JiraRequestParserTest(TestCase):
         with override_options({"jira.forge.issue-events-rollout-rate": 1.0}):
             # Rekeyed and inside the issue-events rate: switched to Forge events.
             assert connect_webhooks_applied() == 2
+        with override_options(
+            {
+                "jira.forge.issue-events-integration-ids": [integration.id],
+                "jira.forge.issue-events-rollout-rate": 1.0,
+                "jira.forge.excluded-integration-ids": [integration.id],
+            }
+        ):
+            # Excluded: the Connect webhook applies, whatever the list and rate say.
+            assert connect_webhooks_applied() == 3
 
     @responses.activate
     @override_settings(SILO_MODE=SiloMode.CONTROL)

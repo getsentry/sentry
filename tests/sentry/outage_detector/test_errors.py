@@ -406,6 +406,39 @@ class CountErrorEventTest(TestCase):
             tags={"class": "backend", "outcome": "error", "vendor": "stripe"},
         )
 
+    def test_github_web_hosts_are_apart_from_the_api(self) -> None:
+        events = [
+            self._store(
+                [
+                    _exc(
+                        "requests.exceptions",
+                        "HTTPError",
+                        f"502 Server Error: Bad Gateway for url: https://{host}/{path}",
+                    )
+                ]
+            )
+            for host, path in [
+                ("api.github.com", "repos/org/repo"),
+                ("github.com", "login/oauth/access_token"),
+                ("codeload.github.com", "org/repo/tar.gz/main"),
+            ]
+        ]
+        with override_options(COLLECT_OPTIONS):
+            for event in events:
+                self._post_process(event)
+        with mock.patch.object(collect, "metrics") as metrics:
+            assert self.flusher.flush()
+        metrics.incr.assert_any_call(
+            "outage_detector.collect.calls",
+            amount=1,
+            tags={"class": "backend", "outcome": "error", "vendor": "github"},
+        )
+        metrics.incr.assert_any_call(
+            "outage_detector.collect.calls",
+            amount=2,
+            tags={"class": "backend", "outcome": "error", "vendor": "github-web"},
+        )
+
     def test_classifies_by_sdk_name(self) -> None:
         event = self._store(REQUESTS_CONNECT_CHAIN, sdk_name="sentry.java.android")
         with override_options(COLLECT_OPTIONS):

@@ -194,7 +194,6 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
         feature_names = [
             "organizations:profiling",
             "organizations:dynamic-sampling",
-            "organizations:events-endpoint-transactions-discover-blocked",
             "organizations:measured-ingestion-delay-metadata",
         ]
         batch_features = features.batch_has(
@@ -319,22 +318,16 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
         sentry_sdk.set_tag("query.referrer", referrer)
         sentry_sdk.set_attribute("query.referrer", referrer)
 
-        # We are going to start ratcheting usage of this endpoint for legacy
-        # datasets. For now, log all external usage but still permit the
-        # request. Logging allowlisted (unblocked) orgs too lets us see who
-        # still relies on these datasets before shrinking the allowlist.
+        # Log external callers unaffected by the brownout (orgs without the
+        # organizations:legacy-datasets-api-brownout flag).
         is_external_api_request = request.auth and referrer == Referrer.API_AUTH_TOKEN_EVENTS
         is_legacy_dataset = dataset in {transactions, discover}
-        is_blocked = batch_features.get(
-            "organizations:events-endpoint-transactions-discover-blocked", False
-        )
         if is_external_api_request and is_legacy_dataset:
             sdk_logger.warning(
                 "events endpoint called with legacy dataset",
                 attributes={
                     "org_id": organization.id,
                     "org_slug": organization.slug,
-                    "is_blocked": is_blocked,
                     "effective_dataset": DATASET_LABELS.get(dataset, ""),
                     "requested_dataset": requested_dataset,
                     "endpoint_name": "organization-events",

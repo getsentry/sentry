@@ -31,9 +31,9 @@ from sentry.models.repository import Repository
 from sentry.scm.factory import new as make_scm
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.pr_iteration.constants import PR_ITERATION_PROVIDER_SLUG
-from sentry.seer.autofix.pr_iteration.out_of_credits import OUT_OF_CREDITS_EXTRA
 from sentry.seer.autofix.pr_iteration.pause import PAUSED_EXTRA
 from sentry.seer.autofix.pr_iteration.run_markers import (
+    OUT_OF_CREDITS_EXTRA,
     get_run_extra,
     get_seer_run,
     record_run_extras,

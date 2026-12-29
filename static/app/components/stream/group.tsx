@@ -1,5 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
-import {useNavigate} from 'react-router';
+import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import type {LocationDescriptor} from 'history';
 
@@ -42,7 +42,6 @@ import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {isCtrlKeyPressed} from 'sentry/utils/isCtrlKeyPressed';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {ListItemCheckbox} from 'sentry/utils/list/listItemSelectCheckbox';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {GroupPriority} from 'sentry/views/issueDetails/groupPriority';
@@ -276,7 +275,7 @@ export function StreamGroup({
 
   const organization = useOrganization();
   const navigate = useNavigate();
-  const location = useLocation();
+  const {search} = useLocation();
   const area = useAnalyticsArea();
   const {columns, selectionEnabled} = useStreamGroupColumns({
     canSelect,
@@ -441,6 +440,7 @@ export function StreamGroup({
   const groupCount = (
     <Tooltip
       disabled={!useFilteredStats}
+      aria-label={t('Event count')}
       title={
         <CountTooltipContent>
           <h4>{issueTypeConfig.customCopy.eventUnits}</h4>
@@ -478,6 +478,7 @@ export function StreamGroup({
 
   const groupUsersCount = (
     <Tooltip
+      aria-label={t('Affected users')}
       title={
         <CountTooltipContent>
           <h4>{t('Affected Users')}</h4>
@@ -535,15 +536,7 @@ export function StreamGroup({
       return;
     }
 
-    navigate(
-      createIssueLink({
-        data: group,
-        organization,
-        referrer,
-        pageQuery: location.query,
-        query,
-      })
-    );
+    navigate(createIssueLink({data: group, organization, referrer, search, query}));
   };
 
   const renderCellContent = (column: StreamGroupColumn) => {

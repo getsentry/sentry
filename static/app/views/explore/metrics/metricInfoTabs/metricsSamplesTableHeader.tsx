@@ -118,8 +118,8 @@ function FieldHeaderCellWrapper({
   );
 }
 
-function getFieldLabel(field: SampleTableColumnKey): ReactNode {
-  const fieldLabels: Record<SampleTableColumnKey, () => ReactNode> = {
+function getFieldLabel(field: SampleTableColumnKey) {
+  const fieldLabels: Record<SampleTableColumnKey, () => string | null> = {
     [VirtualTableSampleColumnKey.EXPAND_ROW]: () => null,
     [TraceMetricKnownFieldKey.TRACE]: () => t('Trace ID'),
     [TraceMetricKnownFieldKey.METRIC_VALUE]: () => t('Value'),

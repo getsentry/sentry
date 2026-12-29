@@ -130,6 +130,7 @@ function LinkedPullRequestRow({
   return (
     <Tooltip
       disabled={variant !== 'compact'}
+      aria-label={t('Linked pull request')}
       title={
         <Text as="span" align="left" wordBreak="break-word">
           {title}

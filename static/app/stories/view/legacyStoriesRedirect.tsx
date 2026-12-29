@@ -1,6 +1,4 @@
-import {Navigate} from 'react-router';
-
-import {useLocation} from 'sentry/utils/useLocation';
+import {Navigate, useLocation} from 'react-router';
 
 export default function LegacyStoriesRedirect() {
   const location = useLocation();

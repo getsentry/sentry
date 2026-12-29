@@ -22,6 +22,8 @@ from sentry.integrations.atlassian_forge.invocation_token import (
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration
 
+# The manifest's `avi:bitbucket:push:repository` trigger. Only it may send pushes.
+FORGE_PUSH_MODULE_KEY = "repository-push"
 # The manifest's install and upgrade trigger and hourly scheduled trigger, which bring a
 # fresh system token.
 FORGE_INSTALLATION_TRIGGER_MODULE_KEY = "installation"

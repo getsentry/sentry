@@ -6,7 +6,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 type StatusVariant = AlertVariant | 'resolved';
 export interface StatusIndicatorProps {
   status: StatusVariant;
-  tooltipTitle: React.ReactNode;
+  tooltipTitle: string;
 }
 
 /**

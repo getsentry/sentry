@@ -32,6 +32,14 @@ type SeerExplorerChatState = {
   /** An "Ask Seer" question waiting for the user's reply. Never persisted. */
   chatPrompt: ChatPrompt | null;
   chatStates: Record<SeerExplorerRunId, ChatState>;
+  /** Text for the next composer on screen to show, unsent. Never persisted. */
+  draftQuery: string | null;
+  /** The new chat whose composer a link filled in, until it's sent. Never persisted. */
+  linkPromptChatId: string | null;
+  /**
+   * Changes whenever another conversation opens. Unlike `runId`, it stays the same when the
+   * unsaved chat on screen is created on the server.
+   */
   newChatId: string;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
@@ -44,6 +52,10 @@ type ChatStateAction =
   /** The unsaved chat on screen was created on the server; it's the same conversation. */
   | {newChatId: string; payload: SeerExplorerRunId; type: 'set created run id'}
   | {payload: ChatPrompt | null; type: 'set chat prompt'}
+  /** Text from outside the chat starts a new one, unless a new chat is already showing. */
+  | {payload: string | null; type: 'set draft query'; newChatId?: string}
+  /** The user emptied the composer, so what they type next is their own. */
+  | {type: 'clear link prompt'}
   | {payload: PendingRestart | null; type: 'set pending restart'}
   /** Puts back a prompt whose send failed, unless a newer one has taken its place. */
   | {payload: ChatPrompt; type: 'restore chat prompt'};
@@ -68,6 +80,8 @@ function initState(): StoredChatState {
     runId: readRunIdFromStorage(),
     newChatId: uniqueId(),
     chatPrompt: null,
+    draftQuery: null,
+    linkPromptChatId: null,
     pendingRestart: null,
   };
 }
@@ -80,7 +94,9 @@ function chatStateReducer(
     case 'set run id': {
       const newChatId = action.newChatId ?? state.newChatId;
       if (state.runId === action.payload) {
-        return state.newChatId === newChatId ? state : {...state, newChatId};
+        return state.runId !== null || state.newChatId === newChatId
+          ? state
+          : {...state, newChatId};
       }
       // A pending question belongs to the conversation it was asked in.
       return {
@@ -103,6 +119,27 @@ function chatStateReducer(
       }
       return {...state, chatPrompt: action.payload};
     }
+    case 'set draft query': {
+      if (action.payload === null) {
+        return state.draftQuery === null ? state : {...state, draftQuery: null};
+      }
+      // Like a run switch, drop what belongs to the chat on screen. Keep a new chat's
+      // id, since its first message may still be on its way to becoming a run.
+      const newChatId =
+        state.runId === null ? state.newChatId : (action.newChatId ?? state.newChatId);
+      return {
+        ...state,
+        draftQuery: action.payload,
+        linkPromptChatId: newChatId,
+        chatPrompt: null,
+        pendingRestart: null,
+        runId: null,
+        newChatId,
+      };
+    }
+    case 'clear link prompt': {
+      return state.linkPromptChatId === null ? state : {...state, linkPromptChatId: null};
+    }
     case 'set pending restart': {
       return {...state, pendingRestart: action.payload};
     }
@@ -123,6 +160,8 @@ export const SeerExplorerChatStateContext = createContext<SeerExplorerChatState>
   newChatId: '',
   chatPrompt: null,
   chatStates: {},
+  draftQuery: null,
+  linkPromptChatId: null,
   pendingRestart: null,
 });
 export const SeerExplorerChatDispatchContext = createContext<Dispatch<ChatStateAction>>(
@@ -135,7 +174,8 @@ export function SeerExplorerChatStateProvider({children}: {children: ReactNode})
   const dispatch = useCallback(
     (action: ChatStateAction) =>
       dispatchToReducer(
-        action.type === 'set run id' && action.payload === null
+        action.type === 'set run id' ||
+          (action.type === 'set draft query' && action.payload !== null)
           ? {newChatId: uniqueId(), ...action}
           : action
       ),

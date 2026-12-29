@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Literal, NotRequired, TypedDict
 
-from sentry_sdk.types import DataCollectionUserOptions, Event, Hint, Log
+from sentry_sdk.types import DataCollectionUserOptions, Event, Hint, Log, SpanJSON
 
 
 class SdkConfig(TypedDict):
@@ -25,6 +25,7 @@ class SdkConfig(TypedDict):
     transport_queue_size: NotRequired[int]
     before_send: NotRequired[Callable[[Event, Hint], Event | None]]
     before_send_log: NotRequired[Callable[[Log, Hint], Log | None]]
+    before_send_span: NotRequired[Callable[[SpanJSON, Hint], SpanJSON | None]]
     profile_session_sample_rate: NotRequired[float]
     profile_lifecycle: NotRequired[Literal["manual", "trace"]]
     enable_db_query_source: NotRequired[bool]

@@ -94,17 +94,6 @@ export function EntityHeaderPeople({
     return null;
   }
 
-  // The stack is read as text, not as a group of images.
-  //
-  // An uploaded avatar reaches the accessibility tree as an `img` with the
-  // person's name; a letter avatar reaches it as a `span` with a `title` and an
-  // svg of initials, which is not a reliable name. Most people have no uploaded
-  // avatar, so the stack announced as a run of single letters. The avatars are
-  // not focusable either, so their tooltips were mouse-only and the overflow
-  // chip was unreachable by anyone.
-  //
-  // Naming everyone here fixes all three at once, and does not depend on a
-  // screen reader announcing a `group` role.
   const names = users.map(user => {
     const name = userDisplayName(user, false);
     const description = getUserStatus?.(user)?.description;
@@ -121,10 +110,6 @@ export function EntityHeaderPeople({
       ) : (
         <Fragment>
           <VisuallyHidden>{`${label}: ${names.join(', ')}`}</VisuallyHidden>
-          {/*
-            Decorative once the names are spoken above — otherwise a screen
-            reader reads the list and then the initials behind it.
-          */}
           <Flex aria-hidden>
             <AvatarList
               users={users}

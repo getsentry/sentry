@@ -201,7 +201,7 @@ export function Screenshot({
                       hidden: !canDelete,
                       onAction: () =>
                         openConfirmModal({
-                          header: t('Delete this image?'),
+                          title: t('Delete this image?'),
                           message: t(
                             'This image was captured around the time that the event occurred. Are you sure you want to delete this image?'
                           ),

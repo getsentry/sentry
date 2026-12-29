@@ -1,12 +1,16 @@
 import type {ReactNode} from 'react';
 import {useState} from 'react';
 
+import {scoreOption} from './filter';
 import type {SelectOptions, SelectValue} from './types';
 
 export const CREATE_KEY = 'create';
 
 export type OptionRow<T> = {key: string; option: T};
-type OptionEntry<T> = OptionRow<T> | {rows: Array<OptionRow<T>>; label?: ReactNode};
+type OptionSection<T> = {key: string; rows: Array<OptionRow<T>>; label?: ReactNode};
+type OptionEntry<T> = OptionRow<T> | OptionSection<T>;
+type OptionGroup<T> = OptionSection<T> | {rows: Array<OptionRow<T>>};
+type FilterOption<T> = ((option: T, input: string) => boolean) | null;
 
 function matchesValue<TValue>(
   optionValue: TValue,
@@ -50,18 +54,70 @@ function indexOptions<TValue, TOption extends SelectValue<TValue>>(
     return row;
   }
 
-  const entries = options.map<OptionEntry<TOption>>(entry =>
+  const entries = options.map<OptionEntry<TOption>>((entry, index) =>
     'options' in entry
-      ? {label: entry.label, rows: entry.options.map(indexOption)}
+      ? {
+          key: `section:${index}`,
+          label: entry.label,
+          rows: entry.options.map(indexOption),
+        }
       : indexOption(entry)
   );
   return {options, entries, rows, nextId};
+}
+
+function filterRows<TValue, TOption extends SelectValue<TValue>>(
+  rows: Array<OptionRow<TOption>>,
+  query: string,
+  filterOption: FilterOption<TOption> | undefined
+) {
+  if (filterOption === null) {
+    return rows;
+  }
+  if (filterOption) {
+    return rows.filter(row => filterOption(row.option, query));
+  }
+  if (!query) {
+    return rows;
+  }
+  return rows
+    .map(row => ({row, score: scoreOption(row.option, query)}))
+    .filter(({score}) => score > 0)
+    .toSorted((a, b) => b.score - a.score)
+    .map(({row}) => row);
+}
+
+function filterEntries<TValue, TOption extends SelectValue<TValue>>(
+  entries: Array<OptionEntry<TOption>>,
+  query: string,
+  filterOption: FilterOption<TOption> | undefined
+): Array<OptionEntry<TOption>> {
+  const groups: Array<OptionGroup<TOption>> = [];
+  for (const entry of entries) {
+    const last = groups.at(-1);
+    if ('rows' in entry) {
+      groups.push(entry);
+    } else if (last && !('key' in last)) {
+      last.rows.push(entry);
+    } else {
+      groups.push({rows: [entry]});
+    }
+  }
+
+  return groups.flatMap<OptionEntry<TOption>>(group => {
+    const rows = filterRows(group.rows, query, filterOption);
+    if (!('key' in group)) {
+      return rows;
+    }
+    return rows.length > 0 ? [{...group, rows}] : [];
+  });
 }
 
 export function useOptionIndex<TValue, TOption extends SelectValue<TValue>>(
   options: SelectOptions<TOption>,
   {
     creatable,
+    filterOption,
     isValueEqual,
     loading,
     query,
@@ -70,6 +126,7 @@ export function useOptionIndex<TValue, TOption extends SelectValue<TValue>>(
     query: string;
     values: ReadonlyArray<TValue | null>;
     creatable?: boolean;
+    filterOption?: FilterOption<TOption>;
     isValueEqual?: (a: TValue, b: TValue) => boolean;
     loading?: boolean;
   }
@@ -113,5 +170,10 @@ export function useOptionIndex<TValue, TOption extends SelectValue<TValue>>(
       )
     );
 
-  return {entries: index.entries, rows: index.rows, selectedRows, canCreate};
+  return {
+    visibleEntries: filterEntries(index.entries, query, filterOption),
+    rows: index.rows,
+    selectedRows,
+    canCreate,
+  };
 }

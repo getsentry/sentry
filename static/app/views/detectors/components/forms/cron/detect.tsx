@@ -91,6 +91,7 @@ function Schedule() {
               hideLabel
               placeholder="* * * * *"
               defaultValue={DEFAULT_CRONTAB}
+              // oxlint-disable-next-line react/todo
               css={css`
                 input {
                   font-family: ${theme.font.family.mono};

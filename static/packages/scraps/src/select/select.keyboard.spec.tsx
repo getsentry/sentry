@@ -125,6 +125,23 @@ it('selects the first search match when the selected option still matches', asyn
   expect(onChange).toHaveBeenCalledWith(options[0]);
 });
 
+it('selects the closest search match when pressing Enter', async () => {
+  const onChange = jest.fn();
+  const fieldOptions = [
+    {value: 'prefix.object', label: 'prefix.object'},
+    {value: 'project', label: 'project'},
+  ];
+  render(
+    <Select aria-label="Field" options={fieldOptions} value={null} onChange={onChange} />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.tab();
+  await userEvent.keyboard('project{Enter}');
+
+  expect(onChange).toHaveBeenCalledWith(fieldOptions[1]);
+});
+
 it('runs the caller keyboard handler before opening or choosing options', async () => {
   const onOpenChange = jest.fn();
   render(

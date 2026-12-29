@@ -22,7 +22,6 @@ import type {
   InvestigationDetail,
   InvestigationExecutionDetail,
   InvestigationListItem,
-  InvestigationOrchestration,
   InvestigationViewer,
   ManualInvestigationSource,
   MetricOpenPeriodInvestigationSource,
@@ -314,28 +313,6 @@ export function investigationPresenceQueryOptions(
     method: 'PUT',
     staleTime: 0,
   });
-}
-
-/**
- * The live state of an agentic run: phase, broad scan, hypotheses, and report
- * progress. Seer overwrites the whole projection on every orchestration event,
- * so there is nothing to merge — the newest response wins outright.
- *
- * `staleTime: 0` because a running workflow changes constantly. Callers that
- * render a run in progress should add a `refetchInterval` and drop it once
- * `status` reaches a terminal value, as `InvestigationHypotheses` does.
- */
-export function investigationOrchestrationQueryOptions(
-  organizationSlug: string,
-  investigationId: string
-) {
-  return apiOptions.as<InvestigationOrchestration>()(
-    '/organizations/$organizationIdOrSlug/investigations/$notebookId/orchestration/',
-    {
-      path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId},
-      staleTime: 0,
-    }
-  );
 }
 
 export function investigationCandidatesQueryOptions({
@@ -763,10 +740,6 @@ export function useInvestigationActionRequestMutation(
     organizationSlug,
     investigationId
   );
-  const orchestrationOptions = investigationOrchestrationQueryOptions(
-    organizationSlug,
-    investigationId
-  );
 
   return useMutation({
     ...options,
@@ -798,7 +771,6 @@ export function useInvestigationActionRequestMutation(
             }
           : current
       );
-      void queryClient.invalidateQueries({queryKey: orchestrationOptions.queryKey});
       await options?.onSuccess?.(response, variables, onMutateResult, context);
     },
     onError: async (error, variables, onMutateResult, context) => {
@@ -809,10 +781,7 @@ export function useInvestigationActionRequestMutation(
           variables
         ).queryKey,
       });
-      await Promise.all([
-        queryClient.invalidateQueries({queryKey: detailOptions.queryKey}),
-        queryClient.invalidateQueries({queryKey: orchestrationOptions.queryKey}),
-      ]);
+      await queryClient.invalidateQueries({queryKey: detailOptions.queryKey});
       await options?.onError?.(error, variables, onMutateResult, context);
     },
   });

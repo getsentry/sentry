@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, call, patch
 
@@ -6,7 +7,10 @@ import pytest
 
 from sentry.constants import DataCategory
 from sentry.exceptions import InvalidSearchQuery
-from sentry.telemetry_classifiers.definitions import resolve_prebuilt_definition
+from sentry.telemetry_classifiers.definitions import (
+    resolve_classifier_definition,
+    resolve_prebuilt_definition,
+)
 from sentry.telemetry_classifiers.inference import ClassifierExecutionError
 from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.telemetry_classifiers.tasks import (
@@ -258,8 +262,7 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
             tags={"dataset": Dataset.CONVERSATION, "outcome": "org_killswitched"},
         )
 
-    def test_skips_classifiers_that_cant_run(self) -> None:
-        # Custom classifiers can't run yet.
+    def test_runs_custom_classifiers(self) -> None:
         classifier = self.create_telemetry_classifier(
             project=self.project,
             prebuilt_classifier_key=None,
@@ -273,11 +276,57 @@ class ClassifyEntityTest(ClassifierTaskTestCase):
                 },
             },
             output_type=TelemetryClassifierOutputType.BINARY,
+            result_attribute="frustrated",
+        )
+
+        classify_entity(classifier_id=classifier.id, entity_id="conversation")
+
+        self.classify.assert_called_once_with(
+            resolve_classifier_definition(classifier),
+            ({"role": "user", "content": "This is broken"},),
+            self.organization,
+        )
+        self.write_result.assert_called_once_with(
+            classifier,
+            "conversation",
+            self.source,
+            {"sentry.enrichment.frustrated": 0.8},
+            DataCategory.SPAN,
+        )
+
+    @patch("sentry.telemetry_classifiers.tasks.logger.exception")
+    def test_skips_and_reports_classifiers_that_cant_run(self, mock_log: MagicMock) -> None:
+        classifier = self.create_telemetry_classifier(
+            project=self.project, prebuilt_classifier_key="removed_classifier"
         )
 
         classify_entity(classifier_id=classifier.id, entity_id="conversation")
 
         self.dataset.load.assert_not_called()
+        mock_log.assert_called_once_with(
+            "telemetry_classifiers.invalid_definition",
+            extra={"classifier_id": classifier.id, "project_id": self.project.id},
+        )
+
+    @patch("sentry.telemetry_classifiers.tasks.metrics.incr")
+    def test_skips_unsupported_output_types(self, mock_incr: MagicMock) -> None:
+        classifier = self.create_prebuilt_classifier()
+        definition = replace(
+            resolve_prebuilt_definition("conversation_user_frustration", Dataset.CONVERSATION),
+            output_type=TelemetryClassifierOutputType.SCORE,
+        )
+
+        with patch(
+            "sentry.telemetry_classifiers.tasks.resolve_classifier_definition",
+            return_value=definition,
+        ):
+            classify_entity(classifier_id=classifier.id, entity_id="conversation")
+
+        self.dataset.load.assert_not_called()
+        mock_incr.assert_any_call(
+            "telemetry_classifiers.classify",
+            tags={"dataset": Dataset.CONVERSATION, "outcome": "unsupported_output"},
+        )
 
     def test_skips_entities_without_telemetry(self) -> None:
         classifier = self.create_prebuilt_classifier()

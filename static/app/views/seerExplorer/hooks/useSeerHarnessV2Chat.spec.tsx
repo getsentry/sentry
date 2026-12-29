@@ -2,7 +2,10 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {SeerExplorerChatStateProvider} from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
+import {
+  SeerExplorerChatStateProvider,
+  useSeerExplorerChatState,
+} from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
 
 import {useSeerHarnessV2Chat} from './useSeerHarnessV2Chat';
 
@@ -82,4 +85,38 @@ describe('useSeerHarnessV2Chat', () => {
       ['assistant', 'A slow query.'],
     ]);
   });
+
+  it.each([
+    {from: 'an unsaved chat', openRunId: null},
+    {from: 'another conversation', openRunId: 'conv_0000000000000000'},
+  ])(
+    'stays the same chat when a conversation sent from $from is created',
+    async ({openRunId}) => {
+      MockApiClient.addMockResponse({
+        url: base,
+        method: 'POST',
+        body: {conversation: {id: CONVERSATION_ID}},
+        asyncDelay: 50,
+      });
+      for (const id of [CONVERSATION_ID, 'conv_0000000000000000']) {
+        MockApiClient.addMockResponse({
+          url: `${base}${id}/messages/`,
+          method: 'GET',
+          body: {messages: [], queuedMessages: [], events: []},
+        });
+      }
+
+      const {result} = renderHookWithProviders(
+        () => ({chat: useSeerHarnessV2Chat(), state: useSeerExplorerChatState()}),
+        {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      );
+      act(() => result.current.chat.switchToRun(openRunId));
+      act(() => result.current.chat.sendMessage('Why?', undefined, null));
+      expect(result.current.chat.runId).toBeNull();
+      const {newChatId} = result.current.state;
+
+      await waitFor(() => expect(result.current.chat.runId).toBe(CONVERSATION_ID));
+      expect(result.current.state.newChatId).toBe(newChatId);
+    }
+  );
 });

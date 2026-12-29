@@ -153,6 +153,13 @@ function Homepage() {
 export default function HomepageContainer() {
   const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.ERRORS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
+
+  // PageFiltersContainer clamps the date range on mount and never raises it, so wait
+  // until the limits are final (e.g. the subscription has loaded).
+  if (maxPickableDays.isLoading) {
+    return <LoadingIndicator />;
+  }
+
   return (
     <PageFiltersContainer skipInitializeUrlParams {...datePageFilterProps}>
       <AiQueryProvider strategy="Errors">

@@ -208,7 +208,7 @@ describe('MetricAutomationForm', () => {
         data: {
           strategy: 'breached_metric_investigation',
           name: 'Checkout errors',
-          enabled: false,
+          enabled: true,
           monitorIds: [1],
           slackChannel: {integrationId: '15', channelName: '#deploys'},
           serviceAccount: {
@@ -337,6 +337,62 @@ describe('MetricAutomationForm', () => {
       )
     );
     expectNoServiceAccountRequests();
+  });
+
+  it('groups connected monitors by project and collapses a project', async () => {
+    render(
+      <MetricAutomationForm
+        mode="edit"
+        config={{...config, monitorIds: [1, 2]}}
+        formId="automation-form"
+        formRef={{current: null}}
+        onSaved={jest.fn()}
+        readOnly
+        name="Checkout errors"
+        setFormHasChanges={jest.fn()}
+        setMonitorsPending={jest.fn()}
+      />,
+      {organization}
+    );
+
+    const paymentsToggle = await screen.findByRole('button', {
+      name: 'payments-worker',
+      expanded: true,
+    });
+    expect(screen.getByRole('button', {name: 'checkout-api'})).toBeInTheDocument();
+    expect(await screen.findByText('Payment failures')).toBeInTheDocument();
+
+    await userEvent.click(paymentsToggle);
+
+    expect(paymentsToggle).toHaveAccessibleName('payments-worker 1 monitor');
+    expect(paymentsToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Payment failures')).not.toBeInTheDocument();
+    expect(screen.getByText('Checkout error rate')).toBeInTheDocument();
+
+    await userEvent.click(paymentsToggle);
+
+    expect(paymentsToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Payment failures')).toBeInTheDocument();
+  });
+
+  it('lists monitors without project headers when they share one project', async () => {
+    render(
+      <MetricAutomationForm
+        mode="edit"
+        config={config}
+        formId="automation-form"
+        formRef={{current: null}}
+        onSaved={jest.fn()}
+        readOnly
+        name="Checkout errors"
+        setFormHasChanges={jest.fn()}
+        setMonitorsPending={jest.fn()}
+      />,
+      {organization}
+    );
+
+    expect(await screen.findByText('Checkout error rate')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {expanded: true})).not.toBeInTheDocument();
   });
 
   it('shows the API error when saving fails', async () => {

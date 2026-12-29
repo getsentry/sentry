@@ -1,5 +1,7 @@
 from unittest import mock
 
+from django.db import router, transaction
+
 from sentry.integrations.slack.tasks.send_notifications_on_activity import (
     activity_created_receiver,
     send_activity_notifications_to_slack_threads,
@@ -36,6 +38,27 @@ class TestActivityCreatedReceiver(TestCase):
             self.mock_send_activity_notifications.apply_async.assert_called_with(
                 kwargs={"activity_id": mock_activity.id}
             )
+
+    def test_slack_failure_does_not_skip_later_commit_callbacks(self) -> None:
+        activity = Activity(id=123, type=ActivityType.SET_RESOLVED.value)
+        using = router.db_for_write(Activity)
+        later_callback = mock.Mock()
+        with (
+            mock.patch.object(
+                send_activity_notifications_to_slack_threads,
+                "apply_async",
+                autospec=True,
+                side_effect=RuntimeError("dispatch failed"),
+            ) as enqueue,
+            self.assertLogs("sentry.safe", level="ERROR"),
+            transaction.atomic(using=using),
+        ):
+            activity_created_receiver(activity, created=True)
+            transaction.on_commit(later_callback, using=using)
+            enqueue.assert_not_called()
+
+        enqueue.assert_called_once_with(kwargs={"activity_id": activity.id})
+        later_callback.assert_called_once_with()
 
     def test_receiver_signal(self) -> None:
         with mock.patch(

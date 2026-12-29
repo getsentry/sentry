@@ -39,6 +39,7 @@ export function StartTourModal({
         radius="md"
         background="primary"
         overflow="hidden"
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           margin: -${theme.space['3xl']} -${theme.space['2xl']};
 

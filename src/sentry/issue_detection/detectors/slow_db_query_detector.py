@@ -9,6 +9,7 @@ from sentry.issues.issue_occurrence import IssueEvidence
 from ..base import DetectorType, PerformanceDetector
 from ..detectors.utils import (
     fingerprint_span,
+    get_db_span_fingerprint_hash,
     get_notification_attachment_body,
     get_span_description,
     get_span_evidence_value,
@@ -57,7 +58,7 @@ class SlowDBQueryDetector(PerformanceDetector):
         ):
             spans_involved = [span_id]
 
-            hash = span.get("hash", "")
+            hash = get_db_span_fingerprint_hash(span)
             type = PerformanceSlowDBQueryGroupType
 
             evidence_data = {

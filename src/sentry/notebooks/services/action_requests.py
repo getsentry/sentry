@@ -289,7 +289,6 @@ def _complete_action_request(
     applied it for the user. Callers hold the investigation, run, and request locks.
     """
 
-    run.record_applied(action_request, applied_by=applied_by)
     kind = get_action_kind(action_request.action_kind)
     assert kind is not None
     command = kind.follow_up_command(action_request)
@@ -484,9 +483,8 @@ def _recheck(
     if _failed_recheck(context):
         _check_can_apply(context.notebook, action_request, request, retry=True)
         _check_action_unchanged(action_request, expected_action)
-        if not context.run.retry_recheck(action_request, context.actor_id):
-            assert action_request.error is not None
-            _record_stale(context, action_request.error["current"])
+        assert action_request.error is not None
+        _record_stale(context, action_request.error["current"])
         return action_request
     kind = _check_can_apply(context.notebook, action_request, request)
     _check_action_unchanged(action_request, expected_action)

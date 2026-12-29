@@ -20,7 +20,9 @@ import {
   type PermissionObj,
 } from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
+import type {PermissionValue} from 'sentry/types/permissions';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
+import {toResourcePermissions} from 'sentry/utils/consolidatedScopes';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {SeerServiceAccountResponse} from 'sentry/views/seerWorkflows/types';
@@ -123,19 +125,11 @@ export const PERMISSIONS = [
   (a, b) => RESOURCE_ORDER.indexOf(a.resource) - RESOURCE_ORDER.indexOf(b.resource)
 );
 
-/**
- * Choices ascend, so the last one fully granted is the current level
- */
 export function getPermissionLevel(
   permission: PermissionObj,
   scopes: Set<string>
-): string {
-  return (
-    Object.entries(permission.choices).findLast(
-      ([, choice]) =>
-        choice.scopes.length > 0 && choice.scopes.every(scope => scopes.has(scope))
-    )?.[0] ?? 'no-access'
-  );
+): PermissionValue {
+  return toResourcePermissions([...scopes])[permission.resource] ?? 'no-access';
 }
 
 export function ServiceAccountSummary({

@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import {Fragment, useEffect, useMemo, useState} from 'react';
+import {useLocation} from 'react-router';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
 
@@ -38,7 +39,6 @@ import {OnboardingDrawerKey} from 'sentry/stores/onboardingDrawerStore';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {FeedbackOnboardingLayout} from './feedbackOnboardingLayout';

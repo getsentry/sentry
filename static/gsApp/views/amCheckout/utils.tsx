@@ -40,10 +40,10 @@ import {
 import {isCheckoutCategory} from 'getsentry/utils/dataCategory';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
-import type {State as CheckoutState} from 'getsentry/views/amCheckout/';
 import type {
   CheckoutAPIData,
   CheckoutFormData,
+  CheckoutSubmitResult,
   PlanContent,
 } from 'getsentry/views/amCheckout/types';
 import {
@@ -357,6 +357,14 @@ export function normalizeAndGetCheckoutAPIData({
   });
 }
 
+export function getSubscriptionOverviewUrl(
+  organization: Organization,
+  queryParams: string[]
+) {
+  const search = queryParams.length > 0 ? `?${queryParams.join('&')}` : '';
+  return `/settings/${organization.slug}/billing/overview/${search}`;
+}
+
 export function useSubmitCheckout({
   organization,
   subscription,
@@ -372,15 +380,7 @@ export function useSubmitCheckout({
   onFetchPreviewData: () => void;
   onHandleCardAction: ({intentDetails}: {intentDetails: IntentDetails}) => void;
   onSubmitting: (b: boolean) => void;
-  onSuccess: ({
-    isSubmitted,
-    invoice,
-    nextQueryParams,
-    previewData,
-  }: Pick<
-    CheckoutState,
-    'invoice' | 'nextQueryParams' | 'isSubmitted' | 'previewData'
-  >) => void;
+  onSuccess: (result: CheckoutSubmitResult) => void;
   organization: Organization;
   subscription: Subscription;
   previewData?: PreviewData;
@@ -436,7 +436,12 @@ export function useSubmitCheckout({
         return;
       }
 
-      onSuccess({isSubmitted: true, invoice, nextQueryParams: [referrer], previewData});
+      onSuccess({
+        invoice,
+        nextQueryParams: [referrer],
+        previewData,
+        previousSubscription: subscription,
+      });
     },
     onError: (error: RequestError, _variables) => {
       const body = error.responseJSON;

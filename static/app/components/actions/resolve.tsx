@@ -286,6 +286,7 @@ interface ResolveActionsProps {
   disableDropdown?: boolean;
   disableResolveInRelease?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   latestRelease?: Project['latestRelease'];
   multipleProjectsSelected?: boolean;
   projectFetchError?: boolean;
@@ -303,6 +304,7 @@ export function ResolveActions({
   confirmMessage,
   shouldConfirm,
   disabled,
+  disabledReason,
   disableDropdown,
   disableResolveInRelease,
   variant = 'secondary',
@@ -327,11 +329,15 @@ export function ResolveActions({
         <Button
           variant={variant}
           size={size}
-          tooltipProps={{
-            delay: 1000,
-            disabled,
-            title: t("We'll nag you with a notification if another event is seen."),
-          }}
+          tooltipProps={
+            disabledReason
+              ? {title: disabledReason}
+              : {
+                  delay: 1000,
+                  disabled,
+                  title: t("We'll nag you with a notification if another event is seen."),
+                }
+          }
           onClick={() =>
             openConfirmModal({
               bypass: !shouldConfirm,

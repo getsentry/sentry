@@ -40,8 +40,7 @@ export type ExploreAnalyticsEventParameters = {
     page: number;
   };
   'explore.chart_context.annotation_sort_changed': DroppedDataAnalyticsContext & {
-    direction: string;
-    sort: string;
+    direction: 'asc' | 'desc';
   };
   'explore.chart_context.annotation_types_changed': DroppedDataAnalyticsContext & {
     categories: string[];
@@ -65,8 +64,9 @@ export type ExploreAnalyticsEventParameters = {
     outcome: string;
     selected: boolean;
   };
-  'explore.dropped_data.scope_toggled': DroppedDataAnalyticsContext & {
-    scope: 'unexpected' | 'all';
+  'explore.dropped_data.outcome_filter_changed': DroppedDataAnalyticsContext & {
+    kinds: string[];
+    scope: 'unexpected' | 'all' | 'custom';
   };
   'explore.floating_trigger.clear_selection': {organization: Organization};
   'explore.floating_trigger.compare_attribute_breakdowns': {organization: Organization};
@@ -142,7 +142,8 @@ export const exploreAnalyticsEventMap = {
   'explore.dropped_data.drawer_opened': 'Explore: Dropped Data Drawer Opened',
   'explore.dropped_data.legend_outcome_toggled':
     'Explore: Dropped Data Legend Outcome Toggled',
-  'explore.dropped_data.scope_toggled': 'Explore: Dropped Data Scope Toggled',
+  'explore.dropped_data.outcome_filter_changed':
+    'Explore: Dropped Data Outcome Filter Changed',
   'explore.floating_trigger.clear_selection': 'Explore: Floating Trigger Clear Selection',
   'explore.floating_trigger.compare_attribute_breakdowns':
     'Explore: Floating Trigger Compare Attribute Breakdowns',

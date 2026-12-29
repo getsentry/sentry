@@ -5,13 +5,7 @@ import type {ClassifierDataset} from 'sentry/views/classifiers/types';
 
 import {prebuiltClassifiersApiOptions} from './classifierApiOptions';
 
-export function usePrebuiltClassifiers(
-  dataset: ClassifierDataset,
-  {enabled = true}: {enabled?: boolean} = {}
-) {
+export function usePrebuiltClassifiers(dataset: ClassifierDataset) {
   const organization = useOrganization();
-  return useQuery({
-    ...prebuiltClassifiersApiOptions(organization.slug, dataset),
-    enabled,
-  });
+  return useQuery(prebuiltClassifiersApiOptions(organization.slug, dataset));
 }

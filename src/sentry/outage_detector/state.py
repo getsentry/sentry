@@ -28,7 +28,7 @@ class Status(StrEnum):
 
 
 OUTAGE_STATUSES = frozenset({Status.SUSPECTED, Status.CONFIRMED})
-_OPEN_STATUSES = OUTAGE_STATUSES | {Status.ABNORMAL}
+OPEN_STATUSES = OUTAGE_STATUSES | {Status.ABNORMAL}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -129,7 +129,7 @@ def advance(
     if check is not CheckStatus.OK and not score.suspect:
         return pause(state, bucket, window_seconds, settings)
     if (
-        state.status in _OPEN_STATUSES
+        state.status in OPEN_STATUSES
         and state.started_at is not None
         and bucket - state.started_at >= settings.max_outage_seconds
         and score.abnormal

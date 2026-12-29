@@ -21,8 +21,10 @@ def ctx(
     active: int,
     recent_active_orgs: float | None,
     readiness: Readiness = Readiness.READY,
+    scored_active: int | None = None,
 ) -> CheckContext:
-    return CheckContext(readiness, active, recent_active_orgs)
+    scored = active if scored_active is None else scored_active
+    return CheckContext(readiness, active, scored, recent_active_orgs)
 
 
 OK = CheckStatus.OK
@@ -42,6 +44,14 @@ OPEN_ONLY = CheckStatus.OPEN_ONLY
 )
 def test_min_active_orgs(active: int, recent: float | None, status: CheckStatus) -> None:
     assert MinActiveOrgs()(WINDOW, ctx(active, recent)).status is status
+
+
+@pytest.mark.parametrize("scored_active,status", [(1, OK), (0, OPEN_ONLY)])
+def test_min_active_orgs_needs_an_org_that_isnt_excluded(
+    scored_active: int, status: CheckStatus
+) -> None:
+    result = MinActiveOrgs()(WINDOW, ctx(12, 20.0, scored_active=scored_active))
+    assert result.status is status
 
 
 @pytest.mark.parametrize(

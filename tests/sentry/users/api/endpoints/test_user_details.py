@@ -70,6 +70,7 @@ class UserDetailsGetTest(UserDetailsTest):
         assert resp.data["options"]["theme"] == "system"
         assert resp.data["options"]["themeVariantDark"] == "default"
         assert resp.data["options"]["defaultIssueEvent"] == "recommended"
+        assert resp.data["options"]["defaultHomepage"] == "default"
         assert resp.data["options"]["timezone"] == "UTC"
         assert resp.data["options"]["language"] == "en"
         assert resp.data["options"]["stacktraceOrder"] == int(StacktraceOrder.DEFAULT)
@@ -262,6 +263,25 @@ class UserDetailsUpdateTest(UserDetailsTest):
         )
 
         assert not UserOption.objects.get_value(user=self.user, key="extra")
+
+    def test_default_homepage_round_trip(self) -> None:
+        resp = self.get_success_response("me", options={"defaultHomepage": "inbox"})
+
+        assert resp.data["options"]["defaultHomepage"] == "inbox"
+        assert UserOption.objects.get_value(user=self.user, key="default_homepage") == "inbox"
+
+        self.get_success_response("me", options={"theme": "dark"})
+        resp = self.get_success_response("me", method="get")
+        assert resp.data["options"]["defaultHomepage"] == "inbox"
+
+        resp = self.get_success_response("me", options={"defaultHomepage": "default"})
+        assert resp.data["options"]["defaultHomepage"] == "default"
+        assert UserOption.objects.get_value(user=self.user, key="default_homepage") == "default"
+
+    def test_rejects_null_default_homepage(self) -> None:
+        self.get_error_response("me", options={"defaultHomepage": None}, status_code=400)
+
+        assert UserOption.objects.get_value(user=self.user, key="default_homepage") is None
 
     def test_theme_variant_dark_round_trip(self) -> None:
         resp = self.get_success_response(

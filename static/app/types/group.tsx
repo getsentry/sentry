@@ -1094,8 +1094,6 @@ export interface LinkedInvestigation {
   id: string;
   status: 'active' | 'archived';
   title: string;
-  runPhase?: string | null;
-  runStatus?: string | null;
   suggestedActions?: Array<{
     id: string;
     impact: string | null;

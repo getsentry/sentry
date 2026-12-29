@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import styled from '@emotion/styled';
-import {useIsFetching, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Grid, Stack} from '@sentry/scraps/layout';
@@ -18,25 +18,16 @@ import {
   AnchoredActionRequests,
   groupActionRequestsByPlacement,
 } from 'sentry/views/investigations/actionRequests/anchoredActionRequests';
-import {
-  getPrimaryActionRequest,
-  isRunWorking,
-  NextStepCard,
-} from 'sentry/views/investigations/actionRequests/nextStepCard';
+import {NextStepCard} from 'sentry/views/investigations/actionRequests/nextStepCard';
 import {InvestigationActivity} from 'sentry/views/investigations/activity/investigationActivity';
 import {
   getInvestigationDetailQueryOptions,
   investigationCommentCountsQueryOptions,
-  investigationOrchestrationQueryOptions,
   isFollowUpPending,
   useLaunchInvestigationMutation,
 } from 'sentry/views/investigations/api';
 import {useBlockCommentsDrawer} from 'sentry/views/investigations/comments/useBlockCommentsDrawer';
 import {useInvestigationComments} from 'sentry/views/investigations/comments/useInvestigationComments';
-import {
-  InvestigationHypotheses,
-  shouldPollInvestigationRun,
-} from 'sentry/views/investigations/hypotheses/investigationHypotheses';
 import {WorkflowInvestigationReport} from 'sentry/views/investigations/hypotheses/workflowInvestigationReport';
 import {
   getHypothesisLLMContext,
@@ -55,7 +46,6 @@ import type {
   InvestigationBlock,
   InvestigationDetail,
   InvestigationHypothesis,
-  InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
 import {SeerEmbedBlockHeaderBackgroundContext} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
@@ -71,86 +61,18 @@ import {InvestigationHighlight} from './investigationHighlight';
 import {
   ACTIVITY_ELEMENT_ID,
   getInvestigationOutline,
-  HYPOTHESES_ELEMENT_ID,
   InvestigationOutline,
   OFFSET_BELOW_TOP_BAR,
   SUMMARY_ELEMENT_ID,
 } from './outline';
-import {useInvestigationRun} from './useInvestigationRun';
-
-/**
- * Action requests come with the investigation, which stops polling once the run is done
- * and which orchestration commands don't refresh. Refetch it whenever the next step moves
- * on, and return true until that refetch settles.
- */
-function useRefetchStaleActionRequests(
-  investigationId: string,
-  orchestration: InvestigationOrchestration | undefined,
-  actionRequests: InvestigationActionRequest[] | undefined
-) {
-  const organization = useOrganization();
-  const queryClient = useQueryClient();
-  const detailQueryKey = getInvestigationDetailQueryOptions(
-    organization.slug,
-    investigationId
-  ).queryKey;
-  // Re-renders when the refetch starts and settles.
-  useIsFetching({queryKey: detailQueryKey});
-  const detailState = queryClient.getQueryState(detailQueryKey);
-  const detailUpdates =
-    (detailState?.dataUpdateCount ?? 0) + (detailState?.errorUpdateCount ?? 0);
-  const nextStepKey = orchestration
-    ? `${orchestration.report.revision}:${orchestration.report.nextStep?.status}`
-    : null;
-  const [refresh, setRefresh] = useState<{
-    detailUpdates: number;
-    initial: boolean;
-    investigationId: string;
-    key: string;
-  } | null>(null);
-
-  if (
-    nextStepKey !== null &&
-    (refresh?.investigationId !== investigationId || refresh.key !== nextStepKey)
-  ) {
-    // The first next step we see usually matches the investigation we already have,
-    // unless it finished before that investigation was fetched.
-    const missingRequest =
-      orchestration?.report.nextStep?.status === 'completed' &&
-      !getPrimaryActionRequest(actionRequests ?? [], orchestration.report.revision);
-    setRefresh({
-      detailUpdates,
-      initial: refresh?.investigationId !== investigationId && !missingRequest,
-      investigationId,
-      key: nextStepKey,
-    });
-  }
-
-  useEffect(() => {
-    if (refresh && !refresh.initial) {
-      void queryClient.invalidateQueries({
-        queryKey: getInvestigationDetailQueryOptions(
-          organization.slug,
-          refresh.investigationId
-        ).queryKey,
-      });
-    }
-  }, [organization.slug, queryClient, refresh]);
-
-  if (refresh === null || refresh.initial || nextStepKey === null) {
-    return false;
-  }
-  return detailUpdates === refresh.detailUpdates;
-}
 
 const RECHECK_RUN_WAIT_MS = 60_000;
 
 type RecheckRunWait = {pending: string[]; waiting: string[]};
 
 /**
- * Seer can acknowledge a re-check before the investigation shows its run, and then
- * nothing would read the run again. Wait for the run only on re-checks this page saw
- * pending, since an old acknowledged follow-up stays on the request after it's over.
+ * Seer can acknowledge a re-check before the investigation shows its run. Wait only on
+ * re-checks this page saw pending, since an old acknowledged one stays on the request.
  */
 function useRecheckRunWait(actionRequests: InvestigationActionRequest[] = []) {
   const [wait, setWait] = useState<RecheckRunWait>({pending: [], waiting: []});
@@ -185,14 +107,7 @@ function useRecheckRunWait(actionRequests: InvestigationActionRequest[] = []) {
     );
     return () => clearTimeout(timer);
   }, [waitingKey]);
-  return {
-    waiting: next.waiting.length > 0,
-    stop: () => setWait(current => ({...current, waiting: []})),
-  };
-}
-
-function isRunLive(orchestration: InvestigationOrchestration | undefined) {
-  return orchestration !== undefined && shouldPollInvestigationRun(orchestration.status);
+  return next.waiting.length > 0;
 }
 
 const NOTEBOOK_MAX_WIDTH = '768px';
@@ -227,41 +142,7 @@ export function InvestigationPageContent({
     refetchInterval: 10_000,
   });
   const {openBlockComments} = useBlockCommentsDrawer(investigation.id);
-  const recheckRunWait = useRecheckRunWait(investigation.actionRequests);
-  const {data: orchestration, isPending: orchestrationPending} = useQuery({
-    ...investigationOrchestrationQueryOptions(organization.slug, investigation.id),
-    enabled: Boolean(investigation.orchestration),
-    refetchInterval: query =>
-      (investigation.orchestration &&
-        shouldPollInvestigationRun(investigation.orchestration.status)) ||
-      isRunLive(query.state.data?.json) ||
-      recheckRunWait.waiting
-        ? 2000
-        : false,
-  });
-  if (recheckRunWait.waiting && isRunLive(orchestration)) {
-    recheckRunWait.stop();
-  }
-  // A run waiting on a person stops this page polling, and answering it only
-  // moves the projection. Once the run is past the wait, re-read the
-  // investigation so the notebook polls again while Seer writes it.
-  const runLeftAwaitingInput =
-    investigation.orchestration?.status === 'awaiting_input' &&
-    orchestration !== undefined &&
-    orchestration.status !== 'awaiting_input';
-  useEffect(() => {
-    if (runLeftAwaitingInput) {
-      void queryClient.invalidateQueries({
-        queryKey: getInvestigationDetailQueryOptions(organization.slug, investigation.id)
-          .queryKey,
-      });
-    }
-  }, [investigation.id, organization.slug, queryClient, runLeftAwaitingInput]);
-  const actionRequestsStale = useRefetchStaleActionRequests(
-    investigation.id,
-    orchestration,
-    investigation.actionRequests
-  );
+  const waitingOnRecheckRun = useRecheckRunWait(investigation.actionRequests);
   const workflow = investigation.workflowReport;
   const workflowStatus =
     workflow &&
@@ -271,7 +152,6 @@ export function InvestigationPageContent({
         getInvestigationDetailQueryOptions(organization.slug, investigation.id).queryKey
       )?.dataUpdatedAt
     );
-  const run = useInvestigationRun({investigation, orchestration, orchestrationPending});
 
   const visibleBlocks = (investigation.blocks ?? []).filter(
     block =>
@@ -283,23 +163,15 @@ export function InvestigationPageContent({
       )
   );
   const awaitingReportBlock = isAwaitingReportBlock(investigation);
-  const runProcessing =
-    Boolean(investigation.workflowReport?.active) ||
-    isRunWorking(orchestration) ||
-    recheckRunWait.waiting;
-  const reportHypotheses =
-    orchestration?.hypotheses ?? investigation.workflowReport?.hypotheses;
+  const runProcessing = Boolean(workflow?.active) || waitingOnRecheckRun;
   const hypothesisStatements = new Map(
-    reportHypotheses?.map(({id, statement}) => [id, statement])
+    workflow?.hypotheses.map(({id, statement}) => [id, statement])
   );
   const placedActionRequests = groupActionRequestsByPlacement(
     investigation.actionRequests ?? [],
     anchor => {
       if (anchor?.type === 'hypothesis') {
-        if (reportHypotheses) {
-          return hypothesisStatements.has(anchor.id) ? 'hypotheses' : 'unplaced';
-        }
-        return investigation.orchestration && orchestrationPending ? null : 'unplaced';
+        return hypothesisStatements.has(anchor.id) ? 'hypotheses' : 'unplaced';
       }
       if (
         anchor?.type === 'block' &&
@@ -327,21 +199,16 @@ export function InvestigationPageContent({
     },
     2
   );
-  const hasDetails =
-    Boolean(investigation.orchestration || investigation.workflowReport) ||
-    visibleBlocks.length > 0 ||
-    awaitingReportBlock;
+  const hasDetails = Boolean(workflow) || visibleBlocks.length > 0 || awaitingReportBlock;
   const hasSummary = Boolean(investigation.summary && investigation.summaryDescription);
   // The "Investigation details" heading only appears below a summary.
   const showDetailsHeading = hasDetails && hasSummary;
-  const showActivity = isInvestigationRunDone(investigation);
+  // The activity feed waits for a workflow run to stop, so it doesn't compete with
+  // the run for attention while Seer is still working.
+  const showActivity = !workflow?.active;
   // Push the investigation into the LLM context tree for Seer Explorer. Its
   // hypotheses and blocks register their own nodes beneath it.
-  useLLMContext(
-    getInvestigationLLMContext(investigation, orchestration),
-    // Page context waits for the run, so its state and hypotheses come along.
-    {isLoading: Boolean(investigation.orchestration) && orchestrationPending}
-  );
+  useLLMContext(getInvestigationLLMContext(investigation));
   const askSeer = useInvestigationAskSeer();
   const askSeerAboutHypothesis = askSeer
     ? (hypothesis: InvestigationHypothesis) =>
@@ -351,9 +218,7 @@ export function InvestigationPageContent({
             investigation: getInvestigationReference(investigation),
             hypothesis: getHypothesisLLMContext(
               hypothesis,
-              hypothesis.id ===
-                (workflow?.primaryHypothesisId ??
-                  orchestration?.report.primaryHypothesisId)
+              hypothesis.id === workflow?.primaryHypothesisId
             ),
           },
         })
@@ -367,9 +232,7 @@ export function InvestigationPageContent({
             hypotheses: hypotheses.map(hypothesis =>
               getHypothesisLLMContext(
                 hypothesis,
-                hypothesis.id ===
-                  (workflow?.primaryHypothesisId ??
-                    orchestration?.report.primaryHypothesisId)
+                hypothesis.id === workflow?.primaryHypothesisId
               )
             ),
           },
@@ -378,7 +241,7 @@ export function InvestigationPageContent({
   const outline = getInvestigationOutline({
     blocks: visibleBlocks,
     hasActivity: showActivity,
-    hasHypotheses: Boolean(reportHypotheses?.length),
+    hasHypotheses: Boolean(workflow?.hypotheses.length),
     hasSummary,
   });
 
@@ -388,7 +251,6 @@ export function InvestigationPageContent({
       <Stack flex={1}>
         <InvestigationEntityHeader
           investigation={investigation}
-          run={run}
           comments={
             showActivity && !(isArchived && commentCount === 0)
               ? {
@@ -483,14 +345,9 @@ export function InvestigationPageContent({
                 />
                 <NextStepCard
                   actionRequests={investigation.actionRequests}
-                  actionRequestsStale={actionRequestsStale}
                   investigationId={investigation.id}
                   source={investigation.source}
-                  orchestration={orchestration}
-                  orchestrationLoading={
-                    Boolean(investigation.orchestration) && orchestrationPending
-                  }
-                  waitingOnRun={recheckRunWait.waiting || Boolean(workflow?.active)}
+                  waitingOnRun={runProcessing}
                   workflowNextStepStatus={workflow?.nextStepStatus}
                 />
                 <AnchoredActionRequests
@@ -549,22 +406,6 @@ export function InvestigationPageContent({
                           }}
                         />
                       )}
-                      {/*
-                       * Only an agentic investigation has hypotheses, and `orchestration`
-                       * being present is the only thing that says one is: it is null for
-                       * manual and template investigations, whose orchestration endpoint
-                       * 404s.
-                       */}
-                      {investigation.orchestration && !workflow ? (
-                        <InvestigationHypotheses
-                          id={HYPOTHESES_ELEMENT_ID}
-                          investigationId={investigation.id}
-                          phase={investigation.orchestration.phase}
-                          status={investigation.orchestration.status}
-                          onAskSeer={askSeerAboutHypothesis}
-                          onAskSeerAboutHypotheses={askSeerAboutHypotheses}
-                        />
-                      ) : null}
                       <AnchoredActionRequests
                         actionRequests={placedActionRequests.get('hypotheses')}
                         investigationId={investigation.id}
@@ -652,14 +493,8 @@ function getBlockSpacing(block: InvestigationBlock, index: number) {
 // report arrives as blocks on a later poll. Until then the notebook stands in a
 // placeholder block, unless a block is already running — that one shows its own.
 function isAwaitingReportBlock(investigation: InvestigationDetail) {
-  const {orchestration} = investigation;
-  if (
-    !(
-      investigation.workflowReport?.status === 'running' &&
-      investigation.workflowReport.phase === 'reporting'
-    ) &&
-    !(orchestration?.status === 'processing' && orchestration.phase === 'reporting')
-  ) {
+  const {workflowReport} = investigation;
+  if (workflowReport?.status !== 'running' || workflowReport.phase !== 'reporting') {
     return false;
   }
   // Only a block Seer is working on rules this out, because that block is already
@@ -667,19 +502,6 @@ function isAwaitingReportBlock(investigation: InvestigationDetail) {
   // cancelled is done, and more are still coming.
   return !(investigation.blocks ?? []).some(isBlockWorking);
 }
-
-// The activity feed waits for an agentic run to stop, so it doesn't compete with
-// the run for attention while Seer is still working. Manual and template
-// investigations have no run, so their feed always shows.
-function isInvestigationRunDone(investigation: InvestigationDetail) {
-  const {orchestration} = investigation;
-  if (investigation.workflowReport) {
-    return !investigation.workflowReport.active;
-  }
-  return !orchestration || RUN_DONE_STATUSES.has(orchestration.status);
-}
-
-const RUN_DONE_STATUSES = new Set<string>(['completed', 'failed', 'cancelled']);
 
 /**
  * Hidden when empty (e.g. no hypotheses and no blocks), so it doesn't add a gap

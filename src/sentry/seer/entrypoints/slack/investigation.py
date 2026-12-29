@@ -8,7 +8,7 @@ from sentry import features
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.metrics import EventLifecycle
-from sentry.investigations.models.orchestration import InvestigationOrchestrationStatus
+from sentry.investigations.statuses import InvestigationOrchestrationStatus
 from sentry.issues.action_log.types import ActionSource
 from sentry.locks import locks
 from sentry.models.groupopenperiod import GroupOpenPeriod
@@ -47,7 +47,7 @@ from sentry.seer.entrypoints.metrics import (
     SlackEntrypointInteractionType,
 )
 from sentry.seer.entrypoints.slack.investigation_status import (
-    InvestigationStatus,
+    MetricWorkflowStatus,
     build_investigation_conclusion,
     build_investigation_status,
     load_investigation_status,
@@ -231,7 +231,7 @@ class SlackInvestigationEntrypoint(
     @staticmethod
     def _send_investigation_started(
         *,
-        run: InvestigationStatus,
+        run: MetricWorkflowStatus,
         install: SlackIntegration,
         thread: SlackThreadDetails,
         slack_user_id: str | None = None,
@@ -271,7 +271,7 @@ class SlackInvestigationEntrypoint(
     def _send_started_to_threads(
         *,
         cache_payload: SlackInvestigationCachePayload | None,
-        run: InvestigationStatus,
+        run: MetricWorkflowStatus,
         threads: list[NotificationThread],
     ) -> None:
         if run.status not in ACTIVE_INVESTIGATION_STATUSES:
@@ -319,7 +319,7 @@ class SlackInvestigationEntrypoint(
     def _update_investigation_status(
         *,
         cache_payload: SlackInvestigationCachePayload,
-        run: InvestigationStatus,
+        run: MetricWorkflowStatus,
         lifecycle: EventLifecycle,
     ) -> None:
         thread = _get_investigation_thread(
@@ -400,7 +400,7 @@ class SlackInvestigationEntrypoint(
     @staticmethod
     def _send_investigation_conclusion(
         *,
-        run: InvestigationStatus,
+        run: MetricWorkflowStatus,
         install: SlackIntegration,
         cache_payload: SlackInvestigationCachePayload,
     ) -> bool:
@@ -425,7 +425,7 @@ class SlackInvestigationEntrypoint(
 
     @staticmethod
     def _send_conclusion_to_threads(
-        *, run: InvestigationStatus, threads: list[NotificationThread]
+        *, run: MetricWorkflowStatus, threads: list[NotificationThread]
     ) -> None:
         """
         Posts the conclusion of a completed investigation in each subscribed Slack thread

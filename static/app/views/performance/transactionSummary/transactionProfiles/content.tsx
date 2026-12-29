@@ -150,7 +150,14 @@ export function TransactionProfilesContent(props: TransactionProfilesContentProp
       <FlamegraphStateProvider initialState={DEFAULT_FLAMEGRAPH_PREFERENCES}>
         <FlamegraphThemeProvider>
           <FlamegraphProvider>
-            <TransactionProfilesContentContainer>
+            <Grid
+              areas="'visualization digest'"
+              columns="1fr min-content"
+              flex="1"
+              maxHeight="85vh"
+              borderColor="primary"
+              radius="md"
+            >
               <Grid
                 height="100%"
                 position="relative"
@@ -214,7 +221,7 @@ export function TransactionProfilesContent(props: TransactionProfilesContentProp
               <AggregateFlamegraphSidePanelContainer visible={showSidePanel}>
                 <AggregateFlamegraphSidePanel scheduler={scheduler} />
               </AggregateFlamegraphSidePanelContainer>
-            </TransactionProfilesContentContainer>
+            </Grid>
           </FlamegraphProvider>
         </FlamegraphThemeProvider>
       </FlamegraphStateProvider>
@@ -264,7 +271,13 @@ function AggregateFlamegraphToolbar(props: AggregateFlamegraphToolbarProps) {
   );
 
   return (
-    <AggregateFlamegraphToolbarContainer>
+    <Flex
+      justify="between"
+      gap="md"
+      height="41px"
+      padding="md"
+      borderBottomColor="primary"
+    >
       <Container minWidth="160px">
         <SegmentedControl
           aria-label={t('View')}
@@ -300,7 +313,7 @@ function AggregateFlamegraphToolbar(props: AggregateFlamegraphToolbarProps) {
           onClick={() => props.setExpanded(!props.expanded)}
         />
       </Container>
-    </AggregateFlamegraphToolbarContainer>
+    </Flex>
   );
 }
 
@@ -321,18 +334,6 @@ function IconDoubleChevron(props: React.ComponentProps<typeof IconChevron>) {
   );
 }
 
-const TransactionProfilesContentContainer = styled('div')`
-  display: grid;
-  /* false positive for grid layout */
-  /* stylelint-disable */
-  grid-template-areas: 'visualization digest';
-  grid-template-columns: 1fr min-content;
-  flex: 1;
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: ${p => p.theme.radius.md};
-  max-height: 85vh;
-`;
-
 const RequestStateMessageContainer = styled('div')`
   position: absolute;
   left: 0;
@@ -344,19 +345,6 @@ const RequestStateMessageContainer = styled('div')`
   align-items: center;
   color: ${p => p.theme.tokens.content.secondary};
   pointer-events: none;
-`;
-
-const AggregateFlamegraphToolbarContainer = styled('div')`
-  display: flex;
-  justify-content: space-between;
-  gap: ${p => p.theme.space.md};
-  padding: ${p => p.theme.space.md};
-  /*
-    force height to be the same as profile digest header,
-    but subtract 1px for the border that doesnt exist on the header
-   */
-  height: 41px;
-  border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
 `;
 
 const AggregateFlamegraphSearch = styled(FlamegraphSearch)`

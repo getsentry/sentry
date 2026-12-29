@@ -141,7 +141,7 @@ export function AutofixRepositoriesItem({
             <Confirm
               disabled={!canWrite}
               onConfirm={() => onRemoveRepo({repoId: repository.repositoryId})}
-              header={t('Are you sure you want to remove %(repo)s from Autofix?', {
+              title={t('Are you sure you want to remove %(repo)s from Autofix?', {
                 repo: repository.name,
               })}
               message={

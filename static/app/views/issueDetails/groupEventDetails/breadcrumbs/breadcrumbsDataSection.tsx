@@ -23,7 +23,7 @@ import {
   BREADCRUMB_SORT_LOCALSTORAGE_KEY,
   BreadcrumbSort,
 } from 'sentry/components/events/interfaces/breadcrumbs';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
@@ -80,7 +80,6 @@ export function BreadcrumbsDataSection({event}: BreadcrumbsDataSectionProps) {
         <BreadcrumbsDrawer
           breadcrumbs={enhancedCrumbs}
           focusControl={focusControl}
-
           event={event}
         />
       ),
@@ -126,9 +125,10 @@ export function BreadcrumbsDataSection({event}: BreadcrumbsDataSectionProps) {
       <Button
         aria-label={t('Change Time Format for Breadcrumbs')}
         tooltipProps={{
-          title: tct('Use [format] Timestamps', {
-            format: BREADCRUMB_TIME_DISPLAY_OPTIONS[nextTimeDisplay].label,
-          }),
+          title: t(
+            'Use %s Timestamps',
+            BREADCRUMB_TIME_DISPLAY_OPTIONS[nextTimeDisplay].label
+          ),
         }}
         icon={
           timeDisplay === BreadcrumbTimeDisplay.ABSOLUTE ? (

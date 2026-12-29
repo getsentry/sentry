@@ -110,7 +110,7 @@ def publish_action(
     from django.db import router, transaction
 
     from sentry import features
-    from sentry.hybridcloud.models.outbox import outbox_context
+    from sentry.hybridcloud.models.outbox import outbox_context, outbox_flush_override_or
     from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
     from sentry.issues.models.groupactionlogoutbox import GroupActionLogOutbox
     from sentry.utils import metrics
@@ -167,7 +167,9 @@ def publish_action(
     # The outbox row has no deferrable constraints, so checking here could only surface
     # violations from the caller's writes, which belong to the caller's commit.
     with outbox_context(
-        transaction.atomic(router.db_for_write(GroupActionLogOutbox)), check_constraints=False
+        transaction.atomic(router.db_for_write(GroupActionLogOutbox)),
+        flush=outbox_flush_override_or(True),
+        check_constraints=False,
     ):
         with metrics.timer(
             "issues.action_log.enqueue.duration",

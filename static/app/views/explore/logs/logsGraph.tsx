@@ -46,6 +46,10 @@ import {
   useChartVisualizationPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {
+  LowConfidenceTimeSeriesBadge,
+  useShowLowConfidenceTimeSeriesBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceTimeSeriesBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import type {ChartInfo} from 'sentry/views/explore/components/chart/types';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -241,15 +245,7 @@ function Graph({
   ]);
 
   const plottables = useChartVisualizationPlottables(chartInfo);
-  const {
-    droppedData,
-    annotationCounts,
-    pinnedAnnotations,
-    isAnnotationsLoading,
-    layerControl,
-    onAnnotationClick,
-    showConfidence,
-  } = useChartLayers({
+  const {droppedData, annotations, layerControl, showConfidence} = useChartLayers({
     dataset: DiscoverDatasets.OURLOGS,
     interval: chartInterval,
     plottables,
@@ -257,6 +253,10 @@ function Graph({
     hidden: tableIsEmpty || tableIsPending,
   });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
+  const showLowConfidenceTimeSeriesBadge = useShowLowConfidenceTimeSeriesBadge({
+    plottables,
+    enabled: !tableIsEmpty && !tableIsPending,
+  });
 
   const Title = (
     <Widget.WidgetTitle
@@ -274,14 +274,19 @@ function Graph({
     />
   );
 
-  const samplingWarningReason = getSamplingWarningReason(
-    aggregate,
-    chartInfo.series,
-    chartInfo.dataScanned
-  );
-  const TitleBadges = samplingWarningReason ? (
-    <SamplingWarning yAxis={aggregate} reason={samplingWarningReason} />
-  ) : null;
+  // The confidence flag replaces sampling warnings with `LowConfidenceTimeSeriesBadge`
+  const samplingWarningReason = hasExtrapolationConfidenceFooter
+    ? null
+    : getSamplingWarningReason(aggregate, chartInfo.series, chartInfo.dataScanned);
+  const TitleBadges =
+    samplingWarningReason || showLowConfidenceTimeSeriesBadge ? (
+      <Fragment>
+        {samplingWarningReason ? (
+          <SamplingWarning yAxis={aggregate} reason={samplingWarningReason} />
+        ) : null}
+        {showLowConfidenceTimeSeriesBadge ? <LowConfidenceTimeSeriesBadge /> : null}
+      </Fragment>
+    ) : null;
 
   const chartIcon =
     visualize.chartType === ChartType.LINE
@@ -363,10 +368,7 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
-              annotationCounts={annotationCounts}
-              pinnedAnnotations={pinnedAnnotations}
-              isAnnotationsLoading={isAnnotationsLoading}
-              onAnnotationClick={onAnnotationClick}
+              annotations={annotations}
               showConfidence={showConfidence}
             />
           )

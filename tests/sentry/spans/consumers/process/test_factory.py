@@ -4,6 +4,7 @@ import pytest
 
 from sentry.spans.consumers.process.factory import (
     OUTAGE_DETECTOR_SPAN_DECODER,
+    StatusCodeAttributeValue,
     decode_process_span_event,
 )
 
@@ -168,6 +169,7 @@ def test_decode_extracts_outage_detector_attributes() -> None:
             "sentry.description": {"type": "string", "value": "GET https://api.example.com/v1"},
             "http.response.status_code": {"type": "integer", "value": 503},
             "sentry.status_code": {"type": "string", "value": "502"},
+            "sentry.status": {"type": "string", "value": "cancelled"},
             "sentry.client_sample_rate": {"type": "double", "value": 0.25},
             "sentry.server_sample_rate": {"type": "integer", "value": 1},
             "sentry.platform": {"type": "string", "value": "python"},
@@ -188,6 +190,8 @@ def test_decode_extracts_outage_detector_attributes() -> None:
     assert attributes.http_status_code is not None and attributes.http_status_code.as_int == 503
     assert attributes.sentry_status_code is not None
     assert attributes.sentry_status_code.as_int == 502
+    assert attributes.sentry_status is not None
+    assert attributes.sentry_status.as_str == "cancelled"
     assert attributes.client_sample_rate is not None
     assert attributes.client_sample_rate.value == 0.25
     assert attributes.server_sample_rate is not None
@@ -211,6 +215,7 @@ def test_decode_without_outage_detector_attributes() -> None:
     assert attributes.description is None
     assert attributes.http_status_code is None
     assert attributes.sentry_status_code is None
+    assert attributes.sentry_status is None
     assert attributes.client_sample_rate is None
     assert attributes.server_sample_rate is None
     assert attributes.platform is None
@@ -282,3 +287,18 @@ def test_decode_rejects_wrong_attribute_type(name: str, value: object) -> None:
     with pytest.raises(msgspec.ValidationError):
         OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload))
     decode_process_span_event(orjson.dumps(payload))
+
+
+@pytest.mark.parametrize(
+    "value,scrubbed",
+    [
+        ("[Filtered]", True),
+        ("[max-breadth]", True),
+        ("503", False),
+        ("Filtered", False),
+        (503, False),
+        (None, False),
+    ],
+)
+def test_status_code_is_scrubbed(value: int | str | None, scrubbed: bool) -> None:
+    assert StatusCodeAttributeValue(value=value).is_scrubbed is scrubbed
