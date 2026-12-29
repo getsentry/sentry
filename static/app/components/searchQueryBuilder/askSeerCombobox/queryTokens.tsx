@@ -1,5 +1,5 @@
-import styled from '@emotion/styled';
-
+import {Chip} from '@sentry/scraps/chip';
+import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -79,14 +79,15 @@ function NewQueryTokens({
 
   if (visualizations && visualizations.length > 0) {
     tokens.push(
-      <Stack key="visualization">
+      <Stack key="visualization" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Visualization')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           {visualizations.map((visualization, vIdx) =>
             visualization.yAxes.map((yAxis, axisIdx) => (
-              <ExploreVisualizes key={`${vIdx}-${axisIdx}`}>
-                {formatSeerAxis(yAxis, visualization.transformations)}
-              </ExploreVisualizes>
+              <QueryParamChip
+                key={`${vIdx}-${axisIdx}`}
+                value={formatSeerAxis(yAxis, visualization.transformations)}
+              />
             ))
           )}
         </Stack>
@@ -96,10 +97,10 @@ function NewQueryTokens({
 
   if (interval) {
     tokens.push(
-      <Stack key="interval">
+      <Stack key="interval" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Interval')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
-          <ExploreGroupBys>{interval}</ExploreGroupBys>
+          <QueryParamChip value={interval} />
         </Stack>
       </Stack>
     );
@@ -107,11 +108,11 @@ function NewQueryTokens({
 
   if (groupBys && groupBys.length > 0) {
     tokens.push(
-      <Stack key="groupBy">
+      <Stack key="groupBy" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Group By')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           {groupBys.map((groupBy, idx) => (
-            <ExploreGroupBys key={idx}>{groupBy}</ExploreGroupBys>
+            <QueryParamChip key={idx} value={groupBy} />
           ))}
         </Stack>
       </Stack>
@@ -131,13 +132,13 @@ function NewQueryTokens({
     const visibleFields = extraFields.slice(0, MAX_FIELD_CHIPS);
 
     tokens.push(
-      <Stack key="fields">
+      <Stack key="fields" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Fields')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           {visibleFields.map(field => (
-            <ExploreGroupBys key={field}>{field}</ExploreGroupBys>
+            <QueryParamChip key={field} value={field} />
           ))}
-          {extraFields.length > MAX_FIELD_CHIPS && <ExploreGroupBys>…</ExploreGroupBys>}
+          {extraFields.length > MAX_FIELD_CHIPS && <QueryParamChip value="…" />}
         </Stack>
       </Stack>
     );
@@ -146,19 +147,19 @@ function NewQueryTokens({
   // Display absolute date range if start and end are provided
   if (start && end) {
     tokens.push(
-      <Stack key="timeRange">
+      <Stack key="timeRange" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Time Range')}</ExploreParamTitle>
         <Flex as="span" wrap="wrap" gap="xs" overflow="hidden">
-          <ExploreGroupBys>{formatDateRange(start, end, ' - ')}</ExploreGroupBys>
+          <QueryParamChip value={formatDateRange(start, end, ' - ')} />
         </Flex>
       </Stack>
     );
   } else if (statsPeriod && statsPeriod.length > 0) {
     tokens.push(
-      <Stack key="timeRange">
+      <Stack key="timeRange" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Time Range')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
-          <ExploreGroupBys>{statsPeriod}</ExploreGroupBys>
+          <QueryParamChip value={statsPeriod} />
         </Stack>
       </Stack>
     );
@@ -170,14 +171,14 @@ function NewQueryTokens({
       .map(id => projects.find(project => project.id === String(id))?.slug ?? String(id));
     const overflowCount = selectedProjectIds.length - shownSlugs.length;
     tokens.push(
-      <Stack key="projects">
+      <Stack key="projects" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Projects')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           {shownSlugs.map(slug => (
-            <ExploreGroupBys key={slug}>{slug}</ExploreGroupBys>
+            <QueryParamChip key={slug} value={slug} />
           ))}
           {overflowCount > 0 ? (
-            <ExploreGroupBys>{t('+%s more', overflowCount)}</ExploreGroupBys>
+            <QueryParamChip value={t('+%s more', overflowCount)} />
           ) : null}
         </Stack>
       </Stack>
@@ -189,12 +190,10 @@ function NewQueryTokens({
     const rawSort = descending ? sort.slice(1) : sort;
     const formattedSort = isEquation(rawSort) ? stripEquationPrefix(rawSort) : rawSort;
     tokens.push(
-      <Stack key="sort">
+      <Stack key="sort" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Sort')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
-          <ExploreGroupBys>
-            {formattedSort + (descending ? ' Desc' : ' Asc')}
-          </ExploreGroupBys>
+          <QueryParamChip value={formattedSort + (descending ? ' Desc' : ' Asc')} />
         </Stack>
       </Stack>
     );
@@ -214,7 +213,7 @@ function NewQueryTokens({
           <Stack gap="xs" minWidth="0" maxWidth="100%">
             <ExploreParamTitle>{t('Dataset')}</ExploreParamTitle>
             <Container>
-              <ExploreGroupBys>{crossEvent.type}</ExploreGroupBys>
+              <QueryParamChip value={crossEvent.type} />
             </Container>
           </Stack>
           <Stack gap="xs" minWidth="0" maxWidth="100%">
@@ -269,19 +268,16 @@ function ExploreParamTitle({children}: {children: React.ReactNode}) {
   );
 }
 
-const ExploreVisualizes = styled('span')`
-  font-size: ${p => p.theme.form.sm.fontSize};
-  background: ${p => p.theme.tokens.background.primary};
-  padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.xs};
-  border: 1px solid ${p => p.theme.tokens.border.secondary};
-  border-radius: ${p => p.theme.radius.md};
-  min-height: 24px;
-  width: fit-content;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  white-space: normal;
-  display: inline-flex;
-  align-items: center;
-`;
-
-const ExploreGroupBys = ExploreVisualizes;
+function QueryParamChip({value}: {value: string}) {
+  return (
+    <Container as="span" display="block" width="fit-content" minWidth="0" maxWidth="100%">
+      <Chip.Root readonly size="sm">
+        <Chip.Value ellipsis variant="primary">
+          <InfoText mode="overflowOnly" title={value} variant="inherit">
+            {value}
+          </InfoText>
+        </Chip.Value>
+      </Chip.Root>
+    </Container>
+  );
+}

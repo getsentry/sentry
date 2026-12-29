@@ -1275,9 +1275,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 1},
     "app-boundaries/no-views": {"count": 1}
   },
-  "components/searchQueryBuilder/askSeerCombobox/queryTokens.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/searchQueryBuilder/askSeerCombobox/types.ts": {
     "app-boundaries/no-views": {"count": 2}
   },
