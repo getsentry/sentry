@@ -14,8 +14,8 @@ const manager = {
   computeRelativeLeftPositionFromOrigin: () => 0.5,
 } as unknown as VirtualizedViewManager;
 
-function renderPatterns(node: BaseNode) {
-  return render(
+function ExampleTraceBackgroundPatterns({node}: {node: BaseNode}) {
+  return (
     <TraceBackgroundPatterns
       node={node}
       node_space={[0, 10_000]}
@@ -39,7 +39,7 @@ describe('TraceBackgroundPatterns', () => {
       occurrences: new Set([childOccurrence]),
     } as unknown as BaseNode;
 
-    renderPatterns(node);
+    render(<ExampleTraceBackgroundPatterns node={node} />);
 
     expect(screen.queryByTestId('trace-issue-pattern')).not.toBeInTheDocument();
   });
@@ -55,7 +55,7 @@ describe('TraceBackgroundPatterns', () => {
       occurrences: new Set([directOccurrence]),
     } as unknown as BaseNode;
 
-    renderPatterns(node);
+    render(<ExampleTraceBackgroundPatterns node={node} />);
 
     expect(screen.getByTestId('trace-issue-pattern')).toBeInTheDocument();
   });
