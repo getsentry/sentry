@@ -1,5 +1,6 @@
 import logging
-from typing import Any, cast
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Any, NotRequired, TypedDict, cast
 
 from django.conf import settings
 from django.db import IntegrityError
@@ -17,6 +18,7 @@ from sentry import ratelimits as ratelimiter
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, all_silo_endpoint
 from sentry.api.bases.organization import OrganizationPermission
+from sentry.api.helpers.organization_sso import get_sso_login_urls
 from sentry.api.paginator import DateTimePaginator, OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.organization import (
@@ -25,6 +27,7 @@ from sentry.api.serializers.models.organization import (
     OrganizationSummarySerializerResponse,
 )
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.user_examples import UserExamples
 from sentry.apidocs.parameters import CursorQueryParam, OrganizationParams, VisibilityParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
@@ -127,6 +130,55 @@ class OrganizationPostSerializer(BaseOrganizationSerializer):
         return attrs
 
 
+class OrganizationListQuery(TypedDict):
+    expand: list[str]
+
+
+class OrganizationListQuerySerializer(serializers.Serializer[OrganizationListQuery]):
+    # Any string is accepted, because the endpoint has always ignored values it doesn't know.
+    expand = serializers.ListField(
+        child=serializers.CharField(allow_blank=True),
+        required=False,
+        default=list,
+        help_text=(
+            "Additional data to include in the response. `ssoLoginUrl` adds the URL where you complete "
+            "SSO for each organization, or null if you don't need to. Other values are ignored."
+        ),
+    )
+
+
+class OrganizationListItemResponse(OrganizationSummarySerializerResponse):
+    ssoLoginUrl: NotRequired[
+        Annotated[
+            str | None,
+            ApiDescription(
+                "The URL where you complete SSO for the organization, or null if you don't need to. "
+                "Only included with `expand=ssoLoginUrl`."
+            ),
+        ]
+    ]
+
+
+def _expand_sso_login_urls(
+    request: Request, organizations: Sequence[Mapping[str, object]]
+) -> Sequence[Mapping[str, object]]:
+    """
+    With `expand=ssoLoginUrl`, add where the user completes SSO for each organization, or None
+    when nothing is left to do. It doesn't change which organizations are listed.
+    """
+    query = OrganizationListQuerySerializer(data=request.GET)
+    query.is_valid(raise_exception=True)
+    if (
+        "ssoLoginUrl" not in query.validated_data["expand"]
+        or not has_user(request.user)
+        # A cell doesn't have the SSO identities.
+        or SiloMode.get_current_mode() == SiloMode.CELL
+    ):
+        return organizations
+    login_urls = get_sso_login_urls(request, [int(str(org["id"])) for org in organizations])
+    return [{**org, "ssoLoginUrl": login_urls[int(str(org["id"]))]} for org in organizations]
+
+
 @extend_schema(tags=["Users"])
 @all_silo_endpoint
 class OrganizationIndexEndpoint(Endpoint):
@@ -145,11 +197,12 @@ class OrganizationIndexEndpoint(Endpoint):
             OrganizationParams.QUERY,
             OrganizationParams.SORT_BY,
             VisibilityParams.PER_PAGE,
+            OrganizationListQuerySerializer,
         ],
         request=None,
         responses={
             200: inline_sentry_response_serializer(
-                "ListOrganizations", list[OrganizationSummarySerializerResponse]
+                "ListOrganizations", list[OrganizationListItemResponse]
             ),
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
@@ -157,7 +210,7 @@ class OrganizationIndexEndpoint(Endpoint):
         },
         examples=UserExamples.LIST_ORGANIZATIONS,
     )
-    def get(self, request: Request) -> Response[list[OrganizationSummarySerializerResponse]]:
+    def get(self, request: Request) -> Response[list[OrganizationListItemResponse]]:
         """
         Return a list of organizations available to the authenticated session in a region.
         This is particularly useful for requests with a user bound context. For API key-based requests this will only return the organization that belongs to the key.
@@ -278,7 +331,9 @@ class OrganizationIndexEndpoint(Endpoint):
             request=request,
             queryset=queryset,
             order_by=order_by,
-            on_results=lambda x: serialize(x, request.user, include_feature_flags=False),
+            on_results=lambda x: _expand_sso_login_urls(
+                request, serialize(x, request.user, include_feature_flags=False)
+            ),
             paginator_cls=paginator_cls,
         )
 
@@ -404,15 +459,19 @@ class OrganizationIndexEndpoint(Endpoint):
             order_by = "-date_created"
             paginator_cls = DateTimePaginator
 
+        def on_results(
+            mappings: Sequence[OrganizationMapping],
+        ) -> Sequence[Mapping[str, object]]:
+            organizations = serialize(
+                mappings, request.user, serializer=ControlSiloOrganizationMappingSerializer()
+            )
+            return _expand_sso_login_urls(request, organizations)
+
         return self.paginate(
             request=request,
             queryset=queryset,
             order_by=order_by,
-            on_results=lambda x: serialize(
-                x,
-                request.user,
-                serializer=ControlSiloOrganizationMappingSerializer(),
-            ),
+            on_results=on_results,
             paginator_cls=paginator_cls,
         )
 
