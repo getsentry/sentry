@@ -40,6 +40,7 @@ const PROVIDER_SHORT_LABELS: Record<string, string> = {
   linear: 'Linear',
   planetscale: 'PlanetScale',
   supabase: 'Supabase',
+  vercelseer: 'Vercel',
 };
 
 /**

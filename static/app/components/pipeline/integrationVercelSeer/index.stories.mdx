@@ -1,0 +1,55 @@
+---
+title: Vercel for Seer Installation
+description: Connect a Vercel team to Seer with read-only access.
+category: forms
+source: sentry/components/pipeline/integrationVercelSeer
+---
+
+import {vercelSeerIntegrationPipeline} from 'sentry/components/pipeline/integrationVercelSeer';
+import * as Storybook from 'sentry/stories';
+
+export const VercelSeerOAuthLoginStep = vercelSeerIntegrationPipeline.steps[0].component;
+
+The Vercel for Seer pipeline opens an authorization popup to connect one Vercel team. The user who authorizes it grants read-only access through their own Vercel account. The connection lets Seer read projects, deployments, build and runtime logs, metrics and feature flags, and is shared with the Sentry organization. It is separate from the Vercel integration, which has its own pipeline.
+
+## Authorization
+
+This demo disables authorization until the backend supplies an OAuth URL. It does not open a popup or make API requests.
+
+<Storybook.Demo>
+  <VercelSeerOAuthLoginStep
+    advance={() => {}}
+    advanceError={null}
+    isAdvancing={false}
+    isInitializing={false}
+    stepData={{}}
+    stepIndex={0}
+    totalSteps={1}
+  />
+</Storybook.Demo>
+
+```jsx
+<VercelSeerOAuthLoginStep
+  advance={() => {}}
+  advanceError={null}
+  isAdvancing={false}
+  isInitializing={false}
+  stepData={{}}
+  stepIndex={0}
+  totalSteps={1}
+/>
+```
+
+## Props
+
+The pipeline provides the standard `PipelineStepProps`. The authorization step uses these props:
+
+| Prop          | Type                                             | Description                                                   |
+| ------------- | ------------------------------------------------ | ------------------------------------------------------------- |
+| `stepData`    | `{oauthUrl?: string} \| null`                    | Authorization URL supplied by the backend.                    |
+| `advance`     | `(data?: {code: string; state: string}) => void` | Submits the authorization callback to the pipeline.           |
+| `isAdvancing` | `boolean`                                        | Disables authorization while the callback is being submitted. |
+
+## Accessibility
+
+The authorization button has an accessible label and is disabled until the authorization URL is ready. Cancellation and connection failures are announced with alerts. If the browser blocks the popup, the step explains how to retry.

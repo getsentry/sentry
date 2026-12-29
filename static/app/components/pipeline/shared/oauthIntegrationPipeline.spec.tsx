@@ -13,6 +13,7 @@ import {
 import {linearIntegrationPipeline} from 'sentry/components/pipeline/integrationLinear';
 import {planetScaleIntegrationPipeline} from 'sentry/components/pipeline/integrationPlanetScale';
 import {supabaseIntegrationPipeline} from 'sentry/components/pipeline/integrationSupabase';
+import {vercelSeerIntegrationPipeline} from 'sentry/components/pipeline/integrationVercelSeer';
 import {openPipelineModal} from 'sentry/components/pipeline/modal';
 import {
   createMakeStepProps,
@@ -29,6 +30,12 @@ async function noAcknowledgement() {}
 
 async function acknowledgeServiceAccount() {
   await userEvent.click(screen.getByRole('checkbox', serviceAccountCheckbox));
+}
+
+async function acknowledgeDedicatedUser() {
+  await userEvent.click(
+    screen.getByRole('checkbox', {name: /a Vercel user created for this connection/})
+  );
 }
 
 describe.each([
@@ -58,6 +65,15 @@ describe.each([
     canceledMessage:
       'PlanetScale authorization was canceled. Authorize your organization to try again.',
     acknowledge: acknowledgeServiceAccount,
+  },
+  {
+    pipeline: vercelSeerIntegrationPipeline,
+    name: 'Vercel',
+    oauthUrl: 'https://vercel.com/oauth/authorize?client_id=sentry-app-id',
+    description: /Select one team when Vercel asks/,
+    canceledMessage:
+      'Vercel authorization was canceled. Authorize your team to try again.',
+    acknowledge: acknowledgeDedicatedUser,
   },
 ])(
   '$name integration pipeline',

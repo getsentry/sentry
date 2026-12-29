@@ -284,6 +284,8 @@ export function getReconnectLabel(providerKey: string): string | null {
       return t('Reconnect Supabase');
     case 'planetscale':
       return t('Reconnect PlanetScale');
+    case 'vercelseer':
+      return t('Reconnect Vercel');
     default:
       return null;
   }
