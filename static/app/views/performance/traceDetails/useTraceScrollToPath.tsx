@@ -41,7 +41,7 @@ export function useTraceScrollToPath({
    * may belong to an entirely different trace) cannot steer them. Must be referentially stable.
    */
   scrollToNode?: UseTraceScrollToPath;
-}): React.MutableRefObject<UseTraceScrollToPath> {
+}): React.RefObject<UseTraceScrollToPath> {
   const scrollQueueRef = useRef<
     {eventId?: string; path?: TraceTree.NodePath[]} | null | undefined
   >(undefined);
