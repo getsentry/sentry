@@ -596,16 +596,13 @@ class UserDetailsEndpoint(UserEndpoint):
             if result["single_owner"]:
                 orgs_to_remove.add(result["organization_id"])
 
-        # Deleting an organization that still has another owner and requires SSO must
-        # pass SSO, the same as the organization delete endpoint, so closing an account
-        # cannot delete an SSO-protected organization from a session that has not
-        # completed its SSO. Organizations where this user is the sole owner are
-        # excluded: a sole owner may override SSO (see can_override_sso_as_owner) and
-        # must remain able to close their account.
-        single_owner_org_ids = {
-            result["organization_id"] for result in org_results if result["single_owner"]
-        }
-        self._enforce_sso_for_org_deletions(request, orgs_to_remove - single_owner_org_ids)
+        # Deleting an organization that requires SSO must pass SSO, the same as the
+        # organization delete endpoint, so closing an account cannot delete an
+        # SSO-protected organization from a session that has not completed its SSO. A
+        # sole owner who is not SSO-linked is already allowed through, because
+        # requires_sso is false for them (see can_override_sso_as_owner); a linked owner
+        # must complete SSO, exactly as the organization delete endpoint requires.
+        self._enforce_sso_for_org_deletions(request, orgs_to_remove)
 
         for org_id in orgs_to_remove:
             org_delete_response = organization_service.delete_organization(

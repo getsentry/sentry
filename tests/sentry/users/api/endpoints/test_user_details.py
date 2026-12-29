@@ -1323,6 +1323,15 @@ class UserDetailsDeleteTest(UserDetailsTest, HybridCloudTestMixin):
             auth_provider=auth_provider,
             ident="test-ident",
         )
+        # The owner has a valid SSO link, so closing the account requires a session that
+        # has completed the org's SSO, matching the organization delete endpoint.
+        with assume_test_silo_mode(SiloMode.CELL):
+            member = OrganizationMember.objects.get(
+                user_id=self.user.id, organization=self.organization
+            )
+            member.flags["sso:linked"] = True
+            member.save()
+        self.login_as(self.user, organization_id=self.organization.id)
 
         self.get_success_response(self.user.id, organizations=[], status_code=204)
 
@@ -1361,18 +1370,40 @@ class UserDetailsDeleteTest(UserDetailsTest, HybridCloudTestMixin):
         assert User.objects.get(id=self.user.id).is_active
 
     @override_options({"staff.ga-rollout": True})
-    def test_close_account_allows_sole_owner_of_sso_org(self) -> None:
+    def test_close_account_requires_sso_for_linked_sole_owner(self) -> None:
         from sentry.models.authidentity import AuthIdentity
         from sentry.models.authprovider import AuthProvider
 
-        # A sole owner of an SSO-required org must still be able to close their account,
-        # even without completing SSO this session and even when an unlinked auth
-        # identity still exists for them; otherwise they could never leave the org.
-        org = self.create_organization(name="sso-sole-owner", owner=self.user)
+        # A sole owner who has a valid SSO link must complete SSO before the org can be
+        # deleted, exactly as the organization delete endpoint requires. They are not
+        # locked out: completing SSO this session lets the deletion proceed.
+        org = self.create_organization(name="sso-linked-sole-owner", owner=self.user)
         auth_provider = AuthProvider.objects.create(organization_id=org.id, provider="dummy")
         AuthIdentity.objects.create(
             user=self.user, auth_provider=auth_provider, ident="sole-owner-ident"
         )
+        with assume_test_silo_mode(SiloMode.CELL):
+            member = OrganizationMember.objects.get(user_id=self.user.id, organization=org)
+            member.flags["sso:linked"] = True
+            member.save()
+
+        self.login_as(self.user)
+
+        self.get_error_response(self.user.id, organizations=[org.slug], status_code=401)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Organization.objects.get(id=org.id).status == OrganizationStatus.ACTIVE
+        assert User.objects.get(id=self.user.id).is_active
+
+    @override_options({"staff.ga-rollout": True})
+    def test_close_account_allows_unlinked_sole_owner_of_sso_org(self) -> None:
+        from sentry.models.authprovider import AuthProvider
+
+        # A sole owner who is not SSO-linked may override SSO
+        # (can_override_sso_as_owner), so they must still be able to close their account;
+        # otherwise they could never leave the org.
+        org = self.create_organization(name="sso-sole-owner", owner=self.user)
+        AuthProvider.objects.create(organization_id=org.id, provider="dummy")
 
         self.login_as(self.user)
 
