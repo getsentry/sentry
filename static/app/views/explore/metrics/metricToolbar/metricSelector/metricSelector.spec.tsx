@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import type * as reactPacer from '@tanstack/react-pacer';
 import {ThemeFixture} from 'sentry-fixture/theme';
 import {
@@ -225,6 +226,37 @@ describe('MetricSelector', () => {
         expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
       });
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({name: 'foo'}));
+    });
+
+    it('does not take focus back from a field focused right after closing', async () => {
+      render(
+        <Fragment>
+          <MetricSelector traceMetric={DEFAULT_TRACE_METRIC} onChange={jest.fn()} />
+          <input aria-label="Threshold" />
+        </Fragment>,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      const option = await screen.findByRole('option', {name: 'foo'});
+
+      let frames: FrameRequestCallback[] = [];
+      jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+        frames.push(callback);
+        return 0;
+      });
+      const runFrame = () => {
+        const callbacks = frames;
+        frames = [];
+        act(() => callbacks.forEach(callback => callback(0)));
+      };
+
+      await userEvent.click(option);
+      runFrame();
+      const threshold = screen.getByRole('textbox', {name: 'Threshold'});
+      await userEvent.click(threshold);
+      runFrame();
+      expect(threshold).toHaveFocus();
     });
 
     it('selects the field option without synthesizing a metric', async () => {

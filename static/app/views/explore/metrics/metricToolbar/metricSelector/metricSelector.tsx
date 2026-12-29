@@ -722,14 +722,14 @@ export function MetricSelector({
     comboBoxState.selectionManager.setFocused(false);
     comboBoxState.selectionManager.setFocusedKey(null);
     nextFrameCallback(() => {
+      // Focus in the same frame as this check. Deferring it again would take focus
+      // from a field the user moved to in between.
       if (
         document.activeElement === document.body ||
         triggerRef.current?.contains(document.activeElement) ||
         popoverRef.current?.contains(document.activeElement)
       ) {
-        nextFrameCallback(() => {
-          triggerRef.current?.focus();
-        });
+        triggerRef.current?.focus();
       }
     });
   }
