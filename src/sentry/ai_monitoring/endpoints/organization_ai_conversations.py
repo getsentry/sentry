@@ -19,16 +19,14 @@ from sentry.ai_monitoring.conversation_aggregates import (
 from sentry.ai_monitoring.conversation_query import (
     CONVERSATION_RESOLVER_CONFIG,
     compile_conversation_query,
+    get_tree_lookup_span_filter,
     is_conversation_id_lookup,
     split_classifier_filters,
 )
-from sentry.ai_monitoring.conversation_titles import (
-    CUSTOM_TITLE_COLUMN,
-    fetch_conversation_titles,
-    normalize_custom_title,
-)
+from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.serializers import OrganizationAIConversationsSerializer
 from sentry.ai_monitoring.utils import (
+    CONVERSATION_TREE_COLUMN,
     MAX_RETENTION_DAYS,
     ConversationClassifier,
     ConversationProject,
@@ -38,6 +36,7 @@ from sentry.ai_monitoring.utils import (
     get_conversation_url,
     get_time_range_error,
     has_time_range_params,
+    record_returned_conversation_trees,
     serialize_conversation_project,
 )
 from sentry.api.api_owners import ApiOwner
@@ -92,6 +91,13 @@ class AIConversationData(AIConversationAggregates):
         int | None, ApiDescription("ID of the project the conversation belongs to")
     ]
     flow: Annotated[list[str], ApiDescription("Names of the agents in the conversation")]
+    conversationTree: Annotated[
+        str | None,
+        ApiDescription(
+            "The conversation's `gen_ai.conversation.tree`: conversation IDs from the root "
+            "conversation to this one, joined by `~`. Null when its spans don't set it"
+        ),
+    ]
     traceCount: Annotated[int, ApiDescription("Number of traces in the conversation")]
     traceIds: Annotated[list[str], ApiDescription("IDs of the traces in the conversation")]
     firstInput: Annotated[str | None, ApiDescription("First input message of the conversation")]
@@ -237,6 +243,19 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         Returned totals include all AI spans in selected project, environment, and time
         filters, not only matching spans.
 
+        **Sub-conversations**
+
+        `gen_ai.conversation.tree` holds the conversation IDs from the root conversation to
+        the current one, joined by `~`, with `%` and `~` inside an ID written as `%25` and
+        `%7E`. Each row returns it as `conversationTree`. To find the sub-conversations of a
+        conversation whose tree is `root~parent`:
+
+        - All descendants: `gen_ai.conversation.tree:"root~parent~*"`.
+        - Direct children only:
+          `gen_ai.conversation.tree:"root~parent~*" !gen_ai.conversation.tree:"root~parent~*~*"`.
+
+        In the quoted value, write `\\`, `*`, and `"` from the tree as `\\\\`, `\\*`, and `\\"`.
+
         Negation means no span matches, including when an attribute is absent. Payloads
         are searchable only when recorded and not scrubbed. Payload failure text does
         not mark a span as failed; set `span.status:error` for reliable failure search.
@@ -263,6 +282,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         validated_data = serializer.validated_data
         user_query = validated_data.get("query", "")
         direct_id_lookup = is_conversation_id_lookup(user_query)
+        tree_filter = get_tree_lookup_span_filter(user_query, validated_data["sort"][0])
 
         has_classifiers = features.has(
             "organizations:classifiers-ui", organization, actor=request.user
@@ -275,6 +295,12 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 user_query, classifier_filters = split_classifier_filters(user_query, resolver)
                 additional_queries = AdditionalQueries(enrichment=classifier_filters)
             query_string = compile_conversation_query(user_query, resolver)
+            referrer = Referrer.API_AI_CONVERSATIONS
+            if tree_filter:
+                # Sub-conversation lookups filter spans before grouping, and get their own
+                # referrer to tell their latency apart from other searches.
+                query_string = f"{tree_filter} {query_string}"
+                referrer = Referrer.API_AI_CONVERSATIONS_TREE
 
             def data_fn(offset: int, limit: int) -> list[AIConversationResponse]:
                 return self._get_conversations(
@@ -285,6 +311,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                     sampling_mode=validated_data["samplingMode"],
                     sorts=validated_data["sort"],
                     additional_queries=additional_queries,
+                    referrer=referrer,
                 )
 
             def on_results(
@@ -314,6 +341,13 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         if direct_id_lookup and len(response.data) == 1:
             response["X-Sentry-Direct-Hit"] = "1"
 
+        record_returned_conversation_trees(
+            request,
+            organization,
+            "list",
+            [row["projectId"] for row in response.data if row["conversationTree"]],
+            tree_lookup=tree_filter is not None,
+        )
         return response
 
     @traces.trace
@@ -326,9 +360,17 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         sorts: Sequence[str],
         sampling_mode: SAMPLING_MODES = "NORMAL",
         additional_queries: AdditionalQueries | None = None,
+        referrer: Referrer = Referrer.API_AI_CONVERSATIONS,
     ) -> list[AIConversationResponse]:
         conversation_ids_results = self._fetch_conversation_ids(
-            snuba_params, query_string, offset, limit, sampling_mode, sorts, additional_queries
+            snuba_params,
+            query_string,
+            offset,
+            limit,
+            sampling_mode,
+            sorts,
+            additional_queries,
+            referrer,
         )
         conversation_ids = _extract_conversation_ids(conversation_ids_results)
 
@@ -372,6 +414,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         sampling_mode: SAMPLING_MODES,
         sorts: Sequence[str],
         additional_queries: AdditionalQueries | None,
+        referrer: Referrer,
     ) -> EAPResponse:
         # Keep groups with missing sort attributes: EAP filters for the presence
         # of at least one selected aggregate attribute. Timestamp is always present.
@@ -396,7 +439,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
             orderby=orderby,
             offset=offset,
             limit=limit,
-            referrer=Referrer.API_AI_CONVERSATIONS.value,
+            referrer=referrer.value,
             config=CONVERSATION_RESOLVER_CONFIG,
             sampling_mode=sampling_mode,
             additional_queries=additional_queries,
@@ -423,7 +466,6 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
             selected_columns=[
                 "gen_ai.conversation.id",
                 *CONVERSATION_AGGREGATE_COLUMNS,
-                CUSTOM_TITLE_COLUMN,
                 f"{time_span_expression} as time_span",
                 f"collect_unique_if(`{operation_filter}`, trace) as trace_ids",
                 f"collect_unique_if(`{operation_filter}`, project.id) as project_ids",
@@ -442,6 +484,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 f"max_if(`{ai_client_filter} has:gen_ai.response.text`, timestamp) as response_text_timestamp",
                 f"first_if(`{agent_filter} has:gen_ai.input.messages`, gen_ai.input.messages, timestamp) as agent_input_messages",
                 f"last_if(`{agent_filter} has:gen_ai.output.messages`, gen_ai.output.messages, timestamp) as agent_output_messages",
+                CONVERSATION_TREE_COLUMN,
             ],
             orderby=None,
             offset=0,
@@ -476,9 +519,10 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 "conversationId": conversation_id,
                 # elapsed_if returns seconds; API timespans use milliseconds.
                 "timeSpan": float(row.get("time_span") or 0) * 1000,
-                "title": normalize_custom_title(row.get("custom_title")),
+                "title": None,
                 "projectId": min(project_ids, default=None),
                 "flow": row.get("flow") or [],
+                "conversationTree": row.get("conversation_tree") or None,
                 "traceCount": len(trace_ids),
                 "traceIds": trace_ids,
                 "firstInput": get_aggregated_first_input(row),
@@ -491,8 +535,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 ),
                 **parse_conversation_aggregates(row),
             }
-            if conversations_map[conversation_id]["title"] is None:
-                title_pairs.extend((conversation_id, project_id) for project_id in project_ids)
+            title_pairs.extend((conversation_id, project_id) for project_id in project_ids)
 
         for conversation_id, title in fetch_conversation_titles(title_pairs).items():
             conversations_map[conversation_id]["title"] = title

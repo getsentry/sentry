@@ -1,12 +1,16 @@
 import contextlib
+import logging
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from django.db.models import Q
+import sentry_sdk
+from django.conf import settings
+from django.db.models import F, Q, QuerySet
 from taskbroker_client.retry import Retry
 
 from sentry.ai_monitoring.conversation_titles import (
+    CUSTOM_TITLE_SOURCE_TIMESTAMP,
     clamp_conversation_id_for_storage,
     clamp_user_message,
     conversation_id_from_span,
@@ -15,13 +19,24 @@ from sentry.ai_monitoring.conversation_titles import (
     first_user_message_from_span,
     generate_conversation_title,
 )
+from sentry.ai_monitoring.grouptype import DeprecatedAIModelGroupType
+from sentry.ai_monitoring.model_deprecation_detection import (
+    MAX_MODEL_CALL_ROWS,
+    find_ai_model_calls,
+    find_deprecated_model_usages,
+    send_deprecated_model_occurrence,
+)
+from sentry.ai_monitoring.model_deprecations import get_deprecations, refresh_deprecations
 from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.constants import ObjectStatus
+from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import ai_agent_monitoring_tasks
 from sentry.utils import metrics
+from sentry.utils.cursored_scheduler import CursoredScheduler
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -31,6 +46,8 @@ from sentry.viewer_context import (
 )
 
 CONVERSATION_TITLE_ROLLOUT_RATE_OPTION = "ai-monitoring.conversation-title-generation.rollout-rate"
+
+logger = logging.getLogger(__name__)
 
 
 def _is_earliest(source_ts: datetime) -> Q:
@@ -105,31 +122,62 @@ def generate_ai_conversation_title(
         metrics.incr("ai_monitoring.conversation_title.skip", tags={"reason": "lost_create_race"})
 
 
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.store_custom_ai_conversation_title",
+    namespace=ai_agent_monitoring_tasks,
+    silo_mode=SiloMode.CELL,
+    retry=Retry(times=3, delay=5, on=(Exception,)),
+)
+def store_custom_ai_conversation_title(project_id: int, conversation_id: str, title: str) -> None:
+    """Persist a title set by the application, replacing any title the conversation has."""
+    try:
+        Project.objects.get_from_cache(id=project_id)
+    except Project.DoesNotExist:
+        metrics.incr("ai_monitoring.conversation_title.skip", tags={"reason": "project_not_found"})
+        return
+
+    AIConversationMetadata.objects.update_or_create(
+        project_id=project_id,
+        conversation_id_hash=conversation_id_hash(conversation_id),
+        defaults={
+            "conversation_id": clamp_conversation_id_for_storage(conversation_id),
+            "title": title,
+            "title_source_timestamp": CUSTOM_TITLE_SOURCE_TIMESTAMP,
+        },
+    )
+    metrics.incr("ai_monitoring.conversation_title.written", tags={"result": "custom"})
+
+
 def spawn_conversation_title_generation(
     spans: Sequence[Mapping[str, Any]], project: Project
 ) -> None:
-    """Spawn one title-generation task per conversation (earliest user message wins).
+    """Spawn one title task per conversation.
 
-    Conversations with a title set by the application are skipped, as it overrides ours.
+    Stores the title the application set (latest span wins), or else generates one
+    (earliest user message wins).
     """
-    organization = project.organization
-    if organization.get_option("sentry:hide_ai_features"):
-        return
+    # Storing a custom title involves no AI, so it also happens when AI features are hidden.
+    can_generate = not project.organization.get_option("sentry:hide_ai_features")
 
+    custom_by_conversation: dict[str, tuple[float, str]] = {}
     earliest_by_conversation: dict[str, tuple[float, str]] = {}
-    custom_titled: set[str] = set()
 
     for span in spans:
         conversation_id = conversation_id_from_span(span)
-        if conversation_id is None or conversation_id in custom_titled:
-            continue
-
-        if custom_title_from_span(span) is not None:
-            custom_titled.add(conversation_id)
-            earliest_by_conversation.pop(conversation_id, None)
+        if conversation_id is None:
             continue
 
         source_timestamp = span["start_timestamp"]
+
+        custom_title = custom_title_from_span(span)
+        if custom_title is not None:
+            custom = custom_by_conversation.get(conversation_id)
+            if custom is None or source_timestamp >= custom[0]:
+                custom_by_conversation[conversation_id] = (source_timestamp, custom_title)
+            earliest_by_conversation.pop(conversation_id, None)
+
+        if not can_generate or conversation_id in custom_by_conversation:
+            continue
 
         # Later/equal spans cannot win; skip costly message extraction.
         current = earliest_by_conversation.get(conversation_id)
@@ -153,6 +201,11 @@ def spawn_conversation_title_generation(
         )
 
     with scope:
+        for conversation_id, (_, title) in custom_by_conversation.items():
+            store_custom_ai_conversation_title.delay(
+                project_id=project.id, conversation_id=conversation_id, title=title
+            )
+
         for conversation_id, (source_timestamp, message) in earliest_by_conversation.items():
             generate_ai_conversation_title.delay(
                 project_id=project.id,
@@ -161,3 +214,94 @@ def spawn_conversation_title_generation(
                 source_timestamp=source_timestamp,
             )
             metrics.incr("ai_monitoring.conversation_title.enqueued")
+
+
+def _agent_projects() -> QuerySet[Project]:
+    return Project.objects.filter(
+        status=ObjectStatus.ACTIVE,
+        flags=F("flags").bitor(Project.flags.has_insights_agent_monitoring),
+    )
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
+    namespace=ai_agent_monitoring_tasks,
+    processing_deadline_duration=60,
+    retry=Retry(times=4, delay=10 * 60, on=(Exception,)),
+    silo_mode=SiloMode.CELL,
+)
+def fetch_deprecated_ai_models() -> None:
+    if settings.SENTRY_AIR_GAP:
+        return
+
+    count = refresh_deprecations(datetime.now(UTC).date())
+    if not count:
+        # Retrying soon rarely helps, and the cached list lasts until tomorrow's fetch.
+        sentry_sdk.capture_message("LiteLLM's deprecated models list is empty", level="warning")
+        return
+    logger.info("ai_model_deprecations.fetch", extra={"result": "success", "count": count})
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.schedule_deprecated_ai_model_detection",
+    namespace=ai_agent_monitoring_tasks,
+    expires=60,
+    processing_deadline_duration=60,
+    silo_mode=SiloMode.CELL,
+)
+def schedule_deprecated_ai_model_detection() -> None:
+    if not get_deprecations(datetime.now(UTC).date()):
+        return
+
+    CursoredScheduler(
+        name="deprecated_ai_model_detection",
+        schedule_key="deprecated-ai-model-detection-schedule",
+        queryset=Organization.objects.filter(
+            status=OrganizationStatus.ACTIVE,
+            id__in=_agent_projects().values("organization_id"),
+        ),
+        task=detect_deprecated_ai_models_for_organization,
+        cycle_duration=timedelta(days=1),
+    ).tick()
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.detect_deprecated_ai_models_for_organization",
+    namespace=ai_agent_monitoring_tasks,
+    processing_deadline_duration=120,
+    silo_mode=SiloMode.CELL,
+)
+def detect_deprecated_ai_models_for_organization(organization_id: int) -> None:
+    try:
+        organization = Organization.objects.get_from_cache(id=organization_id)
+    except Organization.DoesNotExist:
+        return
+    if organization.status != OrganizationStatus.ACTIVE:
+        return
+    if not DeprecatedAIModelGroupType.allow_ingest(organization):
+        return
+
+    now = datetime.now(UTC)
+    deprecations = get_deprecations(now.date())
+    if not deprecations:
+        return
+
+    projects = list(_agent_projects().filter(organization_id=organization.id))
+    if not projects:
+        return
+
+    rows = find_ai_model_calls(projects, now)
+    usages = find_deprecated_model_usages(rows, projects, deprecations)
+    for usage in usages:
+        send_deprecated_model_occurrence(usage, now)
+    if usages:
+        logger.info(
+            "ai_model_deprecations.detection",
+            extra={"organization_id": organization.id, "occurrences": len(usages)},
+        )
+
+    if len(rows) >= MAX_MODEL_CALL_ROWS:
+        logger.warning(
+            "ai_model_deprecations.detection.too_many_models",
+            extra={"organization_id": organization.id},
+        )

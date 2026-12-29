@@ -9,11 +9,20 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {registerOverride} from 'sentry/overrideRegistry';
+import {trackAnalytics} from 'sentry/utils/analytics';
 
 import {
   MessagingIntegrationAnalyticsView,
   SetupMessagingIntegrationButton,
 } from './setupMessagingIntegrationButton';
+
+jest.mock('sentry/utils/analytics');
+
+function setupCtaViews() {
+  return jest
+    .mocked(trackAnalytics)
+    .mock.calls.filter(([eventKey]) => eventKey === 'integrations.setup_cta_viewed');
+}
 
 describe('SetupAlertIntegrationButton', () => {
   const organization = OrganizationFixture();
@@ -56,6 +65,29 @@ describe('SetupAlertIntegrationButton', () => {
       expect(mock).toHaveBeenCalled();
     });
     await screen.findByRole('button', {name: /connect to messaging/i});
+    expect(setupCtaViews()).toEqual([
+      [
+        'integrations.setup_cta_viewed',
+        {
+          organization,
+          integration: 'messaging',
+          view: MessagingIntegrationAnalyticsView.ALERT_RULE_CREATION,
+          variant: undefined,
+        },
+      ],
+    ]);
+  });
+
+  it('does not count a view from a user who cannot install integrations', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      body: [],
+      match: [MockApiClient.matchQuery({integrationType: 'messaging'})],
+    });
+    render(getComponent(), {organization: OrganizationFixture({access: []})});
+
+    await screen.findByRole('button', {name: /connect to messaging/i});
+    expect(setupCtaViews()).toEqual([]);
   });
 
   it('does not render button if alert integration installed', () => {
@@ -71,6 +103,7 @@ describe('SetupAlertIntegrationButton', () => {
       expect(mock).toHaveBeenCalled();
     });
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(setupCtaViews()).toEqual([]);
   });
 
   it('opens modal when clicked', async () => {

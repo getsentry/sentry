@@ -288,6 +288,7 @@ function SlackRecipientInput({
           aria-invalid={!!errorId}
           aria-describedby={errorId}
           autoComplete="off"
+          data-1p-ignore
           spellCheck={false}
           size="sm"
           placeholder={
@@ -297,6 +298,11 @@ function SlackRecipientInput({
           }
           value={showIdInput ? channelId : channelName}
           onChange={event => updateRecipient(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+            }
+          }}
         />
         {removeButton && (
           <InputGroup.TrailingItems>{removeButton}</InputGroup.TrailingItems>

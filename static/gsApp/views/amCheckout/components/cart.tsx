@@ -38,9 +38,11 @@ import {
   isDeveloperPlan,
 } from 'getsentry/utils/billing';
 import {getPlanCategoryName, getSingularCategoryName} from 'getsentry/utils/dataCategory';
-import type {State as CheckoutState} from 'getsentry/views/amCheckout/';
 import {CartDiff} from 'getsentry/views/amCheckout/components/cartDiff';
-import type {CheckoutFormData} from 'getsentry/views/amCheckout/types';
+import type {
+  CheckoutFormData,
+  CheckoutSubmitResult,
+} from 'getsentry/views/amCheckout/types';
 import * as utils from 'getsentry/views/amCheckout/utils';
 
 const PRICE_PLACEHOLDER_WIDTH = '70px';
@@ -57,15 +59,7 @@ interface CartProps {
   activePlan: Plan;
   formData: CheckoutFormData;
   formDataForPreview: CheckoutFormData;
-  onSuccess: ({
-    invoice,
-    nextQueryParams,
-    isSubmitted,
-    previewData,
-  }: Pick<
-    CheckoutState,
-    'invoice' | 'nextQueryParams' | 'isSubmitted' | 'previewData'
-  >) => void;
+  onSuccess: (result: CheckoutSubmitResult) => void;
   organization: Organization;
   subscription: Subscription;
   referrer?: string;

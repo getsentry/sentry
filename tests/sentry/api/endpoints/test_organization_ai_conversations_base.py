@@ -25,7 +25,6 @@ class BaseAIConversationsTestCase(BaseSpansTestCase, SpanTestCase, APITestCase):
         self,
         conversation_id: str,
         timestamp: datetime,
-        conversation_title: str | None = None,
         op: str = "gen_ai.chat",
         description: str | None = None,
         status: str = "ok",
@@ -68,6 +67,7 @@ class BaseAIConversationsTestCase(BaseSpansTestCase, SpanTestCase, APITestCase):
         output_messages: object | None = None,
         system_instructions: object | None = None,
         tool_definitions: object | None = None,
+        conversation_tree: str | None = None,
         project: Project | None = None,
         store: bool = True,
     ) -> dict[str, Any]:
@@ -76,7 +76,6 @@ class BaseAIConversationsTestCase(BaseSpansTestCase, SpanTestCase, APITestCase):
         Args:
             conversation_id: The gen_ai.conversation.id(old), and ai_conversation_id(new), attribute
             timestamp: The span start timestamp
-            conversation_title: The gen_ai.conversation.title attribute
             op: The span operation (default: "gen_ai.chat")
             description: Span description
             status: Span status (default: "ok")
@@ -113,6 +112,7 @@ class BaseAIConversationsTestCase(BaseSpansTestCase, SpanTestCase, APITestCase):
             output_messages: The gen_ai.output.messages (new format, will be JSON serialized)
             system_instructions: The gen_ai.system_instructions attribute
             tool_definitions: The gen_ai.tool.definitions (new format, will be JSON serialized)
+            conversation_tree: The gen_ai.conversation.tree attribute
             project: The project to store the span under (default: self.project)
 
         Returns:
@@ -122,8 +122,6 @@ class BaseAIConversationsTestCase(BaseSpansTestCase, SpanTestCase, APITestCase):
             # deprecated in favour of `ai_conversation_id` down below.
             "gen_ai.conversation.id": conversation_id,
         }
-        if conversation_title is not None:
-            span_data["gen_ai.conversation.title"] = conversation_title
         if operation_name is not None:
             span_data["gen_ai.operation.name"] = operation_name
         if operation_type:
@@ -192,6 +190,8 @@ class BaseAIConversationsTestCase(BaseSpansTestCase, SpanTestCase, APITestCase):
             span_data["gen_ai.system_instructions"] = system_instructions
         if tool_definitions is not None:
             span_data["gen_ai.tool.definitions"] = json.dumps(tool_definitions)
+        if conversation_tree is not None:
+            span_data["gen_ai.conversation.tree"] = conversation_tree
         # Store user data with sentry. prefix for EAP indexing
         if user_id is not None:
             span_data["sentry.user.id"] = user_id

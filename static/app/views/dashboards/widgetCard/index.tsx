@@ -447,10 +447,7 @@ function WidgetCard(props: Props) {
               showConfidence={chartLayers.showConfidence}
               droppedData={chartLayers.droppedData.band}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
-              annotationCounts={chartLayers.annotationCounts}
-              pinnedAnnotations={chartLayers.pinnedAnnotations}
-              isAnnotationsLoading={chartLayers.isAnnotationsLoading}
-              onAnnotationClick={chartLayers.onAnnotationClick}
+              annotations={chartLayers.annotations}
             />
           </WidgetFrame>
         </VisuallyCompleteWithData>
@@ -506,7 +503,7 @@ function WidgetCard(props: Props) {
 // oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default registerLLMContext('widget', WidgetCard);
 
-function useTimeRangeWarning({widget}: {widget: TWidget}) {
+export function useTimeRangeWarning({widget}: {widget: TWidget}) {
   const {
     selection: {datetime},
   } = usePageFilters();

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from sentry import roles
+from sentry.api.serializers.models.group import GroupStatusStr, get_group_status_label
 from sentry.constants import ObjectStatus
 from sentry.inbox.event_data import (
     InboxEventData,
@@ -17,7 +18,7 @@ from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_typ
 from sentry.inbox.response_types import InboxIssueSubjectResponse
 from sentry.inbox.types import InboxEventType, InboxItemType, InboxNotifier, InboxSubject
 from sentry.models.activity import Activity, ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, kw_only=True)
 class IssueSubject(InboxSubject):
     short_id: str
+    status: GroupStatusStr
     project_id: int
     project_slug: str
 
@@ -47,6 +49,7 @@ class IssueSubject(InboxSubject):
             "title": self.title,
             "metadata": {
                 "shortId": self.short_id,
+                "status": self.status,
                 "project": {"id": str(self.project_id), "slug": self.project_slug},
             },
         }
@@ -64,6 +67,16 @@ class IssueItemType(InboxItemType[Group]):
     def get_project(self, subject: Group) -> Project:
         return subject.project
 
+    def load_subject(self, *, organization: Organization, subject_id: str) -> Group | None:
+        if not subject_id.isdecimal():
+            return None
+        # A group being deleted is as good as gone: its link would lead nowhere.
+        return (
+            Group.objects.select_related("project")
+            .exclude(status__in=(GroupStatus.PENDING_DELETION, GroupStatus.DELETION_IN_PROGRESS))
+            .get_or_none(id=int(subject_id), project__organization_id=organization.id)
+        )
+
     def get_subjects(
         self, *, organization: Organization, subject_ids: Sequence[str]
     ) -> dict[str, IssueSubject]:
@@ -76,6 +89,7 @@ class IssueItemType(InboxItemType[Group]):
                 id=group.id,
                 title=group.title,
                 short_id=group.qualified_short_id or "",
+                status=get_group_status_label(group.status),
                 project_id=group.project_id,
                 project_slug=group.project.slug,
             )
@@ -218,8 +232,10 @@ class IssueActivityNotifier[DataT: InboxEventData](InboxNotifier[Group, DataT]):
         data: DataT,
         url: str,
         target: NotificationTarget,
-    ) -> NotificationData:
-        activity = Activity.objects.get(id=self.get_activity_id(data), group=subject)
+    ) -> NotificationData | None:
+        activity = Activity.objects.get_or_none(id=self.get_activity_id(data), group=subject)
+        if activity is None:
+            return None
         return build_activity_notification_data(activity, target=target, inbox_url=url)
 
 

@@ -18,7 +18,12 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
 from sentry.api.serializers import serialize
-from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN, RESPONSE_NO_CONTENT
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NO_CONTENT,
+    RESPONSE_UNAUTHORIZED,
+)
 from sentry.apidocs.examples.sentry_app_examples import SentryAppExamples
 from sentry.apidocs.parameters import SentryAppParams
 from sentry.apidocs.response_types import (
@@ -89,6 +94,7 @@ class SentryAppDetailsEndpoint(SentryAppBaseEndpoint):
             200: inline_sentry_response_serializer(
                 "SentryAppDetailsResponse", SentryAppSerializerResponse
             ),
+            401: RESPONSE_UNAUTHORIZED,
         },
         examples=SentryAppExamples.RETRIEVE_SENTRY_APP,
     )
@@ -101,7 +107,7 @@ class SentryAppDetailsEndpoint(SentryAppBaseEndpoint):
                 sentry_app,
                 request.user,
                 access=request.access,
-                serializer=ResponseSentryAppSerializer(),
+                serializer=ResponseSentryAppSerializer(request=request),
             )
         )
 

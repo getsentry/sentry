@@ -1,9 +1,11 @@
 import hashlib
 import logging
 from collections.abc import Collection, Mapping
+from datetime import UTC, datetime
 from typing import Any
 
 from django.db.models import F
+from redis.exceptions import RedisError
 from sentry_conventions.attributes import ATTRIBUTE
 from sentry_sdk import traces
 
@@ -17,6 +19,7 @@ from sentry.models.organization import Organization
 from sentry.seer.oneshot import run_oneshot
 from sentry.spans.consumers.process_segments.types import attribute_value
 from sentry.utils import metrics
+from sentry.utils.redis import redis_clusters
 from sentry.utils.strings import truncatechars
 
 logger = logging.getLogger(__name__)
@@ -25,15 +28,14 @@ MAX_USER_MESSAGE_CHARS = 8 * 1024
 TITLE_MAX_LENGTH = 256
 TITLE_MAX_WORDS = 12
 UNTITLED = "Untitled conversation"
+TITLE_CACHE_TTL_SECONDS = 24 * 60 * 60
 # Matches AIConversationMetadata.conversation_id max_length.
 CONVERSATION_ID_MAX_LENGTH = 2048
 # TODO: Use `ATTRIBUTE.GEN_AI_CONVERSATION_TITLE` once sentry-conventions releases it.
 CONVERSATION_TITLE_ATTRIBUTE = "gen_ai.conversation.title"
-# The title set by the application. The latest one wins, so that conversations can be renamed.
-CUSTOM_TITLE_COLUMN = (
-    f"last_if(`has:{CONVERSATION_TITLE_ATTRIBUTE}`, {CONVERSATION_TITLE_ATTRIBUTE}, timestamp)"
-    " as custom_title"
-)
+# Stored as the `title_source_timestamp` of titles set by the application. The earliest source
+# wins, so no span can replace them with a generated title.
+CUSTOM_TITLE_SOURCE_TIMESTAMP = datetime.fromtimestamp(0, tz=UTC)
 
 
 def conversation_id_hash(conversation_id: str) -> str:
@@ -121,18 +123,16 @@ def first_user_message_from_span(span: Mapping[str, Any]) -> str | None:
     return _extract_first_user_message(attribute_value(span, ATTRIBUTE.GEN_AI_INPUT_MESSAGES))
 
 
-def normalize_custom_title(raw: Any) -> str | None:
-    """Clean up a title set by the application. None when it's unusable, e.g. scrubbed."""
+def custom_title_from_span(span: Mapping[str, Any]) -> str | None:
+    """The conversation title the application set on this span, if it's usable."""
+    raw = attribute_value(span, CONVERSATION_TITLE_ATTRIBUTE)
     if not isinstance(raw, str):
         return None
-    title = " ".join(raw.split())
+    # Postgres can't store NUL characters.
+    title = " ".join(raw.replace("\x00", "").split())
     if not title or title == FILTERED:
         return None
     return truncatechars(title, TITLE_MAX_LENGTH)
-
-
-def custom_title_from_span(span: Mapping[str, Any]) -> str | None:
-    return normalize_custom_title(attribute_value(span, CONVERSATION_TITLE_ATTRIBUTE))
 
 
 def clamp_user_message(message: str) -> str:
@@ -174,8 +174,46 @@ def generate_title_with_seer(first_user_message: str, organization: Organization
     return _finalize_title(title)
 
 
+def _title_cache_key(first_user_message: str, organization: Organization) -> str:
+    digest = hashlib.sha256(clamp_user_message(first_user_message).encode()).hexdigest()
+    return f"ai-monitoring:conversation-title:title:{organization.id}:{digest}"
+
+
+def _get_cached_title(cache_key: str) -> str | None:
+    try:
+        title = redis_clusters.get("default").get(cache_key)
+    except RedisError:
+        logger.warning("ai_monitoring.conversation_title.cache_read_failed", exc_info=True)
+        metrics.incr("ai_monitoring.conversation_title.cache", tags={"result": "error"})
+        return None
+    metrics.incr(
+        "ai_monitoring.conversation_title.cache", tags={"result": "hit" if title else "miss"}
+    )
+    return title
+
+
+def _cache_title(cache_key: str, title: str) -> None:
+    try:
+        redis_clusters.get("default").set(cache_key, title, ex=TITLE_CACHE_TTL_SECONDS)
+    except RedisError:
+        # A failure here must not fail the calling task, because a retry would call Seer again.
+        logger.warning("ai_monitoring.conversation_title.cache_write_failed", exc_info=True)
+
+
 def generate_conversation_title(first_user_message: str, organization: Organization) -> str:
-    """Generate a title via Seer, falling back to truncated message text."""
-    return generate_title_with_seer(
-        first_user_message, organization
-    ) or fallback_title_from_message(first_user_message)
+    """Generate a title via Seer, falling back to truncated message text.
+
+    Scripted agents often open every conversation with the same message, so we reuse an
+    organization's recent title for it.
+    """
+    cache_key = _title_cache_key(first_user_message, organization)
+    if cached_title := _get_cached_title(cache_key):
+        return cached_title
+
+    title = generate_title_with_seer(first_user_message, organization)
+    if title is None:
+        # We don't cache the fallback, so the next conversation tries Seer again.
+        return fallback_title_from_message(first_user_message)
+
+    _cache_title(cache_key, title)
+    return title

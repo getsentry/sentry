@@ -11,6 +11,7 @@ export function SeerWorkflowConfigFixture(
     nextFireAt: '2026-04-20T22:00:00Z',
     version: 1,
     projects: [],
+    projectIds: [],
     monitorIds: [],
     environments: [],
     filters: {},

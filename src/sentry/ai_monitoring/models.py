@@ -21,6 +21,7 @@ class AIConversationMetadata(DefaultFieldsModel):
 
     title = models.CharField(max_length=4096, null=True)
     # Span start_timestamp of the first-user-message we titled from.
+    # The Unix epoch if the application set the title, see CUSTOM_TITLE_SOURCE_TIMESTAMP.
     title_source_timestamp = models.DateTimeField(null=True)
 
     class Meta:

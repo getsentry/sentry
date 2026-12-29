@@ -86,7 +86,7 @@ function TraceWaterfallEmbed({
     queryParams,
     traceSlug: traceId,
   });
-  const tree = useTraceTree({trace, replay: null, webVitalMetrics});
+  const tree = useTraceTree({trace, traceSlug: traceId, replay: null, webVitalMetrics});
   const rootEventResults = useTraceRootEvent({
     tree,
     logs: undefined,

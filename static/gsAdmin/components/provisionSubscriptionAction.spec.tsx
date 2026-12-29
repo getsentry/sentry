@@ -581,6 +581,122 @@ describe('provisionSubscriptionAction', () => {
     expect(screen.getByDisplayValue('0.84')).toBeInTheDocument();
   });
 
+  describe('line items without a data category', () => {
+    const seerCreditsUid = '8ee96181-c10a-4fe1-8e00-08af59522463' as DataCategory;
+    const seerCreditsPlanId = '00000000-0000-4000-8000-000000000002-1';
+    const plainPlanId = '00000000-0000-4000-8000-000000000003-1';
+    const enterprisePlan = {
+      ...mockBillingConfig.planList.find(plan => plan.id === 'am3_business_ent')!,
+      categories: [DataCategory.ERRORS, DataCategory.SPANS],
+    };
+    const billingConfig = {
+      ...mockBillingConfig,
+      planList: [
+        {
+          ...enterprisePlan,
+          id: seerCreditsPlanId,
+          name: 'Seer Credits Plan',
+          categoryDisplayNames: {
+            errors: {singular: 'error', plural: 'errors'},
+            spans: {singular: 'span', plural: 'spans'},
+            [seerCreditsUid]: {singular: 'seer credit', plural: 'seer credits'},
+          },
+        },
+        {...enterprisePlan, id: plainPlanId, name: 'Plain Plan'},
+      ],
+    };
+    const subscription = InvoicedSubscriptionFixture({
+      organization: mockOrg,
+      plan: 'am3_business_ent_auf',
+      onDemandInvoicedManual: false,
+      customPrice: 26_000_00,
+      customPricePcss: 0,
+      categories: {
+        errors: MetricHistoryFixture({reserved: 100_000, customPrice: 20_000_00}),
+        spans: MetricHistoryFixture({
+          category: DataCategory.SPANS,
+          reserved: 10_000_000,
+          customPrice: 0,
+        }),
+        [seerCreditsUid]: MetricHistoryFixture({
+          category: seerCreditsUid,
+          reserved: 1_000_000,
+          customPrice: 6_000_00,
+        }),
+      },
+    });
+    subscription.plan = seerCreditsPlanId;
+
+    it('prefills and submits the reserved volume and price', async () => {
+      const updateMock = MockApiClient.addMockResponse({
+        url: `/customers/${mockOrg.slug}/provision-subscription/`,
+        method: 'POST',
+        body: {},
+      });
+      triggerProvisionSubscription({
+        subscription,
+        orgId: mockOrg.slug,
+        onSuccess,
+        billingConfig,
+      });
+      await loadModal();
+
+      expect(getSpinbutton('Reserved Seer Credits')).toHaveValue(1_000_000);
+      expect(getSpinbutton('Price for Seer Credits')).toHaveValue(6_000);
+
+      await clickCheckbox('Apply Changes To Current Subscription');
+      typeNumForField('Reserved Seer Credits', '50000');
+      typeNumForField('Price for Seer Credits', '1000');
+      typeNumForField('Annual Contract Value', '21000');
+      await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+      await waitFor(() =>
+        expect(updateMock).toHaveBeenCalledWith(
+          `/customers/${mockOrg.slug}/provision-subscription/`,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              plan: seerCreditsPlanId,
+              [`reserved${seerCreditsUid}`]: 50_000,
+              [`customPrice${seerCreditsUid}`]: 1_000_00,
+              customPrice: 21_000_00,
+            }),
+          })
+        )
+      );
+    });
+
+    it('leaves them out when the selected plan does not have them', async () => {
+      const updateMock = MockApiClient.addMockResponse({
+        url: `/customers/${mockOrg.slug}/provision-subscription/`,
+        method: 'POST',
+        body: {},
+      });
+      triggerProvisionSubscription({
+        subscription,
+        orgId: mockOrg.slug,
+        onSuccess,
+        billingConfig,
+      });
+      await loadModal();
+
+      await selectEvent.select(
+        screen.getByRole('combobox', {name: 'Plan'}),
+        `Plain Plan (${plainPlanId})`
+      );
+      expect(screen.queryByLabelText('Reserved Seer Credits')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Price for Seer Credits')).not.toBeInTheDocument();
+
+      await clickCheckbox('Apply Changes To Current Subscription');
+      typeNumForField('Annual Contract Value', '20000');
+      await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+      await waitFor(() => expect(updateMock).toHaveBeenCalled());
+      const {data} = updateMock.mock.calls[0][1];
+      expect(data).not.toHaveProperty(`reserved${seerCreditsUid}`);
+      expect(data).not.toHaveProperty(`customPrice${seerCreditsUid}`);
+    });
+  });
+
   it('select am enterprise enables custom prices', async () => {
     triggerProvisionSubscription({
       subscription: mockSub,

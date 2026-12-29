@@ -28,6 +28,7 @@ from sentry.integrations.github.integration import (
     GitHubIntegrationProvider,
     _get_eligible_multi_org_installations,
     _get_owner_github_organizations,
+    user_controls_installation,
 )
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
@@ -44,7 +45,7 @@ from sentry.models.repository import Repository
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
 from sentry.shared_integrations.exceptions import ApiError, ApiPaginationTruncated
 from sentry.silo.base import SiloMode
-from sentry.testutils.cases import APITestCase, IntegrationTestCase
+from sentry.testutils.cases import APITestCase, IntegrationTestCase, TestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.helpers.integrations import get_installation_of_type
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
@@ -2494,3 +2495,150 @@ class GitHubIntegrationApiPipelineTest(APITestCase):
         pipeline = IntegrationPipeline.get_for_request(resp.wsgi_request)
         assert pipeline is not None
         assert pipeline.fetch_state("installation_id") == self.installation_id
+
+
+@control_silo_test
+class GithubSetupApiClientPaginationTest(TestCase):
+    base_url = "https://api.github.com"
+
+    @pytest.fixture(autouse=True)
+    def stub_get_jwt(self) -> Iterator[None]:
+        with mock.patch.object(client, "get_jwt", return_value="jwt_token_1"):
+            yield
+
+    def _stub_page(self, path: str, page: int, body: Any, *, has_next: bool) -> None:
+        url = f"{self.base_url}{path}"
+        query = {"per_page": 100} if page == 1 else {"per_page": 100, "page": page}
+        next_link = f'<{url}?per_page=100&page={page + 1}>; rel="next"'
+        responses.add(
+            responses.GET,
+            url,
+            json=body,
+            match=[responses.matchers.query_param_matcher(query)],
+            headers={"link": next_link} if has_next else {},
+        )
+
+    @responses.activate
+    def test_reads_every_page_of_installations(self) -> None:
+        path = "/user/installations"
+        self._stub_page(path, 1, {"total_count": 2, "installations": [{"id": 1}]}, has_next=True)
+        self._stub_page(path, 2, {"total_count": 2, "installations": [{"id": 2}]}, has_next=False)
+
+        response = GithubSetupApiClient("token").get_user_info_installations()
+
+        assert [installation["id"] for installation in response["installations"]] == [1, 2]
+
+    @responses.activate
+    def test_reads_every_page_of_memberships(self) -> None:
+        path = "/user/memberships/orgs"
+        self._stub_page(path, 1, [{"role": "admin"}], has_next=True)
+        self._stub_page(path, 2, [{"role": "member"}], has_next=False)
+
+        memberships = GithubSetupApiClient("token").get_organization_memberships_for_user()
+
+        assert [membership["role"] for membership in memberships] == ["admin", "member"]
+
+    @responses.activate
+    def test_stops_at_the_page_limit(self) -> None:
+        path = "/user/memberships/orgs"
+        self._stub_page(path, 1, [{"role": "admin"}], has_next=True)
+        self._stub_page(path, 2, [{"role": "member"}], has_next=True)
+
+        with (
+            mock.patch.object(GithubSetupApiClient, "page_number_limit", 2),
+            mock.patch.object(client, "logger") as mock_logger,
+        ):
+            memberships = GithubSetupApiClient("token").get_organization_memberships_for_user()
+
+        assert [membership["role"] for membership in memberships] == ["admin", "member"]
+        assert len(responses.calls) == 2
+        mock_logger.warning.assert_called_once_with(
+            "github.setup.pagination_truncated",
+            extra={
+                "api_request_type": "get_organization_memberships_for_user",
+                "page_number_limit": 2,
+            },
+        )
+
+
+@control_silo_test
+class UserControlsInstallationTest(TestCase):
+    installation_url = "https://api.github.com/app/installations/123"
+    membership_url = "https://api.github.com/orgs/Test-Org/memberships/octocat"
+
+    @pytest.fixture(autouse=True)
+    def stub_get_jwt(self) -> Iterator[None]:
+        with mock.patch.object(client, "get_jwt", return_value="jwt_token_1"):
+            yield
+
+    def _stub_installation(self, account: dict[str, str], **extra: Any) -> None:
+        responses.add(
+            responses.GET, self.installation_url, json={"id": 123, "account": account, **extra}
+        )
+
+    def _stub_org_installation(self, **extra: Any) -> None:
+        self._stub_installation({"login": "Test-Org", "type": "Organization"}, **extra)
+        responses.add(
+            responses.POST, f"{self.installation_url}/access_tokens", json={"token": "members"}
+        )
+
+    @responses.activate
+    def test_personal_account(self) -> None:
+        self._stub_installation({"login": "OctoCat", "type": "User"}, suspended_at=None)
+
+        assert user_controls_installation("octocat", "123")
+        assert not user_controls_installation("someone-else", "123")
+
+    @responses.activate
+    def test_active_org_admin(self) -> None:
+        self._stub_org_installation()
+        responses.add(responses.GET, self.membership_url, json={"role": "admin", "state": "active"})
+
+        assert user_controls_installation("octocat", "123")
+        assert orjson.loads(responses.calls[1].request.body) == {"permissions": {"members": "read"}}
+        assert responses.calls[2].request.headers["Authorization"] == "Bearer members"
+
+    @responses.activate
+    def test_rejects_org_users_who_are_not_active_admins(self) -> None:
+        self._stub_org_installation()
+        for membership in (
+            {"role": "member", "state": "active"},
+            {"role": "admin", "state": "pending"},
+            {"role": "admin"},
+        ):
+            responses.upsert(responses.GET, self.membership_url, json=membership)
+            assert not user_controls_installation("octocat", "123"), membership
+
+    @responses.activate
+    def test_rejects_when_membership_lookup_fails(self) -> None:
+        self._stub_org_installation()
+        for status in (403, 404, 500):
+            responses.upsert(responses.GET, self.membership_url, json={}, status=status)
+            assert not user_controls_installation("octocat", "123"), status
+
+    @responses.activate
+    def test_rejects_unusable_installations(self) -> None:
+        personal = {"login": "octocat", "type": "User"}
+        for status, body in (
+            (404, {"message": "Not Found"}),
+            (500, {}),
+            (200, {"id": 123}),
+            (200, {"id": 123, "account": None}),
+            (200, {"id": 123, "account": {"type": "User"}}),
+            (200, {"id": 123, "account": {"login": "octocat", "type": "Enterprise"}}),
+            (200, {"id": 123, "account": personal, "suspended_at": "2026-01-01T00:00:00Z"}),
+        ):
+            responses.upsert(responses.GET, self.installation_url, json=body, status=status)
+            assert not user_controls_installation("octocat", "123"), body
+
+    @responses.activate
+    def test_does_not_ask_github_without_a_login_or_numeric_id(self) -> None:
+        for login, installation_id in (
+            (None, "123"),
+            ("", "123"),
+            ("octocat", ""),
+            ("octocat", "123/access_tokens"),
+            ("octocat", "\u00b2"),
+        ):
+            assert not user_controls_installation(login, installation_id)
+        assert len(responses.calls) == 0

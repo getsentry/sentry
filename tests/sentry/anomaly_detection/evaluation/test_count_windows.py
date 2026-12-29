@@ -11,6 +11,7 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     SeriesRow,
     SeriesSlice,
+    ShapeMultiplier,
     Signal,
     utc_minute,
 )
@@ -193,7 +194,7 @@ def test_rate_window_hit_reports_rates_on_requests_recorded_under_an_older_shape
         count_prefix_sums=deque([WindowPrefixSum(None, 0, 0, 0, 0, 0, 0, 0, None)], maxlen=200)
     )
     assert state.count_prefix_sums is not None
-    recorded_shape, requests, samples = 2.0, 10_000.0, 100.0
+    recorded_shape, requests, samples = ShapeMultiplier(2.0), 10_000.0, 100.0
     expected_rate = 0.001
 
     def expectation_at(i: int) -> ExpectedValue:

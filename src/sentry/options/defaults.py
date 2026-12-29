@@ -210,6 +210,15 @@ register(
     default=False,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_REQUIRED,
 )
+# Share of accounts asked for an emailed code when they sign in with a password in a
+# browser that is not yet verified for them, including browsers they used before the
+# rollout. Set it to 0 to turn the check off, for example while email is down.
+register(
+    "auth.sign-in-verification.rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE | FLAG_MODIFIABLE_RATE,
+)
 register(
     "auth.email-verification-at-signup.rollout-rate",
     type=Float,
@@ -293,6 +302,14 @@ register(
     "api.rate-limit.org-create",
     default=5,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Personal tokens that can be created from one IP address per UTC day. 0 turns the limit off.
+register(
+    "api.rate-limit.personal-token-create",
+    type=Int,
+    default=20,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 register(
@@ -1446,13 +1463,6 @@ register(
 # killswitch, which is checked before calling Seer when potentially creating a  new group as part of
 # ingestion.
 register(
-    "seer.post-process-issue-summary-killswitch.enabled",
-    default=False,
-    type=Bool,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
     "seer.similarity-killswitch.enabled",
     default=False,
     type=Bool,
@@ -2534,6 +2544,15 @@ register(
     "performance.issues.query_injection.problem-creation",
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Fingerprint N+1 DB and Slow DB Query issues on Relay's span group instead of Sentry's span hash.
+# Switching regroups existing issues of those types once.
+register(
+    "performance.issues.db.fingerprint-use-span-group",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # System-wide options for default performance detection settings for any org opted into the performance-issues-ingest feature. Meant for rollout.

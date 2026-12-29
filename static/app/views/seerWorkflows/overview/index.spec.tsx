@@ -41,7 +41,7 @@ import {SCM_WINDOW_SIZE} from './types';
 import {useOverviewSeerDrawer} from './useOverviewSeerDrawer';
 
 describe('AutofixOverview', () => {
-  const organization = OrganizationFixture();
+  const organization = OrganizationFixture({features: ['seat-based-seer-enabled']});
   const basePath = `/organizations/${organization.slug}/issues/autofix/`;
 
   const emptyMilestones = {
@@ -341,6 +341,20 @@ describe('AutofixOverview', () => {
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/2/autofix/',
+      method: 'GET',
+      body: {
+        autofix: {
+          run_id: 1,
+          sentry_run_id: 'run-1',
+          billing_feature: 1,
+          blocks: [],
+          status: 'completed',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/2/autofix/',
       method: 'POST',
       body: {run_id: 1, sentry_run_id: 'run-1'},
     });
@@ -419,7 +433,7 @@ describe('AutofixOverview', () => {
       mockDrawerFor('2');
 
       const {router} = render(<AutofixOverview />, {
-        organization: OrganizationFixture(),
+        organization,
         initialRouterConfig: {location: {pathname: basePath, query: {seerDrawer: '2'}}},
       });
 
@@ -2358,7 +2372,7 @@ describe('AutofixOverview', () => {
     });
 
     render(<AutofixOverview />, {
-      organization: OrganizationFixture({features: ['seer-user-billing-launch']}),
+      organization: OrganizationFixture({features: []}),
       initialRouterConfig: {location: {pathname: basePath}},
     });
 

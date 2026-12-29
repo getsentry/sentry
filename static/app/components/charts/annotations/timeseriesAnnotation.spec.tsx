@@ -31,7 +31,6 @@ describe('timeseriesAnnotationToItem', () => {
   it('takes the title and description from the annotation', () => {
     expect(timeseriesAnnotationToItem(annotation({}))).toEqual(
       expect.objectContaining({
-        kind: 'timeseriesAnnotation',
         title: 'Load test',
         description: 'Synthetic traffic against checkout',
       })
@@ -103,7 +102,6 @@ describe('timeseriesAnnotationToItem', () => {
       })
     ).toEqual({
       id: 'release:900',
-      kind: 'release',
       category: 'release',
       start: new Date('2026-11-03T13:00:00Z').getTime(),
       title: 'frontend@8dbd0523db76',

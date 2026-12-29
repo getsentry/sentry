@@ -36,6 +36,7 @@ import {useUser} from 'sentry/utils/useUser';
 
 import {TeamBadge} from './idBadge/teamBadge';
 import {UserBadge} from './idBadge/userBadge';
+import {useTrackInviteCtaViewed} from './modals/inviteMembersModal/inviteCtaViewTracker';
 import {
   ASSIGNEE_TOOLTIP_MAX_WIDTH,
   AssigneeTooltip,
@@ -292,6 +293,7 @@ export function AssigneeSelectorDropdown({
 }: AssigneeSelectorDropdownProps) {
   const shouldUseNewUI = useNewIssuePriorityAndAssigneeUI();
   const sessionUser = useUser();
+  const trackInviteCtaViewed = useTrackInviteCtaViewed();
 
   const currentMemberList = memberList ?? [];
 
@@ -645,6 +647,11 @@ export function AssigneeSelectorDropdown({
             : ''
         }
         menuTitle={t('Assignee')}
+        onOpenChange={isOpen => {
+          if (isOpen) {
+            trackInviteCtaViewed('assignee_selector');
+          }
+        }}
         size="sm"
         onChange={handleSelect}
         options={makeAllOptions()}

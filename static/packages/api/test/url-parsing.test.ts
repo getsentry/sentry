@@ -1,7 +1,16 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
+import {
+  isCallExpression,
+  isIdentifier,
+  isNewExpression,
+  isNoSubstitutionTemplateLiteral,
+  isRegularExpressionLiteral,
+  isStringLiteral,
+  type Node,
+} from "tsrs/ast";
 import { describe, expect, test } from "vitest";
+import { parseSource } from "../lib/generated-source.mjs";
 import { packageRoot } from "./packed-package.ts";
 
 /**
@@ -9,22 +18,22 @@ import { packageRoot } from "./packed-package.ts";
  * repo parses URLs with `URL` (`new URL`, `URL.canParse`), not regexes.
  */
 function urlRegexLines(fileName: string, source: string): number[] {
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const file = parseSource(fileName, source);
   const lines: number[] = [];
-  const visit = (node: ts.Node): void => {
-    const pattern = ts.isRegularExpressionLiteral(node)
+  const visit = (node: Node): void => {
+    const pattern = isRegularExpressionLiteral(node)
       ? node.text
-      : (ts.isNewExpression(node) || ts.isCallExpression(node))
-          && ts.isIdentifier(node.expression)
+      : (isNewExpression(node) || isCallExpression(node))
+          && isIdentifier(node.expression)
           && node.expression.text === "RegExp"
           && node.arguments?.[0]
-          && ts.isStringLiteralLike(node.arguments[0])
+          && (isStringLiteral(node.arguments[0]) || isNoSubstitutionTemplateLiteral(node.arguments[0]))
         ? node.arguments[0].text
         : undefined;
     if (pattern?.includes("://") || pattern?.includes(":\\/\\/")) {
       lines.push(file.getLineAndCharacterOfPosition(node.getStart()).line + 1);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   return lines;

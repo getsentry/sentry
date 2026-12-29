@@ -35,6 +35,6 @@ export function FeedbackViewers({feedbackItem}: Props) {
 }
 
 const StyledAvatarList = styled(AvatarList)`
-  flex-direction: end;
-  margin-left: ${p => p.theme.space.sm};
+  justify-content: flex-end;
+  margin-inline-start: ${p => p.theme.space.sm};
 `;

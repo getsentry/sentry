@@ -16,6 +16,7 @@ import {openInviteMembersModal} from 'sentry/actionCreators/modal';
 import {redirectToRemainingOrganization} from 'sentry/actionCreators/organizations';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {Hovercard} from 'sentry/components/hovercard';
+import {InviteCtaViewTracker} from 'sentry/components/modals/inviteMembersModal/inviteCtaViewTracker';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {SearchBar} from 'sentry/components/searchBar';
 import {ORG_ROLES} from 'sentry/constants';
@@ -28,6 +29,7 @@ import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -116,6 +118,8 @@ export default function OrganizationMembersList() {
   const {
     data: membersResponse,
     isPending: isPendingMembers,
+    isLoadingError: isMembersError,
+    error: membersError,
     refetch: refetchMembers,
   } = useQuery({...membersQueryOptions, select: selectJsonWithHeaders});
   const members = useMemo(() => membersResponse?.json ?? [], [membersResponse?.json]);
@@ -318,11 +322,14 @@ export default function OrganizationMembersList() {
       }}
     >
       {({disabled, isSsoRequired, onTriggerModal}) => (
-        <InviteMembersButton
-          disabled={disabled}
-          isSsoRequired={isSsoRequired}
-          onTriggerModal={onTriggerModal}
-        />
+        <Fragment>
+          <InviteMembersButton
+            disabled={disabled}
+            isSsoRequired={isSsoRequired}
+            onTriggerModal={onTriggerModal}
+          />
+          <InviteCtaViewTracker source="members_settings" />
+        </Fragment>
       )}
     </InviteMembersButtonHook>
   );
@@ -404,6 +411,19 @@ export default function OrganizationMembersList() {
           <MemberListHeader members={membersToShow} organization={organization} />
           {isPendingMembers || isPendingOwners ? (
             <Table.Loading />
+          ) : isMembersError ? (
+            membersError instanceof RequestError && membersError.status === 403 ? (
+              <Table.Error
+                message={t(
+                  'You do not have permission to view the members of this organization.'
+                )}
+              />
+            ) : (
+              <Table.Error
+                message={t('Failed to load members')}
+                onRetry={refetchMembers}
+              />
+            )
           ) : membersToShow.length === 0 ? (
             <Table.Empty>{t('No members found.')}</Table.Empty>
           ) : (

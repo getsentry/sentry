@@ -31,6 +31,7 @@ from sentry import features, options
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.auth.superuser import resolve_superuser_access
 from sentry.auth.system import SystemToken, is_internal_ip
+from sentry.db.models.utils import fits_ascii_column
 from sentry.hybridcloud.models import ApiKeyReplica, ApiTokenReplica, OrgAuthTokenReplica
 from sentry.hybridcloud.rpc.service import RpcAuthenticationSetupException, compare_signature
 from sentry.models.apiapplication import ApiApplication
@@ -334,6 +335,9 @@ class ApiKeyAuthentication(QuietBasicAuthentication):
         if password:
             return None
 
+        if not fits_ascii_column(ApiKey, "key", userid):
+            raise AuthenticationFailed("API key is not valid")
+
         key: ApiKeyReplica | ApiKey
         if SiloMode.get_current_mode() == SiloMode.CELL:
             key_replica = ApiKeyReplica.objects.filter(key=userid).last()
@@ -610,6 +614,8 @@ class UserAuthTokenAuthentication(StandardAuthentication):
         application_is_inactive = False
 
         if not token:
+            if not fits_ascii_column(ApiToken, "token", token_str):
+                raise AuthenticationFailed("Invalid token")
             token = self._find_or_update_token_by_hash(token_str)
             if isinstance(token, ApiTokenReplica):  # we're running as a CELL silo
                 user = user_service.get_user(user_id=token.user_id)

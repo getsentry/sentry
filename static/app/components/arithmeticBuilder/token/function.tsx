@@ -8,7 +8,7 @@ import {useListState, type ListState} from '@react-stately/list';
 import type {CollectionChildren, Node} from '@react-types/shared';
 
 import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, type FlexProps} from '@sentry/scraps/layout';
 
 import {
   ConditionalFilterArgumentInput,
@@ -719,14 +719,18 @@ const FunctionWrapper = styled('div')<{state: 'invalid' | 'warning' | 'valid'}>`
   }
 `;
 
-const BaseGridCell = styled('div')`
-  display: flex;
-  align-items: center;
-  position: relative;
-  height: 100%;
-  min-height: 22px;
-  min-width: 0;
-`;
+function BaseGridCell(props: FlexProps) {
+  return (
+    <Flex
+      align="center"
+      position="relative"
+      height="100%"
+      minHeight="22px"
+      minWidth="0"
+      {...props}
+    />
+  );
+}
 
 /* Name + delete must not shrink so long arguments cannot cover them. */
 const FunctionChromeCell = styled(BaseGridCell)`

@@ -1515,7 +1515,7 @@ describe('ActivitySection', () => {
     }
   });
 
-  it('renders reprocessed events as a linked activity update', () => {
+  it('links reprocessed events to the issue feed with the widest date range', async () => {
     const activityGroup = GroupFixture({
       id: '1339',
       activity: [
@@ -1529,15 +1529,24 @@ describe('ActivitySection', () => {
       project,
     });
 
-    render(
+    const {router} = render(
       <GroupDataContextProvider group={activityGroup} project={activityGroup.project}>
         <ActivitySection group={activityGroup} variant="standalone" />
       </GroupDataContextProvider>
     );
 
     expect(screen.getByText('Reprocessed')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: '4 new events'})).toBeInTheDocument();
     expect(screen.getByRole('img', {name: 'Activity update'})).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', {name: '4 new events'}));
+
+    expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+    expect(router.location.query).toEqual({
+      project: project.id,
+      query: 'reprocessing.original_issue_id:1',
+      statsPeriod: '90d',
+      referrer: 'group-activity-reprocesses',
+    });
   });
 
   it('renders unlink events with provider details and available links', async () => {

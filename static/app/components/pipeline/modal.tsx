@@ -8,10 +8,10 @@ import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
+import {ProgressRing} from '@sentry/scraps/progressRing';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {ProgressRing} from 'sentry/components/progressRing';
 import {t} from 'sentry/locale';
 
 import type {
@@ -50,6 +50,24 @@ interface PipelineModalProps<
  * finishes. The host also calls the flow's `onClose` when the user leaves early, by going back or
  * by closing the host, as closing the flow's own modal would.
  */
+/**
+ * Returns to the host modal's own content, for a flow shown in its place.
+ */
+export function ModalBackButton({onClick}: {onClick: () => void}) {
+  return (
+    <Flex>
+      <Button
+        size="xs"
+        variant="transparent"
+        icon={<IconArrow direction="left" />}
+        onClick={onClick}
+      >
+        {t('Back')}
+      </Button>
+    </Flex>
+  );
+}
+
 export function PipelineModal<
   T extends RegisteredPipelineType,
   P extends ProvidersByType[T] = ProvidersByType[T],
@@ -107,18 +125,7 @@ export function PipelineModal<
       <Header title={title ?? pipeline.definition.actionTitle} />
       <Body>
         <Stack gap="2xl">
-          {onBack && (
-            <Flex>
-              <Button
-                size="xs"
-                variant="transparent"
-                icon={<IconArrow direction="left" />}
-                onClick={onBack}
-              >
-                {t('Back')}
-              </Button>
-            </Flex>
-          )}
+          {onBack && <ModalBackButton onClick={onBack} />}
           {!pipeline.isComplete && pipeline.totalSteps > 1 && (
             <Grid columns="1fr max-content">
               <Flex gap="md" align="center">

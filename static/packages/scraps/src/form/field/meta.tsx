@@ -79,9 +79,11 @@ function FieldStatus({disabled, error}: {disabled?: boolean | string; error?: st
 
   if (errorMessage) {
     return (
-      <Tooltip position="bottom" title={errorMessage} forceVisible skipWrapper>
-        <IconWarning variant="danger" size="sm" />
-      </Tooltip>
+      <Flex flexShrink={0}>
+        <Tooltip position="bottom" title={errorMessage} forceVisible skipWrapper>
+          <IconWarning variant="danger" size="sm" />
+        </Tooltip>
+      </Flex>
     );
   }
 

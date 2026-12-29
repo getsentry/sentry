@@ -146,7 +146,7 @@ class SeerWorkflow:
         organization_id: int,
         strategy: Literal[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION],
         enabled: bool = ...,
-        scope: ProjectSelection,
+        scope: SelectedMonitors,
         name: str | None = ...,
         created_by_id: int | None = ...,
         extras: SeerWorkflowConfigExtras | None = ...,

@@ -51,15 +51,14 @@ _KNOWN_ALIASES = {
     # utils/seer/showNewSeer.ts, with orgHasNewSeerPlan.ts inlined
     "showNewSeer(organization)": (
         "organization.features.includes('seat-based-seer-enabled') || "
-        "organization.features.includes('token-billed-seer-enabled') || ("
-        "!organization.features.includes('seer-added') && "
-        "organization.features.includes('seer-user-billing-launch'))"
+        "organization.features.includes('token-billed-seer-enabled') || "
+        "!organization.features.includes('seer-added')"
     ),
 }
 # Source files the hand-copied aliases above were written from, with a hash of their code
 # (comments and whitespace ignored). A changed file means the alias may be stale.
 _ALIAS_SOURCES = {
-    "utils/seer/showNewSeer.ts": "561eb28cc31ec473",
+    "utils/seer/showNewSeer.ts": "a8768b25c820b60f",
     "utils/seer/orgHasNewSeerPlan.ts": "ec7683ec625ced39",
 }
 _SETTINGS_FUNCTION_SPLIT_RE = re.compile(r"\n(?:export )?function ")
