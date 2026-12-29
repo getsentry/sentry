@@ -30,9 +30,8 @@ export type HeadingProps = BaseHeadingProps & {
    */
   size?: Responsive<HeadingSize>;
   /**
-   * Deprecated in favor of the Text component API.
-   * If you have an is an unsupported use-case, please contact design engineering for support.
-   * @deprecated
+   * @deprecated Use the other `Heading` props instead, such as `size`, `variant`, or `density`.
+   * If they don't cover your use case, contact design engineering for support.
    */
   style?: React.CSSProperties;
 } & Omit<
