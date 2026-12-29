@@ -1,3 +1,4 @@
+import {ConversationFixture} from 'sentry-fixture/conversation';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
@@ -87,7 +88,13 @@ function mockApis(
     cursor,
     nextCursor,
     classifiers,
-  }: {classifiers?: ConversationClassifier[]; cursor?: string; nextCursor?: string} = {}
+    conversationTree,
+  }: {
+    classifiers?: ConversationClassifier[];
+    conversationTree?: string;
+    cursor?: string;
+    nextCursor?: string;
+  } = {}
 ) {
   const url = `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`;
   const request = MockApiClient.addMockResponse({
@@ -99,6 +106,7 @@ function mockApis(
       spans,
       stats: {...DEFAULT_STATS, ...statOverrides},
       classifiers,
+      conversationTree,
     },
     headers: nextCursor
       ? {
@@ -892,5 +900,58 @@ describe('ConversationDetailPage time window', () => {
     } finally {
       process.env.TZ = originalTimezone;
     }
+  });
+});
+
+describe('ConversationDetailPage sub-conversations', () => {
+  const LIST_URL = '/organizations/org-slug/agents/conversations/';
+  const TREE = `root~${CONVERSATION_ID}`;
+  const CHILD = ConversationFixture({
+    conversationId: 'child-1',
+    flow: ['researcher'],
+    firstInput: 'Find sources',
+    // Between the two turns, so it joins the second one.
+    startTimestamp: 1_500_000,
+    endTimestamp: 1_600_000,
+  });
+
+  function mockSubConversations(body: unknown[] = [CHILD]) {
+    return MockApiClient.addMockResponse({url: LIST_URL, body});
+  }
+
+  beforeEach(() => {
+    Element.prototype.scrollTo = jest.fn();
+    Element.prototype.scrollIntoView = jest.fn();
+    MockApiClient.clearMockResponses();
+    act(() => {
+      PageFiltersStore.reset();
+      PageFiltersStore.init();
+    });
+  });
+
+  it('does not look them up for a conversation without a tree', async () => {
+    mockApis();
+    const listRequest = mockSubConversations();
+    renderPage();
+
+    expect(await screen.findByText('Second answer')).toBeInTheDocument();
+    expect(listRequest).not.toHaveBeenCalled();
+  });
+
+  it('shows the direct sub-conversations in the transcript', async () => {
+    mockApis(null, CONVERSATION_BODY, {}, {conversationTree: TREE});
+    const listRequest = mockSubConversations();
+    renderPage();
+
+    expect(await screen.findByText('researcher')).toBeInTheDocument();
+    expect(listRequest).toHaveBeenCalledTimes(1);
+    expect(listRequest.mock.calls[0][1].query).toEqual(
+      expect.objectContaining({
+        query: `gen_ai.conversation.tree:"${TREE}~*" !gen_ai.conversation.tree:"${TREE}~*~*"`,
+        project: [1],
+        per_page: 100,
+        sort: ['conversation.conversationId'],
+      })
+    );
   });
 });

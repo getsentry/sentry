@@ -6,6 +6,7 @@ export type ConversationsEventParameters = {
   'conversations.detail.copy-conversation': Record<string, unknown>;
   'conversations.detail.copy-conversation-id': Record<string, unknown>;
   'conversations.detail.expand-embedding': {expanded: boolean};
+  'conversations.detail.expand-sub-conversation': {expanded: boolean};
   'conversations.detail.expand-subagent': {expanded: boolean};
   'conversations.detail.expand-system-prompt': {expanded: boolean};
   'conversations.detail.expand-thinking': {expanded: boolean};
@@ -61,6 +62,8 @@ export const conversationsEventMap: Record<keyof ConversationsEventParameters, s
   'conversations.table.page-view': 'Conversations: Table Page View',
   'conversations.table.paginate': 'Conversations: Table Paginate',
   'conversations.detail.expand-embedding': 'Conversations: Detail Expand Embedding',
+  'conversations.detail.expand-sub-conversation':
+    'Conversations: Detail Expand Sub-Conversation',
   'conversations.detail.expand-subagent': 'Conversations: Detail Expand Sub-Agent',
   'conversations.detail.expand-system-prompt':
     'Conversations: Detail Expand System Prompt',
