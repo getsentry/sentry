@@ -29,7 +29,7 @@ describe('EmailVerification', () => {
       url: '/auth/login/verify/',
       method: 'POST',
       statusCode: 400,
-      body: {detail: 'That code is incorrect.'},
+      body: {detail: 'That code didn’t work.'},
     });
   }
 
@@ -125,7 +125,7 @@ describe('EmailVerification', () => {
       await userEvent.type(await findCodeInput(), code);
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'That code is incorrect.'
+        'That code didn’t work.'
       );
       expect(await findCodeInput()).toHaveValue('');
       expect(await findCodeInput()).toHaveFocus();
@@ -180,15 +180,15 @@ describe('EmailVerification', () => {
       renderLogin();
       await openCodeStep(user);
 
-      expect(screen.getByRole('button', {name: /^Send a new code \(/})).toBeDisabled();
+      expect(screen.getByRole('button', {name: /^Resend code \(/})).toBeDisabled();
       waitForCooldown();
       await user.type(await findCodeInput(), '1234');
-      await user.click(screen.getByRole('button', {name: 'Send a new code'}));
+      await user.click(screen.getByRole('button', {name: 'Resend code'}));
 
-      expect(await screen.findByRole('status')).toHaveTextContent('We sent a new code.');
+      expect(await screen.findByRole('status')).toHaveTextContent('New code sent.');
       expect(await findCodeInput()).toHaveValue('');
       expect(await findCodeInput()).toHaveFocus();
-      expect(screen.getByRole('button', {name: /^Send a new code \(/})).toBeDisabled();
+      expect(screen.getByRole('button', {name: /^Resend code \(/})).toBeDisabled();
       expect(login).toHaveBeenCalledTimes(2);
       expect(login).toHaveBeenLastCalledWith(
         '/auth/login/',
@@ -209,17 +209,17 @@ describe('EmailVerification', () => {
         url: '/auth/login/',
         method: 'POST',
         statusCode: 400,
-        body: {errors: {__all__: ['Too many sign-in codes were sent.']}},
+        body: {errors: {__all__: ['Too many codes requested.']}},
       });
-      await user.click(screen.getByRole('button', {name: 'Send a new code'}));
+      await user.click(screen.getByRole('button', {name: 'Resend code'}));
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Too many sign-in codes were sent. If you already have a code, you can still use it.'
+        'Too many codes requested. Already have a code? Enter it below.'
       );
 
       await user.type(await findCodeInput(), '12345678');
 
-      expect(await screen.findByText('That code is incorrect.')).toBeInTheDocument();
+      expect(await screen.findByText('That code didn’t work.')).toBeInTheDocument();
       expect(screen.getAllByRole('alert')).toHaveLength(1);
       expect(await findCodeInput()).toHaveValue('');
     });

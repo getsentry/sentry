@@ -16,6 +16,7 @@ import {IconList} from '@sentry/icons/list';
 import {IconLock} from '@sentry/icons/lock';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSearch} from '@sentry/icons/search';
+import {IconSeer} from '@sentry/icons/seer';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
 import {IconStar} from '@sentry/icons/star';
@@ -73,6 +74,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
+import {useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {useGetStarredDashboards} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
 import {DEFAULT_PREBUILT_SORT} from 'sentry/views/dashboards/manage/settings';
 import {DashboardFilter} from 'sentry/views/dashboards/types';
@@ -259,6 +261,7 @@ export function GlobalCommandPaletteActions() {
   const {mutateAsync: mutateUserOptions} = useMutation(useUserOptionsMutationOptions());
   const {starredViews} = useStarredIssueViews();
   const {data: starredDashboards = []} = useGetStarredDashboards();
+  const classifiersEnabled = useClassifiersEnabled();
   const {mutate: exitSuperuser} = useMutation({
     mutationFn: () =>
       fetchMutation({url: getApiUrl('/auth/superuser/'), method: 'DELETE'}),
@@ -368,6 +371,15 @@ export function GlobalCommandPaletteActions() {
             />
           </CMDKAction>
         </CMDKAction>
+
+        {classifiersEnabled && (
+          <CMDKAction display={{label: t('Seer'), icon: <IconSeer />}}>
+            <CMDKAction
+              display={{label: t('Classifiers')}}
+              to={`${prefix}/seer/classifiers/`}
+            />
+          </CMDKAction>
+        )}
 
         <CMDKAction display={{label: t('Explore'), icon: <IconCompass />}} limit={4}>
           <CMDKAction
