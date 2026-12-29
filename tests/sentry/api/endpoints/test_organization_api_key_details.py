@@ -44,6 +44,23 @@ class OrganizationApiKeyDetails(OrganizationApiKeyDetailsBase):
             extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
         )
 
+    @override_settings(SEER_API_SHARED_SECRET="viewer-secret")
+    def test_user_viewer_context_cannot_read_key(self) -> None:
+        # A viewer context acting for a user (e.g. a Seer agent) is signed in as a session,
+        # but it is not a browser session, so it cannot read a key or its secret.
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+                organization_id=self.organization.id,
+            ),
+            key="viewer-secret",
+        )
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug, self.api_key.id]),
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+        assert response.status_code == 403, response.content
+
 
 @control_silo_test
 class OrganizationApiKeyDetailsPut(OrganizationApiKeyDetailsBase):

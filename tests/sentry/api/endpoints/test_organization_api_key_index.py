@@ -83,6 +83,23 @@ class OrganizationApiKeyIndex(APITestCase):
         )
         assert not ApiKey.objects.filter(organization_id=self.organization.id).exists()
 
+    @override_settings(SEER_API_SHARED_SECRET="viewer-secret")
+    def test_user_viewer_context_cannot_list_keys(self) -> None:
+        # A viewer context acting for a user (e.g. a Seer agent) is signed in as a session,
+        # but it is not a browser session, so it cannot read these keys or their secrets.
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+                organization_id=self.organization.id,
+            ),
+            key="viewer-secret",
+        )
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug]),
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+        assert response.status_code == 403, response.content
+
     def test_outbox_flush_failure_returns_key(self) -> None:
         with patch.object(
             ApiKey, "handle_async_replication", side_effect=Exception("replication failed")

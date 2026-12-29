@@ -26,7 +26,7 @@ from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import control_silo_endpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.paginator import OffsetPaginator
-from sentry.api.permissions import DisallowImpersonatedTokenCreation
+from sentry.api.permissions import DisallowImpersonatedTokenCreation, DisallowViewerContextUser
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.utils import generate_locality_url, to_valid_int_id
 from sentry.apidocs.constants import (
@@ -176,13 +176,15 @@ class ServiceAccountTokenEndpointBase(ServiceAccountScopedEndpointBase):
     # A token outlives whoever minted it, so only a person signed in as themselves may
     # manage tokens: not a service account, a Seer agent, or an impersonating admin. Managing
     # one is limited to a browser session, so a token (even a privileged user token) cannot
-    # mint or revoke these long-lived credentials on a user's behalf.
+    # mint or revoke these long-lived credentials on a user's behalf. A viewer context (a
+    # service acting for a user) is signed in as a session, so it is refused too.
     authentication_classes = (SessionNoAuthTokenAuthentication,)
     requires_user = True
     permission_classes = (
         ServiceAccountPermission,
         DisallowAgentTokenWrites,
         DisallowImpersonatedTokenCreation,
+        DisallowViewerContextUser,
     )
 
 

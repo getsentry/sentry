@@ -2,6 +2,7 @@ from datetime import timedelta
 from typing import Any
 from unittest import mock
 
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.authentication import BaseAuthentication
@@ -36,6 +37,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
 class ServiceAccountTokenTestCase(APITestCase):
@@ -354,6 +356,24 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
             extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
         )
         assert not ServiceAccountToken.objects.filter(service_account=self.service_account).exists()
+
+    @override_settings(SEER_API_SHARED_SECRET="viewer-secret")
+    def test_user_viewer_context_cannot_list(self) -> None:
+        # A viewer context acting for a user (e.g. a Seer agent) is signed in as a session,
+        # but it is not a browser session, so it cannot read a service account's tokens.
+        self.create_token()
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+                organization_id=self.organization.id,
+            ),
+            key="viewer-secret",
+        )
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug, self.service_account.id]),
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+        assert response.status_code == 403, response.content
 
     def test_limited_caller_cannot_create_for_account_with_hidden_projects(self) -> None:
         team = self.create_team(organization=self.organization)

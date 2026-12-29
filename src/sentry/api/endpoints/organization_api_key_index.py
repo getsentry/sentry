@@ -14,6 +14,7 @@ from sentry.api.bases.organization import (
     ControlSiloOrganizationEndpoint,
     OrganizationAdminPermission,
 )
+from sentry.api.permissions import DisallowViewerContextUser
 from sentry.api.serializers import serialize
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
 from sentry.models.apikey import ApiKey
@@ -37,9 +38,10 @@ class OrganizationApiKeyIndexEndpoint(ControlSiloOrganizationEndpoint):
     # An org API key is bound to the organization, not to the caller, so it keeps working
     # after the caller's own credentials are revoked. Its secret is also shown in full and it
     # may hold any scope. Managing one is therefore limited to a browser session: a token
-    # (even a privileged user token) cannot mint or read these long-lived keys.
+    # (even a privileged user token) cannot mint or read these long-lived keys. A viewer
+    # context (a service acting for a user) is signed in as a session, so it is refused too.
     authentication_classes = (SessionNoAuthTokenAuthentication,)
-    permission_classes = (OrganizationAdminPermission,)
+    permission_classes = (OrganizationAdminPermission, DisallowViewerContextUser)
     requires_user = True
 
     def get(

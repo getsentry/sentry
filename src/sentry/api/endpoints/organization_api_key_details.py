@@ -14,6 +14,7 @@ from sentry.api.bases.organization import (
     OrganizationAdminPermission,
 )
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.permissions import DisallowViewerContextUser
 from sentry.api.serializers import serialize
 from sentry.api.utils import to_valid_int_id
 from sentry.conf.server import SENTRY_SCOPES
@@ -46,9 +47,10 @@ class OrganizationApiKeyDetailsEndpoint(ControlSiloOrganizationEndpoint):
     # An org API key is bound to the organization, not to the caller, so it keeps working
     # after the caller's own credentials are revoked. Its secret is also shown in full and it
     # may hold any scope. Managing one is therefore limited to a browser session: a token
-    # (even a privileged user token) cannot read, modify, or delete these long-lived keys.
+    # (even a privileged user token) cannot read, modify, or delete these long-lived keys. A
+    # viewer context (a service acting for a user) is signed in as a session, so it is refused too.
     authentication_classes = (SessionNoAuthTokenAuthentication,)
-    permission_classes = (OrganizationAdminPermission,)
+    permission_classes = (OrganizationAdminPermission, DisallowViewerContextUser)
     requires_user = True
 
     def convert_args(
