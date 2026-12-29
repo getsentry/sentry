@@ -1,6 +1,7 @@
 import pytest
 
 from sentry.seer.anomaly_context.event_breakdown import BASELINE_ROWS, compare_event_shares
+from sentry.seer.anomaly_context.investigation_scope import InconsistentReadsError
 from sentry.seer.anomaly_context.seer_payload import Breakdown
 from sentry.seer.anomaly_context.snuba_measurements import ValueCount
 from tests.sentry.seer.anomaly_context.test_helpers import WINDOWS, readings
@@ -21,7 +22,7 @@ def test_missing_release_on_a_full_page_has_unknown_baseline() -> None:
 
 
 def test_late_events_cannot_produce_shares_above_one() -> None:
-    with pytest.raises(ValueError, match="exceeds the measured total"):
+    with pytest.raises(InconsistentReadsError):
         _release_breakdown([ValueCount("v2", 121)])
 
 

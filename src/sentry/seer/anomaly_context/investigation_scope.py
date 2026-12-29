@@ -28,6 +28,10 @@ logger = logging.getLogger(__name__)
 _READ_TIMEOUT = 30
 
 
+class InconsistentReadsError(ValueError):
+    """Two reads of the same events disagree because more arrived in between."""
+
+
 @dataclass(frozen=True)
 class InvestigationScope:
     project: Project
@@ -72,8 +76,8 @@ class InvestigationScope:
         metrics.incr(
             "seer.anomaly_context.part_failed", tags={"part": part, "error": name}, sample_rate=1
         )
-        # Accounts can start investigations without permission to read every kind of context.
-        if not isinstance(error, PermissionDenied):
+        # Both are expected: accounts can lack some read permissions, and events can arrive late.
+        if not isinstance(error, (PermissionDenied, InconsistentReadsError)):
             logger.error(
                 "seer.anomaly_context.part_failed",
                 extra={

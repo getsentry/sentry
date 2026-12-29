@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows, Period
+from sentry.seer.anomaly_context.investigation_scope import InconsistentReadsError
 from sentry.seer.anomaly_context.measurement_plan import FAILURE_COUNT
 from sentry.seer.anomaly_context.seer_payload import Breakdown, BreakdownRow, FailedBreakdown
 from sentry.seer.anomaly_context.snuba_measurements import (
@@ -81,9 +82,8 @@ def _total(readings: MinuteReadings, period: Period) -> float:
 
 
 def _share(count: int, total: float) -> float:
-    # They are separate reads, so late events can make them disagree.
     if count > total:
-        raise ValueError("Breakdown exceeds the measured total")
+        raise InconsistentReadsError("Breakdown exceeds the measured total")
     return count / total if total else 0.0
 
 
