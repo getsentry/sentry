@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TypedDict
 
 from rest_framework import serializers
 from rest_framework.request import Request
@@ -14,11 +14,9 @@ from sentry.api.helpers.token_organization_selection import (
     are_token_organizations_enabled,
     check_organization_selection,
     get_organization_names,
-    get_sso_login_urls,
 )
 from sentry.api.serializers.rest_framework.oauth_consent import ConsentDecision
-from sentry.auth.principal import is_organization_allowed, require_user
-from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
+from sentry.auth.principal import require_user
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.security.utils import capture_security_activity
@@ -35,57 +33,34 @@ class ApplicationOrganizations:
     selection: OrganizationSelection | None
 
 
-@dataclass(frozen=True)
-class OrganizationOption:
-    """An organization the user can give an application access to."""
-
-    organization: RpcOrganizationMapping
-    # Where to complete SSO before choosing the organization. None when nothing is left to do.
-    sso_login_url: str | None
+class TokenOrganizationsResponse(TypedDict):
+    # What the user chose before, or null when they haven't chosen yet.
+    selectedIds: list[str] | None
 
 
-@dataclass(frozen=True, eq=False)
-class ApplicationOrganizationOptions:
-    options: Sequence[OrganizationOption]
-    # What the user chose before. None when they haven't chosen yet.
-    selected_ids: Sequence[int] | None
-
-
-def _get_organization_options(request: Request) -> list[OrganizationOption]:
-    organizations = [
-        org
-        for org in user_service.get_organizations(
-            user_id=require_user(request).id, only_visible=True
-        )
-        if is_organization_allowed(request, org.id)
-    ]
-    login_urls = get_sso_login_urls(request, {org.id for org in organizations})
-    return [
-        OrganizationOption(organization=org, sso_login_url=login_urls[org.id])
-        for org in sorted(organizations, key=lambda org: org.name.lower())
-    ]
-
-
-def get_application_organization_options(
+def get_token_organizations(
     request: Request, application: ApiApplication
-) -> ApplicationOrganizationOptions | None:
-    """What the user can choose from, or None while choosing is off."""
+) -> TokenOrganizationsResponse | None:
+    """What the user chose for the application before, or None while choosing is off."""
     if not are_token_organizations_enabled():
         return None
 
-    options = _get_organization_options(request)
+    user_id = require_user(request).id
     selected_ids = None
     if not application.requires_org_level_access:
         authorization = ApiAuthorization.objects.get_or_none(
-            application=application, user_id=require_user(request).id, organization_id=None
+            application=application, user_id=user_id, organization_id=None
         )
         if authorization is not None:
             selected_ids = authorization.organization_ids
-    if selected_ids is not None:
-        # One that is being deleted is still in the list, but can't be approved again.
-        available_ids = {option.organization.id for option in options}
-        selected_ids = [org_id for org_id in selected_ids if org_id in available_ids]
-    return ApplicationOrganizationOptions(options=options, selected_ids=selected_ids)
+    if selected_ids is None:
+        return {"selectedIds": None}
+
+    # One that is being deleted is still in the list, but can't be approved again.
+    available_ids = {
+        org.id for org in user_service.get_organizations(user_id=user_id, only_visible=True)
+    }
+    return {"selectedIds": [str(org_id) for org_id in selected_ids if org_id in available_ids]}
 
 
 def check_application_organizations(

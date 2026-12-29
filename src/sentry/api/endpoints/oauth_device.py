@@ -28,10 +28,10 @@ from sentry.api.helpers.oauth_device import (
     prepare_device_consent,
 )
 from sentry.api.helpers.oauth_organizations import (
-    ApplicationOrganizationOptions,
     ApplicationOrganizations,
+    TokenOrganizationsResponse,
     check_application_organizations,
-    get_application_organization_options,
+    get_token_organizations,
     notify_organizations_added,
 )
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
@@ -39,10 +39,6 @@ from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.organization import (
     ControlSiloOrganizationSerializer,
     ControlSiloOrganizationSerializerResponse,
-)
-from sentry.api.serializers.models.token_organization import (
-    ApplicationOrganizationsResponse,
-    ApplicationOrganizationsSerializer,
 )
 from sentry.api.serializers.rest_framework.oauth_consent import (
     ConsentDecision,
@@ -72,14 +68,14 @@ class OAuthDeviceConsentResponse(TypedDict):
     userCode: str
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
     # Null while people can't choose organizations.
-    tokenOrganizations: ApplicationOrganizationsResponse | None
+    tokenOrganizations: TokenOrganizationsResponse | None
 
 
 @dataclass(frozen=True, eq=False)
 class OAuthDeviceConsent:
     user_code: str
     organizations: Sequence[RpcOrganizationMapping]
-    token_organizations: ApplicationOrganizationOptions | None
+    token_organizations: TokenOrganizationsResponse | None
 
 
 class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
@@ -96,9 +92,7 @@ class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
             ),
-            "tokenOrganizations": serialize(
-                obj.token_organizations, user, ApplicationOrganizationsSerializer()
-            ),
+            "tokenOrganizations": obj.token_organizations,
         }
 
 
@@ -200,9 +194,8 @@ class OAuthDeviceEndpoint(Endpoint):
                 OAuthDeviceConsent(
                     device.user_code,
                     organizations,
-                    get_application_organization_options(request, device.application),
+                    get_token_organizations(request, device.application),
                 ),
-                user,
                 serializer=OAuthDeviceConsentSerializer(),
             )
         )

@@ -88,13 +88,9 @@ class AuthorizeOrganizationsTest(ApplicationOrganizationsTestCase):
         with outbox_runner():
             return ApiToken.from_grant(ApiGrant.objects.get(code=code))
 
-    def test_lists_organizations_and_the_earlier_choice(self) -> None:
+    def test_returns_the_earlier_choice(self) -> None:
         consent = self.prepare()
-        assert consent["tokenOrganizations"]["selectedIds"] is None
-        assert [org["slug"] for org in consent["tokenOrganizations"]["options"]] == [
-            self.first.slug,
-            self.second.slug,
-        ]
+        assert consent["tokenOrganizations"] == {"selectedIds": None}
 
         self.authorize(self.second)
         consent = self.prepare()
@@ -293,7 +289,7 @@ class DeviceOrganizationsTest(ApplicationOrganizationsTestCase):
     def test_approves_with_organizations(self) -> None:
         device = self.create_api_device_code(self.application, scope_list=["org:read"])
         consent = self.get_success_response(method="get", user_code=device.user_code).data
-        assert len(consent["tokenOrganizations"]["options"]) == 2
+        assert consent["tokenOrganizations"] == {"selectedIds": None}
 
         response = self.get_error_response(
             method="post", op="approve", userCode=device.user_code, status_code=400

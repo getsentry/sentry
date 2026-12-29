@@ -42,10 +42,10 @@ from sentry.api.helpers.oauth_consent import (
     has_existing_consent,
 )
 from sentry.api.helpers.oauth_organizations import (
-    ApplicationOrganizationOptions,
     ApplicationOrganizations,
+    TokenOrganizationsResponse,
     check_application_organizations,
-    get_application_organization_options,
+    get_token_organizations,
     notify_organizations_added,
 )
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
@@ -58,10 +58,6 @@ from sentry.api.serializers.models.oauth_consent import (
 from sentry.api.serializers.models.organization import (
     ControlSiloOrganizationSerializer,
     ControlSiloOrganizationSerializerResponse,
-)
-from sentry.api.serializers.models.token_organization import (
-    ApplicationOrganizationsResponse,
-    ApplicationOrganizationsSerializer,
 )
 from sentry.api.serializers.rest_framework.oauth_authorize import (
     OAuthAuthorizeQuerySerializer,
@@ -87,7 +83,7 @@ class OAuthAuthorizeConsentResponse(TypedDict):
     hasExistingConsent: bool
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
     # Null while people can't choose organizations.
-    tokenOrganizations: ApplicationOrganizationsResponse | None
+    tokenOrganizations: TokenOrganizationsResponse | None
 
 
 class OAuthAuthorizeReauthenticateResponse(TypedDict):
@@ -100,7 +96,7 @@ class OAuthAuthorizeConsent:
     transaction_id: str = field(repr=False)
     organizations: Sequence[RpcOrganizationMapping]
     has_existing_consent: bool
-    token_organizations: ApplicationOrganizationOptions | None
+    token_organizations: TokenOrganizationsResponse | None
 
 
 class OAuthAuthorizeConsentSerializer(Serializer[OAuthAuthorizeConsentResponse]):
@@ -118,9 +114,7 @@ class OAuthAuthorizeConsentSerializer(Serializer[OAuthAuthorizeConsentResponse])
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
             ),
-            "tokenOrganizations": serialize(
-                obj.token_organizations, user, ApplicationOrganizationsSerializer()
-            ),
+            "tokenOrganizations": obj.token_organizations,
         }
 
 
@@ -208,7 +202,7 @@ class OAuthAuthorizeEndpoint(Endpoint):
             ),
             organizations=organizations,
             has_existing_consent=existing_consent,
-            token_organizations=get_application_organization_options(request, application),
+            token_organizations=get_token_organizations(request, application),
         )
         analytics.record(
             OAuthConsentEvent(
