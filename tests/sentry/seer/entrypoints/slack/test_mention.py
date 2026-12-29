@@ -19,7 +19,6 @@ from sentry.seer.entrypoints.slack.mention import (
     _extract_text_from_attachments,
     _extract_text_from_blocks,
     build_linked_messages_context,
-    build_mention_thread_messages,
     build_slack_messages,
     build_thread_context,
     extract_issue_links,
@@ -308,28 +307,6 @@ class BuildSlackMessagesTest(TestCase):
             {"ts": "1234567890.000001", "user": "U123", "text": "first"},
             {"ts": "", "user": "unknown", "text": "no user or ts"},
             {"ts": "1234567890.000003", "user": "unknown", "text": "null user"},
-        ]
-
-
-class BuildMentionThreadMessagesTest(TestCase):
-    def test_mention_keeps_only_attachment_text(self) -> None:
-        messages: list[Mapping[str, Any]] = [
-            {"user": "U123", "text": "before", "ts": "1234567890.000001"},
-            {
-                "user": "U456",
-                "text": "<@U0BOT123> look at this",
-                "blocks": [SectionBlock(text="<@U0BOT123> look at this").to_dict()],
-                "attachments": [{"text": "an attached alert"}],
-                "ts": "1234567890.000002",
-            },
-            {"user": "U123", "text": "after", "ts": "1234567890.000003"},
-        ]
-        assert build_mention_thread_messages(
-            messages, mention_ts="1234567890.000002", slack_user_id="U456"
-        ) == [
-            {"ts": "1234567890.000001", "user": "U123", "text": "before"},
-            {"ts": "1234567890.000002", "user": "U456", "text": "an attached alert"},
-            {"ts": "1234567890.000003", "user": "U123", "text": "after"},
         ]
 
 

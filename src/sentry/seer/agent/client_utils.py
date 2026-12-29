@@ -114,6 +114,8 @@ class SlackThread(TypedDict):
     integration_id: int
     channel_id: str
     thread_ts: str
+    message_ts: str
+    messages: list[SlackMessage]
 
 
 class AgentChatRequest(TypedDict):
@@ -130,7 +132,6 @@ class AgentChatRequest(TypedDict):
     page_location: NotRequired[dict[str, Any] | None]
     slack_thread: NotRequired[SlackThread | None]
     slack_context: NotRequired[str | None]
-    slack_messages: NotRequired[list[SlackMessage] | None]
     sent_at: NotRequired[list[str] | None]
     user_org_context: NotRequired[UserOrgContext | None]
     intelligence_level: NotRequired[str]
