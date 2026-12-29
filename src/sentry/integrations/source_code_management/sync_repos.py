@@ -15,7 +15,8 @@ from datetime import timedelta
 from typing import Any
 
 from django.utils import timezone
-from taskbroker_client.retry import Retry
+from taskbroker_client.retry import Retry, RetryTaskError
+from taskbroker_client.state import current_task
 
 from sentry import features, options
 from sentry.constants import ObjectStatus
@@ -42,7 +43,7 @@ from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
-from sentry.integrations.types import HaltReason
+from sentry.integrations.types import HOST_HALT_REASONS, HaltReason
 from sentry.integrations.utils.metrics import IntegrationEventLifecycle
 from sentry.locks import locks
 from sentry.organizations.services.organization import organization_service
@@ -130,6 +131,17 @@ def _record_access(organization_id: int, integration_id: int, reason: str | None
         )
 
 
+def _should_retry_host(installation: RepositoryIntegration, reason: HaltReason) -> bool:
+    """
+    Whether to try again before telling the customer that Sentry can't reach their server. It
+    may just be restarting, and the next scheduled sync is a day away.
+    """
+    if reason not in HOST_HALT_REASONS or not installation.is_customer_hosted():
+        return False
+    task = current_task()
+    return task is not None and task.retries_remaining
+
+
 def _halt_broken_integration(
     lifecycle: IntegrationEventLifecycle,
     exc: BaseException,
@@ -138,13 +150,12 @@ def _halt_broken_integration(
     provider_key: str,
     reason: HaltReason,
 ) -> None:
-    """Record a known broken-integration failure without retrying or paging.
+    """Record a known broken-integration failure without paging.
 
     These are expected terminal states (expired OAuth token, suspended app
     install, etc.) that the periodic sync can't recover from. We halt the
-    lifecycle so no Sentry issue is created, bump a counter that can be
-    dashboarded to watch the broken-integration population, and let the task
-    return cleanly (no retry).
+    lifecycle so no Sentry issue is created, and bump a counter that can be
+    dashboarded to watch the broken-integration population.
     """
     lifecycle.record_halt(exc, create_issue=False)
     metrics.incr(
@@ -240,10 +251,12 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
-                if installation.is_customer_fixable(halt_reason):
-                    _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
+                if _should_retry_host(installation, halt_reason):
+                    raise RetryTaskError from e
+                if installation.is_customer_fixable(halt_reason):
+                    _record_access(rpc_org.id, integration.id, halt_reason)
                 return
             raise
         except Exception as e:
@@ -252,10 +265,12 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
-                if installation.is_customer_fixable(halt_reason):
-                    _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
+                if _should_retry_host(installation, halt_reason):
+                    raise RetryTaskError from e
+                if installation.is_customer_fixable(halt_reason):
+                    _record_access(rpc_org.id, integration.id, halt_reason)
                 return
             raise
 
