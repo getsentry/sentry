@@ -141,6 +141,7 @@ class ApiTokensEndpoint(Endpoint):
 
         if serializer.is_valid():
             result = serializer.validated_data
+            require_sudo(request)
 
             selection: OrganizationSelection | None = None
             if "organizationIds" in result:
@@ -148,8 +149,6 @@ class ApiTokensEndpoint(Endpoint):
                     request, result["organizationIds"], current_ids=()
                 )
                 require_recent_sign_in(request)
-            else:
-                require_sudo(request)
 
             ip_address = request.META["REMOTE_ADDR"]
             if is_creation_rate_limited(ip_address):

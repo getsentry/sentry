@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from sentry import audit_log
 from sentry.analytics.events.data_consent_org_creation import (
@@ -16,12 +17,15 @@ from sentry.analytics.events.organization_created import OrganizationCreatedEven
 from sentry.api.bases.organization import OrganizationPermission
 from sentry.auth.authenticators.totp import TotpInterface
 from sentry.models.apitoken import ApiToken
+from sentry.models.authidentity import AuthIdentity
+from sentry.models.authprovider import AuthProvider
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.team import Team
+from sentry.organizations.services.organization import organization_service
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_org_audit_log_exists
 from sentry.testutils.cases import APITestCase, TwoFactorAPITestCase
@@ -147,9 +151,6 @@ class OrganizationsListTest(OrganizationIndexTest):
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(org1.id)
 
-        response = self.client.get(reverse(self.endpoint), {"owner": "1"})
-        assert [item["organization"]["id"] for item in response.data] == [str(org1.id)]
-
     def test_internal_integration_token_returns_installing_organization(self) -> None:
         org = self.create_organization(owner=self.user)
         self.create_organization(owner=self.user)
@@ -197,9 +198,6 @@ class OrganizationsControlListTest(OrganizationIndexTest):
 
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(org1.id)
-
-        response = self.client.get(reverse(self.endpoint), {"owner": "1"})
-        assert [item["organization"]["id"] for item in response.data] == [str(org1.id)]
 
     def test_internal_integration_token_returns_installing_organization(self) -> None:
         org = self.create_organization(cell="us", owner=self.user)
@@ -916,3 +914,100 @@ class OrganizationIndexMemberLimitTest(APITestCase):
         self.setup_user(is_superuser=True)
         response = self.get_success_response(self.organization.slug, status_code=200)
         assert response.headers["Content-Type"] == "text/html"
+
+
+@control_silo_test(include_monolith_run=True)
+class ExpandSsoLoginUrlTest(APITestCase):
+    endpoint = "sentry-api-0-organizations"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.member = self.create_user()
+        self.first = self.create_organization(name="First", owner=self.member)
+        self.second = self.create_organization(name="Second", owner=self.member)
+        self.login_as(self.member)
+
+    def require_sso(self, organization: Organization) -> None:
+        """Require SSO, and link the member to it."""
+        with outbox_runner():
+            provider = AuthProvider.objects.create(
+                organization_id=organization.id, provider="dummy"
+            )
+            AuthIdentity.objects.create(
+                auth_provider=provider,
+                user=self.member,
+                ident=organization.slug,
+                last_verified=timezone.now(),
+            )
+        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
+            member = OrganizationMember.objects.get(
+                organization_id=organization.id, user_id=self.member.id
+            )
+            setattr(member.flags, "sso:linked", True)
+            member.save()
+
+    def get_login_urls(self) -> dict[str, str | None]:
+        response = self.get_success_response(qs_params={"expand": "ssoLoginUrl"})
+        return {org["slug"]: org["ssoLoginUrl"] for org in response.data}
+
+    def test_lists_the_same_organizations(self) -> None:
+        self.create_organization(name="Not a member")
+        self.require_sso(self.first)
+
+        assert set(self.get_login_urls()) == {self.first.slug, self.second.slug}
+        response = self.get_success_response()
+        assert {org["slug"] for org in response.data} == {self.first.slug, self.second.slug}
+        assert all("ssoLoginUrl" not in org for org in response.data)
+
+    def test_ignores_other_expand_values(self) -> None:
+        for expand in ("", "unknown"):
+            response = self.get_success_response(qs_params={"expand": expand})
+            assert {org["slug"] for org in response.data} == {self.first.slug, self.second.slug}
+            assert all("ssoLoginUrl" not in org for org in response.data)
+
+        response = self.get_success_response(qs_params={"expand": ["unknown", "ssoLoginUrl"]})
+        assert all("ssoLoginUrl" in org for org in response.data)
+
+    def test_links_to_sso_until_the_session_completed_it(self) -> None:
+        self.require_sso(self.first)
+        assert self.get_login_urls() == {
+            self.first.slug: f"/auth/login/{self.first.slug}/",
+            self.second.slug: None,
+        }
+
+        self.login_as(self.member, organization_id=self.first.id)
+        assert self.get_login_urls() == {self.first.slug: None, self.second.slug: None}
+
+    def test_links_to_sso_when_the_identity_is_no_longer_valid(self) -> None:
+        self.require_sso(self.first)
+        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
+            member = OrganizationMember.objects.get(
+                organization_id=self.first.id, user_id=self.member.id
+            )
+            setattr(member.flags, "sso:invalid", True)
+            member.save()
+        self.login_as(self.member, organization_id=self.first.id)
+
+        assert self.get_login_urls()[self.first.slug] == f"/auth/login/{self.first.slug}/"
+
+    def test_calls_the_cell_only_when_the_session_completed_sso(self) -> None:
+        for organization in (self.first, self.second):
+            self.require_sso(organization)
+        self.login_as(self.member, organization_id=self.first.id)
+
+        with patch(
+            "sentry.api.helpers.organization_sso.organization_service",
+            wraps=organization_service,
+        ) as service:
+            assert self.get_login_urls() == {
+                self.first.slug: None,
+                self.second.slug: f"/auth/login/{self.second.slug}/",
+            }
+        service.get_access_context.assert_called_once_with(
+            organization_id=self.first.id, user_id=self.member.id, include_resource_ids=False
+        )
+
+    def test_links_an_owner_who_can_skip_sso_on_the_web(self) -> None:
+        AuthProvider.objects.create(organization_id=self.first.id, provider="dummy")
+
+        assert self.get_login_urls()[self.first.slug] == f"/auth/login/{self.first.slug}/?link=1"

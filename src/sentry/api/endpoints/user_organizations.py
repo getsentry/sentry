@@ -13,7 +13,6 @@ from sentry.api.serializers.models.organization import OrganizationSummarySerial
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
 from sentry.apidocs.parameters import CursorQueryParam
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.principal import is_in_allowed_organization
 from sentry.models.organization import Organization
 from sentry.users.api.bases.user import RegionSiloUserEndpoint
 from sentry.users.services.user import RpcUser
@@ -62,9 +61,7 @@ class UserOrganizationsEndpoint(RegionSiloUserEndpoint):
         """
         Return a list of organizations that the given user is a member of.
         """
-        queryset = Organization.objects.get_for_user_ids({user.id}).filter(
-            is_in_allowed_organization(request, "id")
-        )
+        queryset = Organization.objects.get_for_user_ids({user.id})
 
         query = request.GET.get("query")
         if query:
