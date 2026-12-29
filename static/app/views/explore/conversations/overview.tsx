@@ -175,7 +175,7 @@ export default function ConversationsOverviewPage() {
       !isConversationsFetching &&
       !conversationsError &&
       conversations.length === 0,
-    onFallback: useCallback(() => handleTabChange('spans'), [handleTabChange]),
+    onFallback: useCallback(() => setSelectedTab('spans'), [setSelectedTab]),
   });
 
   useEffect(() => {
