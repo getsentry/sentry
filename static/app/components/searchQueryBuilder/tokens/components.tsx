@@ -1,19 +1,12 @@
 import type {DOMAttributes} from 'react';
-import {css} from '@emotion/react';
-import styled from '@emotion/styled';
 import type {FocusableElement} from '@react-types/shared';
 
-import {
-  Container,
-  Flex,
-  type FlexProps,
-  type ContainerProps,
-  type ContainerPropsWithRenderFunction,
-} from '@sentry/scraps/layout';
+import type {ChipDismissRenderProps, ChipSectionRenderProps} from '@sentry/scraps/chip';
+import {Flex, type FlexProps} from '@sentry/scraps/layout';
 
 type BaseGridCellProps = FlexProps & DOMAttributes<FocusableElement>;
 
-export function BaseGridCell({children, ...props}: BaseGridCellProps) {
+function BaseGridCell({children, ...props}: BaseGridCellProps) {
   return (
     <Flex align="stretch" position="relative" {...props}>
       {children}
@@ -21,48 +14,22 @@ export function BaseGridCell({children, ...props}: BaseGridCellProps) {
   );
 }
 
-type FilterWrapperProps = (ContainerPropsWithRenderFunction | ContainerProps) & {
-  state: 'invalid' | 'warning' | 'valid';
-};
-
-export function FilterWrapper({children, ...props}: FilterWrapperProps) {
-  return (
-    <StyledFilterWrapper
-      borderColor="secondary"
-      position="relative"
-      radius="sm"
-      height="24px"
-      /* Ensures that filters do not grow outside of the container */
-      minWidth="0"
-      {...props}
-    >
-      {typeof children === 'function'
-        ? children({className: props.className ?? ''})
-        : children}
-    </StyledFilterWrapper>
-  );
+/**
+ * Renders a Chip section as a grid cell, so the cell is the section's styled box
+ * and the token's own control sits inside it.
+ */
+export function renderGridCell(
+  gridCellProps: DOMAttributes<FocusableElement>,
+  content: React.ReactNode
+) {
+  return function GridCellSection({
+    children: _sectionText,
+    ...sectionProps
+  }: ChipSectionRenderProps | ChipDismissRenderProps) {
+    return (
+      <BaseGridCell {...gridCellProps} {...sectionProps}>
+        {content}
+      </BaseGridCell>
+    );
+  };
 }
-
-const StyledFilterWrapper = styled(Container)<{state: 'invalid' | 'warning' | 'valid'}>`
-  max-width: calc(100% - ${p => p.theme.space['2xl']});
-
-  :focus,
-  &[aria-selected='true'] {
-    background-color: ${p => p.theme.colors.gray100};
-    border-color: ${p => p.theme.tokens.border.accent.vibrant};
-    outline: none;
-  }
-
-  ${p =>
-    p.state === 'invalid'
-      ? css`
-          border-color: ${p.theme.colors.red200};
-          background-color: ${p.theme.colors.red100};
-        `
-      : p.state === 'warning'
-        ? css`
-            border-color: ${p.theme.colors.gray400};
-            background-color: ${p.theme.colors.gray100};
-          `
-        : ''}
-`;

@@ -1,5 +1,4 @@
 import {useLayoutEffect, useMemo, useRef, useState} from 'react';
-import isPropValid from '@emotion/is-prop-valid';
 import styled from '@emotion/styled';
 import {useFocusWithin} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
@@ -8,14 +7,12 @@ import type {Node} from '@react-types/shared';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderState,
 } from 'sentry/components/searchQueryBuilder/context';
 import {recentSearchTypeToLabel} from 'sentry/components/searchQueryBuilder/utils';
 import {
-  FilterType,
   type ParseResultToken,
   type Token,
   type TokenResult,
@@ -45,7 +42,6 @@ export function FilterOperator({state, item, token, onOpenChange}: FilterOperato
     allowRegexOperators,
     searchSource,
     recentSearches,
-    disabled,
     disallowNegation,
     getFieldDefinition,
   } = useSearchQueryBuilderConfig();
@@ -62,8 +58,6 @@ export function FilterOperator({state, item, token, onOpenChange}: FilterOperato
       }),
     [token, getFieldDefinition, disallowNegation, allowRegexOperators]
   );
-
-  const onlyOperator = token.filter === FilterType.IS || token.filter === FilterType.HAS;
 
   const [autoFocus, setAutoFocus] = useState(false);
   // track to see if we have already clicked the button
@@ -83,13 +77,10 @@ export function FilterOperator({state, item, token, onOpenChange}: FilterOperato
 
   return (
     <CompactSelect
-      disabled={disabled}
       trigger={triggerProps => {
         return (
           <OpButton
-            disabled={disabled}
             aria-label={t('Edit operator for filter: %s', token.key.text)}
-            onlyOperator={onlyOperator}
             {...mergeProps(triggerProps, filterButtonProps, focusWithinProps)}
             ref={r => {
               if (!r || !triggerProps.ref) {
@@ -112,7 +103,6 @@ export function FilterOperator({state, item, token, onOpenChange}: FilterOperato
               }
             }}
           >
-            <InteractionStateLayer />
             {label}
           </OpButton>
         );
@@ -155,20 +145,7 @@ export function FilterOperator({state, item, token, onOpenChange}: FilterOperato
   );
 }
 
-const OpButton = styled(UnstyledButton, {shouldForwardProp: isPropValid})<{
-  onlyOperator?: boolean;
-}>`
-  padding: 0 ${p => p.theme.space['2xs']} 0 ${p => p.theme.space.xs};
+const OpButton = styled(UnstyledButton)`
   height: 100%;
-  border-left: 1px solid transparent;
-  border-right: 1px solid transparent;
-
-  border-radius: ${p =>
-    p.onlyOperator ? `${p.theme.radius['2xs']} 0 0 ${p.theme.radius['2xs']}` : 0};
-
-  :focus {
-    background-color: ${p => p.theme.colors.gray100};
-    border-right: 1px solid ${p => p.theme.tokens.border.secondary};
-    border-left: 1px solid ${p => p.theme.tokens.border.secondary};
-  }
+  color: inherit;
 `;

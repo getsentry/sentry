@@ -1,5 +1,4 @@
 import {useRef, useState} from 'react';
-import isPropValid from '@emotion/is-prop-valid';
 import styled from '@emotion/styled';
 import {useFocusWithin} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
@@ -7,9 +6,9 @@ import type {ListState} from '@react-stately/list';
 import type {Node} from '@react-types/shared';
 import {IconClose} from '@sentry/icons/close';
 
+import {Chip} from '@sentry/scraps/chip';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderState,
@@ -25,8 +24,8 @@ import {defined} from 'sentry/utils/defined';
 
 import {UnstyledButton} from './filter/unstyledButton';
 import {useFilterButtonProps} from './filter/useFilterButtonProps';
-import {BaseGridCell, FilterWrapper} from './components';
-import {GridInvalidTokenTooltip} from './invalidTokenTooltip';
+import {renderGridCell} from './components';
+import {InvalidTokenTooltip} from './invalidTokenTooltip';
 
 type SearchQueryBuilderBooleanProps = {
   item: Node<ParseResultToken>;
@@ -36,7 +35,6 @@ type SearchQueryBuilderBooleanProps = {
 
 function FilterDelete({token, state, item}: SearchQueryBuilderBooleanProps) {
   const {dispatch} = useSearchQueryBuilderState();
-  const {disabled} = useSearchQueryBuilderConfig();
   const filterButtonProps = useFilterButtonProps({state, item});
 
   return (
@@ -45,11 +43,9 @@ function FilterDelete({token, state, item}: SearchQueryBuilderBooleanProps) {
       onClick={() => {
         dispatch({type: 'DELETE_TOKEN', token});
       }}
-      disabled={disabled}
       {...filterButtonProps}
     >
-      <InteractionStateLayer />
-      <IconClose legacySize="8px" />
+      <IconClose size="xs" />
     </DeleteButton>
   );
 }
@@ -100,77 +96,70 @@ export function SearchQueryBuilderBoolean({
   const tokenHasWarning = 'warning' in token && defined(token.warning);
 
   return (
-    <FilterWrapper
-      ref={ref}
-      aria-label={token.text}
-      aria-invalid={tokenHasError}
-      state={tokenHasWarning ? 'warning' : tokenHasError ? 'invalid' : 'valid'}
-      {...modifiedRowProps}
+    <InvalidTokenTooltip
+      token={token}
+      state={state}
+      item={item}
+      forceVisible={filterMenuOpen ? false : undefined}
     >
-      <GridInvalidTokenTooltip
-        columnCount={2}
-        token={token}
-        state={state}
-        item={item}
-        containerDisplayMode="grid"
-        forceVisible={filterMenuOpen ? false : undefined}
+      <Chip.Root
+        ref={ref}
+        size="sm"
+        focus="manual"
+        readonly={disabled}
+        state={tokenHasWarning ? 'warning' : tokenHasError ? 'invalid' : undefined}
+        aria-label={token.text}
+        aria-invalid={tokenHasError}
+        {...modifiedRowProps}
       >
-        <BaseGridCell {...gridCellProps}>
-          <CompactSelect
-            disabled={disabled}
-            size="sm"
-            value={tokenText}
-            options={LOGIC_OPERATOR_OPTIONS}
-            trigger={triggerProps => {
-              return (
-                // @ts-expect-error we don't allow arbitrary buttons as triggers
-                <OpButton
-                  disabled={disabled}
-                  aria-label={t('Edit logic operator: %s', tokenText)}
-                  {...mergeProps(triggerProps, filterButtonProps, focusWithinProps)}
-                >
-                  <InteractionStateLayer />
-                  {tokenText}
-                </OpButton>
-              );
-            }}
-            onOpenChange={setFilterMenuOpen}
-            onChange={option => {
-              dispatch({type: 'UPDATE_LOGIC_OPERATOR', token, value: option.value});
-            }}
-          />
-        </BaseGridCell>
-        <BaseGridCell {...gridCellProps}>
-          <FilterDelete token={token} state={state} item={item} />
-        </BaseGridCell>
-      </GridInvalidTokenTooltip>
-    </FilterWrapper>
+        <Chip.Operator
+          render={renderGridCell(
+            gridCellProps,
+            <CompactSelect
+              size="sm"
+              value={tokenText}
+              options={LOGIC_OPERATOR_OPTIONS}
+              trigger={triggerProps => {
+                return (
+                  // @ts-expect-error we don't allow arbitrary buttons as triggers
+                  <OpButton
+                    aria-label={t('Edit logic operator: %s', tokenText)}
+                    {...mergeProps(triggerProps, filterButtonProps, focusWithinProps)}
+                  >
+                    {tokenText}
+                  </OpButton>
+                );
+              }}
+              onOpenChange={setFilterMenuOpen}
+              onChange={option => {
+                dispatch({type: 'UPDATE_LOGIC_OPERATOR', token, value: option.value});
+              }}
+            />
+          )}
+        >
+          {tokenText}
+        </Chip.Operator>
+        <Chip.Dismiss
+          render={renderGridCell(
+            gridCellProps,
+            <FilterDelete token={token} state={state} item={item} />
+          )}
+        />
+      </Chip.Root>
+    </InvalidTokenTooltip>
   );
 }
 
-const OpButton = styled(UnstyledButton, {shouldForwardProp: isPropValid})`
-  padding: 0 ${p => p.theme.space['2xs']} 0 ${p => p.theme.space.xs};
-  color: ${p => p.theme.tokens.content.secondary};
+const OpButton = styled(UnstyledButton)`
   height: 100%;
-  border-left: 1px solid transparent;
-  border-right: 1px solid transparent;
-  border-radius: ${p => p.theme.radius['2xs']} 0 0 ${p => p.theme.radius['2xs']};
-
-  :focus {
-    background-color: ${p => p.theme.colors.gray100};
-    border-right: 1px solid ${p => p.theme.tokens.border.secondary};
-    border-left: 1px solid ${p => p.theme.tokens.border.secondary};
-  }
+  color: inherit;
 `;
 
 const DeleteButton = styled(UnstyledButton)`
-  padding: 0 ${p => p.theme.space.sm} 0 ${p => p.theme.space.xs};
-  border-radius: 0 ${p => p.theme.radius['2xs']} ${p => p.theme.radius['2xs']} 0;
-  color: ${p => p.theme.tokens.content.secondary};
-  border-left: 1px solid transparent;
-
-  :focus {
-    background-color: ${p => p.theme.colors.gray100};
-    border-left: 1px solid ${p => p.theme.tokens.border.secondary};
-  }
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: inherit;
 `;

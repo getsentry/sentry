@@ -1460,16 +1460,21 @@ describe('SpansTabContent', () => {
               crossEvents: JSON.stringify([
                 {query: '', type: 'spans'},
                 {query: '', type: 'logs'},
-                {query: '', type: 'logs'},
+                {query: 'severity:error', type: 'logs'},
               ]),
             },
           },
         },
       });
 
+      const searchBar = (await screen.findAllByTestId('search-query-builder')).pop()!;
+      expect(searchBar).toHaveAttribute('aria-disabled', 'true');
       expect(
-        (await screen.findAllByTestId('search-query-builder')).pop()
-      ).toHaveAttribute('aria-disabled', 'true');
+        within(searchBar).getByRole('row', {name: 'severity:error'})
+      ).toBeInTheDocument();
+      expect(
+        within(searchBar).queryByRole('button', {name: 'Remove filter: severity'})
+      ).not.toBeInTheDocument();
     });
 
     it('disables Attribute Breakdowns tab when cross events are present', async () => {

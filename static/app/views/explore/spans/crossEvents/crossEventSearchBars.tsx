@@ -140,6 +140,7 @@ export function SpansTabCrossEventSearchBars() {
         <Container area="search" minWidth="0">
           {maxCrossEventQueriesReached ? (
             <SearchQueryBuilderProvider
+              disabled
               filterKeys={{}}
               getTagValues={() => Promise.resolve([])}
               initialQuery=""
