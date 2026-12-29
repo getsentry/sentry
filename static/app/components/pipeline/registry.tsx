@@ -27,6 +27,7 @@ import {
 } from './integrationSlack';
 import {supabaseIntegrationPipeline} from './integrationSupabase';
 import {vercelIntegrationPipeline} from './integrationVercel';
+import {vercelSeerIntegrationPipeline} from './integrationVercelSeer';
 import {vstsIntegrationPipeline} from './integrationVsts';
 
 /**
@@ -61,6 +62,7 @@ export const PIPELINE_REGISTRY = [
   supabaseIntegrationPipeline,
   vstsIntegrationPipeline,
   vercelIntegrationPipeline,
+  vercelSeerIntegrationPipeline,
 ] as const;
 
 type AllPipelines = (typeof PIPELINE_REGISTRY)[number];

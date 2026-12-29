@@ -94,6 +94,7 @@ const PLUGIN_ICONS = {
   visualstudio,
   vsts,
   vercel,
+  vercelseer: vercel,
   victorops,
 } satisfies Record<string, string>;
 

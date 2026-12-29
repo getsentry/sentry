@@ -236,6 +236,17 @@ describe('ConfigureIntegration settings tab', () => {
         );
       },
     },
+    {
+      key: 'vercelseer',
+      name: 'Vercel',
+      oauthUrl: 'https://vercel.com/oauth/authorize',
+      // Installs require acknowledging that a dedicated user is recommended.
+      acknowledge: async () => {
+        await userEvent.click(
+          await screen.findByRole('checkbox', {name: /a Vercel user created for/})
+        );
+      },
+    },
   ])(
     'reconnects a disabled $name integration through OAuth',
     async ({key, name, oauthUrl, acknowledge}) => {
