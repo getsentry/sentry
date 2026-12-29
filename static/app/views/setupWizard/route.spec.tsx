@@ -229,7 +229,7 @@ describe('SetupWizardRoute', () => {
     );
   });
 
-  it('initializes a preselected project', async () => {
+  it('waits for confirmation before initializing a preselected project', async () => {
     MockApiClient.addMockResponse({
       url: '/wizard/session-hash/session/',
       body: {status: 'pending'},
@@ -250,6 +250,12 @@ describe('SetupWizardRoute', () => {
       },
     });
 
+    // The token must not be minted on page load: the user has to confirm first.
+    const connect = await screen.findByRole('button', {name: 'Connect'});
+    expect(initialize).not.toHaveBeenCalled();
+
+    await userEvent.click(connect);
+
     expect(await screen.findByText('Waiting for wizard to connect')).toBeInTheDocument();
     expect(initialize).toHaveBeenCalledTimes(1);
     expect(initialize).toHaveBeenCalledWith(
@@ -260,7 +266,7 @@ describe('SetupWizardRoute', () => {
     );
   });
 
-  it('offers project selection when preselection cannot be resolved', async () => {
+  it('offers project selection when a confirmed preselection cannot be resolved', async () => {
     MockApiClient.addMockResponse({
       url: '/wizard/session-hash/session/',
       body: {status: 'pending'},
@@ -280,6 +286,8 @@ describe('SetupWizardRoute', () => {
         },
       },
     });
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect'}));
 
     expect(await screen.findByText('Select your Sentry project')).toBeInTheDocument();
   });

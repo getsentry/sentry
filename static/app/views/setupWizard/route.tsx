@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect} from 'react';
 import {useLocation} from 'react-router';
 import {useMutation, useQuery} from '@tanstack/react-query';
 
@@ -18,6 +18,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {SetupWizard} from './index';
 import type {WizardSession} from './types';
 import {WizardError} from './wizardError';
+import {WizardPreselectionConfirm} from './wizardPreselectionConfirm';
 
 function WizardSessionContent({hash}: {hash: string}) {
   const {search} = useLocation();
@@ -35,12 +36,9 @@ function WizardSessionContent({hash}: {hash: string}) {
     typeof query.org_slug === 'string' ? query.org_slug : undefined;
   const projectSlug =
     typeof query.project_slug === 'string' ? query.project_slug : undefined;
-  const hasPreselection = Boolean(organizationSlug && projectSlug);
-  const attemptedInitialization = useRef(false);
   const {
     mutate: initialize,
     data: initializedSession,
-    isIdle,
     isPending: isInitializing,
     isError: isInitializationError,
   } = useMutation({
@@ -51,19 +49,6 @@ function WizardSessionContent({hash}: {hash: string}) {
         data: {organizationSlug, projectSlug},
       }),
   });
-
-  useEffect(() => {
-    if (
-      session.data?.status !== 'pending' ||
-      !hasPreselection ||
-      attemptedInitialization.current
-    ) {
-      return;
-    }
-
-    attemptedInitialization.current = true;
-    initialize();
-  }, [session.data?.status, hasPreselection, initialize]);
 
   const state = initializedSession ?? session.data;
 
@@ -82,17 +67,33 @@ function WizardSessionContent({hash}: {hash: string}) {
     );
   }
 
-  if (
-    !state ||
-    state.status === 'unauthenticated' ||
-    (state.status === 'pending' && hasPreselection && (isIdle || isInitializing))
-  ) {
+  if (!state || state.status === 'unauthenticated' || isInitializing) {
     return <LoadingIndicator />;
   }
 
   if (state.status === 'expired') {
     return (
       <WizardError message={t('This setup session has expired. Run the wizard again.')} />
+    );
+  }
+
+  // When an org and project are preselected via the URL, connecting mints an
+  // auth token and hands it to the terminal session. Require an explicit
+  // confirmation before that happens: visiting the page must not be enough.
+  // Once initialization has been attempted, fall through to project selection
+  // so an unresolved preselection can still be corrected by hand.
+  if (
+    state.status === 'pending' &&
+    organizationSlug &&
+    projectSlug &&
+    initializedSession === undefined
+  ) {
+    return (
+      <WizardPreselectionConfirm
+        organizationSlug={organizationSlug}
+        projectSlug={projectSlug}
+        onConfirm={() => initialize()}
+      />
     );
   }
 
