@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from django.http import HttpResponseBase
 from drf_spectacular.generators import EndpointEnumerator, SchemaGenerator
+from drf_spectacular.settings import spectacular_settings
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -607,8 +608,13 @@ def relative_paths_hook(result: dict[str, Any], generator: Any, **kwargs: Any) -
 def _mark_publish_status(result: dict[str, Any]) -> None:
     """Mark each operation with its publish status, before `_fix_issue_paths` renames paths."""
     for path, operations in result["paths"].items():
+        # The hand-written docs in api-docs/ replace the generated operations of their paths.
+        # They are published, whatever publish_status the endpoint declares.
+        hand_written = path in spectacular_settings.APPEND_PATHS
         for method, operation in operations.items():
             status = _INTERNAL_OPERATIONS.get((path, method), ApiPublishStatus.PUBLIC)
+            if hand_written:
+                status = ApiPublishStatus.PUBLIC
             if status is ApiPublishStatus.PUBLIC and (path, method) in _EXPERIMENTAL_OPERATIONS:
                 status = ApiPublishStatus.PUBLIC_EXPERIMENTAL
             operation[PUBLISH_STATUS_EXTENSION] = status.value
