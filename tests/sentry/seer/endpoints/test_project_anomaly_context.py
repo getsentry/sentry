@@ -10,6 +10,7 @@ from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer
 
 _SECRET = "anomaly-context-test-secret"
 _ERRORS = {"dataset": "errors", "aggregate": "count()", "query": ""}
+_REQUESTS = {"dataset": "spans", "aggregate": "count()", "query": "is_transaction:true"}
 
 
 @with_feature("organizations:investigations")
@@ -95,17 +96,16 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
                 for transaction in (endpoint, "other")
             ]
         )
-        requests = {"dataset": "spans", "aggregate": "count()", "query": "is_transaction:true"}
         response = self.get_success_response(
             self.organization.id,
             self.project.id,
             **self.window,
             series=[
                 {
-                    **requests,
+                    **_REQUESTS,
                     "group_by": "transaction",
                     "dimension_value": endpoint,
-                    "per": requests,
+                    "per": _REQUESTS,
                 }
             ],
         )
@@ -117,6 +117,69 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             endpoint: 0.5,
             "other": 0.5,
         }
+
+    def test_filters_on_aggregates_fail_only_their_own_series(self) -> None:
+        response = self.get_success_response(
+            self.organization.id,
+            self.project.id,
+            **self.window,
+            series=[
+                {**_REQUESTS, "query": "is_transaction:true count():>100"},
+                {**_ERRORS, "query": "count():>100"},
+                _REQUESTS,
+            ],
+        )
+
+        assert [series["ok"] for series in response.data["series"]] == [False, False, True]
+
+    def test_failures_per_request(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {
+                        "is_segment": True,
+                        "sentry_tags": {"environment": "production", "status": status},
+                    },
+                    start_ts=self.start + timedelta(minutes=offset),
+                    duration=50,
+                )
+                for offset, status in ((0, "internal_error"), (0, "ok"), (1, "ok"))
+            ]
+        )
+
+        response = self.get_success_response(
+            self.organization.id,
+            self.project.id,
+            startedAt=self.window["startedAt"],
+            endedAt=(self.start + timedelta(minutes=3)).isoformat(),
+            environment="production",
+            series=[{**_REQUESTS, "aggregate": "failure_count()", "per": _REQUESTS}],
+        )
+
+        [rate] = response.data["series"]
+        # A minute without failures is 0. A minute without requests has no rate.
+        assert rate["incident_values"] == [0.5, 0, None]
+
+    def test_empty_release_selects_errors_without_a_release(self) -> None:
+        for data in ({}, {"release": "v1"}):
+            self.store_event(
+                data={
+                    "message": "Failure",
+                    "environment": "production",
+                    "timestamp": self.start.isoformat(),
+                    **data,
+                },
+                project_id=self.project.id,
+            )
+
+        response = self.get_success_response(
+            self.organization.id,
+            self.project.id,
+            **self.window,
+            series=[{**_ERRORS, "group_by": "release", "dimension_value": ""}],
+        )
+
+        assert response.data["series"][0]["incident_values"] == [1, 0]
 
     def test_service_account_cannot_read_another_project(self) -> None:
         other = self.create_project(organization=self.organization)
@@ -131,6 +194,7 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             {"series": [_ERRORS] * 5},
             {"series": [{**_ERRORS, "group_by": "release"}]},
             {"series": [{**_ERRORS, "aggregate": "failure_rate()"}]},
+            {"series": [{**_ERRORS, "aggregate": "failure_count()"}]},
             {"endedAt": self.window["startedAt"]},
         ]
         for overrides in invalid:

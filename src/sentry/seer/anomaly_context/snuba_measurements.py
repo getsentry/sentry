@@ -8,7 +8,7 @@ from datetime import datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
-from snuba_sdk import Condition, Op
+from snuba_sdk import Condition, Function, Op
 
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import (
@@ -25,7 +25,7 @@ from sentry.search.events.builder.errors import (
     ErrorsTopEventsQueryBuilder,
 )
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams, SnubaRow
-from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, EventSet
+from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, EventSet, failed_spans
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.snuba.dataset import Dataset
@@ -37,8 +37,6 @@ from sentry.snuba.spans_rpc import Spans
 _MAX_ROWS = 10_000
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
-# The spans that failure_count() counts.
-_FAILURES = "has:span.status !span.status:[ok,cancelled,unknown]"
 _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 
 
@@ -105,12 +103,19 @@ class SnubaMeasurements:
             case "errors":
                 rows = self._error_minutes(events, axes)
             case "spans":
+                config = replace(self._span_filters(events), stable_timestamp_quantization=True)
+                resolver = Spans.get_resolver(self._spans_params, config)
+                # Timeseries queries silently ignore filters like count():>100.
+                _, having, _ = resolver.resolve_query(events.query)
+                if having is not None:
+                    raise ValueError("Anomaly filters must select individual events")
                 result = Spans.run_timeseries_query(
                     params=self._spans_params,
                     query_string=events.query,
                     y_axes=sorted(axes | {_SAMPLES}),
                     referrer=_REFERRER,
-                    config=replace(self._span_filters(events), stable_timestamp_quantization=True),
+                    config=config,
+                    search_resolver=resolver,
                     sampling_mode="HIGHEST_ACCURACY",
                 )
                 rows = result.data["data"]
@@ -179,10 +184,7 @@ class SnubaMeasurements:
     def _top_span_minutes(
         self, events: EventSet, field: str, aggregate: str, limit: int, ranking: Period
     ) -> dict[FieldValue, list[SnubaRow]]:
-        query = events.query
-        if aggregate == FAILURE_COUNT:
-            # Without this, the samples would include successful requests.
-            query = f"({query}) {_FAILURES}" if query else _FAILURES
+        query = failed_spans(events.query) if aggregate == FAILURE_COUNT else events.query
         top = Spans.run_table_query(
             params=replace(
                 self._spans_params, start=ranking.start, end=ranking.end, granularity_secs=None
@@ -285,10 +287,12 @@ class SnubaMeasurements:
         if events.dimension:
             # Match the value literally. A search query would read "*" in it as a wildcard.
             field, value = events.dimension
+            column = builder.column(field)
+            if field == "release" and not value:
+                # Errors without a release store null, which never equals "".
+                column = Function("coalesce", [column, ""])
             builder.where.append(
-                Condition(
-                    builder.column(field), Op.EQ, int(value) if field == "issue.id" else value
-                )
+                Condition(column, Op.EQ, int(value) if field == "issue.id" else value)
             )
         rows = builder.process_results(builder.run_query(_REFERRER))["data"]
         for row in rows:
