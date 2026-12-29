@@ -31,16 +31,12 @@ from sentry.integrations.models.integration import Integration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.repository.model import RpcRepository
-from sentry.integrations.source_code_management.repo_sync_status import (
-    RepoSyncTrigger,
-    record_sync_requested,
-)
 from sentry.integrations.source_code_management.repo_trees import RepoTreesIntegration
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
-from sentry.integrations.source_code_management.sync_repos import sync_repos_for_org
+from sentry.integrations.source_code_management.sync_repos import queue_sync_after_install
 from sentry.integrations.source_code_management.url import url_is_under
 from sentry.integrations.types import HaltReason, IntegrationProviderSlug
 from sentry.models.repository import Repository
@@ -168,8 +164,6 @@ class CursorOriginIntegration(RepositoryIntegration[CursorOriginApiClient], Repo
 
     def uninstall(self) -> None:
         """Remove the installation on Origin; a failure must not block disconnecting."""
-        from sentry.integrations.services.integration import integration_service
-
         # One Origin installation can serve several Sentry organizations. Deleting it
         # while another still uses it would stop that one minting tokens.
         org_integrations = integration_service.get_organization_integrations(
@@ -306,21 +300,7 @@ class CursorOriginIntegrationProvider(IntegrationProvider):
         *,
         extra: dict[str, Any],
     ) -> None:
-        """Link repositories now; the sweep that would otherwise do it runs daily."""
-        org_integration = integration_service.get_organization_integration(
-            integration_id=integration.id, organization_id=organization.id
-        )
-        if org_integration is None:
-            logger.warning(
-                "cursor_origin.post_install.no_org_integration",
-                extra={"integration_id": integration.id, "organization_id": organization.id},
-            )
-            return
-
-        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
-        sync_repos_for_org.apply_async(
-            kwargs={"organization_integration_id": org_integration.id, "track_status": True}
-        )
+        queue_sync_after_install(organization_id=organization.id, integration_id=integration.id)
 
     def setup(self) -> None:
         from sentry.plugins.base import bindings

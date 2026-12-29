@@ -362,7 +362,11 @@ class BitbucketIntegrationProvider(IntegrationProvider):
                 }
             )
 
-        queue_sync_after_install(organization_id=organization.id, integration_id=integration.id)
+        queue_sync_after_install(
+            organization_id=organization.id,
+            integration_id=integration.id,
+            migrating_repos=bool(repos),
+        )
 
     def build_integration(self, state: Mapping[str, Any]) -> IntegrationData:
         if state.get("publicKey"):
