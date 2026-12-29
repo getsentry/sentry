@@ -49,24 +49,22 @@ class AnomalyContext(TypedDict):
 def get_anomaly_context(
     *,
     organization: Organization,
-    project_ids: list[int],
+    project: Project,
     access: ServiceAccountAccess,
     environment: str,
     evidence: AnomalyEvidence,
 ) -> AnomalyContext | None:
     """Return None on failure, so the investigation still starts without the context."""
-    log_extra = {"organization_id": organization.id, "project_ids": project_ids}
+    log_extra = {"organization_id": organization.id, "project_id": project.id}
     try:
         with metrics.timer("seer.anomaly_context.duration"):
-            if len(project_ids) != 1:
-                raise ValueError("The anomaly context covers exactly one project")
             windows = IncidentWindows.from_start(evidence["started_at"], now=datetime.now(UTC))
             if not windows.can_measure(organization):
                 logger.warning("seer.anomaly_context.history_unavailable", extra=log_extra)
                 metrics.incr("seer.anomaly_context.history_unavailable", sample_rate=1)
                 return None
             scope = InvestigationScope(
-                project=Project.objects.get(id=project_ids[0], organization_id=organization.id),
+                project=project,
                 environment=environment,
                 access=access,
                 windows=windows,

@@ -10,6 +10,7 @@ from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
 from sentry.investigations.services.actor_access import resolve_investigation_service_account
 from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.notebooks.models import Notebook, NotebookSourceType
 from sentry.notebooks.services.notebooks import (
     NotebookValidationError,
@@ -44,7 +45,7 @@ def start_detector_investigation_workflow(
     *,
     organization: Organization,
     service_account_id: int,
-    project_ids: list[int],
+    project: Project,
     workflow: str,
     input: AnomalyInput,
     request_id: str,
@@ -56,7 +57,7 @@ def start_detector_investigation_workflow(
     the run, and raises when a retry could succeed.
     """
     access = resolve_investigation_service_account(
-        organization=organization, account_id=service_account_id, project_ids=project_ids
+        organization=organization, account_id=service_account_id, project_ids=[project.id]
     )
     viewer = ViewerContext(
         organization_id=organization.id,
@@ -65,7 +66,7 @@ def start_detector_investigation_workflow(
     with viewer_context_scope(viewer):
         context = get_anomaly_context(
             organization=organization,
-            project_ids=project_ids,
+            project=project,
             access=access,
             environment=input["environment"],
             evidence=input["evidence"],

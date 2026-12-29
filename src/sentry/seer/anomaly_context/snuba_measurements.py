@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
@@ -114,7 +115,6 @@ class SnubaMeasurements:
         self, dataset: InventoryDataset, axes: set[str], rows: list[SnubaRow]
     ) -> dict[str, MinuteReadings]:
         window = self._window
-        readable_until = min(self.scope.windows.incident.end, self.scope.windows.complete_through)
         points = {}
         for row in rows:
             if window.contains(utc(row["time"])):
@@ -126,7 +126,7 @@ class SnubaMeasurements:
         series: dict[str, MinuteReadings] = {axis: {} for axis in axes}
         selected = axes | {_SAMPLES} if dataset == "spans" else axes
         for at in window.buckets():
-            if at + ONE_MINUTE > readable_until:
+            if at + ONE_MINUTE > self._readable_until:
                 continue
             row = points.get(at, {})
             # Only a fully empty bucket means zero traffic. A missing metric stays unknown.
@@ -158,6 +158,17 @@ class SnubaMeasurements:
     def _spans_params(self) -> SnubaParams:
         return replace(self._window.timeseries_params(), end=self.scope.windows.timeseries.end)
 
+    @property
+    def _readable_until(self) -> datetime:
+        return min(self.scope.windows.incident.end, self.scope.windows.complete_through)
+
+    @property
+    def _ranking_period(self) -> Period:
+        """The incident's complete minutes, so an unfinished one can't change the top values."""
+        incident = self.scope.windows.incident
+        end = self._readable_until.replace(second=0, microsecond=0)
+        return Period(incident.start, end) if end > incident.start else incident
+
     def _span_filters(self, events: EventSet) -> ScopedSpans:
         filters = [("environment", (self.scope.environment,))]
         if events.dimension:
@@ -168,14 +179,14 @@ class SnubaMeasurements:
     def _top_span_minutes(
         self, events: EventSet, field: str, aggregate: str, limit: int
     ) -> dict[FieldValue, list[SnubaRow]]:
-        incident = self.scope.windows.incident
+        period = self._ranking_period
         query = events.query
         if aggregate == FAILURE_COUNT:
             # Without this, the samples would include successful requests.
             query = f"({query}) {_FAILURES}" if query else _FAILURES
         top = Spans.run_table_query(
             params=replace(
-                self._spans_params, start=incident.start, end=incident.end, granularity_secs=None
+                self._spans_params, start=period.start, end=period.end, granularity_secs=None
             ),
             query_string=query,
             selected_columns=[field, aggregate],
@@ -225,7 +236,7 @@ class SnubaMeasurements:
         ranking = ErrorsQueryBuilder(
             Dataset.Events,
             {},
-            snuba_params=self._error_params(self.scope.windows.incident),
+            snuba_params=self._error_params(self._ranking_period),
             query=events.query,
             selected_columns=[field, aggregate],
             orderby=[f"-{aggregate}"],
