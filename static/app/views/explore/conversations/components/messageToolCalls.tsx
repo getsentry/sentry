@@ -20,7 +20,6 @@ import {TranscriptSpanRow} from './transcriptSpanRow';
 
 interface MessageToolCallsProps {
   nodeMap: Map<string, AITraceSpanNode>;
-  onSelectNode: (node: AITraceSpanNode) => void;
   /** Renders a sub-agent's transcript when its row is expanded. */
   renderMessages: RenderTranscriptMessages;
   /**
@@ -30,6 +29,8 @@ interface MessageToolCallsProps {
    */
   selectedToolCallId: string | null;
   toolCalls: TurnCall[];
+  /** Omitted in a read-only transcript. */
+  onSelectNode?: (node: AITraceSpanNode) => void;
 }
 
 /**
@@ -75,20 +76,22 @@ export function MessageToolCalls({
 
 interface ToolCallRowProps {
   isSelected: boolean;
-  onSelectNode: (node: AITraceSpanNode) => void;
   tool: ToolCall;
   node?: AITraceSpanNode;
+  onSelectNode?: (node: AITraceSpanNode) => void;
 }
 
 function ToolCallRow({tool, node, isSelected, onSelectNode}: ToolCallRowProps) {
   const organization = useOrganization();
 
-  const selectTool = () => {
-    trackAnalytics('conversations.message.click-tool-call', {organization});
-    if (node) {
-      onSelectNode(node);
-    }
-  };
+  const selectTool = onSelectNode
+    ? () => {
+        trackAnalytics('conversations.message.click-tool-call', {organization});
+        if (node) {
+          onSelectNode(node);
+        }
+      }
+    : undefined;
 
   return (
     <TranscriptSpanRow
