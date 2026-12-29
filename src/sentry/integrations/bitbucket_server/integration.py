@@ -286,6 +286,9 @@ class BitbucketServerIntegration(RepositoryIntegration[BitbucketServerClient]):
     def error_message_from_json(self, data: Mapping[str, Any]) -> str:
         return data.get("error", {}).get("message", "unknown error")
 
+    def is_customer_hosted(self) -> bool:
+        return True
+
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
         if isinstance(exc, ApiError):
             if exc.code == 403:
