@@ -394,6 +394,34 @@ describe('ConversationsTable', () => {
     });
   });
 
+  it('opens conversations in a new tab without sorting or filtering when read-only', async () => {
+    const openSpy = jest.spyOn(window, 'open').mockReturnValue(null);
+    const {router} = render(
+      <ConversationsTable
+        conversations={{
+          data: [{...BASE_CONVERSATION, flow: [], title: 'Look at me'}],
+          error: null,
+          isFetching: false,
+        }}
+        hidePagination
+        readOnly
+      />,
+      {organization}
+    );
+    const {pathname} = router.location;
+
+    expect(screen.queryByRole('button', {name: 'Actions'})).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', {name: 'Messages'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Messages'})).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('Look at me'));
+
+    expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('conv-1'), '_blank');
+    expect(router.location.pathname).toBe(pathname);
+
+    openSpy.mockRestore();
+  });
+
   it('opens the conversation in a new tab on cmd/ctrl+click', async () => {
     mockConversations([{...BASE_CONVERSATION, title: 'Open me'}]);
 

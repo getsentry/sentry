@@ -13,9 +13,11 @@ interface ClassifierWizardProps extends Omit<
   | 'customPromptForm'
   | 'isCustom'
   | 'onNext'
+  | 'onPreview'
   | 'onSelectCustom'
   | 'onSelectPrebuilt'
   | 'prebuilt'
+  | 'preview'
 > {
   filterQuery: string;
 }
@@ -28,11 +30,13 @@ export function ClassifierWizard({
   const [step, setStep] = useState(1);
   const {
     customPromptForm,
+    goToDetails,
     isCustom,
     prebuilt,
+    preview,
+    runPreview,
     selectCustom,
     selectPrebuilt,
-    submitCustomPrompt,
     ...detailsStepProps
   } = useClassifierForm({dataset, filterQuery, onStepChange: setStep});
 
@@ -44,7 +48,9 @@ export function ClassifierWizard({
         customPromptForm={customPromptForm}
         isCustom={isCustom}
         prebuilt={prebuilt}
-        onNext={isCustom ? submitCustomPrompt : () => setStep(2)}
+        preview={preview}
+        onNext={goToDetails}
+        onPreview={runPreview}
         onSelectCustom={selectCustom}
         onSelectPrebuilt={selectPrebuilt}
       />

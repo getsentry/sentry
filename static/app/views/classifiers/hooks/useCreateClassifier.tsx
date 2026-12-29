@@ -3,14 +3,14 @@ import {useMutation} from '@tanstack/react-query';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
+import type {ClassifierSource, TelemetryClassifier} from 'sentry/views/classifiers/types';
 
 import {classifierListApiOptions} from './classifierApiOptions';
 
 type CreateClassifierPayload = Pick<
   TelemetryClassifier,
   'dataset' | 'filterQuery' | 'name' | 'resultAttribute'
-> & {project: number} & ({compileId: string} | {prebuiltClassifierKey: string});
+> & {project: number} & ClassifierSource;
 
 export function useCreateClassifier() {
   const organization = useOrganization();
