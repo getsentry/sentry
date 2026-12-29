@@ -158,7 +158,7 @@ class OrganizationListItemResponse(OrganizationSummarySerializerResponse):
             bool,
             ApiDescription(
                 "Whether you still have to complete SSO for the organization. False if it doesn't "
-                "require SSO, or if you already completed it in this session. "
+                "require SSO, if you already completed it in this session, or if you use a token. "
                 "Only included with `expand=ssoRequired`."
             ),
         ]
@@ -181,8 +181,13 @@ def _expand_sso_required(
         or SiloMode.get_current_mode() == SiloMode.CELL
     ):
         return organizations
-    requiring_sso = get_organization_ids_requiring_sso(
-        request, require_user(request).id, [int(str(org["id"])) for org in organizations]
+    # Only a session has to complete SSO. A token can already access every organization listed.
+    requiring_sso = (
+        set[int]()
+        if request.auth
+        else get_organization_ids_requiring_sso(
+            request, require_user(request).id, [int(str(org["id"])) for org in organizations]
+        )
     )
     return [{**org, "ssoRequired": int(str(org["id"])) in requiring_sso} for org in organizations]
 
