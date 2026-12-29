@@ -4,20 +4,20 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {FeedbackApiOptions} from 'sentry/components/feedback/useFeedbackApiOptions';
+import type {Organization} from 'sentry/types/organization';
 
 import {FeedbackList} from './feedbackList';
 
+function ExampleFeedbackList({organization}: {organization: Organization}) {
+  return (
+    <FeedbackApiOptions organization={organization}>
+      <FeedbackList onItemSelect={jest.fn()} />
+    </FeedbackApiOptions>
+  );
+}
+
 describe('FeedbackList', () => {
   const organization = OrganizationFixture();
-
-  function renderFeedbackList() {
-    return render(
-      <FeedbackApiOptions organization={organization}>
-        <FeedbackList onItemSelect={jest.fn()} />
-      </FeedbackApiOptions>,
-      {organization}
-    );
-  }
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -38,7 +38,7 @@ describe('FeedbackList', () => {
       body: {detail: 'You do not have permission to perform this action.'},
     });
 
-    renderFeedbackList();
+    render(<ExampleFeedbackList organization={organization} />, {organization});
 
     expect(
       await screen.findByText("You don't have access to this feedback")
@@ -57,7 +57,7 @@ describe('FeedbackList', () => {
       body: {detail: 'Internal Error'},
     });
 
-    renderFeedbackList();
+    render(<ExampleFeedbackList organization={organization} />, {organization});
 
     expect(
       await screen.findByText('There was an error loading feedback.')
