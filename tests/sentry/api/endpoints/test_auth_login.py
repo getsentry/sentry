@@ -1580,7 +1580,7 @@ class SignInVerificationTest(APITestCase):
 
         assert response.status_code == 400
         assert response.data["errors"]["__all__"] == [
-            "We couldn't send a sign-in code. Try again in a few minutes."
+            "Couldn't send your code. Try again in a few minutes."
         ]
         assert len(mail.outbox) == 0
 
@@ -1601,7 +1601,7 @@ class SignInVerificationTest(APITestCase):
 
         assert response.status_code == 400
         assert response.data["errors"]["__all__"] == [
-            "We couldn't send a sign-in code. Try again in a few minutes."
+            "Couldn't send your code. Try again in a few minutes."
         ]
         body = send_email.call_args.kwargs["kwargs"]["message"]["body"]
         lost_code = re.search(r"^\d{8}$", body, re.MULTILINE)
@@ -1691,7 +1691,7 @@ class SignInVerificationTest(APITestCase):
 
         assert response.status_code == 400
         assert response.data["errors"]["__all__"] == [
-            "Too many sign-in codes were sent. Try again in an hour, or reset your password."
+            "Too many codes requested. Try again in an hour or reset your password."
         ]
         assert len(mail.outbox) == 10
 

@@ -6,12 +6,14 @@ import re
 from collections.abc import MutableMapping
 from typing import Any, TextIO
 
+from django.http import HttpRequest
 from django.utils.timezone import now
+from rest_framework.request import Request
 from structlog import get_logger
 from structlog.processors import _json_fallback_handler
 
 from sentry.utils import json, metrics
-from sentry.utils.sdk import get_trace_id
+from sentry.utils.sdk import filter_setup_callback_log_value, get_trace_id
 
 # These are values that come default from logging.LogRecord.
 # They are defined here:
@@ -95,13 +97,24 @@ class HumanRenderer:
         return "{}{}".format(base, (" (%s)" % join if join else ""))
 
 
+def _filter_value(value: Any) -> Any:
+    # The text of a request includes its query string. Other objects are left to the renderer.
+    if isinstance(value, (str, HttpRequest, Request)):
+        return filter_setup_callback_log_value(value)
+    return value
+
+
 class StructLogHandler(logging.StreamHandler[TextIO]):
     def get_log_kwargs(self, record: logging.LogRecord) -> dict[str, Any]:
-        kwargs = {k: v for k, v in vars(record).items() if k not in throwaways and v is not None}
+        kwargs = {
+            k: _filter_value(v)
+            for k, v in vars(record).items()
+            if k not in throwaways and v is not None
+        }
         kwargs.update(
             {
                 "level": record.levelno,
-                "event": record.msg,
+                "event": _filter_value(record.msg),
                 "sentry.trace.trace_id": get_trace_id(),
             }
         )
@@ -113,9 +126,9 @@ class StructLogHandler(logging.StreamHandler[TextIO]):
             # down the line of structlog, it's expected to be this
             # original shape.
             if isinstance(record.args, (tuple, list)):
-                kwargs["positional_args"] = record.args
+                kwargs["positional_args"] = tuple(map(_filter_value, record.args))
             else:
-                kwargs["positional_args"] = (record.args,)
+                kwargs["positional_args"] = ({k: _filter_value(v) for k, v in record.args.items()},)
 
         return kwargs
 

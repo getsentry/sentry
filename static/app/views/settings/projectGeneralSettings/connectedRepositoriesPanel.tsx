@@ -36,7 +36,7 @@ function ConnectedRepositoryRow({
 
   return (
     <PanelItem center>
-      <Flex justify="between" align="center" style={{flex: 1}}>
+      <Flex justify="between" align="center" flex="1">
         <Flex align="center" gap="md">
           {getIntegrationIcon(repo.providerKey ?? undefined, 'sm')}
           <Text>{repo.repoName}</Text>

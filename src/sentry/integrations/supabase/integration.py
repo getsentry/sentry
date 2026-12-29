@@ -16,7 +16,8 @@ metadata = IntegrationMetadata(
     description=(
         "Connect your Supabase organization so Seer can read project logs and current "
         "infrastructure and database metrics. The connection is read-only and shared "
-        "with your Sentry organization."
+        "with your Sentry organization.\n\n"
+        "See the [installation docs](https://docs.sentry.io/integrations/debugging/supabase-seer/) for setup steps."
     ),
     features=[
         FeatureDescription(

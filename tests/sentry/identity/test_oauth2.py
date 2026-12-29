@@ -168,6 +168,25 @@ class OAuth2CallbackViewTest(TestCase):
 
         assert_failure_metric(mock_record, ApiUnauthorized('{"token": "a-fake-token"}'))
 
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_dispatch_mismatched_state(
+        self, mock_failure: MagicMock, mock_record: MagicMock
+    ) -> None:
+        request = RequestFactory().get("/", {"state": "other-state", "code": "auth-code"})
+        pipeline = MagicMock()
+        pipeline.provider.key = "dummy"
+        pipeline.fetch_state.return_value = "stored-state"
+
+        self.view.dispatch(request, pipeline)
+
+        pipeline.error.assert_called_once_with(ERR_INVALID_STATE)
+        assert mock_failure.call_args.kwargs["extra"] == {
+            "error": "invalid_state",
+            "has_state": True,
+            "has_pipeline_state": True,
+            "has_code": True,
+        }
+
     def test_dispatch_without_state(self, mock_record: MagicMock) -> None:
         request = RequestFactory().get("/", {"code": "auth-code"})
         request.session = Client().session

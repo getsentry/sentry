@@ -16,6 +16,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
+from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import serialize
@@ -123,6 +124,7 @@ class ApiTokensEndpoint(Endpoint):
 
         if serializer.is_valid():
             result = serializer.validated_data
+            require_sudo(request)
 
             ip_address = request.META["REMOTE_ADDR"]
             if is_creation_rate_limited(ip_address):

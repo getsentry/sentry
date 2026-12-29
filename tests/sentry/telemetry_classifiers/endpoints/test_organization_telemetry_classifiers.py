@@ -1,7 +1,13 @@
+from collections.abc import Generator
 from dataclasses import replace
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+from django.test import override_settings
+
+from sentry.telemetry_classifiers.compile import CompiledClassifier, save_compiled_classifier
+from sentry.telemetry_classifiers.compiled_prompt import SeerDecisionPrompt
 from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.telemetry_classifiers.prebuilt import PREBUILT_CLASSIFIERS
 from sentry.telemetry_classifiers.processors import messages
@@ -395,17 +401,26 @@ class OrganizationTelemetryClassifiersCreateTest(APITestCase):
         assert response.data["status"] == "disabled"
         assert response.data["filterQuery"] == ""
 
-    def test_rejects_custom_classifier(self) -> None:
-        custom = self.payload(naturalLanguagePrompt="Is the user frustrated?", outputType="binary")
+    def test_requires_name_and_result_attribute(self) -> None:
+        payload = self.payload()
+        del payload["name"], payload["resultAttribute"]
+
+        with self.feature(self.features):
+            response = self.get_error_response(self.organization.slug, **payload, status_code=400)
+
+        assert response.data == {
+            "name": ["This field is required."],
+            "resultAttribute": ["This field is required."],
+        }
+
+    def test_custom_classifier_requires_its_feature(self) -> None:
+        custom = self.payload(naturalLanguagePrompt="Is the user frustrated?")
+        del custom["prebuiltClassifierKey"]
 
         with self.feature(self.features):
             response = self.get_error_response(self.organization.slug, **custom, status_code=400)
-            assert response.data["nonFieldErrors"] == ["Custom classifiers aren't supported yet."]
 
-            del custom["prebuiltClassifierKey"]
-            response = self.get_error_response(self.organization.slug, **custom, status_code=400)
-            assert "prebuiltClassifierKey" in response.data
-
+        assert response.data["nonFieldErrors"] == ["Custom classifiers aren't available."]
         assert not TelemetryClassifier.objects.exists()
 
     def test_rejects_unknown_prebuilt_classifier_key(self) -> None:
@@ -473,6 +488,25 @@ class OrganizationTelemetryClassifiersCreateTest(APITestCase):
             self.get_success_response(
                 self.organization.slug, **self.payload(project=other_project.id), status_code=201
             )
+
+    def test_rejects_result_attribute_taken_during_the_request(self) -> None:
+        self.create_telemetry_classifier(project=self.project, result_attribute="frustration")
+
+        with (
+            self.feature(self.features),
+            patch(
+                "sentry.telemetry_classifiers.serializers._is_result_attribute_taken",
+                side_effect=[False, True],
+            ),
+        ):
+            response = self.get_error_response(
+                self.organization.slug, **self.payload(), status_code=400
+            )
+
+        assert response.data == {
+            "resultAttribute": ["Another classifier in this project uses this attribute."]
+        }
+        assert TelemetryClassifier.objects.count() == 1
 
     def test_rejects_invalid_result_attribute(self) -> None:
         invalid = ["", "Frustration", "user frustration", ".frustration", "a..b", "a.", "é"]
@@ -575,3 +609,197 @@ class OrganizationTelemetryClassifiersCreateTest(APITestCase):
             )
 
         assert response.data["createdBy"]["id"] == str(team_admin.id)
+
+
+@cell_silo_test
+@override_settings(SENTRY_SELF_HOSTED=False)
+class OrganizationTelemetryClassifiersCreateCustomTest(APITestCase):
+    endpoint = "sentry-api-0-organization-telemetry-classifiers"
+    method = "post"
+    features = {
+        "organizations:classifiers-ui": True,
+        "organizations:classifiers-custom": True,
+    }
+    question = {"type": "predicate", "instructions": "Did the user ask for a refund?"}
+    compiled_prompt = {"runner": "seer_decision", "version": 1, "question": question}
+
+    @pytest.fixture(autouse=True)
+    def mock_seer(self) -> Generator[None]:
+        with patch("sentry.telemetry_classifiers.compile.run_oneshot") as run_oneshot:
+            run_oneshot.return_value = {
+                "status": "ok",
+                "question": self.question,
+                "name": "Refund requested",
+                "result_attribute": "refund_requested",
+            }
+            self.run_oneshot = run_oneshot
+            yield
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.login_as(self.user)
+
+    def payload(self, **overrides: Any) -> dict[str, Any]:
+        return {"project": self.project.id, "dataset": "conversation", **overrides}
+
+    def compile(self, **overrides: Any) -> str:
+        compiled = CompiledClassifier(
+            **{
+                "natural_language_prompt": "refund requests",
+                "dataset": "conversation",
+                "compiled_prompt": SeerDecisionPrompt.parse_obj(self.compiled_prompt),
+                "name": "Refund requested",
+                "result_attribute": "refund_requested",
+                **overrides,
+            }
+        )
+        return save_compiled_classifier(compiled, self.project)
+
+    def test_creates_from_compile_id(self) -> None:
+        payload = self.payload(
+            compileId=self.compile(), name="Refunds", resultAttribute="refunds.asked"
+        )
+
+        with self.feature(self.features):
+            response = self.get_success_response(self.organization.slug, **payload, status_code=201)
+
+        classifier = TelemetryClassifier.objects.get(id=response.data["id"])
+        assert classifier.name == "Refunds"
+        assert classifier.result_attribute == "refunds.asked"
+        assert classifier.natural_language_prompt == "refund requests"
+        assert classifier.compiled_prompt == self.compiled_prompt
+        assert classifier.output_type == TelemetryClassifierOutputType.BINARY
+        assert classifier.prebuilt_classifier_key is None
+        assert classifier.created_by_id == self.user.id
+        assert response.data["naturalLanguagePrompt"] == "refund requests"
+        assert "Did the user ask for a refund?" not in str(response.data)
+        self.run_oneshot.assert_not_called()
+
+    def test_compiles_custom_prompt_on_demand(self) -> None:
+        payload = self.payload(naturalLanguagePrompt="refund requests")
+
+        with self.feature(self.features):
+            response = self.get_success_response(self.organization.slug, **payload, status_code=201)
+
+        classifier = TelemetryClassifier.objects.get(id=response.data["id"])
+        assert classifier.name == "Refund requested"
+        assert classifier.result_attribute == "refund_requested"
+        assert classifier.natural_language_prompt == "refund requests"
+        assert classifier.compiled_prompt == self.compiled_prompt
+        self.run_oneshot.assert_called_once()
+
+    def test_returns_the_same_rejection_as_the_compile_endpoint(self) -> None:
+        self.run_oneshot.return_value = {
+            "status": "rejected",
+            "reason": "too_vague",
+            "explanation": "It isn't clear what counts as good.",
+            "fitting_output_type": None,
+        }
+        payload = self.payload(naturalLanguagePrompt="good chats")
+
+        with self.feature(self.features):
+            created = self.get_error_response(self.organization.slug, **payload, status_code=400)
+            compiled = self.client.post(
+                f"/api/0/organizations/{self.organization.slug}/classifiers/compile/",
+                payload,
+                format="json",
+            )
+
+        assert compiled.status_code == 400
+        assert created.data == compiled.data
+        assert not TelemetryClassifier.objects.exists()
+
+    @patch("sentry.telemetry_classifiers.compile.USER_COMPILES_PER_MINUTE", 0)
+    def test_limits_on_demand_compiles(self) -> None:
+        with self.feature(self.features):
+            self.get_error_response(
+                self.organization.slug,
+                **self.payload(naturalLanguagePrompt="refund requests"),
+                status_code=429,
+            )
+            self.get_success_response(
+                self.organization.slug, **self.payload(compileId=self.compile()), status_code=201
+            )
+
+        self.run_oneshot.assert_not_called()
+
+    def test_rejects_unusable_compile_ids(self) -> None:
+        other_project = self.create_project(organization=self.organization, teams=[self.team])
+        compile_id = self.compile()
+
+        with self.feature(self.features):
+            for payload in (
+                self.payload(compileId="unknown"),
+                self.payload(compileId=compile_id, project=other_project.id),
+            ):
+                response = self.get_error_response(
+                    self.organization.slug, **payload, status_code=400
+                )
+                assert response.data == {
+                    "compileId": ["This compiled prompt doesn't exist or has expired."]
+                }
+
+        self.run_oneshot.assert_not_called()
+
+    def test_requires_exactly_one_source(self) -> None:
+        with self.feature(self.features):
+            for sources in (
+                {},
+                {"compileId": self.compile(), "naturalLanguagePrompt": "refund requests"},
+                {
+                    "prebuiltClassifierKey": "conversation_refusal",
+                    "naturalLanguagePrompt": "refund requests",
+                },
+            ):
+                response = self.get_error_response(
+                    self.organization.slug, **self.payload(**sources), status_code=400
+                )
+                assert "nonFieldErrors" in response.data
+
+    def test_rejects_invalid_requests_before_compiling(self) -> None:
+        self.create_telemetry_classifier(project=self.project, result_attribute="refunds")
+
+        with self.feature(self.features):
+            for field, value in [
+                ("dataset", "trace_spans"),
+                ("filterQuery", "(gen_ai.agent.name:support"),
+                ("resultAttribute", "refunds"),
+                ("naturalLanguagePrompt", ""),
+            ]:
+                payload = self.payload(**{"naturalLanguagePrompt": "refund requests", field: value})
+                response = self.get_error_response(
+                    self.organization.slug, **payload, status_code=400
+                )
+                assert field in response.data
+
+        self.run_oneshot.assert_not_called()
+
+    def test_rejects_unusable_suggested_result_attribute(self) -> None:
+        self.create_telemetry_classifier(project=self.project, result_attribute="refund_requested")
+
+        with self.feature(self.features):
+            taken = self.get_error_response(
+                self.organization.slug, **self.payload(compileId=self.compile()), status_code=400
+            )
+            empty = self.get_error_response(
+                self.organization.slug,
+                **self.payload(compileId=self.compile(result_attribute="")),
+                status_code=400,
+            )
+
+        assert taken.data == {
+            "resultAttribute": ["Another classifier in this project uses this attribute."]
+        }
+        assert empty.data == {"resultAttribute": ["This field is required."]}
+
+    def test_respects_hidden_ai_features(self) -> None:
+        self.organization.update_option("sentry:hide_ai_features", True)
+
+        with self.feature(self.features):
+            self.get_error_response(
+                self.organization.slug,
+                **self.payload(naturalLanguagePrompt="refund requests"),
+                status_code=403,
+            )
+
+        self.run_oneshot.assert_not_called()

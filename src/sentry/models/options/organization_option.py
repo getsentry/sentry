@@ -183,7 +183,7 @@ class OrganizationOption(Model):
         db_table = "sentry_organizationoptions"
         unique_together = (("organization", "key"),)
 
-    __repr__ = sane_repr("organization_id", "key", "value")
+    __repr__ = sane_repr("organization_id", "key")
 
 
 def get_option(
