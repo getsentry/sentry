@@ -30,6 +30,7 @@ from sentry.models.authprovider import AuthProvider
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
+from sentry.organizations.services.organization import organization_service
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, TransactionTestCase
 from sentry.testutils.helpers.options import override_options
@@ -138,6 +139,35 @@ class ExpandSsoLoginUrlTest(TokenOrganizationsTestCase):
 
         self.login_as(self.member, organization_id=self.first.id)
         assert self.get_login_urls() == {self.first.slug: None, self.second.slug: None}
+
+    def test_links_to_sso_when_the_identity_is_no_longer_valid(self) -> None:
+        self.require_sso(self.first)
+        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
+            member = OrganizationMember.objects.get(
+                organization_id=self.first.id, user_id=self.member.id
+            )
+            setattr(member.flags, "sso:invalid", True)
+            member.save()
+        self.login_as(self.member, organization_id=self.first.id)
+
+        assert self.get_login_urls()[self.first.slug] == f"/auth/login/{self.first.slug}/"
+
+    def test_calls_the_cell_only_when_the_session_completed_sso(self) -> None:
+        for organization in (self.first, self.second):
+            self.require_sso(organization)
+        self.login_as(self.member, organization_id=self.first.id)
+
+        with patch(
+            "sentry.api.helpers.token_organization_selection.organization_service",
+            wraps=organization_service,
+        ) as service:
+            assert self.get_login_urls() == {
+                self.first.slug: None,
+                self.second.slug: f"/auth/login/{self.second.slug}/",
+            }
+        service.get_access_context.assert_called_once_with(
+            organization_id=self.first.id, user_id=self.member.id, include_resource_ids=False
+        )
 
     def test_links_an_owner_who_can_skip_sso_on_the_web(self) -> None:
         AuthProvider.objects.create(organization_id=self.first.id, provider="dummy")

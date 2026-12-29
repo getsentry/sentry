@@ -11,7 +11,10 @@ from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied
 
 from sentry.models.organization import Organization
-from sentry.organizations.services.organization.model import RpcOrganization
+from sentry.organizations.services.organization.model import (
+    RpcOrganization,
+    RpcOrganizationSummary,
+)
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 
@@ -94,7 +97,9 @@ class ParameterValidationError(SentryAPIException):
 
 
 def get_sso_login_url(
-    organization: Organization | RpcOrganization, request: HttpRequest, link_identity: bool = False
+    organization: Organization | RpcOrganizationSummary,
+    request: HttpRequest,
+    link_identity: bool = False,
 ) -> str:
     """
     Pass `link_identity` for a user who can already access the organization without SSO.
@@ -117,7 +122,7 @@ class SsoRequired(SentryAPIException):
 
     def __init__(
         self,
-        organization: Organization | RpcOrganization,
+        organization: Organization | RpcOrganizationSummary,
         request: HttpRequest,
         after_login_redirect: str | None = None,
         link_identity: bool = False,
