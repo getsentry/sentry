@@ -106,6 +106,8 @@ export const DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES = [
   'team:read',
 ];
 
+export const REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES = ['seer:write'];
+
 const RESOURCE_ORDER = [
   'Event',
   'Alerts',
@@ -378,10 +380,12 @@ export function ServiceAccountPermissions({
   value,
   disabled,
   onChange,
+  requiredScopes = [],
 }: {
   disabled: boolean;
   onChange: (scopes: string[]) => void;
   value: string[];
+  requiredScopes?: string[];
 }) {
   const organization = useOrganization();
   const grantable = new Set<string>(organization.access);
@@ -404,6 +408,9 @@ export function ServiceAccountPermissions({
           choices.flatMap(([, choice]) => choice.scopes)
         );
         const level = getPermissionLevel(permission, selected);
+        const isRequired = permission.choices[level]?.scopes.some(scope =>
+          requiredScopes.includes(scope)
+        );
         return (
           <Table.Row key={permission.resource}>
             <Table.RowCell>
@@ -419,7 +426,7 @@ export function ServiceAccountPermissions({
                 size="sm"
                 strategy="fixed"
                 position="bottom-end"
-                disabled={disabled}
+                disabled={disabled || isRequired}
                 value={level}
                 options={choices.map(([choiceLevel, choice]) => {
                   const cannotGrant =
@@ -448,6 +455,14 @@ export function ServiceAccountPermissions({
                   <OverlayTrigger.Button
                     {...triggerProps}
                     aria-label={t('%s permission', label)}
+                    icon={isRequired ? <IconLock locked /> : undefined}
+                    // Arrow keys open the menu even when the button is disabled
+                    onKeyDown={isRequired ? undefined : triggerProps.onKeyDown}
+                    tooltipProps={
+                      isRequired
+                        ? {title: t('Automations need this to run investigations.')}
+                        : undefined
+                    }
                   />
                 )}
               />
