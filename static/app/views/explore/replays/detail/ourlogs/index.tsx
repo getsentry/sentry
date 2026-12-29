@@ -5,6 +5,8 @@ import {Stack} from '@sentry/scraps/layout';
 import {Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
+import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';
+import {NoRowRenderer} from 'sentry/components/replays/layout/noRowRenderer';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {t} from 'sentry/locale';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
@@ -12,7 +14,6 @@ import {defined} from 'sentry/utils/defined';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useCurrentHoverTime} from 'sentry/utils/replays/playback/providers/useCurrentHoverTime';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {defaultLogFields} from 'sentry/views/explore/contexts/logs/fields';
 import {
   LogsPageDataProvider,
@@ -32,8 +33,6 @@ import {
   useQueryParamsSearch,
   useSetQueryParamsSearch,
 } from 'sentry/views/explore/queryParams/context';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
-import {NoRowRenderer} from 'sentry/views/explore/replays/detail/noRowRenderer';
 
 import {OurLogFilters} from './ourlogFilters';
 import {ourlogsAsFrames} from './ourlogsAsFrames';
@@ -50,9 +49,9 @@ export function OurLogs() {
   if (!replay || !defined(replayStartedAt) || !defined(replayEndedAt) || !replayId) {
     return (
       <BorderedSection isStatus>
-        <Table.Body>
+        <LoadingTable>
           <LoadingRenderer />
-        </Table.Body>
+        </LoadingTable>
       </BorderedSection>
     );
   }
@@ -80,8 +79,6 @@ interface OurLogsContentProps {
 }
 
 function OurLogsContent({replayId, startTimestampMs}: OurLogsContentProps) {
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   const replayAttributeFilter = MutableSearch.fromQueryObject({
     [`sentry._internal.cooccuring.replay_id.${replayId}`]: ['true'],
   }).formatString();
@@ -92,10 +89,7 @@ function OurLogsContent({replayId, startTimestampMs}: OurLogsContentProps) {
   const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
     useLogItemAttributes({query: replayAttributeFilter}, 'boolean');
   const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
-    useLogItemAttributes(
-      {query: replayAttributeFilter, enabled: supportsArrays},
-      'array'
-    );
+    useLogItemAttributes({query: replayAttributeFilter}, 'array');
 
   const {currentTime, setCurrentTime} = useReplayContext();
   const [currentHoverTime] = useCurrentHoverTime();
@@ -211,4 +205,8 @@ const BorderedSection = styled(FluidHeight)<{isStatus?: boolean}>`
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
   ${p => p.isStatus && 'justify-content: center;'}
+`;
+
+const LoadingTable = styled(Table)`
+  border: 0;
 `;

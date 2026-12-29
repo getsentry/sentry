@@ -7,7 +7,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 
 from sentry.api.client_kind import (
     ATTRIBUTION_SPAN_OP,
@@ -129,6 +129,21 @@ class GetClientKindTest(TestCase):
             user_agent="sentry-mcp/0.35.0 (https://mcp.sentry.dev)",
         )
         assert self.classify(request) == ClientKind.MCP
+
+    def test_cli_user_agent_wins_over_the_oauth_token_it_carries(self) -> None:
+        request = make_request(
+            auth=api_token(application_id=42),
+            user_agent="sentry-cli/0.51.0 (darwin-arm64) node/26.13.1",
+        )
+        assert self.classify(request) == ClientKind.CLI
+
+    def test_cli_user_agent_wins_over_a_sentry_app_token(self) -> None:
+        request = make_request(
+            auth=api_token(),
+            user=session_user(is_sentry_app=True),
+            user_agent="sentry-cli/2.42.1",
+        )
+        assert self.classify(request) == ClientKind.CLI
 
     def test_sentry_app_token_is_integration(self) -> None:
         request = make_request(auth=api_token(), user=session_user(is_sentry_app=True))
@@ -304,7 +319,7 @@ class SetClientKindAttributesTest(TestCase):
         assert sdk.set_attribute.call_args_list == [
             mock.call("client_kind", "script"),
             mock.call("actor_type", "unknown"),
-            mock.call(ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, "curl/8.7.1"),
+            mock.call(ATTRIBUTE.USER_AGENT_ORIGINAL, "curl/8.7.1"),
         ]
 
     def test_records_client_host_for_mcp(self) -> None:
@@ -330,7 +345,7 @@ class SetClientKindAttributesTest(TestCase):
         ):
             set_client_kind_attributes(request)
         for call in sdk.set_attribute.call_args_list:
-            assert call.args[0] != ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL
+            assert call.args[0] != ATTRIBUTE.USER_AGENT_ORIGINAL
 
     def test_records_for_the_internal_api_client_too(self) -> None:
         # These attributes are isolation-scoped, so a nested `ApiClient` dispatch writes
@@ -401,17 +416,17 @@ class AttributionSpanTest(TestCase):
             name=EVENTS_ROUTE,
             attributes={
                 "sentry.op": ATTRIBUTION_SPAN_OP,
-                ATTRIBUTE_NAMES.HTTP_ROUTE: EVENTS_ROUTE,
+                ATTRIBUTE.HTTP_ROUTE: EVENTS_ROUTE,
                 "client_kind": "script",
                 "actor_type": "unknown",
             },
         )
         assert attributes == [
             ("sentry.op", ATTRIBUTION_SPAN_OP),
-            (ATTRIBUTE_NAMES.HTTP_ROUTE, EVENTS_ROUTE),
+            (ATTRIBUTE.HTTP_ROUTE, EVENTS_ROUTE),
             ("client_kind", "script"),
             ("actor_type", "unknown"),
-            (ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, "curl/8.7.1"),
+            (ATTRIBUTE.USER_AGENT_ORIGINAL, "curl/8.7.1"),
             ("permission_scopes", []),
         ]
 
@@ -423,12 +438,12 @@ class AttributionSpanTest(TestCase):
             name=EVENTS_ROUTE,
             attributes={
                 "sentry.op": ATTRIBUTION_SPAN_OP,
-                ATTRIBUTE_NAMES.HTTP_ROUTE: EVENTS_ROUTE,
+                ATTRIBUTE.HTTP_ROUTE: EVENTS_ROUTE,
                 "client_kind": "script",
                 "actor_type": "unknown",
             },
         )
-        assert (ATTRIBUTE_NAMES.HTTP_ROUTE, EVENTS_ROUTE) in attributes
+        assert (ATTRIBUTE.HTTP_ROUTE, EVENTS_ROUTE) in attributes
 
     def test_carries_the_mcp_client_host(self) -> None:
         _, attributes = self.record(
@@ -447,7 +462,7 @@ class AttributionSpanTest(TestCase):
         _, attributes = self.record(make_request(auth=api_token()))
         assert [key for key, _ in attributes] == [
             "sentry.op",
-            ATTRIBUTE_NAMES.HTTP_ROUTE,
+            ATTRIBUTE.HTTP_ROUTE,
             "client_kind",
             "actor_type",
             "permission_scopes",

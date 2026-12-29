@@ -1,28 +1,37 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {render, waitFor, type RouterConfig} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  waitFor,
+  type RouterConfig,
+} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {
   makeAutomationBasePathname,
   makeAutomationDetailsPathname,
-} from 'sentry/views/automations/pathnames';
+  makeAutomationEditPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {
-  makeMonitorBasePathname,
   makeMonitorCreatePathname,
   makeMonitorDetailsPathname,
   makeMonitorEditPathname,
+  makeMonitorTypePathname,
 } from 'sentry/views/detectors/pathnames';
 
 import {
+  AutomationDetailsRedirect,
+  AutomationEditRedirect,
+  AutomationsListRedirect,
+  CronMonitorDetailsRedirect,
+  CronMonitorEditRedirect,
+  DetectorDetailsRedirect,
+  DetectorEditRedirect,
   MonitorCreateRedirect,
+  OpenPeriodRedirect,
   UptimeMonitorCreateRedirect,
-  withAutomationDetailsRedirect,
-  withDetectorDetailsRedirect,
-  withDetectorEditRedirect,
-  withMetricIssueRedirect,
-  withOpenPeriodRedirect,
 } from './workflowEngineRedirects';
 
 function TestComponent() {
@@ -34,7 +43,7 @@ describe('workflowEngineRedirects', () => {
     MockApiClient.clearMockResponses();
   });
 
-  describe('withAutomationDetailsRedirect', () => {
+  describe('AutomationDetailsRedirect', () => {
     it('redirects alert rules to automation details', async () => {
       const organization = OrganizationFixture({slug: 'org-slug'});
 
@@ -44,13 +53,17 @@ describe('workflowEngineRedirects', () => {
         match: [MockApiClient.matchQuery({rule_id: '1'})],
       });
 
-      const Wrapped = withAutomationDetailsRedirect(TestComponent);
       const initialRouterConfig: RouterConfig = {
         route: '/organizations/:orgId/alerts/rules/:ruleId/',
         location: {pathname: `/organizations/${organization.slug}/alerts/rules/1/`},
       };
 
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+      const {router} = render(
+        <AutomationDetailsRedirect>
+          <TestComponent />
+        </AutomationDetailsRedirect>,
+        {organization, initialRouterConfig}
+      );
 
       await waitFor(() => {
         expect(router.location.pathname).toBe(
@@ -59,44 +72,175 @@ describe('workflowEngineRedirects', () => {
       });
     });
 
-    it('redirects to the automations list without looking up the workflow when redirects are disabled', async () => {
-      const organization = OrganizationFixture({
-        slug: 'org-slug',
-        features: ['workflow-engine-disable-legacy-alert-rule-redirects'],
-      });
-      const workflowRequest = MockApiClient.addMockResponse({
+    it('renders its children when the rule has no workflow', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+
+      MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/alert-rule-workflow/`,
-        body: {alertRuleId: '1', ruleId: '1', workflowId: 'workflow-1'},
+        statusCode: 404,
+        body: {},
       });
 
-      const Wrapped = withAutomationDetailsRedirect(TestComponent);
       const initialRouterConfig: RouterConfig = {
         route: '/organizations/:orgId/alerts/rules/:ruleId/',
         location: {pathname: `/organizations/${organization.slug}/alerts/rules/1/`},
       };
 
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+      render(
+        <AutomationDetailsRedirect>
+          <TestComponent />
+        </AutomationDetailsRedirect>,
+        {organization, initialRouterConfig}
+      );
+
+      expect(await screen.findByText('Wrapped content')).toBeInTheDocument();
+    });
+  });
+
+  describe('AutomationsListRedirect', () => {
+    it('redirects to the automations list', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+
+      const {router} = render(<AutomationsListRedirect />, {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/alerts/rules/`},
+        },
+      });
 
       await waitFor(() => {
         expect(router.location.pathname).toBe(
           makeAutomationBasePathname(organization.slug)
         );
       });
-      expect(workflowRequest).not.toHaveBeenCalled();
     });
   });
 
-  describe('withDetectorEditRedirect', () => {
+  describe('AutomationEditRedirect', () => {
+    it('redirects alert rules to automation edit', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/alert-rule-workflow/`,
+        body: {alertRuleId: '1', ruleId: '1', workflowId: 'workflow-1'},
+        match: [MockApiClient.matchQuery({rule_id: '1'})],
+      });
+
+      const initialRouterConfig: RouterConfig = {
+        route: '/organizations/:orgId/alerts/rules/:ruleId/',
+        location: {pathname: `/organizations/${organization.slug}/alerts/rules/1/`},
+      };
+
+      const {router} = render(
+        <AutomationEditRedirect>
+          <TestComponent />
+        </AutomationEditRedirect>,
+        {organization, initialRouterConfig}
+      );
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(
+          makeAutomationEditPathname(organization.slug, 'workflow-1')
+        );
+      });
+    });
+  });
+
+  describe.each([
+    {
+      name: 'CronMonitorDetailsRedirect',
+      Component: CronMonitorDetailsRedirect,
+      route: '/organizations/:orgId/alerts/rules/crons/:projectId/:monitorSlug/details/',
+      pathname:
+        '/organizations/org-slug/alerts/rules/crons/project-slug/my-monitor/details/',
+      makeExpectedPath: makeMonitorDetailsPathname,
+    },
+    {
+      name: 'CronMonitorEditRedirect',
+      Component: CronMonitorEditRedirect,
+      route: '/organizations/:orgId/alerts/crons-rules/:projectId/:monitorSlug/',
+      pathname: '/organizations/org-slug/alerts/crons-rules/project-slug/my-monitor/',
+      makeExpectedPath: makeMonitorEditPathname,
+    },
+  ])('$name', ({Component, route, pathname, makeExpectedPath}) => {
+    const organization = OrganizationFixture({slug: 'org-slug'});
+    const monitorDetectorUrl = '/organizations/org-slug/monitor-detector/';
+    const matchMonitor = MockApiClient.matchQuery({
+      project: 'project-slug',
+      monitor_slug: 'my-monitor',
+    });
+    const initialRouterConfig: RouterConfig = {route, location: {pathname}};
+    const cronMonitorsListPath = makeMonitorTypePathname(
+      organization.slug,
+      'monitor_check_in_failure'
+    );
+
+    it('redirects to the monitor when it has a detector', async () => {
+      MockApiClient.addMockResponse({
+        url: monitorDetectorUrl,
+        body: {
+          detectorId: 'det-1',
+          monitorSlug: 'my-monitor',
+          projectSlug: 'project-slug',
+        },
+        match: [matchMonitor],
+      });
+
+      const {router} = render(<Component />, {organization, initialRouterConfig});
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(
+          makeExpectedPath(organization.slug, 'det-1')
+        );
+      });
+    });
+
+    it('redirects to the cron monitors list when it has no detector', async () => {
+      MockApiClient.addMockResponse({
+        url: monitorDetectorUrl,
+        statusCode: 404,
+        body: {detail: 'Not found'},
+        match: [matchMonitor],
+      });
+
+      const {router} = render(<Component />, {organization, initialRouterConfig});
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(cronMonitorsListPath);
+      });
+    });
+
+    it('redirects to the cron monitors list when the lookup fails', async () => {
+      MockApiClient.addMockResponse({
+        url: monitorDetectorUrl,
+        statusCode: 500,
+        body: {},
+        match: [matchMonitor],
+      });
+
+      const {router} = render(<Component />, {organization, initialRouterConfig});
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(cronMonitorsListPath);
+      });
+    });
+  });
+
+  describe('DetectorEditRedirect', () => {
     it('redirects detector edit when detectorId is present', async () => {
       const organization = OrganizationFixture({slug: 'org-slug'});
 
-      const Wrapped = withDetectorEditRedirect(TestComponent);
       const initialRouterConfig: RouterConfig = {
         route: '/organizations/:orgId/alerts/rules/:ruleId/:detectorId/',
         location: {pathname: `/organizations/${organization.slug}/alerts/rules/1/det-1/`},
       };
 
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+      const {router} = render(
+        <DetectorEditRedirect>
+          <TestComponent />
+        </DetectorEditRedirect>,
+        {organization, initialRouterConfig}
+      );
 
       await waitFor(() => {
         expect(router.location.pathname).toBe(
@@ -114,13 +258,17 @@ describe('workflowEngineRedirects', () => {
         match: [MockApiClient.matchQuery({alert_rule_id: '1'})],
       });
 
-      const Wrapped = withDetectorEditRedirect(TestComponent);
       const initialRouterConfig: RouterConfig = {
         route: '/organizations/:orgId/alerts/rules/:ruleId/',
         location: {pathname: `/organizations/${organization.slug}/alerts/rules/1/`},
       };
 
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+      const {router} = render(
+        <DetectorEditRedirect>
+          <TestComponent />
+        </DetectorEditRedirect>,
+        {organization, initialRouterConfig}
+      );
 
       await waitFor(() => {
         expect(router.location.pathname).toBe(
@@ -129,69 +277,32 @@ describe('workflowEngineRedirects', () => {
       });
     });
 
-    it('redirects to the monitors list without looking up the detector when redirects are disabled', async () => {
-      const organization = OrganizationFixture({
-        slug: 'org-slug',
-        features: ['workflow-engine-disable-legacy-alert-rule-redirects'],
-      });
-      const detectorRequest = MockApiClient.addMockResponse({
+    it('renders its children when the alert rule has no detector', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+
+      MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/alert-rule-detector/`,
-        body: {alertRuleId: '1', detectorId: 'det-2', ruleId: '1'},
+        statusCode: 404,
+        body: {},
       });
 
-      const Wrapped = withDetectorEditRedirect(TestComponent);
       const initialRouterConfig: RouterConfig = {
         route: '/organizations/:orgId/alerts/rules/:ruleId/',
         location: {pathname: `/organizations/${organization.slug}/alerts/rules/1/`},
       };
 
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+      render(
+        <DetectorEditRedirect>
+          <TestComponent />
+        </DetectorEditRedirect>,
+        {organization, initialRouterConfig}
+      );
 
-      await waitFor(() => {
-        expect(router.location.pathname).toBe(makeMonitorBasePathname(organization.slug));
-      });
-      expect(detectorRequest).not.toHaveBeenCalled();
+      expect(await screen.findByText('Wrapped content')).toBeInTheDocument();
     });
   });
 
-  describe('withMetricIssueRedirect', () => {
-    it('redirects metric issue notification links to issue details', async () => {
-      const organization = OrganizationFixture({slug: 'org-slug'});
-
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/incident-groupopenperiod/`,
-        body: {
-          groupId: 'group-1',
-          incidentId: null,
-          incidentIdentifier: 'alert-1',
-          openPeriodId: 'open-1',
-        },
-        match: [MockApiClient.matchQuery({incident_identifier: 'alert-1'})],
-      });
-
-      const Wrapped = withMetricIssueRedirect(TestComponent);
-      const initialRouterConfig: RouterConfig = {
-        location: {
-          pathname: `/organizations/${organization.slug}/alerts/`,
-          query: {alert: 'alert-1', notification_uuid: 'notification-uuid'},
-        },
-      };
-
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
-
-      await waitFor(() => {
-        expect(router.location.pathname).toBe(
-          `/organizations/${organization.slug}/issues/group-1/`
-        );
-      });
-      expect(router.location.query).toMatchObject({
-        alert: 'alert-1',
-        notification_uuid: 'notification-uuid',
-      });
-    });
-  });
-
-  describe('withDetectorDetailsRedirect', () => {
+  describe('DetectorDetailsRedirect', () => {
     it('redirects to detector details page', async () => {
       const organization = OrganizationFixture({slug: 'org-slug'});
 
@@ -201,13 +312,17 @@ describe('workflowEngineRedirects', () => {
         match: [MockApiClient.matchQuery({alert_rule_id: '1'})],
       });
 
-      const Wrapped = withDetectorDetailsRedirect(TestComponent);
       const initialRouterConfig: RouterConfig = {
         route: '/organizations/:orgId/alerts/:ruleId/',
         location: {pathname: `/organizations/${organization.slug}/alerts/1/`},
       };
 
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+      const {router} = render(
+        <DetectorDetailsRedirect>
+          <TestComponent />
+        </DetectorDetailsRedirect>,
+        {organization, initialRouterConfig}
+      );
 
       await waitFor(() => {
         expect(router.location.pathname).toBe(
@@ -216,23 +331,34 @@ describe('workflowEngineRedirects', () => {
       });
     });
 
-    it('redirects to the monitors list when legacy redirects are disabled', async () => {
-      const organization = OrganizationFixture({
-        slug: 'org-slug',
-        features: ['workflow-engine-disable-legacy-alert-rule-redirects'],
+    it('redirects to the detector details when the route has a detector', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+      const detectorRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/alert-rule-detector/`,
+        body: {alertRuleId: '1', detectorId: 'detector-1', ruleId: null},
       });
 
-      const Wrapped = withDetectorDetailsRedirect(TestComponent);
       const initialRouterConfig: RouterConfig = {
-        route: '/organizations/:orgId/alerts/:ruleId/:detectorId/',
-        location: {pathname: `/organizations/${organization.slug}/alerts/1/detector-3/`},
+        route:
+          '/organizations/:orgId/alerts/rules/uptime/:projectId/:detectorId/details/',
+        location: {
+          pathname: `/organizations/${organization.slug}/alerts/rules/uptime/my-project/detector-3/details/`,
+        },
       };
 
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+      const {router} = render(
+        <DetectorDetailsRedirect>
+          <TestComponent />
+        </DetectorDetailsRedirect>,
+        {organization, initialRouterConfig}
+      );
 
       await waitFor(() => {
-        expect(router.location.pathname).toBe(makeMonitorBasePathname(organization.slug));
+        expect(router.location.pathname).toBe(
+          makeMonitorDetailsPathname(organization.slug, 'detector-3')
+        );
       });
+      expect(detectorRequest).not.toHaveBeenCalled();
     });
 
     it('redirects to issue details page when alert and notification UUID query params are present', async () => {
@@ -249,7 +375,6 @@ describe('workflowEngineRedirects', () => {
         match: [MockApiClient.matchQuery({incident_identifier: 'alert-1'})],
       });
 
-      const Wrapped = withDetectorDetailsRedirect(TestComponent);
       const initialRouterConfig: RouterConfig = {
         route: '/organizations/:orgId/alerts/:ruleId/',
         location: {
@@ -258,7 +383,12 @@ describe('workflowEngineRedirects', () => {
         },
       };
 
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+      const {router} = render(
+        <DetectorDetailsRedirect>
+          <TestComponent />
+        </DetectorDetailsRedirect>,
+        {organization, initialRouterConfig}
+      );
 
       await waitFor(() => {
         expect(router.location.pathname).toBe(
@@ -269,6 +399,77 @@ describe('workflowEngineRedirects', () => {
         alert: 'alert-1',
         notification_uuid: 'notification-uuid',
       });
+    });
+
+    it('renders its children when the route has no rule, detector or alert', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+
+      const initialRouterConfig: RouterConfig = {
+        route: '/organizations/:orgId/alerts/rules/details/',
+        location: {pathname: `/organizations/${organization.slug}/alerts/rules/details/`},
+      };
+
+      render(
+        <DetectorDetailsRedirect>
+          <TestComponent />
+        </DetectorDetailsRedirect>,
+        {organization, initialRouterConfig}
+      );
+
+      expect(await screen.findByText('Wrapped content')).toBeInTheDocument();
+    });
+
+    it('renders its children when the alert rule has no detector', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/alert-rule-detector/`,
+        statusCode: 404,
+        body: {},
+      });
+
+      const initialRouterConfig: RouterConfig = {
+        route: '/organizations/:orgId/alerts/rules/details/:ruleId/',
+        location: {
+          pathname: `/organizations/${organization.slug}/alerts/rules/details/1/`,
+        },
+      };
+
+      render(
+        <DetectorDetailsRedirect>
+          <TestComponent />
+        </DetectorDetailsRedirect>,
+        {organization, initialRouterConfig}
+      );
+
+      expect(await screen.findByText('Wrapped content')).toBeInTheDocument();
+    });
+
+    it('renders its children when the alert has no open period', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/incident-groupopenperiod/`,
+        statusCode: 404,
+        body: {},
+      });
+
+      const initialRouterConfig: RouterConfig = {
+        route: '/organizations/:orgId/alerts/rules/details/:ruleId/',
+        location: {
+          pathname: `/organizations/${organization.slug}/alerts/rules/details/1/`,
+          query: {alert: 'alert-3'},
+        },
+      };
+
+      render(
+        <DetectorDetailsRedirect>
+          <TestComponent />
+        </DetectorDetailsRedirect>,
+        {organization, initialRouterConfig}
+      );
+
+      expect(await screen.findByText('Wrapped content')).toBeInTheDocument();
     });
   });
 
@@ -578,7 +779,7 @@ describe('workflowEngineRedirects', () => {
     });
   });
 
-  describe('withOpenPeriodRedirect', () => {
+  describe('OpenPeriodRedirect', () => {
     it('redirects open period routes to issue details', async () => {
       const organization = OrganizationFixture({slug: 'org-slug'});
 
@@ -593,7 +794,6 @@ describe('workflowEngineRedirects', () => {
         match: [MockApiClient.matchQuery({incident_identifier: 'alert-2'})],
       });
 
-      const Wrapped = withOpenPeriodRedirect(TestComponent);
       const initialRouterConfig: RouterConfig = {
         route: '/organizations/:orgId/alerts/open-periods/:alertId/',
         location: {
@@ -602,7 +802,12 @@ describe('workflowEngineRedirects', () => {
         },
       };
 
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+      const {router} = render(
+        <OpenPeriodRedirect>
+          <TestComponent />
+        </OpenPeriodRedirect>,
+        {organization, initialRouterConfig}
+      );
 
       await waitFor(() => {
         expect(router.location.pathname).toBe(
@@ -612,6 +817,32 @@ describe('workflowEngineRedirects', () => {
       expect(router.location.query).toMatchObject({
         notification_uuid: 'notification-uuid',
       });
+    });
+
+    it('renders its children when the alert has no open period', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/incident-groupopenperiod/`,
+        statusCode: 404,
+        body: {},
+      });
+
+      const initialRouterConfig: RouterConfig = {
+        route: '/organizations/:orgId/alerts/open-periods/:alertId/',
+        location: {
+          pathname: `/organizations/${organization.slug}/alerts/open-periods/alert-3/`,
+        },
+      };
+
+      render(
+        <OpenPeriodRedirect>
+          <TestComponent />
+        </OpenPeriodRedirect>,
+        {organization, initialRouterConfig}
+      );
+
+      expect(await screen.findByText('Wrapped content')).toBeInTheDocument();
     });
   });
 });

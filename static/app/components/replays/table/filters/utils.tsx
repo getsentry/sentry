@@ -1,23 +1,29 @@
 import {useCallback} from 'react';
 import styled from '@emotion/styled';
-import {parseAsString, useQueryState} from 'nuqs';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 export function useGenerateAction() {
-  const [, setQuery] = useQueryState('query', parseAsString.withDefault(''));
+  const [, setSearch] = useQueryStates({
+    cursor: parseAsString,
+    query: parseAsString.withDefault(''),
+  });
 
   return useCallback(
     ({key, value}: {key: string; value: string}) =>
       () => {
-        setQuery(
-          query => new MutableSearch(query).setFilterValues(key, [value]).formatString(),
+        setSearch(
+          ({query}) => ({
+            cursor: null,
+            query: new MutableSearch(query).setFilterValues(key, [value]).formatString(),
+          }),
           {history: 'push'}
         );
       },
-    [setQuery]
+    [setSearch]
   );
 }
 

@@ -3,9 +3,10 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.services.integration.service import integration_service
@@ -193,6 +194,16 @@ def _get_handoff_target(project: Project) -> CodingAgentProviderType | None:
         )
         return None
     return target
+
+
+def _can_open_pr(cache_payload: SlackAutofixCachePayload, run_id: int) -> bool:
+    from sentry.models.group import Group
+    from sentry.seer.autofix.autofix_agent import can_write_any_repo
+
+    group = Group.objects.get_or_none(
+        id=cache_payload["group_id"], project__organization_id=cache_payload["organization_id"]
+    )
+    return group is None or can_write_any_repo(group, run_id)
 
 
 def _get_missing_scope_settings_url(
@@ -423,15 +434,15 @@ class SlackAutofixEntrypoint(
             "cache_payload": cache_payload,
             "entrypoint_key": SeerEntrypointKey.SLACK.value,
         }
-        # Piecemeal assembly of frozen SeerAutofixUpdate dataclass
-        data_kwargs = {
-            "run_id": event_payload["run_id"],
-            "organization_id": cache_payload["organization_id"],
-            "project_id": cache_payload["project_id"],
-            "group_id": cache_payload["group_id"],
-            "group_link": cache_payload["group_link"],
-        }
-
+        earlier_stages = [
+            update
+            for stage in event_payload.get("earlier_stages", [])
+            if (
+                update := SlackAutofixEntrypoint._build_autofix_update(
+                    SentryAppEventType(stage["event_type"]), stage["event_payload"], cache_payload
+                )
+            )
+        ]
         match event_type:
             case SentryAppEventType.SEER_ERRORED | SentryAppEventType.SEER_STOPPED:
                 stopped = event_type == SentryAppEventType.SEER_STOPPED
@@ -460,7 +471,18 @@ class SlackAutofixEntrypoint(
                     threads=cache_payload["threads"],
                     integration_id=cache_payload["integration_id"],
                     organization_id=cache_payload["organization_id"],
-                    data=message,
+                    data=(
+                        earlier_stages[-1].copy(
+                            update={
+                                "earlier_stages": earlier_stages[:-1],
+                                "ending": message,
+                                "handoff_target": None,
+                                "hide_next_trigger": True,
+                            }
+                        )
+                        if earlier_stages
+                        else message
+                    ),
                 )
                 logger.info(
                     "seer.entrypoint.slack.autofix_stop_scheduled"
@@ -476,6 +498,50 @@ class SlackAutofixEntrypoint(
                     },
                 )
                 return
+
+        data = SlackAutofixEntrypoint._build_autofix_update(
+            event_type, event_payload, cache_payload
+        )
+        if data is None:
+            return
+        data = data.copy(update={"earlier_stages": earlier_stages})
+        schedule_all_thread_updates(
+            threads=cache_payload["threads"],
+            integration_id=cache_payload["integration_id"],
+            organization_id=cache_payload["organization_id"],
+            data=data,
+        )
+        logger.info("seer.entrypoint.slack.autofix_update_scheduled", extra=logging_ctx)
+        metrics.incr(
+            "seer.entrypoint.slack.autofix_update_scheduled",
+            tags={
+                "event_type": str(event_type),
+                "current_point": str(data.current_point),
+                "thread_count": len(cache_payload["threads"]),
+            },
+        )
+
+    @staticmethod
+    def _build_autofix_update(
+        event_type: SentryAppEventType,
+        event_payload: dict[str, Any],
+        cache_payload: SlackAutofixCachePayload,
+    ) -> SeerAutofixUpdate | None:
+        logging_ctx = {
+            "event_type": event_type,
+            "cache_payload": cache_payload,
+            "entrypoint_key": SeerEntrypointKey.SLACK.value,
+        }
+        # Piecemeal assembly of frozen SeerAutofixUpdate dataclass
+        data_kwargs = {
+            "run_id": event_payload["run_id"],
+            "organization_id": cache_payload["organization_id"],
+            "project_id": cache_payload["project_id"],
+            "group_id": cache_payload["group_id"],
+            "group_link": cache_payload["group_link"],
+        }
+
+        match event_type:
             case SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED:
                 root_cause = event_payload.get("root_cause", {})
 
@@ -562,14 +628,15 @@ class SlackAutofixEntrypoint(
                         "hide_next_trigger": single_run_stopping_point(
                             cache_payload["organization_id"], event_payload["run_id"]
                         )
-                        == AutofixStoppingPoint.OPEN_PR,
+                        == AutofixStoppingPoint.OPEN_PR
+                        or not _can_open_pr(cache_payload, event_payload["run_id"]),
                     }
                 )
             # Skipped for now, as it would repeat PR_CREATED's message. Seer will eventually always
             # mark PRs ready for review (after fixing CI in draft, or giving up on CI), and we plan
             # to post a separate "ready for a human to review" message in Slack at that point.
             case SentryAppEventType.SEER_PR_READY_FOR_REVIEW:
-                return
+                return None
             case SentryAppEventType.SEER_PR_CREATED:
                 pull_requests = [
                     pr_payload.get("pull_request", {})
@@ -589,24 +656,9 @@ class SlackAutofixEntrypoint(
             case _:
                 logging_ctx["event_type"] = event_type
                 logger.info("seer.entrypoint.slack.unsupported_event_type", extra=logging_ctx)
-                return
+                return None
 
-        data = SeerAutofixUpdate(**data_kwargs)
-        schedule_all_thread_updates(
-            threads=cache_payload["threads"],
-            integration_id=cache_payload["integration_id"],
-            organization_id=cache_payload["organization_id"],
-            data=data,
-        )
-        logger.info("seer.entrypoint.slack.autofix_update_scheduled", extra=logging_ctx)
-        metrics.incr(
-            "seer.entrypoint.slack.autofix_update_scheduled",
-            tags={
-                "event_type": str(event_type),
-                "current_point": str(data.current_point),
-                "thread_count": len(cache_payload["threads"]),
-            },
-        )
+        return SeerAutofixUpdate(**data_kwargs)
 
 
 class SlackAgentEntrypoint(
@@ -705,11 +757,7 @@ class SlackAgentEntrypoint(
         # The operator's per-run lock makes this read-then-write safe.
         replies = SlackSeerAgentReplyCache.get(run_id=run_id)
 
-        next_reply = None
-        if state.status != "processing":
-            next_reply = _next_agent_reply(
-                cache_payload=cache_payload, state=state, replies=replies
-            )
+        next_reply = _next_agent_reply(cache_payload=cache_payload, state=state, replies=replies)
         if next_reply:
             key, data = next_reply
             message_ts = send_thread_update(install=install, thread=thread, data=data)
@@ -847,7 +895,8 @@ def _next_agent_reply(
     organization_id = cache_payload["organization_id"]
     integration_id = cache_payload["integration_id"]
     thread = cache_payload["thread"]
-    pending_user_input = state.pending_user_input
+    processing = state.status == "processing"
+    pending_user_input = None if processing else state.pending_user_input
     error = SeerAgentError(
         organization_id=organization_id,
         error_message="Seer was unable to generate a response.",
@@ -896,7 +945,7 @@ def _next_agent_reply(
             "I sent you a message."
         )
         repo_pr_states: list[RepoPRState] = []
-    elif state.failure_reason == OUT_OF_CREDITS:
+    elif not processing and state.failure_reason == OUT_OF_CREDITS:
         # Replace Seer's plain-text notice with the out-of-credits notification.
         key = _out_of_credits_key(state)
         if key in replies:
@@ -905,15 +954,25 @@ def _next_agent_reply(
             organization_id=organization_id, denial_reason=get_run_denial_reason(state)
         )
     else:
-        turn = next((turn for turn in reversed(state.get_turns()) if turn.answer), None)
-        if turn is None or turn.answer is None:
+        # A queued turn can already be running, so only the turns before it have their answer.
+        turns = state.get_turns()[: -1 if processing else None]
+        answers = [turn.answer for turn in reversed(turns) if turn.answer]
+        if not answers:
             # The run finished without ever answering.
             key = "error"
-            return None if key in replies else (key, error)
-        key = turn.answer.id
-        if key in replies:
+            return None if processing or key in replies else (key, error)
+        # Queued turns can finish before their refresh runs, so post the oldest recent answer missing.
+        since = datetime.now(UTC) - timedelta(hours=1)
+        answer = None
+        for missed in answers:
+            # Only look back an hour, or an expired reply cache would get old answers posted again.
+            if missed.id in replies or datetime.fromisoformat(missed.timestamp) < since:
+                break
+            answer = missed
+        if answer is None:
             return None
-        summary = turn.answer.message.content or ""
+        key = answer.id
+        summary = answer.message.content or ""
         repo_pr_states = _get_repo_pr_states(state)
 
     return key, SeerAgentResponse(

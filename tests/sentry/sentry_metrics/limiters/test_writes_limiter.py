@@ -4,6 +4,7 @@ from sentry.sentry_metrics.configuration import RELEASE_HEALTH_PG_NAMESPACE
 from sentry.sentry_metrics.indexer.base import UseCaseKeyCollection
 from sentry.sentry_metrics.indexer.limiters.writes import WritesLimiter
 from sentry.sentry_metrics.use_case_id_registry import UseCaseID
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 
 WRITES_LIMITERS = {
@@ -211,6 +212,10 @@ def test_writes_limiter_global_limit() -> None:
             assert len(state.dropped_strings) == 6
 
 
+# The limiter counts in fixed 10-second windows aligned to the clock. Freeze the clock
+# so every check_write_limits call lands in the same window, instead of a later call
+# getting a fresh quota when the test runs across a window boundary.
+@freeze_time("2000-01-01")
 @patch(
     "sentry.sentry_metrics.indexer.limiters.writes.USE_CASE_ID_WRITES_LIMIT_QUOTA_OPTIONS",
     MOCK_USE_CASE_ID_WRITES_LIMIT_QUOTA_OPTIONS,

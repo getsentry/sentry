@@ -4,7 +4,7 @@ from typing import Any
 
 from rest_framework.request import Request
 
-from sentry.api.bases.organization import OrganizationEndpoint, OrganizationIntegrationsPermission
+from sentry.api.bases.organization import OrganizationEndpoint, OrganizationRepositoryPermission
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
@@ -13,7 +13,7 @@ from sentry.models.repository import Repository
 class OrganizationRepositoryEndpoint(OrganizationEndpoint):
     """Base endpoint that resolves repo_id to a Repository in convert_args."""
 
-    permission_classes = (OrganizationIntegrationsPermission,)
+    permission_classes = (OrganizationRepositoryPermission,)
 
     def convert_args(
         self,

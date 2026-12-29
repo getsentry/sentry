@@ -118,10 +118,6 @@ export type DashboardsEventParameters = {
     order: string;
     widget_type: string;
   };
-  'dashboards_views.widget_viewer.toggle_legend': {
-    display_type: string;
-    widget_type: string;
-  };
   'dashboards_views.widget_viewer.zoom': {display_type: string; widget_type: string};
 } & DashboardsEventParametersWidgetBuilder;
 
@@ -163,7 +159,6 @@ export const dashboardsEventMap: Record<DashboardsEventKey, string | null> = {
   'dashboards_views.widget_viewer.paginate': 'Widget Viewer: Paginate',
   'dashboards_views.widget_viewer.select_query': 'Widget Viewer: Query Selected',
   'dashboards_views.widget_viewer.sort': 'Widget Viewer: Table Sorted',
-  'dashboards_views.widget_viewer.toggle_legend': 'Widget Viewer: Legend Toggled',
   'dashboards_views.widget_viewer.zoom': 'Widget Viewer: Chart zoomed',
   'dashboards2.edit_access.start': 'Dashboards2: Edit Access Modal Opened',
   'dashboards2.edit_access.save': 'Dashboards2: Edit Access Modal Selection Saved',

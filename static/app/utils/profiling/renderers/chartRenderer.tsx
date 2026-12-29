@@ -214,9 +214,9 @@ export class FlamegraphChartRenderer {
     this.context.strokeStyle = this.theme.COLORS.CHART_LABEL_COLOR;
     this.context.fillStyle = this.theme.COLORS.CHART_LABEL_COLOR;
     let lastIntervalTxt: string | undefined;
-    for (let i = 0; i < intervals.length; i++) {
-      const interval = vec3.fromValues(configView.left, intervals[i]!, 1);
-      const text = this.chart.formatter(intervals[i]!);
+    for (const [i, intervalValue] of intervals.entries()) {
+      const interval = vec3.fromValues(configView.left, intervalValue, 1);
+      const text = this.chart.formatter(intervalValue);
 
       if (text === lastIntervalTxt) {
         continue;

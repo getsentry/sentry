@@ -62,7 +62,10 @@ describe('BalanceChangeAction', () => {
     triggerChangeBalanceModal({subscription, ...modalProps});
 
     const {waitForModalToHide} = renderGlobalModal();
-    await userEvent.type(screen.getByRole('spinbutton', {name: 'Credit Amount'}), '30');
+    await userEvent.type(
+      screen.getByRole('spinbutton', {name: 'Credit Amount'}),
+      '19.99'
+    );
     await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
 
     await waitForModalToHide();
@@ -72,7 +75,7 @@ describe('BalanceChangeAction', () => {
         `/_admin/customers/${organization.slug}/balance-changes/`,
         expect.objectContaining({
           method: 'POST',
-          data: {creditAmount: 3000, ticketUrl: '', notes: ''},
+          data: {creditAmount: 1999, ticketUrl: '', notes: ''},
         })
       );
     });
@@ -210,4 +213,27 @@ describe('BalanceChangeAction', () => {
     expect(screen.getByRole('textbox', {name: 'Notes'})).toBeEnabled();
     expect(screen.getByRole('button', {name: /submit/i})).toBeEnabled();
   }, 25_000);
+
+  it('rejects a ticket URL that is not http or https', async () => {
+    const submitMock = MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/balance-changes/`,
+      method: 'POST',
+    });
+
+    triggerChangeBalanceModal({subscription, ...modalProps});
+    renderGlobalModal();
+
+    await userEvent.type(
+      await screen.findByRole('spinbutton', {name: 'Credit Amount'}),
+      '10'
+    );
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Ticket URL'}),
+      'ttp://example.com'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+    expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+    expect(submitMock).not.toHaveBeenCalled();
+  });
 });

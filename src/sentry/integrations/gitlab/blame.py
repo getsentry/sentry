@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, TypedDict
 from urllib.parse import quote
 
-import orjson
+import meteorjson as orjson
 
 from sentry.integrations.gitlab.utils import (
     GitLabApiClientPath,

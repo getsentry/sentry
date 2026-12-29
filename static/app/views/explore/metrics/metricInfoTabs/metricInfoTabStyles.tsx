@@ -1,7 +1,8 @@
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
+
 import {TopResultsIndicator} from 'sentry/views/discover/table/topResultsIndicator';
 import {DetailsWrapper} from 'sentry/views/explore/logs/styles';
 import {
@@ -12,7 +13,7 @@ import {StyledPanel} from 'sentry/views/explore/tables/tracesTable/styles';
 
 export const StyledTopResultsIndicator = styled(TopResultsIndicator)``;
 
-export const StyledSimpleTable = styled(SimpleTable)`
+export const StyledSimpleTable = styled(Table)`
   position: relative;
   height: 100%;
   min-height: 0;
@@ -27,7 +28,7 @@ export const StyledSimpleTable = styled(SimpleTable)`
   }
 `;
 
-export const LoadingMaskRow = styled(SimpleTable.Row)`
+export const LoadingMaskRow = styled(Table.Row)`
   position: static;
 
   &:not(:last-child) {
@@ -57,7 +58,7 @@ export const WrappingText = styled('div')`
   align-items: center;
 `;
 
-export const StyledSimpleTableRowCell = styled(SimpleTable.RowCell)<{
+export const StyledSimpleTableRowCell = styled(Table.RowCell)<{
   source: MetricsSamplesTableSource;
   noPadding?: boolean;
 }>`
@@ -85,7 +86,7 @@ export const StyledSimpleTableRowCell = styled(SimpleTable.RowCell)<{
   font-size: ${p => p.theme.font.size.sm};
 `;
 
-export const StyledSimpleTableHeaderCell = styled(SimpleTable.HeaderCell)<{
+export const StyledSimpleTableHeaderCell = styled(Table.HeaderCell)<{
   source: MetricsSamplesTableSource;
   noPadding?: boolean;
 }>`
@@ -110,14 +111,14 @@ export const StyledSimpleTableHeaderCell = styled(SimpleTable.HeaderCell)<{
         : p.theme.space.xs};
 `;
 
-export const StyledSimpleTableHeader = styled(SimpleTable.HeaderRow)`
+export const StyledSimpleTableHeader = styled(Table.HeaderRow)`
   height: 33px;
   z-index: unset;
   position: sticky;
   top: 0;
 `;
 
-export const StickyTableRow = styled(SimpleTable.Row)<{sticky?: boolean}>`
+export const StickyTableRow = styled(Table.Row)<{sticky?: boolean}>`
   ${p =>
     p.sticky &&
     css`

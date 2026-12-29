@@ -3,7 +3,7 @@ import {getContext, resizeCanvasToDisplaySize} from 'sentry/utils/profiling/gl/u
 
 const TEST_STRING = 'Who knows if this changed, font-display: swap wont tell me';
 
-abstract class TextRenderer {
+export abstract class TextRenderer {
   canvas: HTMLCanvasElement;
   theme: FlamegraphTheme;
   context: CanvasRenderingContext2D;
@@ -38,5 +38,3 @@ abstract class TextRenderer {
     }
   }
 }
-
-export {TextRenderer};

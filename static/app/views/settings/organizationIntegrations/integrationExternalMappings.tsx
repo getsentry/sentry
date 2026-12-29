@@ -10,11 +10,10 @@ import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {InfoTip} from '@sentry/scraps/info';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t, tct} from 'sentry/locale';
 import type {
@@ -211,17 +210,13 @@ export function IntegrationExternalMappings(props: Props) {
         columns={MAPPING_COLUMNS}
         data-test-id="mapping-table"
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>
-              {tct('External [type]', {type})}
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{tct('External [type]', {type})}</Table.HeaderCell>
+            <Table.HeaderCell>
               <IconArrow direction="right" size="sm" />
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
-              {tct('Sentry [type]', {type})}
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right">
+            </Table.HeaderCell>
+            <Table.HeaderCell>{tct('Sentry [type]', {type})}</Table.HeaderCell>
+            <Table.HeaderCell align="right">
               <Button
                 data-test-id="add-mapping-button"
                 onClick={() => onCreate()}
@@ -230,20 +225,20 @@ export function IntegrationExternalMappings(props: Props) {
               >
                 {tct('Add [type] Mapping', {type})}
               </Button>
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {allMappings().length ? (
           allMappings().map((mapping, index) => (
-            <SimpleTable.Row key={index}>
+            <Table.Row key={index}>
               <ExternalNameColumn>
                 <StyledPluginIcon pluginId={integration.provider.key} size={19} />
                 <span>{mapping.externalName}</span>
               </ExternalNameColumn>
-              <SimpleTable.RowCell>
+              <Table.RowCell>
                 <IconArrow direction="right" size="sm" variant="muted" />
-              </SimpleTable.RowCell>
+              </Table.RowCell>
               <ExternalForm>
                 <MappingName
                   defaultOptions={defaultOptions}
@@ -254,20 +249,20 @@ export function IntegrationExternalMappings(props: Props) {
                   type={type}
                 />
               </ExternalForm>
-              <SimpleTable.RowCell justify="center">
+              <Table.RowCell justify="center">
                 <MappingActions
                   canDelete={canDelete}
                   mapping={mapping}
                   onDelete={onDelete}
                   type={type}
                 />
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
+              </Table.RowCell>
+            </Table.Row>
           ))
         ) : (
-          <SimpleTable.Empty>
+          <Table.Empty>
             {tct('Set up External [type] Mappings.', {type: capitalize(type)})}
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
       </MappingTable>
       <Pagination {...getPaginationProps(pageLinks)} />
@@ -275,7 +270,7 @@ export function IntegrationExternalMappings(props: Props) {
   );
 }
 
-const MappingTable = styled(SimpleTable)`
+const MappingTable = styled(Table)`
   overflow: visible;
 `;
 
@@ -284,10 +279,10 @@ const StyledPluginIcon = styled(PluginIcon)`
   margin-right: ${p => p.theme.space.xl};
 `;
 
-const ExternalNameColumn = styled(SimpleTable.RowCell)`
+const ExternalNameColumn = styled(Table.RowCell)`
   font-family: ${p => p.theme.font.family.mono};
 `;
 
-const ExternalForm = styled(SimpleTable.RowCell)`
+const ExternalForm = styled(Table.RowCell)`
   width: 100%;
 `;

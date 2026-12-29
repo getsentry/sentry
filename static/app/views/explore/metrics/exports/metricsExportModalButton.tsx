@@ -5,13 +5,13 @@ import {
 } from 'sentry/components/exports/useDataExport';
 import type {StatsPeriodRange} from 'sentry/components/pageFilters/types';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ExploreExportModalButton} from 'sentry/views/explore/components/exports/exploreExportModalButton';
 import {trackExploreTableExported} from 'sentry/views/explore/components/exports/trackExploreTableExported';
 import type {ExploreExportConfig} from 'sentry/views/explore/components/exports/types';
 import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export interface MetricsQueryInfo {
   dataset: TraceItemDataset.TRACEMETRICS;

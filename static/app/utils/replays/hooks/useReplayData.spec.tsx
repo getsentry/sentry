@@ -17,8 +17,8 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {useReplayData} from './useReplayData';
 

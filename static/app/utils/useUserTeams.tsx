@@ -49,22 +49,21 @@ export function useUserTeams(): UseTeamsResult {
   const hasMissing = !storeState.loadedUserTeams;
   const queryEnabled = shouldConsiderFetching && hasMissing;
 
-  const {
-    data: additionalTeams = [],
-    isPending,
-    isError,
-  } = useQuery({
+  const {data: additionalTeams, isError} = useQuery({
     ...buildUserTeamsApiOptions(organization?.slug ?? ''),
 
     enabled: queryEnabled,
   });
 
-  // Save fetched teams to the team store
+  // Save fetched teams to the team store. An empty list still marks the user's
+  // teams as loaded, or the hook would report loading forever for a user with
+  // no teams. Depending on queryEnabled refills the store from cached data
+  // after a store reset, when the data reference does not change.
   useEffect(() => {
-    if (additionalTeams.length > 0) {
+    if (queryEnabled && additionalTeams) {
       TeamStore.loadUserTeams(additionalTeams);
     }
-  }, [additionalTeams]);
+  }, [queryEnabled, additionalTeams]);
 
   const isSuperuser = isActiveSuperuser();
   const isOrgOwner = organization?.access.includes('org:admin');
@@ -76,7 +75,10 @@ export function useUserTeams(): UseTeamsResult {
 
   return {
     teams,
-    isLoading: queryEnabled ? isPending : storeState.loading,
+    // `teams` comes from the store, which the effect above fills one render
+    // after the request settles. Stay loading until then, so callers never
+    // decide from the stale list.
+    isLoading: queryEnabled ? !isError : storeState.loading,
     isError: queryEnabled ? isError : null,
   };
 }

@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from sentry.integrations.models.data_forwarder import DataForwarder
 from sentry.integrations.types import DataForwarderProviderSlug
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.service_accounts import authenticate_as_service_account
 from sentry.testutils.silo import cell_silo_test
 
 
@@ -210,6 +211,15 @@ class DataForwardingIndexGetTest(DataForwardingIndexEndpointTest):
         assert response.data[0]["id"] == str(data_forwarder.id)
         assert response.data[0]["isEnabled"] is False
 
+    def test_service_account_is_user_required(self) -> None:
+        self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "test_key"}
+        )
+        authenticate_as_service_account(self)
+
+        response = self.get_error_response(self.organization.slug, status_code=403)
+        assert response.data["detail"]["code"] == "user-required"
+
 
 @cell_silo_test
 class DataForwardingIndexPostTest(DataForwardingIndexEndpointTest):
@@ -414,3 +424,16 @@ class DataForwardingIndexPostTest(DataForwardingIndexEndpointTest):
 
         response = self.get_error_response(self.organization.slug, status_code=400, **payload)
         assert "message_group_id" in str(response.data).lower()
+
+    def test_service_account_is_user_required(self) -> None:
+        authenticate_as_service_account(self)
+
+        response = self.get_error_response(
+            self.organization.slug,
+            status_code=403,
+            provider=DataForwarderProviderSlug.SEGMENT,
+            config={"write_key": "test_key"},
+            project_ids=[self.project.id],
+        )
+        assert response.data["detail"]["code"] == "user-required"
+        assert not DataForwarder.objects.filter(organization=self.organization).exists()

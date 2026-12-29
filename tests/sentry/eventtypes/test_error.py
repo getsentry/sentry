@@ -170,6 +170,11 @@ class GetTitleTest(TestCase):
         result = inst.get_title({"type": "Error", "value": "foo\nbar"})
         assert result == "Error: foo"
 
+    def test_skips_leading_newline(self) -> None:
+        inst = ErrorEvent()
+        result = inst.get_title({"type": "Error", "value": "\nfoo\nbar"})
+        assert result == "Error: foo"
+
     def test_handles_empty_value(self) -> None:
         inst = ErrorEvent()
         result = inst.get_title({"type": "Error", "value": ""})

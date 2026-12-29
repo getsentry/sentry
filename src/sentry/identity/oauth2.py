@@ -7,7 +7,7 @@ from time import time
 from typing import Any, cast
 from urllib.parse import parse_qsl, urlencode
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.http import HttpResponseRedirect
 from django.http.request import HttpRequest
@@ -550,9 +550,9 @@ class OAuth2CallbackView:
             if not state or not stored_state or not constant_time_compare(state, stored_state):
                 extra = {
                     "error": "invalid_state",
-                    "state": state,
-                    "pipeline_state": stored_state,
-                    "code": code,
+                    "has_state": bool(state),
+                    "has_pipeline_state": bool(stored_state),
+                    "has_code": bool(code),
                 }
                 lifecycle.record_failure(
                     IntegrationPipelineErrorReason.TOKEN_EXCHANGE_MISMATCHED_STATE, extra=extra

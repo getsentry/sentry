@@ -1,8 +1,7 @@
 import {ApiTokenFixture} from 'sentry-fixture/apiToken';
 
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
-
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 import {API_TOKEN_COLUMNS, ApiTokenRow} from './apiTokenRow';
 
@@ -12,7 +11,7 @@ describe('ApiTokenRow', () => {
       'keeps cell content readable when columns are narrow',
       () => (
         <Text as="div">
-          <SimpleTable scrollable columns={API_TOKEN_COLUMNS}>
+          <Table scrollable columns={API_TOKEN_COLUMNS}>
             {['example-token-name', ''].map(name => (
               <ApiTokenRow
                 key={name}
@@ -25,7 +24,7 @@ describe('ApiTokenRow', () => {
                 })}
               />
             ))}
-          </SimpleTable>
+          </Table>
         </Text>
       ),
       {viewport}

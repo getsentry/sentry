@@ -273,7 +273,7 @@ const IconDescription = styled('div')`
 
 const IconWrapper = styled('div')`
   flex: none;
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
 `;
 
 const IconSubtitle = styled(Tooltip)`
@@ -300,7 +300,7 @@ const StyledVersion = styled(Version)`
 `;
 
 const ScreenshotButton = styled(Button)`
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;
 
 const DividerWrapper = styled('div')`

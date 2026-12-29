@@ -16,6 +16,7 @@ from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
     GithubPrReviewCommentFeedbackSource,
 )
 from sentry.seer.autofix.pr_iteration.mention import handle_issue_comment_for_autofix_iteration
+from sentry.seer.models.run import SeerRunFeedbackReaction
 from sentry.tasks.seer.pr_iteration import (
     _add_comment_reaction,
     trigger_pr_iteration_from_comment,
@@ -230,13 +231,10 @@ class TriggerPrIterationFromCommentTest(TestCase):
         assert consume_kwargs["kwargs"]["trigger_source"] == ConsumeTriggerSource.FEEDBACK
         assert consume_kwargs["kwargs"]["trigger_id"]
         assert consume_kwargs["countdown"] is None
-        mock_reaction.assert_called_once_with(
-            self.mock_make_scm.return_value,
-            source_type="github-pr-comment",
-            pr_number=7,
-            comment_id=999,
-            reaction="eyes",
-        )
+        mock_reaction.assert_not_called()
+        tracked = SeerRunFeedbackReaction.objects.get()
+        assert (tracked.source_type, tracked.source_id) == ("github-pr-comment", "999")
+        assert (tracked.repository_id, tracked.pr_number) == (self.repo.id, 7)
 
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=False)
     @patch(f"{TASK_PATH}.consume_queued_autofix_feedback.apply_async")
@@ -312,13 +310,10 @@ class TriggerPrIterationFromCommentTest(TestCase):
         assert source.file_path == "src/sentry/foo.py"
         assert source.line == 42
         assert source.start_line == 40
-        mock_reaction.assert_called_once_with(
-            self.mock_make_scm.return_value,
-            source_type="github-pr-review-comment",
-            pr_number=7,
-            comment_id=999,
-            reaction="eyes",
-        )
+        mock_reaction.assert_not_called()
+        tracked = SeerRunFeedbackReaction.objects.get()
+        assert (tracked.source_type, tracked.source_id) == ("github-pr-review-comment", "999")
+        assert (tracked.repository_id, tracked.pr_number) == (self.repo.id, 7)
 
 
 class AddCommentEyesReactionTest(TestCase):

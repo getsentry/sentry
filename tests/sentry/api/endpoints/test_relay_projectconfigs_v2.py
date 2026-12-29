@@ -6,7 +6,7 @@ from contextlib import AbstractContextManager
 from typing import Any, ContextManager, Protocol
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import Client
 from django.urls import reverse

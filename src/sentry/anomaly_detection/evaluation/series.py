@@ -4,9 +4,20 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, SeriesSlice, Signal
+from sentry.anomaly_detection.contracts import (
+    Hour,
+    Metric,
+    Minute,
+    SeriesKey,
+    SeriesRow,
+    SeriesSlice,
+    Signal,
+)
 
-Series = dict[datetime, float | None]
+# One series' values by bucket start; None is a known-missing value, not zero.
+type Series[T: datetime = datetime] = dict[T, float | None]
+type MinuteSeries = Series[Minute]
+type HourSeries = Series[Hour]
 
 # Service rates derived from each project and environment's unsliced request totals: each
 # divides its events by requests (see rate_parts) and is stored under its metric.
@@ -16,8 +27,8 @@ _DERIVED_RATES = {
 }
 
 
-def build(rows: Iterable[SeriesRow]) -> dict[SeriesKey, Series]:
-    series: dict[SeriesKey, Series] = defaultdict(dict)
+def build[T: datetime](rows: Iterable[SeriesRow[T]]) -> dict[SeriesKey, Series[T]]:
+    series: dict[SeriesKey, Series[T]] = defaultdict(dict)
     for row in rows:
         series[row.key][row.ts] = row.value
     _mask_empty_spans(series)
@@ -61,7 +72,7 @@ def samples_key(key: SeriesKey) -> SeriesKey:
     return key.slice.series(Metric.COUNT_SAMPLE)
 
 
-def _mask_empty_spans(series: dict[SeriesKey, Series]) -> None:
+def _mask_empty_spans[T: datetime](series: dict[SeriesKey, Series[T]]) -> None:
     # A percentile or share of no spans is missing, not zero latency or zero failures.
     for key, values in series.items():
         if key.metric == Metric.P95_DURATION or is_share(key):
@@ -73,7 +84,7 @@ def _mask_empty_spans(series: dict[SeriesKey, Series]) -> None:
                     values[ts] = None
 
 
-def _derive_rates(series: dict[SeriesKey, Series]) -> None:
+def _derive_rates[T: datetime](series: dict[SeriesKey, Series[T]]) -> None:
     services = {
         (key.project_id, key.env)
         for key in series
@@ -88,12 +99,12 @@ def _derive_rates(series: dict[SeriesKey, Series]) -> None:
             if numerator_key not in series or denominator_key not in series:
                 continue
             numerator = series[numerator_key]
-            rates: Series = {}
+            rates: Series[T] = {}
             for ts, requests in series[denominator_key].items():
                 count = numerator.get(ts)
                 rates[ts] = count / requests if requests and count is not None else None
             series[rate] = rates
 
 
-def has_traffic(series: Mapping[SeriesKey, Series], project_id: int, env: str) -> bool:
+def has_traffic(series: Mapping[SeriesKey, object], project_id: int, env: str) -> bool:
     return SeriesKey(project_id, env, Signal.REQUESTS, Metric.COUNT) in series

@@ -3,8 +3,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {
   AddTransformationButton,
@@ -34,9 +34,7 @@ function Example({initial = []}: {initial?: string[]}) {
 }
 
 describe('VisualizeTransformations', () => {
-  const organization = OrganizationFixture({
-    features: ['explore-interpolation-and-smoothing'],
-  });
+  const organization = OrganizationFixture({});
 
   it('reports Explore as the analytics source by default', async () => {
     render(<Example />, {organization});

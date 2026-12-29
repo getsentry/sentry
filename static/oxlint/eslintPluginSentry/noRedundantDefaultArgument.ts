@@ -1,3 +1,8 @@
+/* eslint-disable import/no-nodejs-modules -- Linter rules run in Node.js. */
+import {existsSync, statSync} from 'node:fs';
+import path from 'node:path';
+/* eslint-enable import/no-nodejs-modules */
+
 import {
   type Range,
   defineRule,
@@ -7,7 +12,42 @@ import {
   type Scope,
   type Variable,
 } from '@oxlint/plugins';
-import ts from 'typescript';
+import {
+  type ArrowFunction,
+  type BindingName,
+  type Expression,
+  type FunctionDeclaration,
+  type FunctionExpression,
+  isArrowFunction,
+  isAsExpression,
+  isBigIntLiteral,
+  isExportAssignment,
+  isExportDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isImportDeclaration,
+  isNamedExports,
+  isNamedImports,
+  isNonNullExpression,
+  isNumericLiteral,
+  isObjectBindingPattern,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isSatisfiesExpression,
+  isStringLiteralLikeNode,
+  isTypeAssertion,
+  isVariableStatement,
+  ModifierFlags,
+  type NodeArray,
+  type ObjectBindingPattern,
+  type PropertyName,
+  ScriptKind,
+  type SourceFile,
+  SyntaxKind,
+  type VariableDeclaration,
+} from 'tsrs/ast';
+import {API, type ModuleResolver} from 'tsrs/sync';
 
 const NOT_HARDCODED = Symbol('not hardcoded');
 
@@ -139,13 +179,15 @@ function hasDefaults(defaults: FunctionDefaults): boolean {
   return defaults.positional.size > 0 || defaults.objectProperties.size > 0;
 }
 
-function unwrapTypeScriptExpression(node: ts.Expression): ts.Expression {
+type TypeScriptFunction = ArrowFunction | FunctionDeclaration | FunctionExpression;
+
+function unwrapTypeScriptExpression(node: Expression): Expression {
   if (
-    ts.isAsExpression(node) ||
-    ts.isTypeAssertionExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isParenthesizedExpression(node) ||
-    ts.isSatisfiesExpression(node)
+    isAsExpression(node) ||
+    isTypeAssertion(node) ||
+    isNonNullExpression(node) ||
+    isParenthesizedExpression(node) ||
+    isSatisfiesExpression(node)
   ) {
     return unwrapTypeScriptExpression(node.expression);
   }
@@ -153,66 +195,65 @@ function unwrapTypeScriptExpression(node: ts.Expression): ts.Expression {
 }
 
 function getTypeScriptHardcodedValue(
-  expression: ts.Expression
+  expression: Expression
 ): HardcodedValue | typeof NOT_HARDCODED {
   const node = unwrapTypeScriptExpression(expression);
 
-  if (ts.isStringLiteralLike(node)) {
+  if (isStringLiteralLikeNode(node)) {
     return node.text;
   }
-  if (ts.isNumericLiteral(node)) {
+  if (isNumericLiteral(node)) {
     return Number(node.text);
   }
-  if (ts.isBigIntLiteral(node)) {
+  if (isBigIntLiteral(node)) {
     return BigInt(node.text.slice(0, -1));
   }
-  if (node.kind === ts.SyntaxKind.TrueKeyword) {
+  if (node.kind === SyntaxKind.TrueKeyword) {
     return true;
   }
-  if (node.kind === ts.SyntaxKind.FalseKeyword) {
+  if (node.kind === SyntaxKind.FalseKeyword) {
     return false;
   }
-  if (node.kind === ts.SyntaxKind.NullKeyword) {
+  if (node.kind === SyntaxKind.NullKeyword) {
     return null;
   }
-  if (ts.isPrefixUnaryExpression(node)) {
+  if (isPrefixUnaryExpression(node)) {
     const operand = getTypeScriptHardcodedValue(node.operand);
     if (typeof operand === 'number') {
-      if (node.operator === ts.SyntaxKind.MinusToken) {
+      if (node.operator === SyntaxKind.MinusToken) {
         return -operand;
       }
-      if (node.operator === ts.SyntaxKind.PlusToken) {
+      if (node.operator === SyntaxKind.PlusToken) {
         return operand;
       }
     }
-    if (typeof operand === 'bigint' && node.operator === ts.SyntaxKind.MinusToken) {
+    if (typeof operand === 'bigint' && node.operator === SyntaxKind.MinusToken) {
       return -operand;
     }
   }
   return NOT_HARDCODED;
 }
 
-function getTypeScriptPropertyName(
-  node: ts.BindingName | ts.PropertyName
-): string | undefined {
-  if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) {
+function getTypeScriptPropertyName(node: BindingName | PropertyName): string | undefined {
+  if (isIdentifier(node) || isStringLiteralLikeNode(node)) {
     return node.text;
   }
-  if (ts.isNumericLiteral(node)) {
+  if (isNumericLiteral(node)) {
     return String(Number(node.text));
   }
   return undefined;
 }
 
-function getTypeScriptObjectDefaults(pattern: ts.ObjectBindingPattern) {
+function getTypeScriptObjectDefaults(pattern: ObjectBindingPattern) {
   const defaults = new Map<string, DefaultValue>();
 
   for (const element of pattern.elements) {
-    if (!element.initializer) {
+    const key = element.propertyName ?? element.name;
+    if (!element.initializer || !key) {
       continue;
     }
 
-    const name = getTypeScriptPropertyName(element.propertyName ?? element.name);
+    const name = getTypeScriptPropertyName(key);
     const value = getTypeScriptHardcodedValue(element.initializer);
     if (name !== undefined && value !== NOT_HARDCODED) {
       defaults.set(name, {name, value});
@@ -222,23 +263,21 @@ function getTypeScriptObjectDefaults(pattern: ts.ObjectBindingPattern) {
   return defaults;
 }
 
-function getTypeScriptFunctionDefaults(
-  node: ts.SignatureDeclarationBase
-): FunctionDefaults {
+function getTypeScriptFunctionDefaults(node: TypeScriptFunction): FunctionDefaults {
   const defaults: FunctionDefaults = {objectProperties: new Map(), positional: new Map()};
   let runtimeIndex = 0;
 
   for (const parameter of node.parameters) {
-    if (ts.isIdentifier(parameter.name) && parameter.name.text === 'this') {
+    if (isIdentifier(parameter.name) && parameter.name.text === 'this') {
       continue;
     }
 
-    if (parameter.initializer && ts.isIdentifier(parameter.name)) {
+    if (parameter.initializer && isIdentifier(parameter.name)) {
       const value = getTypeScriptHardcodedValue(parameter.initializer);
       if (value !== NOT_HARDCODED) {
         defaults.positional.set(runtimeIndex, {name: parameter.name.text, value});
       }
-    } else if (ts.isObjectBindingPattern(parameter.name)) {
+    } else if (isObjectBindingPattern(parameter.name)) {
       const properties = getTypeScriptObjectDefaults(parameter.name);
       if (properties.size > 0) {
         defaults.objectProperties.set(runtimeIndex, properties);
@@ -252,76 +291,78 @@ function getTypeScriptFunctionDefaults(
 }
 
 function getFunctionLikeDeclaration(
-  declaration: ts.VariableDeclaration
-): ts.SignatureDeclarationBase | undefined {
+  declaration: VariableDeclaration
+): TypeScriptFunction | undefined {
   if (!declaration.initializer) {
     return undefined;
   }
 
   const initializer = unwrapTypeScriptExpression(declaration.initializer);
-  return ts.isFunctionExpression(initializer) || ts.isArrowFunction(initializer)
+  return isFunctionExpression(initializer) || isArrowFunction(initializer)
     ? initializer
     : undefined;
 }
 
 interface SyntacticResolver {
   defaultsByExport: Map<string, FunctionDefaults | null>;
-  moduleResolutionCache: ts.ModuleResolutionCache;
-  options: ts.CompilerOptions;
+  moduleResolver: ModuleResolver;
+  // Each tsrs resolution is a round trip to its process, so keep the answers.
+  resolvedModules: Map<string, string | undefined>;
   sourceFiles: Map<string, CachedSourceFile>;
 }
 
 interface CachedSourceFile {
   modifiedTime: number | undefined;
-  sourceFile: ts.SourceFile | null;
+  sourceFile: SourceFile | null;
 }
 
+// Spawn the tsrs process while the plugin loads. Once linting starts, oxlint
+// reserves tens of GB for its threads, and forking it then fails with ENOMEM on
+// hosts that don't overcommit memory, like CI runners.
+const api = new API({cwd: process.cwd()});
 const configPathByDirectory = new Map<string, string | null>();
 const resolverByConfig = new Map<string, SyntacticResolver | null>();
+const packageScopeByDirectory = new Map<string, string>();
 // Oxlint keeps JS plugin modules alive in the LSP. Index cached source files so
 // relinting an edited dependency can refresh its AST without rebuilding a Program.
 const resolversBySourceFile = new Map<string, Set<SyntacticResolver>>();
 
-function getDirectory(fileName: string): string {
-  return fileName.replace(/[/\\][^/\\]+$/u, '');
+function findConfigFile(directory: string): string | null {
+  for (let current = directory; ; current = path.dirname(current)) {
+    const configPath = path.join(current, 'tsconfig.json');
+    if (existsSync(configPath)) {
+      return configPath;
+    }
+    if (path.dirname(current) === current) {
+      return null;
+    }
+  }
 }
 
 function getConfigPath(fileName: string): string | undefined {
-  const directory = getDirectory(fileName);
+  const directory = path.dirname(fileName);
   if (!configPathByDirectory.has(directory)) {
-    configPathByDirectory.set(
-      directory,
-      ts.findConfigFile(directory, ts.sys.fileExists, 'tsconfig.json') ?? null
-    );
+    configPathByDirectory.set(directory, findConfigFile(directory));
   }
   return configPathByDirectory.get(directory) ?? undefined;
 }
 
 function createSyntacticResolver(configPath: string): SyntacticResolver | undefined {
-  const parsed = ts.getParsedCommandLineOfConfigFile(
-    configPath,
-    {},
-    {
-      ...ts.sys,
-      // Module resolution only needs the inherited compiler options. Avoid
-      // enumerating every project file for each new lint process.
-      readDirectory: () => [],
-      onUnRecoverableConfigFileDiagnostic: () => {},
-    }
-  );
-  if (!parsed) {
+  const {config} = api.readConfigFile(configPath);
+  if (!config) {
     return undefined;
   }
 
-  const configDirectory = getDirectory(configPath);
+  // Module resolution only needs the inherited compiler options. Drop `files`
+  // and `include` so each new lint process doesn't enumerate every project file.
+  const {options} = api.parseJsonConfigFileContent(
+    {...config, files: [], include: []},
+    {configFileName: configPath}
+  );
   return {
     defaultsByExport: new Map(),
-    moduleResolutionCache: ts.createModuleResolutionCache(
-      configDirectory,
-      fileName => (ts.sys.useCaseSensitiveFileNames ? fileName : fileName.toLowerCase()),
-      parsed.options
-    ),
-    options: parsed.options,
+    moduleResolver: api.createModuleResolver(options),
+    resolvedModules: new Map(),
     sourceFiles: new Map(),
   };
 }
@@ -337,34 +378,46 @@ function getSyntacticResolver(fileName: string): SyntacticResolver | undefined {
   return resolverByConfig.get(configPath) ?? undefined;
 }
 
-function parseSourceFile(fileName: string, source: string): ts.SourceFile {
-  return ts.createSourceFile(
-    fileName,
-    source,
-    ts.ScriptTarget.Latest,
-    false,
-    fileName.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  );
+function getScriptKind(fileName: string): ScriptKind {
+  return fileName.endsWith('x') ? ScriptKind.TSX : ScriptKind.TS;
+}
+
+function getModifiedTime(fileName: string): number | undefined {
+  return statSync(fileName, {throwIfNoEntry: false})?.mtimeMs;
+}
+
+// Only the local AST is read, so each remote copy is released right away.
+function parseSourceFile(fileName: string, source: string): SourceFile {
+  using retained = api.createSourceFile(fileName, source, {
+    scriptKind: getScriptKind(fileName),
+  });
+  return retained.sourceFile;
+}
+
+function readSourceFile(fileName: string): SourceFile {
+  using retained = api.createSourceFileFromFile(fileName, {
+    scriptKind: getScriptKind(fileName),
+  });
+  return retained.sourceFile;
 }
 
 function updateCachedSourceFile(fileName: string, source: string): void {
-  const resolvedFileName = ts.sys.resolvePath(fileName);
-  const resolvers = resolversBySourceFile.get(resolvedFileName);
+  const resolvers = resolversBySourceFile.get(fileName);
   if (!resolvers) {
     return;
   }
 
   const staleResolvers = [...resolvers].filter(
-    resolver => resolver.sourceFiles.get(resolvedFileName)?.sourceFile?.text !== source
+    resolver => resolver.sourceFiles.get(fileName)?.sourceFile?.text !== source
   );
   if (staleResolvers.length === 0) {
     return;
   }
 
-  const sourceFile = parseSourceFile(resolvedFileName, source);
-  const modifiedTime = ts.sys.getModifiedTime?.(resolvedFileName)?.getTime();
+  const sourceFile = parseSourceFile(fileName, source);
+  const modifiedTime = getModifiedTime(fileName);
   for (const resolver of staleResolvers) {
-    resolver.sourceFiles.set(resolvedFileName, {modifiedTime, sourceFile});
+    resolver.sourceFiles.set(fileName, {modifiedTime, sourceFile});
     // Resolved defaults may come from this file, directly or via re-exports.
     resolver.defaultsByExport.clear();
   }
@@ -373,40 +426,29 @@ function updateCachedSourceFile(fileName: string, source: string): void {
 function getSourceFile(
   resolver: SyntacticResolver,
   fileName: string
-): ts.SourceFile | undefined {
-  const resolvedFileName = ts.sys.resolvePath(fileName);
-  const modifiedTime = ts.sys.getModifiedTime?.(resolvedFileName)?.getTime();
-  const cached = resolver.sourceFiles.get(resolvedFileName);
+): SourceFile | undefined {
+  const modifiedTime = getModifiedTime(fileName);
+  const cached = resolver.sourceFiles.get(fileName);
   if (cached && modifiedTime !== undefined && cached.modifiedTime === modifiedTime) {
     return cached.sourceFile ?? undefined;
   }
 
-  const source = ts.sys.readFile(resolvedFileName);
-  const sourceFile = source ? parseSourceFile(resolvedFileName, source) : undefined;
-  const cachedSourceFile = sourceFile ?? null;
-  resolver.sourceFiles.set(resolvedFileName, {
-    modifiedTime,
-    sourceFile: cachedSourceFile,
-  });
-  const resolvers = resolversBySourceFile.get(resolvedFileName) ?? new Set();
-  resolvers.add(resolver);
-  resolversBySourceFile.set(resolvedFileName, resolvers);
+  const sourceFile = modifiedTime === undefined ? undefined : readSourceFile(fileName);
+  resolver.sourceFiles.set(fileName, {modifiedTime, sourceFile: sourceFile ?? null});
+  resolversBySourceFile.getOrInsertComputed(fileName, () => new Set()).add(resolver);
   return sourceFile;
 }
 
-function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
-  return Boolean(
-    ts.canHaveModifiers(node) &&
-    ts.getModifiers(node)?.some(modifier => modifier.kind === kind)
-  );
+function hasModifier(node: {modifierFlags: ModifierFlags}, flag: ModifierFlags): boolean {
+  return (node.modifierFlags & flag) !== 0;
 }
 
 function getVariableDefaults(
-  declarations: ts.NodeArray<ts.VariableDeclaration>,
+  declarations: NodeArray<VariableDeclaration>,
   name: string
 ): FunctionDefaults | undefined {
   for (const declaration of declarations) {
-    if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name) {
+    if (!isIdentifier(declaration.name) || declaration.name.text !== name) {
       continue;
     }
     const functionDeclaration = getFunctionLikeDeclaration(declaration);
@@ -420,6 +462,44 @@ function getVariableDefaults(
   return undefined;
 }
 
+// NUL can't appear in a path, module specifier or export name, so joined keys
+// can't collide.
+function joinCacheKey(...parts: string[]): string {
+  return parts.join('\0');
+}
+
+// Bare specifiers only depend on tsconfig `paths`, package.json files and
+// node_modules folders, so they resolve the same from every directory below the
+// nearest one that has either.
+function getPackageScope(directory: string): string {
+  return packageScopeByDirectory.getOrInsertComputed(directory, () => {
+    const parent = path.dirname(directory);
+    return parent === directory ||
+      existsSync(path.join(directory, 'package.json')) ||
+      existsSync(path.join(directory, 'node_modules'))
+      ? directory
+      : getPackageScope(parent);
+  });
+}
+
+function resolveModule(
+  resolver: SyntacticResolver,
+  containingFile: string,
+  moduleSpecifier: string
+): string | undefined {
+  const directory = path.dirname(containingFile);
+  const scope =
+    moduleSpecifier.startsWith('.') || path.isAbsolute(moduleSpecifier)
+      ? directory
+      : getPackageScope(directory);
+  return resolver.resolvedModules.getOrInsertComputed(
+    joinCacheKey(scope, moduleSpecifier),
+    () =>
+      resolver.moduleResolver.resolveModuleName(moduleSpecifier, directory).resolvedModule
+        ?.resolvedFileName
+  );
+}
+
 function resolveModuleExport(
   resolver: SyntacticResolver,
   containingFile: string,
@@ -427,13 +507,7 @@ function resolveModuleExport(
   exportName: string,
   seen: Set<string>
 ): FunctionDefaults | undefined {
-  const resolvedFileName = ts.resolveModuleName(
-    moduleSpecifier,
-    containingFile,
-    resolver.options,
-    ts.sys,
-    resolver.moduleResolutionCache
-  ).resolvedModule?.resolvedFileName;
+  const resolvedFileName = resolveModule(resolver, containingFile, moduleSpecifier);
   return resolvedFileName
     ? resolveExportedDefaults(resolver, resolvedFileName, exportName, seen)
     : undefined;
@@ -441,19 +515,19 @@ function resolveModuleExport(
 
 function resolveLocalDefaults(
   resolver: SyntacticResolver,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   name: string,
   seen: Set<string>
 ): FunctionDefaults | undefined {
   for (const statement of sourceFile.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) {
+    if (isFunctionDeclaration(statement) && statement.name?.text === name) {
       const defaults = getTypeScriptFunctionDefaults(statement);
       if (hasDefaults(defaults)) {
         return defaults;
       }
     }
 
-    if (ts.isVariableStatement(statement)) {
+    if (isVariableStatement(statement)) {
       const defaults = getVariableDefaults(statement.declarationList.declarations, name);
       if (defaults) {
         return defaults;
@@ -461,8 +535,8 @@ function resolveLocalDefaults(
     }
 
     if (
-      ts.isImportDeclaration(statement) &&
-      ts.isStringLiteralLike(statement.moduleSpecifier)
+      isImportDeclaration(statement) &&
+      isStringLiteralLikeNode(statement.moduleSpecifier)
     ) {
       const importClause = statement.importClause;
       if (importClause?.name?.text === name) {
@@ -476,7 +550,7 @@ function resolveLocalDefaults(
       }
 
       const imports = importClause?.namedBindings;
-      if (imports && ts.isNamedImports(imports)) {
+      if (imports && isNamedImports(imports)) {
         const imported = imports.elements.find(element => element.name.text === name);
         if (imported) {
           return resolveModuleExport(
@@ -499,8 +573,8 @@ function resolveExportedDefaults(
   exportName: string,
   seen: Set<string>
 ): FunctionDefaults | undefined {
-  const resolvedFileName = ts.sys.resolvePath(fileName);
-  const cacheKey = `${resolvedFileName}\0${exportName}`;
+  const resolvedFileName = path.resolve(fileName);
+  const cacheKey = joinCacheKey(resolvedFileName, exportName);
   if (resolver.defaultsByExport.has(cacheKey)) {
     return resolver.defaultsByExport.get(cacheKey) ?? undefined;
   }
@@ -520,8 +594,8 @@ function resolveExportedDefaults(
   if (exportName === 'default') {
     for (const statement of sourceFile.statements) {
       if (
-        ts.isFunctionDeclaration(statement) &&
-        hasModifier(statement, ts.SyntaxKind.DefaultKeyword)
+        isFunctionDeclaration(statement) &&
+        hasModifier(statement, ModifierFlags.Default)
       ) {
         const candidate = getTypeScriptFunctionDefaults(statement);
         if (hasDefaults(candidate)) {
@@ -529,15 +603,15 @@ function resolveExportedDefaults(
           break;
         }
       }
-      if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+      if (isExportAssignment(statement) && !statement.isExportEquals) {
         const expression = unwrapTypeScriptExpression(statement.expression);
-        if (ts.isFunctionExpression(expression) || ts.isArrowFunction(expression)) {
+        if (isFunctionExpression(expression) || isArrowFunction(expression)) {
           const candidate = getTypeScriptFunctionDefaults(expression);
           if (hasDefaults(candidate)) {
             defaults = candidate;
             break;
           }
-        } else if (ts.isIdentifier(expression)) {
+        } else if (isIdentifier(expression)) {
           defaults = resolveLocalDefaults(resolver, sourceFile, expression.text, seen);
           if (defaults) {
             break;
@@ -548,9 +622,9 @@ function resolveExportedDefaults(
   } else {
     for (const statement of sourceFile.statements) {
       if (
-        ts.isFunctionDeclaration(statement) &&
+        isFunctionDeclaration(statement) &&
         statement.name?.text === exportName &&
-        hasModifier(statement, ts.SyntaxKind.ExportKeyword)
+        hasModifier(statement, ModifierFlags.Export)
       ) {
         const candidate = getTypeScriptFunctionDefaults(statement);
         if (hasDefaults(candidate)) {
@@ -559,8 +633,8 @@ function resolveExportedDefaults(
         }
       }
       if (
-        ts.isVariableStatement(statement) &&
-        hasModifier(statement, ts.SyntaxKind.ExportKeyword)
+        isVariableStatement(statement) &&
+        hasModifier(statement, ModifierFlags.Export)
       ) {
         defaults = getVariableDefaults(
           statement.declarationList.declarations,
@@ -575,15 +649,15 @@ function resolveExportedDefaults(
 
   if (!defaults) {
     for (const statement of sourceFile.statements) {
-      if (!ts.isExportDeclaration(statement)) {
+      if (!isExportDeclaration(statement)) {
         continue;
       }
 
       const moduleSpecifier =
-        statement.moduleSpecifier && ts.isStringLiteralLike(statement.moduleSpecifier)
+        statement.moduleSpecifier && isStringLiteralLikeNode(statement.moduleSpecifier)
           ? statement.moduleSpecifier.text
           : undefined;
-      if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+      if (statement.exportClause && isNamedExports(statement.exportClause)) {
         const exported = statement.exportClause.elements.find(
           element => element.name.text === exportName
         );
@@ -736,7 +810,7 @@ export const noRedundantDefaultArgument = defineRule({
     },
   },
   create(context) {
-    const currentFileName = ts.sys.resolvePath(context.filename);
+    const currentFileName = path.resolve(context.filename);
     updateCachedSourceFile(currentFileName, context.sourceCode.text);
     const defaultsByVariable = new Map<Variable, FunctionDefaults>();
     const importedDefaultsByVariable = new Map<Variable, FunctionDefaults | null>();

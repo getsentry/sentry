@@ -84,7 +84,9 @@ export function useExperiment(options: UseExperimentOptions): UseExperimentResul
   const hasExperimentAssignment = organization.experiments?.[feature] !== undefined;
 
   useEffect(() => {
-    if (!reportExposure || !hasExperimentAssignment) {
+    // Test organizations stay out of experiment data. The backend drops their
+    // exposures, but it can't undo the Amplitude property set from here.
+    if (!reportExposure || !hasExperimentAssignment || organization.isTest) {
       return;
     }
 
@@ -99,6 +101,7 @@ export function useExperiment(options: UseExperimentOptions): UseExperimentResul
   }, [
     reportExposure,
     hasExperimentAssignment,
+    organization.isTest,
     organization.id,
     organization.slug,
     feature,

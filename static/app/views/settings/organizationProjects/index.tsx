@@ -33,7 +33,7 @@ import {ProjectStatsGraph} from './projectStatsGraph';
 const ITEMS_PER_PAGE = 50;
 type ProjectListItem = Project & {stats?: ProjectStats};
 
-function OrganizationProjects() {
+export default function OrganizationProjects() {
   const organization = useOrganization();
   const [{query, cursor}, setSearchParams] = useQueryStates({
     query: parseAsString.withDefault(''),
@@ -125,8 +125,6 @@ function OrganizationProjects() {
     </Fragment>
   );
 }
-
-export default OrganizationProjects;
 
 const SearchWrapper = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};

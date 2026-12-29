@@ -4,8 +4,6 @@ import {CommitFixture} from 'sentry-fixture/commit';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
 import {CustomCommitsResolutionModal} from './customCommitsResolutionModal';
 
 describe('CustomCommitsResolutionModal', () => {
@@ -30,7 +28,6 @@ describe('CustomCommitsResolutionModal', () => {
         projectSlug="project-slug"
         onSelected={onSelected}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -75,7 +72,6 @@ describe('CustomCommitsResolutionModal', () => {
         projectSlug="project-slug"
         onSelected={onSelected}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 
@@ -121,7 +117,6 @@ describe('CustomCommitsResolutionModal', () => {
         projectSlug="project-slug"
         onSelected={onSelected}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => null)}
       />
     );
 

@@ -89,6 +89,7 @@ export function IssueDetailsEventNavigation({
 
   const baseEventsPath = `/organizations/${organization.slug}/issues/${group.id}/events/`;
 
+  // oxlint-disable-next-line react/todo
   const grayText = css`
     color: ${theme.tokens.content.secondary};
     font-weight: ${theme.font.weight.sans.regular};

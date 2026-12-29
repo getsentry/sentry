@@ -14,6 +14,10 @@ import {
   ActivityLineInvestigationLinked,
   isInvestigationLinkedActivity,
 } from './activityLineItem/investigationLinked';
+import {
+  ActivityLineInvestigationStarted,
+  isInvestigationStartedActivity,
+} from './activityLineItem/investigationStarted';
 import {ActivityLineNote, isActivityNote} from './activityLineItem/note';
 import {
   ActivityLinePullRequestReference,
@@ -99,6 +103,16 @@ export function ActivityFeed({
       line = (
         <ActivityLineInvestigationLinked
           activity={activity}
+          variant={inputVariant}
+          timestampUnitStyle={timestampUnitStyle}
+        />
+      );
+    } else if (isInvestigationStartedActivity(activity)) {
+      line = (
+        <ActivityLineInvestigationStarted
+          activity={activity}
+          group={group}
+          item={item}
           variant={inputVariant}
           timestampUnitStyle={timestampUnitStyle}
         />

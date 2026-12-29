@@ -72,7 +72,9 @@ export enum WidgetType {
   PREPROD_APP_SIZE = 'preprod-app-size',
 }
 
-export const WIDGET_TYPE_TO_SAVED_QUERY_DATASET = {
+export const WIDGET_TYPE_TO_SAVED_QUERY_DATASET: Partial<
+  Record<WidgetType, SavedQueryDatasets>
+> = {
   [WidgetType.ERRORS]: SavedQueryDatasets.ERRORS,
   [WidgetType.TRANSACTIONS]: SavedQueryDatasets.TRANSACTIONS,
 };

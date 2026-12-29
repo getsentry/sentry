@@ -1,20 +1,21 @@
 import type {Theme} from '@emotion/react';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
-import type {YAXisComponentOption} from 'echarts';
+import type {MarkLineComponentOption, YAXisComponentOption} from 'echarts';
 import moment from 'moment-timezone';
 
 import type {AreaChartProps, AreaChartSeries} from 'sentry/components/charts/areaChart';
 import {MarkArea} from 'sentry/components/charts/components/markArea';
 import {markLine} from 'sentry/components/charts/components/markLine';
 import {t} from 'sentry/locale';
+import {IncidentStatus} from 'sentry/types/alerts';
 import type {Series} from 'sentry/types/echarts';
 import type {SessionApiResponse} from 'sentry/types/organization';
 import {getCrashFreeRateSeries} from 'sentry/utils/sessions';
 import type {MetricRule, Trigger} from 'sentry/views/alerts/rules/metric/types';
 import {AlertRuleTriggerType, Dataset} from 'sentry/views/alerts/rules/metric/types';
 import type {Anomaly, Incident} from 'sentry/views/alerts/types';
-import {IncidentActivityType, IncidentStatus} from 'sentry/views/alerts/types';
+import {IncidentActivityType} from 'sentry/views/alerts/types';
 import {
   ALERT_CHART_MIN_MAX_BUFFER,
   alertAxisFormatter,
@@ -93,19 +94,17 @@ function createIncidentSeries(
     ].join('');
   };
 
+  const incidentLine: NonNullable<MarkLineComponentOption['data']>[number] & {
+    onClick: () => void;
+  } = {xAxis: incidentTimestamp, onClick: () => handleIncidentClick?.(incident)};
+
   return {
     seriesName: 'Incident Line',
     type: 'line',
     markLine: markLine({
       silent: false,
       lineStyle: {color: lineColor, type: 'solid'},
-      data: [
-        {
-          xAxis: incidentTimestamp,
-          // @ts-expect-error TS(2322): Type '{ xAxis: number; onClick: () => void | undef... Remove this comment to see the full error message
-          onClick: () => handleIncidentClick?.(incident),
-        },
-      ],
+      data: [incidentLine],
       label: {
         silent: true,
         show: !!incident.identifier,
@@ -434,6 +433,7 @@ export function transformSessionResponseToSeries(
   rule: MetricRule
 ): MetricChartData['timeseriesData'] {
   const {aggregate} = rule;
+  const field = SESSION_AGGREGATE_TO_FIELD[aggregate];
 
   return [
     {
@@ -441,12 +441,9 @@ export function transformSessionResponseToSeries(
         AlertWizardAlertNames[
           getAlertTypeFromAggregateDataset({aggregate, dataset: Dataset.SESSIONS})
         ],
-      data: getCrashFreeRateSeries(
-        response?.groups,
-        response?.intervals,
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        SESSION_AGGREGATE_TO_FIELD[aggregate]
-      ),
+      data: field
+        ? getCrashFreeRateSeries(response?.groups, response?.intervals, field)
+        : [],
     },
   ];
 }

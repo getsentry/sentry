@@ -81,11 +81,9 @@ export function getValidatedColumnData({
       continue;
     }
 
-    // The attributes endpoint types arrays authoritatively (gated behind the
-    // array feature flag). Trust it even when the validate endpoint reports a
-    // scalar type for the same attribute, so a picked array column keeps its
-    // array type regardless of whether the backend validate change has shipped
-    // yet. When the flag is off, attributes.array is empty and this is a no-op.
+    // The attributes endpoint types arrays authoritatively. Trust it even when
+    // the validate endpoint reports a scalar type for the same attribute, so a
+    // picked array column keeps its array type.
     const isArrayAttribute =
       item.attrType === 'array' || Boolean(attributes.array?.[item.name]);
 

@@ -4,6 +4,7 @@ from sentry import features
 from sentry.models.organization import Organization
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.constants import (
+    SEER_BITBUCKET_SCM_PROVIDERS,
     SEER_CURSOR_ORIGIN_SCM_PROVIDERS,
     SEER_GITLAB_SCM_PROVIDERS,
     SEER_SUPPORTED_SCM_PROVIDERS,
@@ -12,7 +13,11 @@ from sentry.utils.settings import is_self_hosted
 
 
 def get_supported_scm_providers(organization: Organization | None = None) -> list[str]:
-    providers = [*SEER_SUPPORTED_SCM_PROVIDERS, *SEER_GITLAB_SCM_PROVIDERS]
+    providers = [
+        *SEER_SUPPORTED_SCM_PROVIDERS,
+        *SEER_GITLAB_SCM_PROVIDERS,
+        *SEER_BITBUCKET_SCM_PROVIDERS,
+    ]
     if organization is not None and features.has(
         "organizations:seer-cursor-origin-support", organization
     ):

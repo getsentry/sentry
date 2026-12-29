@@ -3,11 +3,11 @@ import {useQuery} from '@tanstack/react-query';
 
 import {Container} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps, useGetPaginationCaption} from 'sentry/utils/pagination';
@@ -27,11 +27,11 @@ function ConnectedProjectRow({projectId}: {projectId: string | null}) {
 
   if (projectId === null) {
     return (
-      <SimpleTable.Row>
-        <SimpleTable.RowCell>
+      <Table.Row>
+        <Table.RowCell>
           <Text>{t('All Projects')}</Text>
-        </SimpleTable.RowCell>
-      </SimpleTable.Row>
+        </Table.RowCell>
+      </Table.Row>
     );
   }
 
@@ -39,14 +39,14 @@ function ConnectedProjectRow({projectId}: {projectId: string | null}) {
     return null;
   }
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <ProjectBadge
           project={project}
           to={`/organizations/${organization.slug}/issues/?project=${project.id}`}
         />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -81,27 +81,27 @@ export function ConnectedProjectsList({automationId}: Props) {
 
   return (
     <Container>
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isPending && (
           <Fragment>
             {Array.from({length: LIMIT}).map((_, i) => (
-              <SimpleTable.Row key={i}>
-                <SimpleTable.RowCell>
+              <Table.Row key={i}>
+                <Table.RowCell>
                   <Placeholder height="20px" width="200px" />
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+              </Table.Row>
             ))}
           </Fragment>
         )}
-        {isError && <SimpleTable.Error />}
+        {isError && <Table.Error />}
         {isSuccess && detectors.length === 0 && (
-          <SimpleTable.Empty>{t('No projects connected')}</SimpleTable.Empty>
+          <Table.Empty>{t('No projects connected')}</Table.Empty>
         )}
         {isSuccess &&
           detectors.map(detector => {
@@ -109,7 +109,7 @@ export function ConnectedProjectsList({automationId}: Props) {
               <ConnectedProjectRow key={detector.id} projectId={detector.projectId} />
             );
           })}
-      </SimpleTable>
+      </Table>
       <Pagination
         onCursor={setCursor}
         {...getPaginationProps(pageLinks)}

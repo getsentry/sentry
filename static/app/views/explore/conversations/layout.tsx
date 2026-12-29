@@ -17,7 +17,7 @@ import {TopBar} from 'sentry/views/navigation/topBar';
 
 import {CONVERSATIONS_LANDING_TITLE, MAX_PICKABLE_DAYS} from './settings';
 
-function ConversationsLayout() {
+export default function ConversationsLayout() {
   const organization = useOrganization();
   const {conversationId} = useParams<{conversationId?: string}>();
   const isDetailPage = !!conversationId;
@@ -80,5 +80,3 @@ function ConversationsLandingHeader() {
     />
   );
 }
-
-export default ConversationsLayout;

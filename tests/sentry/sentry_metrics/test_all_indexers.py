@@ -8,6 +8,7 @@ the mock indexer actually behaves the same as the postgres indexer.
 
 from collections.abc import Generator, Mapping
 from typing import cast
+from unittest import mock
 
 import pytest
 
@@ -21,6 +22,7 @@ from sentry.sentry_metrics.indexer.mock import RawSimpleIndexer
 from sentry.sentry_metrics.indexer.postgres.postgres_v2 import PGStringIndexerV2
 from sentry.sentry_metrics.indexer.strings import SHARED_STRINGS, StaticStringIndexer
 from sentry.sentry_metrics.use_case_id_registry import UseCaseID
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 
 BACKENDS = [
@@ -379,6 +381,10 @@ def test_read_when_bulk_record(indexer: StringIndexer, use_case_id: UseCaseID) -
         )
 
 
+# The writes limiter counts in fixed 10-second windows aligned to the clock. Freeze
+# the clock so every bulk_record call lands in the same window, instead of the
+# second call getting a fresh quota when the test runs across a window boundary.
+@freeze_time("2000-01-01")
 def test_rate_limited(
     indexer: StringIndexer,
     indexer_cache: StringIndexerCache,
@@ -511,3 +517,34 @@ def test_bulk_reverse_resolve(indexer: StringIndexer) -> None:
         actual_result = static_indexer.bulk_reverse_resolve(use_case_id, org_id, indexes)
 
         assert actual_result == expected_result
+
+
+def test_bulk_resolve(
+    indexer: StringIndexer, indexer_cache: StringIndexerCache, use_case_id: UseCaseID
+) -> None:
+    with override_options(
+        {
+            "sentry-metrics.indexer.read-new-cache-namespace": False,
+            "sentry-metrics.indexer.write-new-cache-namespace": False,
+            "sentry-metrics.indexer.disable-memcache-replenish-rollout": 0.0,
+        }
+    ):
+        org_id = 7
+        a = indexer.record(use_case_id, org_id, "aaa")
+        b = indexer.record(use_case_id, org_id, "bbb")
+        # the same string has another ID in another organization
+        indexer.record(use_case_id, 999, "aaa")
+        indexer.record(use_case_id, 999, "other-org")
+
+        caching_indexer = CachingIndexer(indexer_cache, indexer)
+        # cache one of the two strings, so that the first call reads both layers
+        assert caching_indexer.resolve(use_case_id, org_id, "aaa") == a
+
+        strings = ["aaa", "bbb", "not-indexed", "other-org", "aaa"]
+        expected = {"aaa": a, "bbb": b}
+        assert caching_indexer.bulk_resolve(use_case_id, org_id, strings) == expected
+
+        # strings that were found are cached, and only the missing ones are looked up again
+        with mock.patch.object(indexer, "bulk_resolve", return_value={}) as uncached:
+            assert caching_indexer.bulk_resolve(use_case_id, org_id, strings) == expected
+        assert set(uncached.call_args.args[2]) == {"not-indexed", "other-org"}

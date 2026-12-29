@@ -14,7 +14,6 @@ import {
   isSolutionSection,
   useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
-import {artifactToMarkdown} from 'sentry/components/events/autofix/v3/utils';
 import {NODE_ENV} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {RawCrumb} from 'sentry/types/breadcrumbs';
@@ -26,6 +25,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {artifactToMarkdown} from 'sentry/views/seer/autofix/utils';
 
 import {formatSpanEvidenceToMarkdown} from './spanEvidenceMarkdown';
 

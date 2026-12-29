@@ -305,4 +305,45 @@ describe('SnapshotHeaderContent query invalidation', () => {
     expect(await screen.findByText('Re-approve')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument();
   });
+
+  it('keeps the Approve button disabled until the snapshot reloads', async () => {
+    const snapshot = SnapshotDetailsFixture({
+      head_artifact_id: ARTIFACT_ID,
+      comparison_state: 'success',
+      approval_status: 'requires_approval',
+    });
+    MockApiClient.addMockResponse({url: API_URL, body: snapshot});
+    const approveRequest = MockApiClient.addMockResponse({
+      url: APPROVE_URL,
+      method: 'POST',
+      body: {detail: 'Approved'},
+    });
+
+    render(<SnapshotHeaderWithQuery />, {
+      organization: OrganizationFixture({slug: ORG_SLUG}),
+      initialRouterConfig,
+    });
+
+    const approveButton = await screen.findByRole('button', {name: 'Approve'});
+    let finishReload!: () => void;
+    const reloadRequest = MockApiClient.addMockResponse({
+      url: API_URL,
+      body: {...snapshot, approval_status: 'approved'},
+      asyncDelay: new Promise<void>(resolve => {
+        finishReload = resolve;
+      }),
+    });
+
+    await userEvent.click(approveButton);
+    await waitFor(() => expect(reloadRequest).toHaveBeenCalled());
+
+    expect(approveButton).toBeDisabled();
+    await userEvent.click(approveButton);
+    expect(approveRequest).toHaveBeenCalledTimes(1);
+
+    finishReload();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument()
+    );
+  });
 });

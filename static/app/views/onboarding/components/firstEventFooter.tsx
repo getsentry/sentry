@@ -1,15 +1,19 @@
+import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconWarning} from '@sentry/icons/warning';
 import {useQuery} from '@tanstack/react-query';
-import type {Variants} from 'framer-motion';
-import {motion} from 'framer-motion';
+import type {Variants} from 'motion/react';
+import {motion} from 'motion/react';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, type GridProps} from '@sentry/scraps/layout';
 
 import {CreateSampleEventButton} from 'sentry/components/onboarding/createSampleEventButton';
 import {useOnboardingContext} from 'sentry/components/onboarding/onboardingContext';
 import {PeekingBug} from 'sentry/components/peekingBug/peekingBug';
+import {frontend} from 'sentry/data/platformCategories';
 import {t} from 'sentry/locale';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
 import type {Group} from 'sentry/types/group';
@@ -22,10 +26,54 @@ import {ONBOARDING_ENTER, ONBOARDING_STAGGER} from 'sentry/views/onboarding/anim
 
 import {GridFooter} from './genericFooter';
 
+// Long enough for a typical SDK install and test run, so the hint shows up for
+// users who are stuck rather than ones who are still working through the docs.
+const TROUBLESHOOTING_HINT_DELAY_MS = 2 * 60 * 1000;
+
+function useShowTroubleshootingHint(isWaiting: boolean) {
+  const [delayElapsed, setDelayElapsed] = useState(false);
+
+  useEffect(() => {
+    if (!isWaiting) {
+      return;
+    }
+    const timeout = window.setTimeout(
+      () => setDelayElapsed(true),
+      TROUBLESHOOTING_HINT_DELAY_MS
+    );
+    return () => window.clearTimeout(timeout);
+  }, [isWaiting]);
+
+  return isWaiting && delayElapsed;
+}
+
+// `frontend` also lists Dart and Unity, which do not run in a browser, so ad
+// blockers and the devtools console do not apply to them.
+function isBrowserPlatform(platform: Project['platform']) {
+  return !!platform && platform.startsWith('javascript') && frontend.includes(platform);
+}
+
+function getTroubleshootingTip(platform: Project['platform']) {
+  return isBrowserPlatform(platform)
+    ? t(
+        'Not seeing your error? Ad blockers and privacy extensions can block events sent from the browser, so try disabling them for this page. Errors thrown from the browser developer console are not captured; trigger the error from your application code instead.'
+      )
+    : t(
+        'Not seeing your error? Check that your SDK is initialized with the DSN shown above, and that your app keeps running long enough to send the event before it exits. Turning on the SDK debug option logs what it sends.'
+      );
+}
+
+type FirstEventStatus = 'waiting' | 'received' | 'unavailable';
+
 interface FirstEventFooterProps {
   onClickSetupLater: () => void;
   organization: Organization;
   project: Project;
+  /**
+   * Sentry stopped checking the project for its first event because it could
+   * not load it, for example because it was deleted.
+   */
+  isProjectUnavailable?: boolean;
   leading?: React.ReactNode;
 }
 
@@ -33,9 +81,16 @@ export function FirstEventFooter({
   organization,
   project,
   onClickSetupLater,
+  isProjectUnavailable,
   leading,
 }: FirstEventFooterProps) {
   const {discardOnboardingSession} = useOnboardingContext();
+  const status: FirstEventStatus = project.firstEvent
+    ? 'received'
+    : isProjectUnavailable
+      ? 'unavailable'
+      : 'waiting';
+  const showTroubleshootingHint = useShowTroubleshootingHint(status === 'waiting');
   const {data: issues} = useQuery({
     ...apiOptions.as<Group[]>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/issues/',
@@ -54,7 +109,7 @@ export function FirstEventFooter({
   return (
     <GridFooter>
       <Flex align="center">{leading}</Flex>
-      <Flex align="center" justify="center">
+      <Flex align="center" justify="center" gap="md">
         {flexProps => (
           <motion.div
             {...flexProps}
@@ -63,17 +118,37 @@ export function FirstEventFooter({
             exit="exit"
             {...ONBOARDING_STAGGER}
           >
-            {project.firstEvent ? (
+            {status === 'received' ? (
               <IconCheckmark variant="success" />
+            ) : status === 'unavailable' ? (
+              <IconWarning variant="warning" />
             ) : (
               <WaitingIndicator variants={indicatorAnimation} />
             )}
-            <AnimatedText
-              errorReceived={!!project.firstEvent}
-              variants={indicatorAnimation}
-            >
-              {project.firstEvent ? t('Error Received') : t('Waiting for error')}
-            </AnimatedText>
+            <Flex align="center" gap="sm">
+              <AnimatedText status={status} variants={indicatorAnimation}>
+                {status === 'received'
+                  ? t('Error Received')
+                  : status === 'unavailable'
+                    ? t("Can't check for errors")
+                    : showTroubleshootingHint
+                      ? t('Still waiting for error')
+                      : t('Waiting for error')}
+              </AnimatedText>
+              {status === 'unavailable' || showTroubleshootingHint ? (
+                <InfoTip
+                  size="sm"
+                  variant="muted"
+                  title={
+                    status === 'unavailable'
+                      ? t(
+                          "Sentry can't load this project. It may have been deleted, or you may no longer have access to it. Reload the page to try again."
+                        )
+                      : getTroubleshootingTip(project.platform)
+                  }
+                />
+              ) : null}
+            </Flex>
           </motion.div>
         )}
       </Flex>
@@ -87,8 +162,12 @@ export function FirstEventFooter({
             </Button>
           </Container>
         )}
-        {/* if hasn't sent first event, allow creation of sample error */}
-        {project.firstEvent ? (
+        {status === 'unavailable' ? (
+          // A sample error needs the project too, so offer a fresh load instead.
+          <Button variant="primary" onClick={() => window.location.reload()}>
+            {t('Reload')}
+          </Button>
+        ) : project.firstEvent ? (
           <PeekingBug>
             <LinkButton
               onClick={event => {
@@ -134,13 +213,16 @@ function OnboardingButtonBar(props: GridProps) {
   return <Grid flow="column" align="center" gap="xl" justifySelf="end" {...props} />;
 }
 
-const AnimatedText = styled(motion.div, {
-  shouldForwardProp: prop => prop !== 'errorReceived',
-})<{errorReceived: boolean}>`
-  margin-left: ${p => p.theme.space.md};
+const AnimatedText = styled(motion.div, {shouldForwardProp: prop => prop !== 'status'})<{
+  status: FirstEventStatus;
+}>`
   font-size: ${p => p.theme.font.size.md};
   color: ${p =>
-    p.errorReceived ? p.theme.tokens.content.success : p.theme.colors.pink500};
+    p.status === 'received'
+      ? p.theme.tokens.content.success
+      : p.status === 'unavailable'
+        ? p.theme.tokens.content.warning
+        : p.theme.colors.pink500};
 `;
 
 const indicatorAnimation: Variants = ONBOARDING_ENTER.variants;

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping
 from datetime import UTC
 from itertools import takewhile
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -10,15 +10,24 @@ from django.utils import timezone
 from scm import actions as scm_actions
 from scm.errors import SCMCodedError
 from scm.helpers import iter_all_pages
-from scm.types import Commit, CommitAuthor, FileStatus, GetCommitChangesProtocol, GetCommitsProtocol
+from scm.manager import SourceCodeManager
+from scm.types import (
+    Commit,
+    CommitAuthor,
+    CreateRepositoryWebhookProtocol,
+    DeleteRepositoryWebhookProtocol,
+    FileStatus,
+    GetCommitChangesProtocol,
+    GetCommitsProtocol,
+    GetRepositoryByNameProtocol,
+    Referrer,
+)
+from scm.types import Repository as ScmRepository
 
 from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.services.repository.service import repository_service
 from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
 from sentry.integrations.types import IntegrationProviderSlug
-from sentry.locks import locks
-from sentry.models.apitoken import generate_token
-from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
@@ -26,9 +35,8 @@ from sentry.plugins.providers import IntegrationRepositoryProvider
 from sentry.plugins.providers.integration_repository import CommitData, CommitPatchFile
 from sentry.scm.errors import to_api_error
 from sentry.scm.factory import new as make_scm
-from sentry.scm.factory import uses_scm_platform
+from sentry.scm.factory import new_for_repository, new_installation
 from sentry.shared_integrations.exceptions import ApiError
-from sentry.utils.email import parse_email, parse_user_name
 from sentry.utils.http import absolute_uri
 
 if TYPE_CHECKING:
@@ -39,8 +47,11 @@ logger = logging.getLogger(__name__)
 RECENT_COMMIT_COUNT = 10
 MAX_COMPARE_COMMITS = 90
 
-# Renames count as modified at the new path, the way `patch_to_file_changes` reads a diff.
+# Renames count as modified at the new path.
 _CHANGE_TYPES: dict[FileStatus, Literal["A", "D"]] = {"added": "A", "removed": "D"}
+
+WEBHOOK_NAME = "sentry-bitbucket-repo-hook"
+WEBHOOK_EVENTS = ["repo:push", "pullrequest:fulfilled"]
 
 
 class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegration"]):
@@ -52,34 +63,18 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
     ) -> MutableMapping[str, object]:
         installation_id = cast(int | None, config.get("installation"))
         installation = self.get_installation(installation_id, organization.id)
-        client = installation.get_client()
         identifier = cast(str, config["identifier"])
         try:
-            repo = client.get_repo(identifier)
-        except Exception as e:
-            installation.raise_error(e)
-        else:
-            config["external_id"] = installation.get_repo_external_id(repo)
-            config["name"] = repo["full_name"]
-        return config
-
-    def get_webhook_secret(self, organization: Organization) -> str:
-        # TODO(LB): Revisit whether Integrations V3 should be using OrganizationOption for storage
-        lock = locks.get(
-            f"bitbucket:webhook-secret:{organization.id}",
-            duration=60,
-            name="bitbucket_webhook_secret",
-        )
-        with lock.acquire():
-            secret: str | None = OrganizationOption.objects.get_value(
-                organization=organization, key="bitbucket:webhook_secret"
+            scm = new_installation(
+                organization.id, installation.model.id, referrer="repository-add"
             )
-            if secret is None:
-                secret = generate_token()
-                OrganizationOption.objects.set_value(
-                    organization=organization, key="bitbucket:webhook_secret", value=secret
-                )
-        return secret
+            assert isinstance(scm, GetRepositoryByNameProtocol)
+            scm_repo = scm_actions.get_repository_by_name(scm, identifier)["data"]
+        except SCMCodedError as e:
+            installation.raise_error(to_api_error(e))
+        config["external_id"] = scm_repo["external_id"]
+        config["name"] = scm_repo["full_name"]
+        return config
 
     def build_repository_config(
         self, organization: RpcOrganization, data: Mapping[str, Any]
@@ -96,24 +91,13 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         if repo.config.get("webhook_id"):
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
-        client = installation.get_client()
+        if installation.is_forge:
+            # Forge delivers pushes through the app's trigger, and its token can't
+            # manage webhooks.
+            return
         secret = installation.model.metadata.get("webhook_secret", "")
-        try:
-            resp = client.create_hook(
-                repo.config["name"],
-                {
-                    "description": "sentry-bitbucket-repo-hook",
-                    "url": absolute_uri(
-                        f"/extensions/bitbucket/organizations/{organization.id}/webhook/"
-                    ),
-                    "active": True,
-                    "secret": secret,
-                    "events": ["repo:push", "pullrequest:fulfilled"],
-                },
-            )
-        except Exception as e:
-            installation.raise_error(e)
-        webhook_id = resp["uuid"]
+        url = absolute_uri(f"/extensions/bitbucket/organizations/{organization.id}/webhook/")
+        webhook_id = self._create_webhook(repo, installation, url, secret)
         if repository_service.update_repository_config(
             organization_id=organization.id,
             id=repo.id,
@@ -132,7 +116,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         # The repository itself was linked fine, so a failed cleanup only leaves the hook
         # orphaned; raising would report the link as failed.
         try:
-            client.delete_hook(repo.config["name"], webhook_id)
+            self._delete_webhook(repo, installation.model.id, webhook_id)
         except ApiError as e:
             if e.code != 404:
                 logger.warning(
@@ -144,66 +128,52 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
                     },
                 )
 
-    def on_delete_repository(self, repo: Repository) -> None:
-        installation = self.get_installation(repo.integration_id, repo.organization_id)
-        client = installation.get_client()
-
+    def _create_webhook(
+        self, repo: RpcRepository, installation: BitbucketIntegration, url: str, secret: str
+    ) -> str:
         try:
-            client.delete_hook(repo.config["name"], repo.config["webhook_id"])
+            scm = bitbucket_scm(repo, installation.model.id, referrer="repository-webhook")
+            assert isinstance(scm, CreateRepositoryWebhookProtocol)
+            webhook = scm_actions.create_repository_webhook(
+                scm, url, WEBHOOK_EVENTS, secret=secret, name=WEBHOOK_NAME
+            )
+        except SCMCodedError as e:
+            installation.raise_error(to_api_error(e))
+        return webhook["data"]["id"]
+
+    def _delete_webhook(
+        self, repo: Repository | RpcRepository, integration_id: int, webhook_id: str
+    ) -> None:
+        try:
+            scm = bitbucket_scm(repo, integration_id, referrer="repository-webhook")
+            assert isinstance(scm, DeleteRepositoryWebhookProtocol)
+            scm_actions.delete_repository_webhook(scm, webhook_id)
+        except SCMCodedError as e:
+            raise to_api_error(e) from e
+
+    def on_delete_repository(self, repo: Repository) -> None:
+        webhook_id = repo.config.get("webhook_id")
+        if not webhook_id:
+            return
+        installation = self.get_installation(repo.integration_id, repo.organization_id)
+        if installation.is_forge:
+            return
+        try:
+            self._delete_webhook(repo, installation.model.id, webhook_id)
         except ApiError as exc:
             if exc.code == 404:
                 return
             raise
 
-    def _format_commits(
-        self, repo: Repository, commit_list: Sequence[Mapping[str, object]]
-    ) -> list[dict[str, object]]:
-        commits: list[dict[str, object]] = []
-        for c in commit_list:
-            author = cast(Mapping[str, object], c["author"])
-            raw_author = cast(str, author["raw"])
-            commits.append(
-                {
-                    "id": c["hash"],
-                    "repository": repo.name,
-                    "author_email": parse_email(raw_author),
-                    "author_name": parse_user_name(raw_author),
-                    "message": c["message"],
-                    "timestamp": self.format_date(cast(str, c["date"])),
-                    "patch_set": c.get("patch_set"),
-                }
-            )
-        return commits
-
     def compare_commits(
         self, repo: Repository, start_sha: str | None, end_sha: str
-    ) -> Sequence[Mapping[str, object]]:
-        organization = Organization.objects.get_from_cache(id=repo.organization_id)
-        if uses_scm_platform(organization, self.repo_provider):
-            return self._compare_commits_with_scm(repo, start_sha, end_sha)
+    ) -> list[CommitData]:
+        try:
+            return self._get_commits(repo, start_sha, end_sha)
+        except ApiError as e:
+            self.get_installation(repo.integration_id, repo.organization_id).raise_error(e)
 
-        installation = self.get_installation(repo.integration_id, repo.organization_id)
-        client = installation.get_client()
-        # use config name because that is kept in sync via webhooks
-        name = repo.config["name"]
-        if start_sha is None:
-            try:
-                res = client.get_last_commits(name, end_sha)
-            except Exception as e:
-                installation.raise_error(e)
-            else:
-                formatted: Sequence[Mapping[str, object]] = self._format_commits(repo, res[:10])
-                return formatted
-        else:
-            try:
-                res = client.compare_commits(name, start_sha, end_sha)
-            except Exception as e:
-                installation.raise_error(e)
-            else:
-                formatted = self._format_commits(repo, res)
-                return formatted
-
-    def _compare_commits_with_scm(
+    def _get_commits(
         self, repo: Repository, start_sha: str | None, end_sha: str
     ) -> list[CommitData]:
         """Newest first: the commits after start_sha up to end_sha, or the last few before end_sha."""
@@ -220,8 +190,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
                 for c in takewhile(lambda c: c["id"] != start_sha, commits["data"])
             ]
         except SCMCodedError as e:
-            installation = self.get_installation(repo.integration_id, repo.organization_id)
-            installation.raise_error(to_api_error(e))
+            raise to_api_error(e) from e
 
     def _format_scm_commit(
         self, scm: GetCommitChangesProtocol, repo: Repository, commit: Commit
@@ -247,3 +216,29 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
 
     def repository_external_slug(self, repo: Repository) -> str | None:
         return repo.name
+
+
+def bitbucket_scm(
+    repo: Repository | RpcRepository,
+    integration_id: int,
+    referrer: Referrer,
+    name: str | None = None,
+) -> SourceCodeManager:
+    """Return an scm client for a repository through the given integration, without reading its row.
+
+    scm refuses a row that isn't active, and migrate_repo runs in control, where rows can't be read.
+    `name` is the `workspace/repo` to address the repository by, if not its stored name. Either
+    part can be a braced UUID.
+    """
+    repository: ScmRepository = {
+        "id": repo.id,
+        "organization_id": repo.organization_id,
+        "integration_id": integration_id,
+        "name": name or repo.config["name"],
+        "external_id": repo.external_id,
+        "is_active": True,
+        "provider_name": "bitbucket",
+        "web_base_url": None,
+        "installation_id": None,
+    }
+    return new_for_repository(repo.organization_id, repository, referrer)

@@ -1,7 +1,6 @@
-import omit from 'lodash/omit';
-
 import type {SessionApiResponse} from 'sentry/types/organization';
 import type {TableData} from 'sentry/utils/discover/discoverQuery';
+import {omit} from 'sentry/utils/object/omit';
 import type {DatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
 import type {WidgetQuery} from 'sentry/views/dashboards/types';
 import {transformSessionsResponseToSeries} from 'sentry/views/dashboards/utils/transformSessionsResponseToSeries';
@@ -25,7 +24,6 @@ export function transformSessionsResponseToTable(
   );
   const rows = data.groups.map((group, index) => ({
     id: String(index),
-    // @ts-expect-error TS(2345): Argument of type 'Record<string, string | number> ... Remove this comment to see the full error message
     ...mapDerivedMetricsToFields(group.by),
     // if `sum(session)` or `count_unique(user)` are not
     // requested as a part of the payload for
@@ -41,8 +39,8 @@ export function transformSessionsResponseToTable(
 
   const singleRow = rows[0];
   const meta = {
-    ...changeObjectValuesToTypes(omit(singleRow, 'id')),
-    fields: changeObjectValuesToTypes(omit(singleRow, 'id')),
+    ...changeObjectValuesToTypes(omit(singleRow, ['id'])),
+    fields: changeObjectValuesToTypes(omit(singleRow, ['id'])),
   };
   return {meta, data: rows};
 }

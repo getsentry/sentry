@@ -12,10 +12,13 @@ import {
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import * as PageFilterPersistence from 'sentry/components/pageFilters/persistence';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {registerOverride} from 'sentry/overrideRegistry';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {SavedSearchType} from 'sentry/types/group';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import type {MaxPickableDaysOptions} from 'sentry/utils/useMaxPickableDays';
 
 import {DEFAULT_EVENT_VIEW, getAllViews} from './results/data';
 import Results from './results';
@@ -177,13 +180,6 @@ function renderMockRequests() {
       orderby: '-user.display',
       queryDataset: 'discover',
     },
-  });
-
-  MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/dynamic-sampling/custom-rules/',
-    method: 'GET',
-    statusCode: 204,
-    body: '',
   });
 
   return {
@@ -1792,6 +1788,61 @@ describe('Results', () => {
       expect(
         screen.queryByRole('link', {name: 'Explore Queries'})
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('max pickable days', () => {
+    afterEach(() => {
+      registerOverride('react-hook:use-max-pickable-days', undefined as never);
+    });
+
+    it('waits for the final max pickable days before initializing a shared absolute range', async () => {
+      const organization = OrganizationFixture({features: ['discover-basic']});
+      renderMockRequests();
+      ProjectsStore.loadInitialData([ProjectFixture()]);
+      PageFiltersStore.onReset();
+
+      let maxPickableDays: MaxPickableDaysOptions = {
+        maxPickableDays: 30,
+        maxUpgradableDays: 90,
+        isLoading: true,
+      };
+      registerOverride('react-hook:use-max-pickable-days', () => maxPickableDays);
+
+      const start = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+      const end = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+      const query = {
+        ...generateFields(),
+        start: start.toISOString().slice(0, 19),
+        end: end.toISOString().slice(0, 19),
+        utc: 'true',
+      };
+
+      const {rerender} = render(<Results />, {
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/errors/results/`,
+            query,
+          },
+          route: '/organizations/:orgId/explore/errors/results/',
+        },
+        organization,
+      });
+
+      expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
+      expect(PageFiltersStore.getState().isReady).toBe(false);
+
+      maxPickableDays = {maxPickableDays: 90, maxUpgradableDays: 90};
+      rerender(<Results />);
+
+      expect(await screen.findByText(eventTitle)).toBeInTheDocument();
+      await waitFor(() => expect(PageFiltersStore.getState().isReady).toBe(true));
+      expect(PageFiltersStore.getState().selection.datetime).toEqual({
+        start: new Date(`${query.start}.000Z`),
+        end: new Date(`${query.end}.000Z`),
+        period: null,
+        utc: true,
+      });
     });
   });
 });

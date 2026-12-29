@@ -12,7 +12,7 @@ import {DataCategory} from 'sentry/types/core';
 
 import {GIGABYTE, MILLISECONDS_IN_HOUR} from 'getsentry/constants';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
-import {LineItemTag} from 'getsentry/types';
+import {LineItemTag, type Subscription} from 'getsentry/types';
 import {UsageAlert} from 'getsentry/views/subscriptionPage/usageAlert';
 
 describe('Subscription > UsageAlert', () => {
@@ -162,10 +162,9 @@ describe('Subscription > UsageAlert', () => {
     const organization = OrganizationFixture({access: []});
     const plan_id = 'am1_f';
     const planDetails = PlanDetailsLookupFixture(plan_id);
-    const subCategories = {};
+    const subCategories: Subscription['categories'] = {};
 
     planDetails.categories.forEach(category => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       subCategories[category] = MetricHistoryFixture({usageExceeded: true, category});
     });
 
@@ -197,10 +196,9 @@ describe('Subscription > UsageAlert', () => {
     const organization = OrganizationFixture({access: []});
     const plan_id = 'am2_f';
     const planDetails = PlanDetailsLookupFixture(plan_id);
-    const subCategories = {};
+    const subCategories: Subscription['categories'] = {};
 
     planDetails.categories.forEach(category => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       subCategories[category] = MetricHistoryFixture({usageExceeded: true, category});
     });
 
@@ -232,10 +230,9 @@ describe('Subscription > UsageAlert', () => {
     const organization = OrganizationFixture({access: []});
     const plan_id = 'am3_f';
     const planDetails = PlanDetailsLookupFixture(plan_id);
-    const subCategories = {};
+    const subCategories: Subscription['categories'] = {};
 
     planDetails.categories.forEach(category => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       subCategories[category] = MetricHistoryFixture({usageExceeded: true, category});
     });
 

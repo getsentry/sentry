@@ -19,8 +19,8 @@ import {Pagination} from '@sentry/scraps/pagination';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import ChartZoom from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {Count} from 'sentry/components/count';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {IdBadge} from 'sentry/components/idBadge';
@@ -34,6 +34,7 @@ import {t, tct} from 'sentry/locale';
 import type {Series} from 'sentry/types/echarts';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {axisLabelFormatter, tooltipFormatter} from 'sentry/utils/discover/charts';
 import {getShortEventId} from 'sentry/utils/events';
@@ -316,7 +317,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
 
   const score = Math.ceil((((func['sum()'] as number) ?? 0) / totalDuration) * BARS);
   const colors = theme.chart.getColorPalette(0);
-  const palette = Array.from<[string]>({length: BARS}).fill([colors[0]]);
+  const palette = Array.from<string>({length: BARS}).fill(colors[0]);
 
   const frame = useMemo(() => {
     return new Frame(
@@ -390,6 +391,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
           <Tooltip title={frame.package}>{frame.name}</Tooltip>
         </FunctionName>
         <Tooltip
+          aria-label={t('Function activity')}
           title={tct('Appeared [count] times for a total time spent of [totalSelfTime]', {
             count: <Count value={func['count()'] as number} />,
             totalSelfTime: (
@@ -397,13 +399,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
             ),
           })}
         >
-          <ScoreBar
-            score={score}
-            // @ts-expect-error -- TODO: resolve this types mismatch
-            palette={palette}
-            size={20}
-            radius={0}
-          />
+          <ScoreBar score={score} palette={palette} size={20} radius={0} />
         </Tooltip>
         <DropdownMenu
           position="bottom-end"
@@ -426,7 +422,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
           }}
           items={examples}
           menuTitle={t('Example Profiles')}
-          maxHeight={300}
+          maxMenuHeight={300}
         />
       </AccordionItem>
       {isExpanded && (
@@ -453,8 +449,9 @@ function FunctionChart<F extends BreakdownFunction>({
   func,
   stats,
 }: FunctionChartProps<F>) {
-  const {selection} = usePageFilters();
+  const {start, end, period, utc} = usePageFilters().selection.datetime;
   const theme = useResolvedTheme();
+  const zoomRenderProps = useChartZoom({});
 
   const series: Series[] = useMemo(() => {
     const timestamps = stats?.data?.timestamps ?? [];
@@ -508,16 +505,17 @@ function FunctionChart<F extends BreakdownFunction>({
   }
 
   return (
-    <ChartZoom {...selection.datetime}>
-      {zoomRenderProps => (
-        <LineChart
-          data-test-id="function-chart"
-          {...zoomRenderProps}
-          {...chartOptions}
-          series={series}
-        />
-      )}
-    </ChartZoom>
+    <LineChart
+      data-test-id="function-chart"
+      {...zoomRenderProps}
+      period={period}
+      start={start ? getUtcToLocalDateObject(start) : undefined}
+      end={end ? getUtcToLocalDateObject(end) : undefined}
+      utc={utc ?? undefined}
+      showTimeInTooltip
+      {...chartOptions}
+      series={series}
+    />
   );
 }
 

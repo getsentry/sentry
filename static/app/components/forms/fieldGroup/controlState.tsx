@@ -7,7 +7,7 @@ import {Grid} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Spinner} from 'sentry/components/forms/spinner';
-import {fadeOut, pulse} from 'sentry/styles/animations';
+import {fadeOut} from 'sentry/styles/animations';
 
 interface ControlStateProps {
   /**
@@ -58,7 +58,7 @@ export function ControlState({
             forceVisible
             skipWrapper
           >
-            <StyledIconWarning variant="danger" size="sm" />
+            <IconWarning variant="danger" size="sm" />
           </Tooltip>
         </Grid>
       ) : null}
@@ -68,10 +68,6 @@ export function ControlState({
 
 const StyledIconCheckmark = styled(IconCheckmark)`
   animation: ${fadeOut} 0.3s ease 2s 1 forwards;
-`;
-
-const StyledIconWarning = styled(IconWarning)`
-  animation: ${() => pulse(1.15)} 1s ease infinite;
 `;
 
 const FormSpinner = styled(Spinner)`

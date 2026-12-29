@@ -72,6 +72,7 @@ export type IssueEventParameters = {
   'highlights.issue_details.edit_clicked': Record<string, unknown>;
   'highlights.project_settings.updated_manually': Record<string, unknown>;
   'integrations.integration_reinstall_clicked': {provider: string};
+  'issue-details.metrickit-hang-flamegraph-cta-dismiss': {type: string};
   'issue-details.replay-cta-dismiss': {type: string};
   'issue.engaged_view': {group_id: number; issue_type: string; project_id: number};
   'issue.shared_publicly': Record<string, unknown>;
@@ -298,6 +299,8 @@ export const issueEventMap: Record<IssueEventKey, string | null> = {
 
   'issue_details.copy_event_link_clicked': 'Issue Details: Copy Event Link Clicked',
   'issue_details.copy_event_id_clicked': 'Issue Details: Copy Event ID Clicked',
+  'issue-details.metrickit-hang-flamegraph-cta-dismiss':
+    'Issue Details MetricKit Hang Flamegraph CTA Dismissed',
   'issue-details.replay-cta-dismiss': 'Issue Details Replay CTA Dismissed',
   'issue_group_details.anr_root_cause_detected': 'Detected ANR Root Cause',
   'issue_details.copy_issue_details_as_markdown':

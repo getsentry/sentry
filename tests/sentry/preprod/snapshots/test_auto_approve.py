@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, call, patch
 
-import orjson
+import meteorjson as orjson
 
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
 from sentry.preprod.approvals import snapshot_approval_result

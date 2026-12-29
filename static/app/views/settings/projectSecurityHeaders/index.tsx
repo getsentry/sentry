@@ -22,7 +22,7 @@ import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
 import {ReportUri} from './reportUri';
 
-function ProjectSecurityHeaders() {
+export default function ProjectSecurityHeaders() {
   const organization = useOrganization();
   const {projectId} = useParams<{projectId: string}>();
   const cspTo = useResolvedPath('csp/');
@@ -87,8 +87,6 @@ function ProjectSecurityHeaders() {
     </div>
   );
 }
-
-export default ProjectSecurityHeaders;
 
 const ReportItem = styled(PanelItem)`
   align-items: center;

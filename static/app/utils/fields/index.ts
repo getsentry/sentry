@@ -10,24 +10,13 @@ import {SpanFields} from 'sentry/views/insights/types';
 import {METRICS_ARTIFACT_TYPES} from 'sentry/views/settings/project/preprod/types';
 
 import {applyAttributeSearchFieldOverrides} from './applyAttributeSearchFieldOverrides';
-import {ATTRIBUTE_SEARCH_SECONDARY_ALIASES} from './getAttributeSearchSecondaryAliases';
+export {ATTRIBUTE_SEARCH_SECONDARY_ALIASES} from './getAttributeSearchSecondaryAliases';
 import {ATTRIBUTE_SEARCH_FIELD_DEFINITIONS} from './getFieldDefinitionFromAttributeSearchMetadata';
 import {mergeAttributeSearchMetadata} from './mergeAttributeSearchMetadata';
 import {pickAttributeSearchFieldDefinitions} from './pickAttributeSearchFieldDefinitions';
-import {
-  FieldKind,
-  FieldValueType,
-  type AggregateParameter,
-  type FieldDefinition,
-} from './types';
-
-export {
-  ATTRIBUTE_SEARCH_SECONDARY_ALIASES,
-  FieldKind,
-  FieldValueType,
-  type AggregateParameter,
-  type FieldDefinition,
-};
+import {FieldKind, FieldValueType, type FieldDefinition} from './types';
+export {FieldKind, FieldValueType} from './types';
+export type {AggregateParameter, FieldDefinition} from './types';
 
 // Don't forget to update https://docs.sentry.io/product/sentry-basics/search/searchable-properties/ for any changes made here
 
@@ -1586,6 +1575,10 @@ export const NO_ARGUMENT_SPAN_AGGREGATES: AggregationKey[] = Object.entries(
 )
   .filter(([_, field]) => field.parameters?.length === 0)
   .map(([key]) => key as AggregationKey);
+
+export const NO_ARGUMENT_LOG_AGGREGATES: string[] = Object.entries(LOG_AGGREGATION_FIELDS)
+  .filter(([_, field]) => field.parameters?.length === 0)
+  .map(([key]) => key);
 
 /**
  * Prepend the EAP `_if` search filter argument to a base span aggregate definition.

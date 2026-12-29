@@ -27,11 +27,15 @@ and multi-key commands (`MGET`, `MULTI`) work across them:
         inputs.shapes; TTL `SHAPE_TTL` (2 days).
         zlib-compressed msgpack of the day's hour-of-day shapes per series, the
         projects they cover, and per-service user medians.
-    anomaly-detection:{<org_id>}:environments:v1:<project_id>:<errors|spans>:<granularity_secs>
+    anomaly-detection:{<org_id>}:shape-part:v1:<YYYY-MM-DD>:<project_id>
+        inputs.shapes; TTL 1 day.
+        One project's part of the day's shapes, in the same format, kept so a build that
+        fails partway resumes after the projects it finished.
+    anomaly-detection:{<org_id>}:environments:v2:<project_id>:<errors|spans>:<granularity_secs>
         inputs.measurements; TTL 10 minutes.
-        msgpack of a project's environment ranking over the lookback: `errors` stores
-        the ranked names, `spans` the request count per environment and the end of
-        the window it covers.
+        msgpack of a project's environment ranking over the lookback and the end of the
+        window it covers: `errors` stores the ranked names, `spans` the request count
+        per environment.
 
 Locks such as the daily shape build's (`anomaly-detection:shape-build:<org_id>:<date>`)
 live in the locks backend, not this cluster, and are outside this key space.
@@ -55,7 +59,9 @@ from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
 from sentry_redis_tools.clients import RedisCluster, StrictRedis
+from sentry_sdk import traces
 
+from sentry.anomaly_detection.contracts import Minute, as_minute
 from sentry.utils import redis
 
 # How long state is kept after its last write.
@@ -69,7 +75,7 @@ _NEXT_MINUTE_HEADER = struct.Struct(">q")
 
 @dataclass(frozen=True)
 class AnomalyDetectionState:
-    next_minute: datetime  # The first minute the evaluator hasn't evaluated, in UTC.
+    next_minute: Minute  # The first minute the evaluator hasn't evaluated, in UTC.
     checkpoint: bytes  # see sentry.anomaly_detection.checkpoint.codec
 
 
@@ -86,6 +92,7 @@ def _key(organization_id: int) -> str:
     return org_key(organization_id, "state", "v1")
 
 
+@traces.trace
 def get_state(organization_id: int) -> AnomalyDetectionState | None:
     value = client().get(_key(organization_id))
 
@@ -95,12 +102,13 @@ def get_state(organization_id: int) -> AnomalyDetectionState | None:
     (seconds,) = _NEXT_MINUTE_HEADER.unpack_from(value)
 
     return AnomalyDetectionState(
-        next_minute=datetime.fromtimestamp(seconds, UTC),
+        next_minute=as_minute(datetime.fromtimestamp(seconds, UTC)),
         checkpoint=value[_NEXT_MINUTE_HEADER.size :],
     )
 
 
-def set_state(organization_id: int, *, next_minute: datetime, checkpoint: bytes) -> None:
+@traces.trace
+def set_state(organization_id: int, *, next_minute: Minute, checkpoint: bytes) -> None:
     """
     Replace the organization's state and restart its TTL.
 

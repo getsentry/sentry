@@ -48,7 +48,7 @@ export type FunctionTrend = {
 
 type EpochTime = number;
 type DataPoint = {count: number};
-type FunctionTrendStatsData = [EpochTime, DataPoint];
+type FunctionTrendStatsData = [EpochTime, [DataPoint]];
 
 type FunctionTrendStats = {data: FunctionTrendStatsData[]; end: number; start: number};
 

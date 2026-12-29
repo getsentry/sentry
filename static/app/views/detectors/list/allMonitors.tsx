@@ -1,7 +1,6 @@
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {WorkflowEngineListLayout} from 'sentry/components/workflowEngine/layout/list';
 import {t} from 'sentry/locale';
-import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
 import {DetectorListActions} from './common/detectorListActions';
 import {DetectorListContent} from './common/detectorListContent';
@@ -16,7 +15,6 @@ const DOCS_URL = 'https://docs.sentry.io/product/new-monitors-and-alerts/monitor
 
 export default function AllMonitors() {
   const detectorListQuery = useDetectorListQuery();
-  useAutoOpenSeerExplorer();
 
   return (
     <SentryDocumentTitle title={TITLE}>

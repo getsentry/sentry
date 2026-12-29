@@ -1,5 +1,5 @@
 import {useTheme} from '@emotion/react';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -19,7 +19,7 @@ import {InvitationLayout} from './invitationLayout';
 import {InvitationStatus} from './invitationStatus';
 import {useInvitationFlow} from './useInvitationFlow';
 
-function AcceptOrganizationInvite() {
+export default function AcceptOrganizationInvite() {
   const theme = useTheme();
   const params = useParams<{memberId: string; orgId: string; token: string}>();
   const {state, actions} = useInvitationFlow(params);
@@ -153,5 +153,3 @@ function AcceptOrganizationInvite() {
 }
 
 const MotionStack = motion.create(Stack);
-
-export default AcceptOrganizationInvite;

@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 from django.core.serializers import serialize as django_serialize
 
 from sentry.backup.helpers import DatetimeSafeDjangoJSONEncoder

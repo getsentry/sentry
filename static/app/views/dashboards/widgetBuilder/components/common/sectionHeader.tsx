@@ -21,6 +21,7 @@ export function SectionHeader({
   return (
     <Flex gap="xs">
       <Tooltip
+        aria-label={t('Widget settings')}
         title={tooltipText}
         disabled={!tooltipText}
         position="right-end"

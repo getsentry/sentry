@@ -61,7 +61,10 @@ function IdentityItem({identity, onDisconnect}: IdentityItemProps) {
   return (
     <IdentityPanelItem key={`${identity.category}:${identity.id}`}>
       <Flex justify="center">
-        <IdentityIcon providerId={identity.provider.key} />
+        <IdentityIcon
+          providerId={identity.provider.key}
+          iconUrl={identity.provider.iconUrl}
+        />
         <IdentityText isSingleLine={!identity.dateAdded}>
           <IdentityName>{identity.provider.name}</IdentityName>
           {identity.dateAdded && <IdentityDateTime date={identity.dateAdded} />}
@@ -131,7 +134,7 @@ function IdentityItem({identity, onDisconnect}: IdentityItemProps) {
   );
 }
 
-function AccountIdentities() {
+export default function AccountIdentities() {
   const queryClient = useQueryClient();
   const {
     data: identities = EMPTY_ARRAY,
@@ -246,5 +249,3 @@ const IdentityDateTime = styled(DateTime)`
   font-size: ${p => p.theme.font.size.sm};
   color: ${p => p.theme.tokens.content.secondary};
 `;
-
-export default AccountIdentities;

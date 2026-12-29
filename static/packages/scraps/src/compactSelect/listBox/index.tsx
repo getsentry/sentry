@@ -275,8 +275,13 @@ export function ListBox<T extends ListItemBase>({
       });
     };
     return mergeRefs(scrollElementRef, overflowTracker, scrollContainerRef);
-    // oxlint-disable-next-line react/memo-dependencies
-  }, [hasEverOverflowed, listItems, scrollContainerRef]);
+  }, [
+    hasEverOverflowed,
+    listItems,
+    scrollContainerRef,
+    scrollElementRef,
+    setHasEverOverflowed,
+  ]);
 
   return (
     <ListBoxDetailsHoverContext value={onDetailsHoverChange}>

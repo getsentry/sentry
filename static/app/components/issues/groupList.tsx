@@ -3,6 +3,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Container} from '@sentry/scraps/layout';
 import {Pagination, type CursorHandler} from '@sentry/scraps/pagination';
+import {Table} from '@sentry/scraps/table';
 
 import type {AssignableEntity} from 'sentry/components/assigneeSelectorDropdown';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
@@ -21,7 +22,6 @@ import {
   useStreamGroupColumns,
   type StreamGroupTableBorder,
 } from 'sentry/components/stream/groupColumns';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Group, PriorityLevel} from 'sentry/types/group';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -345,7 +345,7 @@ export function GroupList({
     <Fragment>
       <StreamGroupTable border={border} columns={columns}>
         {withHeader && <GroupListHeader columns={columns} square={border !== 'full'} />}
-        <SimpleTable.Body>
+        <Table.Body>
           {loading
             ? Array.from({length: numPlaceholderRows}, (_, i) => (
                 <LoadingStreamGroup
@@ -380,7 +380,7 @@ export function GroupList({
                   />
                 );
               })}
-        </SimpleTable.Body>
+        </Table.Body>
       </StreamGroupTable>
       {withPagination && (
         <Pagination {...getPaginationProps(pageLinks)} onCursor={handleCursorChange} />

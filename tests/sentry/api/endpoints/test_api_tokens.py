@@ -12,10 +12,13 @@ from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.apitoken import ApiToken
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.users.models.user import User
 
 
 @control_silo_test
@@ -106,6 +109,33 @@ class ApiTokensCreateTest(APITestCase):
         assert response.status_code == 400
         assert not ApiToken.objects.filter(user=self.user).exists()
 
+    def test_scope_bundles_require_flag(self) -> None:
+        self.create_organization(owner=self.user)
+        self.login_as(self.user)
+        url = reverse("sentry-api-0-api-tokens")
+        response = self.client.post(url, data={"scopes": ["bundle:read_only", "event:read"]})
+        assert response.status_code == 400
+        assert response.data == {"scopes": ["Scope bundles are not available: bundle:read_only"]}
+        assert not ApiToken.objects.filter(user=self.user).exists()
+
+    @with_feature("organizations:permission-bundles")
+    def test_scope_bundles_with_flag(self) -> None:
+        self.create_organization(owner=self.user)
+        self.login_as(self.user)
+        url = reverse("sentry-api-0-api-tokens")
+        response = self.client.post(url, data={"scopes": ["bundle:read_only"]})
+        assert response.status_code == 201
+        token = ApiToken.objects.get(user=self.user)
+        assert token.get_scopes() == ["bundle:read_only"]
+
+    @with_feature("organizations:permission-bundles")
+    def test_scope_bundles_without_organization(self) -> None:
+        self.login_as(self.user)
+        url = reverse("sentry-api-0-api-tokens")
+        response = self.client.post(url, data={"scopes": ["bundle:read_only"]})
+        assert response.status_code == 400
+        assert not ApiToken.objects.filter(user=self.user).exists()
+
     def test_with_name(self) -> None:
         self.login_as(self.user)
         url = reverse("sentry-api-0-api-tokens")
@@ -178,6 +208,68 @@ class ApiTokensCreateTest(APITestCase):
             response = self.client.post(url, data={"scopes": ["event:read"]})
 
         assert response.status_code == 500
+
+
+@control_silo_test
+@freeze_time("2025-01-01 12:00:00")
+class ApiTokensCreateRateLimitTest(APITestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        limit = override_options({"api.rate-limit.personal-token-create": 2})
+        limit.__enter__()
+        self.addCleanup(limit.__exit__, None, None, None)
+
+    def create_token(self, user: User, ip_address: str, scope: str = "event:read") -> int:
+        self.login_as(user)
+        response = self.client.post(
+            reverse("sentry-api-0-api-tokens"), data={"scopes": [scope]}, REMOTE_ADDR=ip_address
+        )
+        return response.status_code
+
+    def test_limit_is_per_ip(self) -> None:
+        user = self.create_user()
+        assert self.create_token(self.create_user(), "192.0.2.1") == 201
+        assert self.create_token(user, "192.0.2.1") == 201
+        assert self.create_token(user, "192.0.2.1") == 429
+        assert ApiToken.objects.filter(user=user).count() == 1
+
+        assert self.create_token(user, "192.0.2.2") == 201
+
+    def test_limit_resets_each_day(self) -> None:
+        user = self.create_user()
+        for _ in range(2):
+            assert self.create_token(user, "192.0.2.1") == 201
+
+        with freeze_time("2025-01-01 23:59:00"):
+            assert self.create_token(user, "192.0.2.1") == 429
+        with freeze_time("2025-01-02 00:00:00"):
+            assert self.create_token(user, "192.0.2.1") == 201
+
+    def test_invalid_request_is_not_counted(self) -> None:
+        user = self.create_user()
+        for _ in range(3):
+            assert self.create_token(user, "192.0.2.1", scope="invalid") == 400
+
+        assert self.create_token(user, "192.0.2.1") == 201
+
+    def test_zero_turns_limit_off(self) -> None:
+        user = self.create_user()
+        with override_options({"api.rate-limit.personal-token-create": 0}):
+            for _ in range(3):
+                assert self.create_token(user, "192.0.2.1") == 201
+
+    def test_exceeded_limit_is_logged(self) -> None:
+        user = self.create_user()
+        for _ in range(2):
+            assert self.create_token(user, "192.0.2.1") == 201
+
+        with self.assertLogs("sentry.security", level="INFO") as logs:
+            assert self.create_token(user, "192.0.2.1") == 429
+
+        (record,) = logs.records
+        assert record.getMessage() == "user.api-token-rate-limited"
+        assert record.__dict__["user_id"] == user.id
+        assert record.__dict__["ip_address"] == "192.0.2.1"
 
 
 @control_silo_test

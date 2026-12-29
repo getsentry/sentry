@@ -4,7 +4,7 @@ import zipfile
 from io import BytesIO
 from unittest.mock import MagicMock
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from sentry.preprod.snapshots.manifest import ImageMetadata, SnapshotManifest

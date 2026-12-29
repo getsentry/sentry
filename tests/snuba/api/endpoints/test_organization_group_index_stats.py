@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 
 from rest_framework.response import Response
 
@@ -20,21 +21,34 @@ class GroupListTest(APITestCase, SnubaTestCase, OccurrenceTestMixin):
         return super().get_response(self.project.organization.slug, **kwargs)
 
     def test_simple(self) -> None:
+        now = before_now()
         self.store_event(
-            data={"timestamp": before_now(seconds=500).isoformat(), "fingerprint": ["group-1"]},
+            data={
+                "timestamp": (now - timedelta(seconds=500)).isoformat(),
+                "fingerprint": ["group-1"],
+            },
             project_id=self.project.id,
         )
         group_a = self.store_event(
-            data={"timestamp": before_now(seconds=1).isoformat(), "fingerprint": ["group-a"]},
+            data={
+                "timestamp": (now - timedelta(seconds=1)).isoformat(),
+                "fingerprint": ["group-a"],
+            },
             project_id=self.project.id,
         ).group
         assert group_a is not None
         self.store_event(
-            data={"timestamp": before_now(seconds=2).isoformat(), "fingerprint": ["group-b"]},
+            data={
+                "timestamp": (now - timedelta(seconds=2)).isoformat(),
+                "fingerprint": ["group-b"],
+            },
             project_id=self.project.id,
         )
         group_c = self.store_event(
-            data={"timestamp": before_now(seconds=3).isoformat(), "fingerprint": ["group-c"]},
+            data={
+                "timestamp": (now - timedelta(seconds=3)).isoformat(),
+                "fingerprint": ["group-c"],
+            },
             project_id=self.project.id,
         ).group
         assert group_c is not None

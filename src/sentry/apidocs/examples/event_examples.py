@@ -611,6 +611,30 @@ class EventExamples:
             status_codes=["200"],
         )
     ]
+    EVENT_COMMITTERS = [
+        OpenApiExample(
+            "Return an event's suspect commits",
+            value={
+                "committers": [
+                    {
+                        "group_owner_id": 1,
+                        "author": {"name": "Jane Doe", "email": "jane@example.com"},
+                        "commits": [
+                            {
+                                "id": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                                "message": "fix: handle empty release version",
+                                "dateCreated": datetime.fromisoformat("2024-01-01T00:00:00Z"),
+                                "pullRequest": None,
+                                "suspectCommitType": "via SCM integration",
+                            }
+                        ],
+                    }
+                ]
+            },
+            response_only=True,
+            status_codes=["200"],
+        )
+    ]
     GROUP_HASHES = [
         OpenApiExample(
             "Return an issue's hashes",

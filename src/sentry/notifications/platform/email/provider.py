@@ -28,6 +28,7 @@ from sentry.notifications.platform.types import (
     NotificationTargetResourceType,
     NotificationTextBlock,
     NotificationTextBlockType,
+    join_rendered_text,
 )
 from sentry.organizations.services.organization.model import RpcOrganizationSummary
 from sentry.utils.email.address import get_from_email_domain
@@ -55,11 +56,8 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         txt_body_blocks = cls.render_body_blocks_to_txt_string(rendered_template.body)
 
         # Email doesn't support rich text in subjects (obviously, lol)
-        subject = rendered_template.subject_text
-        if rendered_template.email_subject_prefix is not None:
-            subject = f"{rendered_template.email_subject_prefix}{subject}"
-        # Avoid BadHeaderError while preserving text from multi-line subjects.
-        subject = strip_control_chars(" ".join(subject.splitlines()))
+        subject = cls._format_subject(rendered_template)
+        email_subject = cls._format_subject(rendered_template, for_header=True)
         footer_html = mark_safe(
             cls.render_text_blocks_to_html_string(rendered_template.footer_blocks)
         )
@@ -92,7 +90,7 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
             headers["Reply-To"] = headers["X-Sentry-Reply-To"]
 
         email = EmailMultiAlternatives(
-            subject=subject,
+            subject=email_subject,
             body=txt_body,
             # TODO(ecosystem): Potentially allow templates to configure more attributes of emails
             from_email=options.get("mail.from"),
@@ -105,6 +103,18 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         )
         email.attach_alternative(html_body, "text/html")
         return email
+
+    @classmethod
+    def _format_subject(
+        cls, rendered_template: NotificationRenderedTemplate, *, for_header: bool = False
+    ) -> str:
+        prefix = rendered_template.email_subject_prefix or ""
+        if for_header and rendered_template.email_subject is not None:
+            subject = f"{prefix}{rendered_template.email_subject}"
+        else:
+            subject = f"{prefix}{rendered_template.subject_text}"
+        # Avoid BadHeaderError while preserving text from multi-line subjects.
+        return strip_control_chars(" ".join(subject.splitlines()))
 
     @classmethod
     def render_body_blocks_to_html_string(cls, body: list[NotificationSection]) -> str:
@@ -135,18 +145,22 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
             escaped_text = escape(block.text)
 
             if block.type == NotificationTextBlockType.PLAIN_TEXT:
-                texts.append(escaped_text)
+                texts.append(block.add_affixes(escaped_text, escape))
             elif block.type == NotificationTextBlockType.BOLD_TEXT:
-                texts.append(f"<strong>{escaped_text}</strong>")
+                texts.append(block.add_affixes(f"<strong>{escaped_text}</strong>", escape))
             elif block.type == NotificationTextBlockType.ITALIC_TEXT:
-                texts.append(f"<em>{escaped_text}</em>")
+                texts.append(block.add_affixes(f"<em>{escaped_text}</em>", escape))
             elif block.type == NotificationTextBlockType.CODE:
-                texts.append(f"<code>{escaped_text}</code>")
+                texts.append(block.add_affixes(f"<code>{escaped_text}</code>", escape))
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
                 escaped_url = escape(block.url)
-                texts.append(f'<a href="{escaped_url}">{escaped_text}</a>')
+                texts.append(
+                    block.add_affixes(f'<a href="{escaped_url}">{escaped_text}</a>', escape)
+                )
+            elif block.type == NotificationTextBlockType.LINE_BREAK:
+                texts.append("<br>")
 
-        return " ".join(texts)
+        return join_rendered_text(texts, line_break="<br>")
 
     @classmethod
     def render_body_blocks_to_txt_string(cls, blocks: list[NotificationSection]) -> str:
@@ -167,16 +181,18 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         texts = []
         for block in blocks:
             if block.type == NotificationTextBlockType.PLAIN_TEXT:
-                texts.append(block.text)
+                texts.append(block.add_affixes(block.text))
             elif block.type == NotificationTextBlockType.BOLD_TEXT:
-                texts.append(f"**{block.text}**")
+                texts.append(block.add_affixes(f"**{block.text}**"))
             elif block.type == NotificationTextBlockType.ITALIC_TEXT:
-                texts.append(f"_{block.text}_")
+                texts.append(block.add_affixes(f"_{block.text}_"))
             elif block.type == NotificationTextBlockType.CODE:
-                texts.append(f"`{block.text}`")
+                texts.append(block.add_affixes(f"`{block.text}`"))
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
-                texts.append(f"{block.text} ({block.url})")
-        return " ".join(texts)
+                texts.append(block.add_affixes(f"{block.text} ({block.url})"))
+            elif block.type == NotificationTextBlockType.LINE_BREAK:
+                texts.append("\n")
+        return join_rendered_text(texts)
 
 
 @provider_registry.register(NotificationProviderKey.EMAIL)
@@ -200,5 +216,29 @@ class EmailNotificationProvider(NotificationProvider[EmailRenderable]):
     ) -> SendResult:
         email = renderable
         email.to = [target.resource_id]
+
+        if thread_context is not None:
+            return cls._send_with_threading(email=email, thread_context=thread_context)
+
         send_messages([email])
-        return SendSuccessResult()
+        return SendSuccessResult(provider_message_id=email.extra_headers.get("Message-Id"))
+
+    @classmethod
+    def _send_with_threading(
+        cls, *, email: EmailRenderable, thread_context: ThreadContext
+    ) -> SendResult:
+        # The first message's Message-Id is the thread root. Replies point at it, so mail clients
+        # group them; reply_broadcast has no email equivalent.
+        thread_identifier = (
+            thread_context.thread.thread_identifier if thread_context.thread else None
+        )
+        if thread_identifier is not None:
+            email.extra_headers["In-Reply-To"] = thread_identifier
+            email.extra_headers["References"] = thread_identifier
+
+        send_messages([email])
+        return SendSuccessResult(
+            provider_message_id=email.extra_headers.get("Message-Id"),
+            is_threaded=True,
+            thread_identifier=thread_identifier,
+        )

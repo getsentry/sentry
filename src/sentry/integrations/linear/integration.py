@@ -34,7 +34,7 @@ from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
 from sentry.pipeline.views.base import ApiPipelineSteps
 from sentry.seer.agent.monitoring_providers import (
-    OrgMonitoringProvider,
+    OAuthGrantOrgMonitoringProvider,
     org_monitoring_provider_registry,
 )
 from sentry.seer.sentry_data_models import HeaderAuthConnectionData
@@ -174,7 +174,7 @@ class LinearIntegrationProvider(IntegrationProvider):
 
 
 @org_monitoring_provider_registry.register(IntegrationProviderSlug.LINEAR.value)
-class LinearOrgMonitoringProvider(OrgMonitoringProvider):
+class LinearOrgMonitoringProvider(OAuthGrantOrgMonitoringProvider):
     """Surfaces the org-level Linear integration to Seer as a shared, read-only MCP connection."""
 
     provider_key = IntegrationProviderSlug.LINEAR.value
@@ -204,13 +204,10 @@ class LinearOrgMonitoringProvider(OrgMonitoringProvider):
             return None
 
         return [
-            HeaderAuthConnectionData(
-                provider_key=self.provider_key,
+            self.header_auth_connection(
                 url=LINEAR_MCP_URL,
                 encrypted_auth_headers={"Authorization": encrypted_auth_header},
-                identity_id=None,
                 integration_id=integration.id,
                 auth_method="oauth",
-                refreshable=True,
             )
         ]

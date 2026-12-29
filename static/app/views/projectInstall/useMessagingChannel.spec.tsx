@@ -10,7 +10,8 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import type {IntegrationChannel} from './messagingIntegrationTypes';
+import type {IntegrationChannel} from 'sentry/utils/integrations/messagingIntegrationTypes';
+
 import {useMessagingChannel} from './useMessagingChannel';
 
 const organization = OrganizationFixture();

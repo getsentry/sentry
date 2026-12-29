@@ -5,7 +5,7 @@ from typing import Any, cast
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.test import RequestFactory
@@ -535,6 +535,19 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
             "url": "https://github.com/getsentry/sentry/issues/321",
             "repo": "getsentry/sentry",
         }
+
+    @responses.activate
+    def test_get_issue_rejects_non_numeric_issue_number(self) -> None:
+        self.create_repo(
+            name="getsentry/sentry", project=self.project, integration_id=self.integration.id
+        )
+        data = {"repo": "getsentry/sentry", "externalIssue": "x/%2e%2e/%2e%2e/%2e%2e/user"}
+
+        with pytest.raises(IntegrationFormError) as exc:
+            self.install.get_issue(data["externalIssue"], data=data)
+
+        assert exc.value.field_errors == {"externalIssue": "Issue number must be numeric"}
+        assert len(responses.calls) == 0
 
     def test_performance_issues_content(self) -> None:
         """Test that a GitHub issue created from a performance issue has the expected title and description"""

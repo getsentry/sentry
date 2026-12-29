@@ -1,5 +1,7 @@
 import pytest
 from scm.errors import (
+    InstallationInactive,
+    InstallationNotFound,
     MalformedExternalId,
     PathIsDirectory,
     ProviderNotFound,
@@ -74,6 +76,8 @@ def test_transport_failure_is_the_clients_error() -> None:
         (ResourceUnauthorized(), ApiUnauthorized, 401),
         (ResourceForbidden(), ApiForbiddenError, 403),
         (ResourceNotFound(detail="acme/widget"), ApiError, 404),
+        (InstallationNotFound(), ApiError, 404),
+        (InstallationInactive(), ApiError, 404),
         (PathIsDirectory(), ApiError, 404),
         (ProviderNotFound(), ApiError, 404),
         (RepositoryNotFound(), ApiError, 404),

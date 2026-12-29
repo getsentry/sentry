@@ -2,9 +2,7 @@ import type {ComponentProps} from 'react';
 import styled from '@emotion/styled';
 
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
-
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 const TEAMS_TABLE_COLUMNS: TableColumnConfig[] = [
   {key: 'team', width: '1fr'},
@@ -17,10 +15,10 @@ export function TeamsTable(props: ComponentProps<typeof StyledTeamsTable>) {
   return <StyledTeamsTable columns={TEAMS_TABLE_COLUMNS} {...props} />;
 }
 
-const StyledTeamsTable = styled(SimpleTable)`
+const StyledTeamsTable = styled(Table)`
   margin-bottom: ${p => p.theme.space.xl};
 `;
 
 export const TeamLink = styled(Link)`
-  ${SimpleTable.rowLinkStyle}
+  ${Table.rowLinkStyle}
 `;

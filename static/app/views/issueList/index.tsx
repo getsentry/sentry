@@ -1,5 +1,6 @@
 import {useEffect} from 'react';
-import {createLoader, parseAsString} from 'nuqs';
+import {useLocation, useNavigate} from 'react-router';
+import {createLoader} from 'nuqs';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {NotFound} from 'sentry/components/errors/notFound';
@@ -12,15 +13,13 @@ import {AiQueryProvider} from 'sentry/components/searchQueryBuilder/askSeerCombo
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {useRouteAnalyticsHookSetup} from 'sentry/utils/routeAnalytics/useRouteAnalyticsHookSetup';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import * as qs from 'sentry/utils/url/qs';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {usePrevious} from 'sentry/utils/usePrevious';
 import {useUpdateGroupSearchViewLastVisited} from 'sentry/views/navigation/secondary/sections/issues/issueViews/useUpdateGroupSearchViewLastVisited';
 
-import {getIssueViewQueryParams} from './issueViews/getIssueViewQueryParams';
+import {makeIssueViewLocation} from './issueViews/getIssueViewQueryParams';
 import {useSelectedGroupSearchView} from './issueViews/useSelectedGroupSeachView';
 import type {GroupSearchView} from './types';
 
@@ -40,7 +39,7 @@ const loadViewOverrideParams = createLoader(
   Object.fromEntries(
     [URL_PARAM.PROJECT, URL_PARAM.ENVIRONMENT, ...DATE_TIME_KEYS, 'sort'].map(key => [
       key,
-      parseAsString,
+      parseAsStringArray,
     ])
   )
 );
@@ -51,26 +50,23 @@ const loadViewOverrideParams = createLoader(
 function useHydrateIssueViewQueryParams({view}: {view: GroupSearchView | undefined}) {
   const organization = useOrganization();
   const navigate = useNavigate();
-  const previousViewData = usePrevious(view);
+  const {search} = useLocation();
 
   useEffect(() => {
     if (
       view &&
-      !Object.values(loadViewOverrideParams(window.location.search)).some(Boolean)
+      !Object.values(loadViewOverrideParams(search)).some(values => values.length > 0)
     ) {
       navigate(
-        normalizeUrl({
-          pathname: `/organizations/${organization.slug}/issues/views/${view.id}/`,
-          query: {
-            ...getIssueViewQueryParams({view}),
-            ...qs.parse(window.location.search),
-          },
+        makeIssueViewLocation({
+          orgSlug: organization.slug,
+          view,
+          queryOverrides: qs.parse(search),
         }),
         {replace: true}
       );
     }
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [view, previousViewData, navigate, organization.slug]);
+  }, [view, search, navigate, organization.slug]);
 }
 
 function StreamWrapper({children}: Props) {

@@ -1,5 +1,10 @@
 import {useCallback, useState} from 'react';
 
+import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
+import {
+  useAnnotationClick,
+  useAnnotationLayer,
+} from 'sentry/components/charts/annotations/useAnnotationLayer';
 import type {
   ChartLayer,
   ChartLayersControlProps,
@@ -50,13 +55,19 @@ export function useWidgetChartLayers({
   const [isReleasesLayerOn, setIsReleasesLayerOn] = useState(true);
   const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
 
-  // The band reflects the page filters, not this widget's own projects/query, so
-  // it won't follow a fullscreen zoom. Parameterize useDroppedData for per-widget
-  // scope before GA.
+  // The bands reflect the page filters, not this widget's own projects/query, so
+  // they won't follow a fullscreen zoom. Parameterize useDroppedData for
+  // per-widget scope before GA.
   const droppedDataDataset = widget.widgetType
     ? WIDGET_TYPE_TO_DROPPED_DATA_DATASET[widget.widgetType]
     : undefined;
   const dataset = droppedDataDataset ?? DiscoverDatasets.SPANS;
+  const annotationLayer = useAnnotationLayer({
+    dataset,
+    interval: interval ?? '',
+    enabled: enabled && defined(droppedDataDataset),
+    hidden,
+  });
   const droppedData = useDroppedDataLayer(
     {dataset, interval: interval ?? ''},
     {
@@ -66,8 +77,10 @@ export function useWidgetChartLayers({
         defined(droppedDataDataset) &&
         organization.features.includes('dashboards-data-fidelity-annotations'),
       hidden,
+      showAnnotationTabs: annotationLayer.isEnabled,
     }
   );
+  const onAnnotationClick = useAnnotationClick(droppedData.openContextDrawer);
 
   // Stable so the memoized VisualizationWidget doesn't re-render on every pass.
   const onLayerChange = useCallback(
@@ -88,7 +101,9 @@ export function useWidgetChartLayers({
     [organization, dataset]
   );
 
-  const supportsReleases = widget.widgetType !== WidgetType.PREPROD_APP_SIZE;
+  // Releases are drawn in the annotations band when it's shown.
+  const supportsReleases =
+    widget.widgetType !== WidgetType.PREPROD_APP_SIZE && !annotationLayer.isEnabled;
   const supportsConfidence =
     defined(widget.widgetType) &&
     CONFIDENCE_WIDGET_TYPES.has(widget.widgetType) &&
@@ -113,10 +128,20 @@ export function useWidgetChartLayers({
   const layerControl: ChartLayersControlProps | undefined =
     layers.length > 0 ? {layers, onChange: onLayerChange} : undefined;
 
+  const annotations: ChartAnnotations | undefined = annotationLayer.isEnabled
+    ? {
+        counts: annotationLayer.counts,
+        isLoading: annotationLayer.isLoading,
+        onClick: onAnnotationClick,
+        pinned: annotationLayer.pinned,
+      }
+    : undefined;
+
   return {
     showReleases: supportsReleases && isReleasesLayerOn,
     showConfidence: enabled && supportsConfidence && isConfidenceLayerOn,
     droppedData,
+    annotations,
     layerControl,
   };
 }

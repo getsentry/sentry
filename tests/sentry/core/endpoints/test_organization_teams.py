@@ -8,7 +8,6 @@ from sentry.models.projectteam import ProjectTeam
 from sentry.models.team import Team
 from sentry.testutils.asserts import assert_org_audit_log_exists
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.utils.slug import DEFAULT_SLUG_ERROR_MESSAGE
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
@@ -169,7 +168,6 @@ class OrganizationTeamsListTest(APITestCase):
         assert response.status_code == 200, response.content
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_access_only_to_linked_projects(self) -> None:
         self.organization.flags.allow_joinleave = True
         self.organization.save()

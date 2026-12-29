@@ -8,6 +8,7 @@ import moment from 'moment-timezone';
 import {LinkButton} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {BarChart} from 'sentry/components/charts/barChart';
@@ -16,7 +17,6 @@ import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {LoadingError} from 'sentry/components/loadingError';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -230,22 +230,22 @@ export function TeamReleases({
       </ChartWrapper>
       <StyledSimpleTable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Releases Per Project')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Releases Per Project')}</Table.HeaderCell>
+            <Table.HeaderCell>
               <RightAligned>{tct('Last [period] Average', {period})}</RightAligned>
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+            </Table.HeaderCell>
+            <Table.HeaderCell>
               <RightAligned>{t('Last 7 Days')}</RightAligned>
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+            </Table.HeaderCell>
+            <Table.HeaderCell>
               <RightAligned>{t('Difference')}</RightAligned>
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {projects.length === 0 ? (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyState
               title={t('No releases were setup for this team’s projects')}
               action={
@@ -258,11 +258,11 @@ export function TeamReleases({
                 </LinkButton>
               }
             />
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : (
           groupedProjects.map(({project}) => (
-            <SimpleTable.Row key={project.id}>
-              <SimpleTable.RowCell>
+            <Table.Row key={project.id}>
+              <Table.RowCell>
                 <ProjectBadgeContainer>
                   <ProjectBadge
                     avatarSize={18}
@@ -273,11 +273,11 @@ export function TeamReleases({
                     }}
                   />
                 </ProjectBadgeContainer>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell justify="end">
+              </Table.RowCell>
+              <Table.RowCell justify="end">
                 {renderReleaseCount(project.id, 'period')}
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell justify="end">
+              </Table.RowCell>
+              <Table.RowCell justify="end">
                 <Link
                   to={{
                     pathname: makeReleasesPathname({organization, path: '/'}),
@@ -286,11 +286,9 @@ export function TeamReleases({
                 >
                   {renderReleaseCount(project.id, 'week')}
                 </Link>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell justify="end">
-                {renderTrend(project.id)}
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
+              </Table.RowCell>
+              <Table.RowCell justify="end">{renderTrend(project.id)}</Table.RowCell>
+            </Table.Row>
           ))
         )}
       </StyledSimpleTable>

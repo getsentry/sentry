@@ -180,7 +180,7 @@ class GroupDetailsTest(APITestCase, SnubaTestCase):
     @action_log_activity_enabled()
     def test_group_action_log_comment_is_addressable(self) -> None:
         self.login_as(user=self.user)
-        group = self.create_group()
+        group = self.create_group(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ONGOING)
 
         comments_url = f"/api/0/issues/{group.id}/comments/"
         response = self.client.post(comments_url, format="json", data={"text": "original"})

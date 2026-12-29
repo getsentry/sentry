@@ -7,12 +7,12 @@ import {
   userEvent,
 } from 'sentry-test/reactTestingLibrary';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
 
 import {ApiTokenRow} from './apiTokenRow';
 
 function renderRow(element: React.ReactElement) {
-  return render(<SimpleTable>{element}</SimpleTable>);
+  return render(<Table>{element}</Table>);
 }
 
 describe('ApiTokenRow', () => {

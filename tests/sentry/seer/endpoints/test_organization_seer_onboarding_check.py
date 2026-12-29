@@ -91,6 +91,16 @@ class TestHasSupportedScmIntegration(TestCase):
         with self.feature("organizations:seer-cursor-origin-support"):
             assert has_supported_scm_integration(self.organization)
 
+    def test_bitbucket_integration_is_supported(self) -> None:
+        self.create_integration(
+            organization=self.organization,
+            provider="bitbucket",
+            name="acme",
+            external_id="connect:{2b5a9e1c-0000-0000-0000-000000000000}",
+        )
+
+        assert has_supported_scm_integration(self.organization)
+
 
 class TestIsCodeReviewEnabled(TestCase):
     """Unit tests for is_code_review_enabled()"""
@@ -182,10 +192,6 @@ class TestHasCodeReviewAccess(TestCase):
 
     @with_feature("organizations:seat-based-seer-enabled")
     def test_seat_based_seer(self) -> None:
-        assert has_code_review_access(self.organization)
-
-    @with_feature("organizations:code-review-beta")
-    def test_code_review_beta(self) -> None:
         assert has_code_review_access(self.organization)
 
 
@@ -407,20 +413,6 @@ class OrganizationSeerOnboardingCheckTest(APITestCase):
 
     @with_feature("organizations:seat-based-seer-enabled")
     def test_code_review_configures_seer_for_seat_based_org(self) -> None:
-        self.create_github_integration()
-        self.create_code_review_repo()
-
-        response = self.get_response(self.organization.slug)
-
-        assert response.status_code == 200
-        assert response.data == {
-            "hasSupportedScmIntegration": True,
-            "isAutofixEnabled": False,
-            "isSeerConfigured": True,
-        }
-
-    @with_feature("organizations:code-review-beta")
-    def test_code_review_configures_seer_for_code_review_beta_org(self) -> None:
         self.create_github_integration()
         self.create_code_review_repo()
 

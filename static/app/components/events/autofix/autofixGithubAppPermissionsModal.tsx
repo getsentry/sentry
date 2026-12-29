@@ -2,10 +2,10 @@ import {Fragment} from 'react';
 import type {ReactNode} from 'react';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Grid, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 
@@ -43,24 +43,20 @@ function PermissionsModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h3">{t('Update GitHub App Permissions')}</Heading>
-      </Header>
+      <Header title={t('Update GitHub App Permissions')} />
       <Body>{children}</Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button onClick={closeModal}>{t('Remind me later')}</Button>
-          <LinkButton
-            href={settingsUrl}
-            external
-            variant="primary"
-            onClick={() => {
-              closeModal();
-            }}
-          >
-            {t('Update Permissions')}
-          </LinkButton>
-        </Grid>
+        <Button onClick={closeModal}>{t('Remind me later')}</Button>
+        <LinkButton
+          href={settingsUrl}
+          external
+          variant="primary"
+          onClick={() => {
+            closeModal();
+          }}
+        >
+          {t('Update Permissions')}
+        </LinkButton>
       </Footer>
     </Fragment>
   );

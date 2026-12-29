@@ -71,13 +71,15 @@ describe('AgentHandoffProductPrompt', () => {
     );
   });
 
-  it('shows prompt creation errors', async () => {
+  it('retries a failed prompt creation', async () => {
     MockApiClient.addMockResponse({url, method: 'POST', statusCode: 503});
+    const onCopySuccess = jest.fn();
     render(
       <AgentHandoffProductPrompt
         agentSteps={agentSteps}
         context={context}
         feedbackSource={feedbackSource}
+        onCopySuccess={onCopySuccess}
       />,
       {organization}
     );
@@ -85,7 +87,22 @@ describe('AgentHandoffProductPrompt', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
 
     expect(
-      await screen.findByText('Unable to create your agent prompt. Try again.')
+      await screen.findByText('Unable to create your agent prompt.')
     ).toBeInTheDocument();
+
+    MockApiClient.clearMockResponses();
+    const mint = MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+    await waitFor(() => expect(onCopySuccess).toHaveBeenCalledWith(handoffId));
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByText('Unable to create your agent prompt.')
+    ).not.toBeInTheDocument();
   });
 });

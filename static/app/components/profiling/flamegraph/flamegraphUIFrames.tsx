@@ -67,7 +67,7 @@ export function FlamegraphUIFrames({
 
     const renderer = initializeFlamegraphRenderer(
       [UIFramesRendererWebGL, UIFramesRenderer2D],
-      [uiFramesCanvasRef, uiFrames, flamegraphTheme, {draw_border: true}]
+      [uiFramesCanvasRef, uiFrames, flamegraphTheme]
     );
 
     if (renderer === null) {

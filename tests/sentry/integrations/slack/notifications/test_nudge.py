@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 import responses
 
 from sentry.integrations.types import ExternalProviders

@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
@@ -19,14 +20,12 @@ import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 import {OrganizationPermissionAlert} from 'sentry/views/settings/organization/organizationPermissionAlert';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {defaultEnableSeerFeaturesValue} from './aiFeatureSettings';
 import {OrganizationSettingsForm} from './organizationSettingsForm';
@@ -36,7 +35,6 @@ export default function OrganizationGeneralSettings() {
   const organization = useOrganization();
   const {projects} = useProjects();
   const navigate = useNavigate();
-  const settingsV3 = useSettingsV3();
   const removeConfirmMessage = (
     <Fragment>
       <TextBlock>
@@ -97,13 +95,11 @@ export default function OrganizationGeneralSettings() {
   return (
     <Fragment>
       <SentryDocumentTitle
-        title={settingsV3 ? getSettingsScopeTitle('org') : t('General Settings')}
+        title={getSettingsScopeTitle('org')}
         orgSlug={organization.slug}
       />
       <div>
-        <SettingsPageHeader
-          title={settingsV3 ? t('General') : t('Organization Settings')}
-        />
+        <SettingsPageHeader title={t('General')} />
         <OrganizationPermissionAlert />
 
         <OrganizationSettingsForm

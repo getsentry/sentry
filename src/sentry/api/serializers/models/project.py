@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from types import ModuleType
 from typing import TYPE_CHECKING, Annotated, Any, Final, NotRequired, Protocol, TypedDict, cast
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.db import connection
@@ -92,7 +92,6 @@ ORGANIZATION_KEY: Final = "organization"
 # so we exclude them from the response if the unusedFeatures collapse parameter is set
 PROJECT_FEATURES_NOT_USED_ON_FRONTEND = {
     "discard-transaction",
-    "first-event-severity-calculation",
     "servicehooks",
     "similarity-embeddings",
 }
@@ -166,6 +165,8 @@ def get_access_by_project(
 
     result: dict[Project, dict[str, object]] = {}
     has_team_roles_cache: dict[int, bool] = {}
+    # Scopes depend only on the org member and their team role, so memberships can share them.
+    membership_scopes: dict[tuple[int, str | None], frozenset[str]] = {}
     with traces.start_span(
         name="project.check-access", attributes={"sentry.op": "project.check-access"}
     ):
@@ -191,7 +192,10 @@ def get_access_by_project(
                 # Project can be the child of several Teams, and the User can join
                 # several Teams and receive roles at each of them,
                 for member in member_teams:
-                    team_scopes |= member.get_scopes(has_team_roles_cache)
+                    key = (member.organizationmember_id, member.role)
+                    if key not in membership_scopes:
+                        membership_scopes[key] = member.get_scopes(has_team_roles_cache)
+                    team_scopes |= membership_scopes[key]
 
                 if is_superuser:
                     org_role = organization_roles.get_top_dog().id
@@ -238,6 +242,7 @@ def get_features_for_projects(
 ) -> MutableMapping[Project, list[str]]:
     # Arrange to call features.has_for_batch rather than features.has
     # for performance's sake
+    prefetch_related_objects(all_projects, "organization")
     projects_by_org = defaultdict(list)
     for project in all_projects:
         projects_by_org[project.organization].append(project)
@@ -407,6 +412,9 @@ class ProjectSerializerBaseResponse(_ProjectSerializerOptionalBaseResponse):
     hasTraceMetrics: Annotated[
         bool,
         ApiDescription("Whether the project has sent trace metrics. Always true outside sentry.io"),
+    ]
+    hasAiConversations: Annotated[
+        bool, ApiDescription("Whether the project has sent spans with an AI conversation ID")
     ]
 
 
@@ -754,6 +762,7 @@ class ProjectSerializer(Serializer):
             "hasInsightsMCP": bool(obj.flags.has_insights_mcp),
             "hasLogs": get_has_logs(obj),
             "hasTraceMetrics": get_has_trace_metrics(obj),
+            "hasAiConversations": bool(obj.flags.has_ai_conversations),
             "isInternal": obj.is_internal_project(),
             "isPublic": obj.public,
             # Projects don't have avatar uploads, but we need to maintain the payload shape for
@@ -1017,6 +1026,7 @@ class ProjectSummarySerializer(ProjectWithTeamSerializer):
             hasInsightsMCP=bool(obj.flags.has_insights_mcp),
             hasLogs=get_has_logs(obj),
             hasTraceMetrics=get_has_trace_metrics(obj),
+            hasAiConversations=bool(obj.flags.has_ai_conversations),
             platform=obj.platform,
             platforms=attrs["platforms"],
             latestRelease=attrs["latest_release"],

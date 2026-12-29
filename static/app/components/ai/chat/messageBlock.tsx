@@ -1,5 +1,5 @@
-import type {ReactNode} from 'react';
-import {css, useTheme} from '@emotion/react';
+import type {KeyboardEvent, ReactNode} from 'react';
+import {css, useTheme, type Theme} from '@emotion/react';
 
 import {MessageRow, UserMessage} from '@sentry/scraps/chat';
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -14,14 +14,58 @@ import {Container, Flex} from '@sentry/scraps/layout';
 /** Max width shared by the user and assistant message bubbles. */
 const AI_MESSAGE_MAX_WIDTH = '800px';
 
-interface UserMessageBlockProps {
+interface MessageBlockProps {
   children: ReactNode;
   className?: string;
   /** Fill the bubble to its max-width instead of shrinking to fit the content. */
   expand?: boolean;
+  /** Whether this message is currently selected. */
+  isSelected?: boolean;
+  /** Called when the user clicks the message bubble. */
+  onClick?: () => void;
 }
 
-export function UserMessageBlock({children, className, expand}: UserMessageBlockProps) {
+function getBubbleProps({
+  isSelected,
+  onClick,
+}: Pick<MessageBlockProps, 'isSelected' | 'onClick'>) {
+  return {
+    'data-selected': isSelected,
+    ...(onClick && {
+      role: 'button',
+      tabIndex: 0,
+      'aria-pressed': Boolean(isSelected),
+      onClick,
+      onKeyDown: (e: KeyboardEvent) => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          onClick();
+        }
+      },
+    }),
+  };
+}
+
+const selectableCss = (theme: Theme) => css`
+  &[role='button'] {
+    cursor: pointer;
+    &:hover {
+      opacity: 0.85;
+    }
+  }
+  &[data-selected='true'] {
+    outline: 2px solid ${theme.tokens.focus.default};
+    outline-offset: -2px;
+  }
+`;
+
+export function UserMessageBlock({
+  children,
+  className,
+  expand,
+  isSelected,
+  onClick,
+}: MessageBlockProps) {
   return (
     <MessageRow from="user" density="compact" className={className}>
       {/* Placeholder for spacing as we want to keep the right aligned look even on smaller screens */}
@@ -29,6 +73,8 @@ export function UserMessageBlock({children, className, expand}: UserMessageBlock
       <UserMessage
         maxWidth={AI_MESSAGE_MAX_WIDTH}
         width={expand ? '100%' : 'fit-content'}
+        css={selectableCss}
+        {...getBubbleProps({isSelected, onClick})}
       >
         {children}
       </UserMessage>
@@ -36,17 +82,9 @@ export function UserMessageBlock({children, className, expand}: UserMessageBlock
   );
 }
 
-interface AssistantMessageBlockProps {
-  children: ReactNode;
-  className?: string;
-  /** Fill the bubble to its max-width instead of shrinking to fit the content. */
-  expand?: boolean;
-  /** Whether this message is currently selected. */
-  isSelected?: boolean;
+interface AssistantMessageBlockProps extends MessageBlockProps {
   /** Content rendered to the right of the bubble (e.g. cost/time metadata). */
   meta?: ReactNode;
-  /** Called when the user clicks the message bubble. */
-  onClick?: () => void;
 }
 
 /**
@@ -63,25 +101,11 @@ export function AssistantMessageBlock({
 }: AssistantMessageBlockProps) {
   const theme = useTheme();
 
+  // oxlint-disable-next-line react/todo
   const bubbleCss = css`
     overflow-wrap: anywhere;
     background: ${theme.tokens.background.transparent.accent.muted};
-    ${
-      onClick &&
-      css`
-        cursor: pointer;
-        &:hover {
-          opacity: 0.85;
-        }
-      `
-    }
-    ${
-      isSelected &&
-      css`
-        outline: 2px solid ${theme.tokens.focus.default};
-        outline-offset: -2px;
-      `
-    }
+    ${selectableCss(theme)}
   `;
 
   return (
@@ -94,10 +118,7 @@ export function AssistantMessageBlock({
           padding="md"
           radius="xs"
           css={bubbleCss}
-          data-selected={isSelected}
-          onClick={onClick}
-          role={onClick ? 'button' : undefined}
-          tabIndex={onClick ? 0 : undefined}
+          {...getBubbleProps({isSelected, onClick})}
         >
           {children}
         </Container>

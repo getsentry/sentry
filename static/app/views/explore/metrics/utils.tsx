@@ -19,6 +19,7 @@ import {
 import {decodeSorts} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
+import {resolveStoredTraceMetric} from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import type {SavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {isGroupBy, type GroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {
@@ -40,6 +41,7 @@ import {
   TraceMetricKnownFieldKey,
   type SampleTableColumnKey,
 } from './types';
+import {findVirtualTraceMetric} from './virtualMetrics';
 
 export function makeMetricsPathname({
   organizationSlug,
@@ -53,7 +55,7 @@ export function makeMetricsPathname({
 
 export function createTraceMetricEventsFilter(traceMetrics: TraceMetric[]): string {
   const search = new MutableSearch('');
-  traceMetrics.forEach((traceMetric, index) => {
+  traceMetrics.map(resolveStoredTraceMetric).forEach((traceMetric, index) => {
     // Open the parentheses around this tracemetric filter
     search.addOp('(');
 
@@ -96,7 +98,8 @@ export function createTraceMetricFilter(
 ): string | undefined {
   return traceMetric?.name
     ? MutableSearch.fromQueryObject({
-        [`sentry._internal.cooccuring.name.${traceMetric.name}`]: ['true'],
+        [`sentry._internal.cooccuring.name.${resolveStoredTraceMetric(traceMetric).name}`]:
+          ['true'],
       }).formatString()
     : undefined;
 }
@@ -297,11 +300,13 @@ export function makeMetricsAggregate({
   traceMetric: TraceMetric;
   attribute?: string;
 }) {
+  // A virtual metric reads its attribute off the stored metric it lives on.
+  const metric = resolveStoredTraceMetric(traceMetric);
   const args = [
-    attribute ?? 'value', // hard coded to `value` for now, but can be other attributes
-    traceMetric.name,
-    traceMetric.type,
-    traceMetric.unit ?? NONE_UNIT,
+    attribute ?? findVirtualTraceMetric(traceMetric)?.attribute ?? 'value',
+    metric.name,
+    metric.type,
+    metric.unit ?? NONE_UNIT,
   ];
   return `${aggregate}(${args.join(',')})`;
 }
@@ -397,7 +402,9 @@ export function getEquationMetricsTotalFilter(equation: string) {
 export function getAggregatesMetricsTotalFilter(aggregates: string[]) {
   const filters = aggregates
     .map(aggregate => {
-      const {traceMetric} = parseMetricAggregate(aggregate);
+      const traceMetric = resolveStoredTraceMetric(
+        parseMetricAggregate(aggregate).traceMetric
+      );
       if (!traceMetric.name || !traceMetric.type) {
         return null;
       }

@@ -11,7 +11,7 @@ import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import * as path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 
-import {seerEmbedsToJsonSchemas} from 'sentry/components/seer/markdown/embeds/schemas';
+import {seerEmbedsToJsonSchemas} from 'sentry/views/seer/markdown/embeds/schemas';
 
 const OUT_PATH = path.resolve(
   process.cwd(),

@@ -175,7 +175,7 @@ const Wrapper = styled('div')`
 
 const StackTrace = styled('pre')`
   white-space: pre-wrap;
-  margin: 32px;
+  margin: ${p => p.theme.space['3xl']};
   margin-left: 85px;
   margin-right: 18px;
 `;

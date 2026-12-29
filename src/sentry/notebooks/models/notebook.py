@@ -22,8 +22,10 @@ class NotebookStatus(models.TextChoices):
 class NotebookSourceType(models.TextChoices):
     MANUAL = "manual", "Manual"
     METRIC_OPEN_PERIOD = "metric_open_period", "Metric open period"
-    # A detector trigger. The source carries a manual prompt; the key is the occurrence's UUID.
+    # A detector trigger. The source is its anomaly input; the key is the occurrence ID.
     DETECTOR = "detector", "Detector"
+    # One run of a Seer automation. The key is the run's workflow request ID.
+    AUTOMATION = "automation", "Automation"
 
 
 @cell_silo_model
@@ -222,6 +224,8 @@ class NotebookWorkflowRun(DefaultFieldsModel):
     run_id = models.UUIDField()
     notebook = FlexibleForeignKey(Notebook, on_delete=models.CASCADE)
     writer_run = FlexibleForeignKey("seer.SeerRun", null=True, on_delete=models.SET_NULL)
+    writer_conversation_id = models.CharField(max_length=255, null=True)
+    writer_node_attempt = BoundedPositiveIntegerField(null=True)
     preserve_title = models.BooleanField(default=False, db_default=False)
     # Each finalizer acknowledges the same snapshot independently.
     delivered: models.Field[dict[str, str], dict[str, str]] = models.JSONField(

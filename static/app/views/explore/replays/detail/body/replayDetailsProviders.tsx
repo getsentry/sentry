@@ -5,6 +5,7 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {LocalStorageReplayPreferences} from 'sentry/components/replays/preferences/replayPreferences';
 import {Provider as ReplayContextProvider} from 'sentry/components/replays/replayContext';
 import {DEFAULT_REPLAY_LIST_SORT} from 'sentry/components/replays/table/useReplayTableSort';
+import {type ReplayListQueryReferrer} from 'sentry/types/replay';
 import {useInitialTimeOffsetMs} from 'sentry/utils/replays/hooks/useInitialTimeOffsetMs';
 import {useLogReplayDataLoaded} from 'sentry/utils/replays/hooks/useLogReplayDataLoaded';
 import {useMarkReplayViewed} from 'sentry/utils/replays/hooks/useMarkReplayViewed';
@@ -20,7 +21,6 @@ import type {ReplayReader} from 'sentry/utils/replays/replayReader';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ReplaySummaryContextProvider} from 'sentry/views/explore/replays/detail/ai/replaySummaryContext';
-import {type ReplayListQueryReferrer} from 'sentry/views/explore/replays/types';
 
 const replayDetailsParsers = {
   cursor: parseAsString.withDefault(''),

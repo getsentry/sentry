@@ -1,7 +1,7 @@
 from hashlib import sha1
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 from django.core.files.base import ContentFile
 from django.test import override_settings
 from django.urls import reverse

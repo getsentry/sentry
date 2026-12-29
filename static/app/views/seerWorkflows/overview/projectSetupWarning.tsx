@@ -25,6 +25,7 @@ export function ProjectSetupWarning({unconfiguredProjects, orgSlug}: Props) {
   return (
     <Flex align="center" flex="0 0 auto">
       <Tooltip
+        aria-label={t('Seer setup')}
         title={tct(
           "Seer automation isn't set up for [count] in the current filter. [link]",
           {

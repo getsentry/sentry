@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request

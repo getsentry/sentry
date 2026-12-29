@@ -1,8 +1,9 @@
 import {useMemo} from 'react';
 import styled from '@emotion/styled';
 
+import {Table} from '@sentry/scraps/table';
+
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';
@@ -22,6 +23,7 @@ import {
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
 import {mapMetricUnitToFieldType} from 'sentry/views/explore/metrics/utils';
+import {findVirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {GenericWidgetEmptyStateWarning} from 'sentry/views/performance/landing/widgets/components/selectableList';
 
 import {
@@ -85,6 +87,15 @@ export function MetricsSamplesTable({
     };
   }, [meta, traceMetric?.unit]);
 
+  const attribute = traceMetric && findVirtualTraceMetric(traceMetric)?.attribute;
+  const rows = attribute
+    ? data?.map(row => ({
+        ...row,
+        [TraceMetricKnownFieldKey.METRIC_VALUE]: Number(row[attribute]),
+      }))
+    : data;
+  const valueFilterKey = attribute?.replace(',percentage]', ',number]');
+
   return (
     <SimpleTableGrid
       header={<MetricsSamplesTableHeader columns={columns} source={source} />}
@@ -96,9 +107,9 @@ export function MetricsSamplesTable({
         </LoadingMaskRow>
       )}
       {!overrideTableData?.length && error ? (
-        <SimpleTable.Error />
-      ) : overrideTableData?.length || data?.length ? (
-        (overrideTableData ?? data ?? []).map((row, i) => (
+        <Table.Error />
+      ) : overrideTableData?.length || rows?.length ? (
+        (overrideTableData ?? rows ?? []).map((row, i) => (
           <SampleTableRow
             key={i}
             row={row}
@@ -106,16 +117,17 @@ export function MetricsSamplesTable({
             meta={metaWithValueUnit}
             routingHint={overrideTableData ? overrideTableRoutingHint : meta.routingHint}
             source={source}
+            valueFilterKey={valueFilterKey}
           />
         ))
       ) : isFetching ? (
-        <SimpleTable.Empty style={{minHeight: '140px'}}>
+        <Table.Empty style={{minHeight: '140px'}}>
           <LoadingIndicator size={40} style={{margin: '1em 1em'}} />
-        </SimpleTable.Empty>
+        </Table.Empty>
       ) : (
-        <SimpleTable.Empty style={{minHeight: '140px'}}>
+        <Table.Empty style={{minHeight: '140px'}}>
           <GenericWidgetEmptyStateWarning title={t('No samples found')} message="" />
-        </SimpleTable.Empty>
+        </Table.Empty>
       )}
     </SimpleTableGrid>
   );

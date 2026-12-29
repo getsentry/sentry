@@ -124,10 +124,10 @@ const FooterHeader = styled('h4')`
   margin: 0;
   font-weight: ${p => p.theme.font.weight.sans.medium};
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
 `;
 
 /* Override padding to make chart appear centered */
 const StyledPanelBody = styled(PanelBody)`
-  padding-right: 6px;
+  padding-right: ${p => p.theme.space.sm};
 `;

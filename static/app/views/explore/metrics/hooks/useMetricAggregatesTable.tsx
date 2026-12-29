@@ -43,9 +43,10 @@ interface MetricAggregatesTableResult {
   result: ReturnType<typeof useSpansQuery<any[]>>;
 }
 
-function makeCountAggregate(traceMetric: TraceMetric): string {
+/** Ungrouped queries always return a row, this tells an empty one apart from real data. */
+function makeHasDataAggregate(traceMetric: TraceMetric): string {
   return makeMetricsAggregate({
-    aggregate: 'count',
+    aggregate: 'count_unique',
     traceMetric,
     attribute: TraceMetricKnownFieldKey.METRIC_NAME,
   });
@@ -73,8 +74,8 @@ function getMetricAggregatesGroupedFields(
 }
 
 /**
- * Every field the aggregates table queries, including the trailing count aggregate
- * that the grouped fields alone omit.
+ * Every field the aggregates table queries, including the trailing has-data
+ * aggregate that the grouped fields alone omit.
  */
 export function getMetricAggregatesFields(
   groupBys: readonly string[],
@@ -83,7 +84,7 @@ export function getMetricAggregatesFields(
 ): string[] {
   const fields = getMetricAggregatesGroupedFields(groupBys, visualizes);
   const isEquation = visualizes.every(isVisualizeEquation);
-  return [...fields, ...(isEquation ? [] : [makeCountAggregate(traceMetric)])];
+  return [...fields, ...(isEquation ? [] : [makeHasDataAggregate(traceMetric)])];
 }
 
 export function useMetricAggregatesTable({
@@ -100,12 +101,12 @@ export function useMetricAggregatesTable({
       if (isVisualizeEquation(visualize)) {
         return false;
       }
-      const countAggregate = makeCountAggregate(traceMetric);
+      const hasDataAggregate = makeHasDataAggregate(traceMetric);
       const canGoToHigherAccuracyTier = result.meta?.dataScanned === 'partial';
       const hasData =
         defined(result.data) &&
         (result.data.length > 1 ||
-          (result.data.length === 1 && Boolean(result.data[0][countAggregate])));
+          (result.data.length === 1 && Boolean(result.data[0][hasDataAggregate])));
       return !hasData && canGoToHigherAccuracyTier;
     },
     [traceMetric, visualize]

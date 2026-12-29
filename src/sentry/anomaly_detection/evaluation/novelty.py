@@ -20,15 +20,25 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
-from sentry.anomaly_detection.contracts import Episode, Metric, SeriesKey, Signal
+from sentry.anomaly_detection.contracts import (
+    Episode,
+    Hour,
+    Metric,
+    Minute,
+    SeriesKey,
+    Signal,
+    Size,
+    first_minute,
+    hour_of,
+)
 from sentry.anomaly_detection.evaluation.distributions import gamma_sf
 
 DAY = 86400.0
 _MINUTE = timedelta(minutes=1)
-_NEVER = datetime.min.replace(tzinfo=UTC)
+_NEVER = Minute(datetime.min.replace(tzinfo=UTC))
 
 # One bit per minute keeps a full hour of observations in a single JSON-safe integer.
-HourlyCoverage = dict[datetime, int]
+HourlyCoverage = dict[Hour, int]
 
 
 class NoveltyKind(NamedTuple):
@@ -95,7 +105,7 @@ class NoveltyConfig:
     # Episodes whose similarity cutoff (size / comparable) is at most this size get the full
     # default_episodes_per_day. Bigger ones get proportionally less: a 3x episode has a cutoff
     # of 2x, so it gets 1.5 / 2 = 0.75 of the default.
-    base_size: float = 1.5
+    base_size: Size = Size(1.5)
     # The same as base_size, for duration: episodes whose similarity cutoff
     # (minutes / comparable) is at most this many minutes get the full default, and longer ones
     # proportionally less.
@@ -111,7 +121,7 @@ class Verdict:
     unusual: bool
     # How big the episode is, as a multiple of normal in either direction: 3 for 3x above or
     # 3x below (see size_of).
-    size: float
+    size: Size
     # The model's best estimate of how many days pass between similar episodes on this series;
     # inf when there is no evidence of any.
     days_between_similar: float
@@ -157,7 +167,7 @@ class NoveltyState:
     coverage: dict[SeriesKey, HourlyCoverage] = field(default_factory=dict)
     # The start of a series' earliest episode left after cap_history dropped older ones. Its
     # observed minutes before then are not counted, because their episodes are gone.
-    complete_since: dict[SeriesKey, datetime] = field(default_factory=dict)
+    complete_since: dict[SeriesKey, Minute] = field(default_factory=dict)
 
 
 class Novelty:
@@ -165,20 +175,20 @@ class Novelty:
         self.cfg = cfg or NoveltyConfig()
         self.state = state or NoveltyState()
 
-    def observe(self, key: SeriesKey, minute: datetime) -> None:
-        hour = minute.replace(minute=0)
+    def observe(self, key: SeriesKey, minute: Minute) -> None:
+        hour = hour_of(minute)
         hours = self.state.coverage.setdefault(key, {})
         hours[hour] = hours.get(hour, 0) | (1 << minute.minute)
 
-    def observed_duration(self, episode: Episode, now: datetime) -> int:
+    def observed_duration(self, episode: Episode, now: Minute) -> int:
         end = min(episode.ended_at, now) if episode.ended_at is not None else now
-        return self._covered_minutes(episode.key, episode.start, end)
+        return self._covered_minutes(episode.series_key, episode.start, end)
 
-    def judge(self, episode: Episode, size: float, t: datetime) -> Verdict:
+    def judge(self, episode: Episode, size: Size, t: Minute) -> Verdict:
         cfg = self.cfg
         cutoff = size / cfg.comparable
         default_rate = cfg.default_episodes_per_day
-        if cutoff > 0:
+        if float(cutoff) > 0:
             default_rate *= min(1.0, cfg.base_size / cutoff)
         is_up = episode.peak_ratio >= 1
         return self._judge(
@@ -190,7 +200,7 @@ class Novelty:
             size,
         )
 
-    def judge_duration(self, episode: Episode, minutes: float, t: datetime) -> Verdict:
+    def judge_duration(self, episode: Episode, minutes: float, t: Minute) -> Verdict:
         """Rejudge an episode that may be routine in size but has lasted unusually long."""
         cfg = self.cfg
         cutoff = minutes / cfg.comparable
@@ -209,9 +219,9 @@ class Novelty:
         )
 
     def record(self, episode: Episode) -> None:
-        self.state.history.setdefault(episode.key, []).append(episode)
+        self.state.history.setdefault(episode.series_key, []).append(episode)
 
-    def prune(self, t: datetime) -> None:
+    def prune(self, t: Minute) -> None:
         """Drop episodes and observations outside the rolling history horizon."""
         state = self.state
         horizon = t - timedelta(days=self.cfg.lookback_days)
@@ -221,7 +231,7 @@ class Novelty:
                 state.history[key] = within_horizon
             else:
                 del state.history[key]
-        first_hour = horizon.replace(minute=0)
+        first_hour = hour_of(horizon)
         for key, hours in list(state.coverage.items()):
             for hour in list(hours):
                 if hour < first_hour:
@@ -242,12 +252,14 @@ class Novelty:
     def keys(self) -> set[SeriesKey]:
         return self.state.coverage.keys() | self.state.history.keys()
 
-    def last_seen(self, key: SeriesKey) -> datetime:
+    def last_seen(self, key: SeriesKey) -> Minute:
         """The latest observed minute or recorded episode start of a series."""
         latest_observation = _NEVER
         if hours := self.state.coverage.get(key):
             latest_hour = max(hours)
-            latest_observation = latest_hour + (hours[latest_hour].bit_length() - 1) * _MINUTE
+            latest_observation = Minute(
+                latest_hour + (hours[latest_hour].bit_length() - 1) * _MINUTE
+            )
         latest_episode = max(
             (record.start for record in self.state.history.get(key, ())), default=_NEVER
         )
@@ -263,13 +275,13 @@ class Novelty:
     def _judge(
         self,
         episode: Episode,
-        t: datetime,
+        t: Minute,
         similar: Callable[[Episode], bool],
         default_rate: float,
-        size: float,
+        size: Size,
         lasting_minutes: float | None = None,
     ) -> Verdict:
-        cfg, key = self.cfg, episode.key
+        cfg, key = self.cfg, episode.series_key
         kind = kind_of(key)
         horizon = t - timedelta(days=cfg.lookback_days)
         similar_count = sum(
@@ -300,7 +312,7 @@ class Novelty:
             lasting_minutes=lasting_minutes,
         )
 
-    def _observed_days(self, key: SeriesKey, now: datetime) -> float:
+    def _observed_days(self, key: SeriesKey, now: Minute) -> float:
         """Days `key` was observed in the lookback window while its recorded history is complete.
 
         Coverage before `complete_since` is skipped: counting it without the episodes that
@@ -312,7 +324,7 @@ class Novelty:
         )
         return self._covered_minutes(key, start, now) / (DAY / 60)
 
-    def _covered_minutes(self, key: SeriesKey, start: datetime, end: datetime) -> int:
+    def _covered_minutes(self, key: SeriesKey, start: Minute, end: Minute) -> int:
         return sum(
             mask.bit_count()
             for _, mask in coverage_between(self.state.coverage.get(key, {}), start, end)
@@ -323,8 +335,8 @@ class Novelty:
         kind: NoveltyKind,
         similar: Callable[[Episode], bool],
         default_rate: float,
-        t: datetime,
-        horizon: datetime,
+        t: Minute,
+        horizon: Minute,
         exclude: SeriesKey,
     ) -> float:
         count, days = 0.0, 0.0
@@ -361,28 +373,28 @@ def kind_of(key: SeriesKey) -> NoveltyKind:
     return NoveltyKind(key.signal, key.metric)
 
 
-def size_of(ratio: float) -> float:
+def size_of(ratio: float) -> Size:
     """A change's size in either direction: 3x up and 3x down are both 3."""
     if not ratio or ratio <= 0:
-        return 1.0
-    return max(ratio, 1 / ratio)
+        return Size(1.0)
+    return Size(max(ratio, 1 / ratio))
 
 
 def coverage_between(
-    hours: HourlyCoverage, start: datetime, end: datetime
-) -> Iterator[tuple[datetime, int]]:
+    hours: HourlyCoverage, start: Minute, end: Minute
+) -> Iterator[tuple[Hour, int]]:
     """Yield observed-minute masks clipped to the minute-aligned interval [start, end)."""
     if start >= end:
         return
-    first_hour = start.replace(minute=0)
-    last_hour = (end - _MINUTE).replace(minute=0)
+    first_hour = hour_of(start)
+    last_hour = hour_of(end - _MINUTE)
     for hour, mask in hours.items():
         if not first_hour <= hour <= last_hour:
             continue
         if hour == first_hour:
             mask &= ~((1 << start.minute) - 1)
         if hour == last_hour:
-            minute_count = int((end - hour) / _MINUTE)
+            minute_count = int((end - first_minute(hour)) / _MINUTE)
             mask &= (1 << minute_count) - 1
         if mask:
             yield hour, mask

@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 import responses
 from django.urls import reverse
 

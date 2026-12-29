@@ -179,18 +179,6 @@ export interface VirtualizedTreeRenderedRow<T> {
   styles: {position: 'absolute'; top: `${number}px`};
 }
 
-export interface VirtualizedTreeRenderedRowHandlers<T> {
-  handleExpandTreeNode: (
-    node: VirtualizedTreeNode<T>,
-    expand: boolean,
-    opts?: {expandChildren: boolean}
-  ) => void;
-  handleRowClick: (evt: React.MouseEvent<HTMLElement>) => void;
-  handleRowKeyDown: (event: React.KeyboardEvent) => void;
-  handleRowMouseEnter: (event: React.MouseEvent<HTMLElement>) => void;
-  selectedNodeIndex: number | null;
-}
-
 export function findRenderedItems<T extends TreeLike>({
   items,
   overscroll,

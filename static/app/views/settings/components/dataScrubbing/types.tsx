@@ -44,11 +44,6 @@ export type SourceSuggestion = {
   examples?: string[];
 };
 
-export type AttributeSuggestion = {
-  label: string;
-  value: string; // Hidden from the user.
-};
-
 type RuleBase = {id: number; source: string};
 
 export type RuleDefault = RuleBase & {
@@ -79,20 +74,11 @@ type RuleReplace = RuleBase & {method: MethodType.REPLACE; placeholder?: string}
     'type'
   >;
 
-type KeysOfUnion<T> = T extends any ? keyof T : never;
-
 type RuleReplaceAndPattern = Omit<RulePattern, 'method'> & Omit<RuleReplace, 'type'>;
 
 export type Rule = RuleDefault | RuleReplace | RulePattern | RuleReplaceAndPattern;
 
 export type EventId = {status: EventIdStatus; value: string};
-
-export type EditableRule = Omit<
-  {
-    [K in KeysOfUnion<Rule>]: K extends 'replaceCaptured' ? boolean : string;
-  },
-  'id'
->;
 
 type PiiConfigDefault = {
   redaction: {method: RuleDefault['method']};

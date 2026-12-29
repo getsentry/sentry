@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import type Fuse from 'fuse.js/basic';
 import type {IFuseOptions} from 'fuse.js/basic';
 
@@ -12,32 +12,47 @@ const DEFAULT_FUSE_OPTIONS: IFuseOptions<any> = {
   minMatchCharLength: 2,
 };
 
-async function createFuzzySearch<T = string>(
-  objects: T[],
-  options: IFuseOptions<T>
-): Promise<Fuse<T>> {
-  if (!options.keys) {
-    throw new Error('You need to define `options.keys`');
-  }
-
-  const fuseImported = await import('fuse.js/basic');
-  const fuse = {Fuse: fuseImported.default};
-
-  return new fuse.Fuse(objects, {...DEFAULT_FUSE_OPTIONS, ...options});
+function loadFuse() {
+  return import('fuse.js/basic');
 }
 
 // re-export fuse type to make it easier to use
-export type {Fuse};
+export type {default as Fuse} from 'fuse.js/basic';
 
+/** Pass null to skip loading Fuse and building the index while search is inactive. */
 export function useFuzzySearch<T = string>(
-  objects: T[],
+  objects: T[] | null,
   options: IFuseOptions<T>
 ): Fuse<T> | null {
-  const [fuse, setFuse] = useState<Fuse<T> | null>(null);
+  const [FuseClass, setFuseClass] = useState<typeof Fuse | null>(null);
+  const enabled = objects !== null;
 
   useEffect(() => {
-    createFuzzySearch(objects, options).then(setFuse);
-  }, [objects, options]);
+    if (!enabled || FuseClass) {
+      return;
+    }
 
-  return fuse;
+    let cancelled = false;
+    loadFuse().then(module => {
+      if (!cancelled) {
+        setFuseClass(() => module.default);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, FuseClass]);
+
+  // Derive the index from the current items so a previous index is never searched.
+  return useMemo(() => {
+    if (!objects || !FuseClass) {
+      return null;
+    }
+    if (!options.keys) {
+      throw new Error('You need to define `options.keys`');
+    }
+
+    return new FuseClass(objects, {...DEFAULT_FUSE_OPTIONS, ...options});
+  }, [FuseClass, objects, options]);
 }

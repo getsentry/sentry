@@ -19,6 +19,7 @@ from sentry.grouping.grouptype import ErrorGroupType
 from sentry.incidents.models.alert_rule import AlertRule
 from sentry.integrations.models.gcp_service_account import GcpServiceAccount
 from sentry.integrations.models.integration import Integration
+from sentry.integrations.models.jira_connect_client_key import JiraConnectClientKey
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
@@ -114,13 +115,7 @@ if TYPE_CHECKING:
     from sentry.integrations.models.repository_project_path_config import (
         RepositoryProjectPathConfig,
     )
-    from sentry.investigations.models import (
-        InvestigationOrchestrationCommand,
-        InvestigationOrchestrationEvent,
-        InvestigationOrchestrationRun,
-        WorkflowNodeRun,
-        WorkflowRun,
-    )
+    from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
     from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
     from sentry.models.apiapplication import ApiApplication
     from sentry.models.apidevicecode import ApiDeviceCode
@@ -175,6 +170,7 @@ if TYPE_CHECKING:
     from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
     from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
     from sentry.preprod.models import InstallablePreprodArtifact
+    from sentry.security.models.exposedtokenpartnerfinding import ExposedTokenPartnerFinding
     from sentry.seer.models.agent_write_grant import SeerAgentWriteGrant
     from sentry.seer.models.autofix_issue_data import SeerAutofixIssueData
     from sentry.seer.models.project_repository import SeerProjectRepository
@@ -347,11 +343,6 @@ class Fixtures:
     ) -> NotebookBlockExecutionProject:
         return Factories.create_notebook_block_execution_project(*args, **kwargs)
 
-    def create_investigation_orchestration_run(
-        self, *args: Any, **kwargs: Any
-    ) -> InvestigationOrchestrationRun:
-        return Factories.create_investigation_orchestration_run(*args, **kwargs)
-
     def create_workflow_run(self, *args: Any, **kwargs: Any) -> WorkflowRun:
         return Factories.create_workflow_run(*args, **kwargs)
 
@@ -360,16 +351,6 @@ class Fixtures:
 
     def create_notebook_workflow_run(self, *args: Any, **kwargs: Any) -> NotebookWorkflowRun:
         return Factories.create_notebook_workflow_run(*args, **kwargs)
-
-    def create_investigation_orchestration_event(
-        self, *args: Any, **kwargs: Any
-    ) -> InvestigationOrchestrationEvent:
-        return Factories.create_investigation_orchestration_event(*args, **kwargs)
-
-    def create_investigation_orchestration_command(
-        self, *args: Any, **kwargs: Any
-    ) -> InvestigationOrchestrationCommand:
-        return Factories.create_investigation_orchestration_command(*args, **kwargs)
 
     def create_member(self, *args: Any, **kwargs: Any) -> OrganizationMember:
         return Factories.create_member(*args, **kwargs)
@@ -398,6 +379,9 @@ class Fixtures:
 
     def create_org_auth_token(self, *args: Any, **kwargs: Any) -> OrgAuthToken:
         return Factories.create_org_auth_token(*args, **kwargs)
+
+    def create_exposed_token_partner_finding(self, **kwargs: Any) -> ExposedTokenPartnerFinding:
+        return Factories.create_exposed_token_partner_finding(**kwargs)
 
     def create_team_membership(self, *args: Any, **kwargs: Any) -> OrganizationMemberTeam:
         return Factories.create_team_membership(*args, **kwargs)
@@ -972,6 +956,9 @@ class Fixtures:
     ) -> Integration:
         """Create an integration and add an organization."""
         return Factories.create_integration(organization, external_id, oi_params, **kwargs)
+
+    def create_jira_connect_client_key(self, *args: Any, **kwargs: Any) -> JiraConnectClientKey:
+        return Factories.create_jira_connect_client_key(*args, **kwargs)
 
     def create_gcp_service_account(self, *args: Any, **kwargs: Any) -> GcpServiceAccount:
         return Factories.create_gcp_service_account(*args, **kwargs)

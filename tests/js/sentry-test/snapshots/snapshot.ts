@@ -1,36 +1,32 @@
 /* eslint-disable import/no-nodejs-modules */
-import {existsSync, mkdirSync, readFileSync} from 'node:fs';
+import {existsSync, mkdirSync} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 import {createElement, type ReactElement} from 'react';
 import {renderToString} from 'react-dom/server';
 import createCache from '@emotion/cache';
 import {CacheProvider} from '@emotion/react';
 import createEmotionServer from '@emotion/server/create-instance';
-import {chromium, type Browser} from 'playwright';
+import {chromium, type Browser, type BrowserContext, type Page} from 'playwright';
 
 import type {
   SnapshotImageMetadata,
   SnapshotTestMetadata,
 } from 'sentry-test/snapshots/snapshot-image-metadata';
 
+import {APP_STYLESHEET, APP_STYLESHEET_DIR} from './appStylesheet';
+
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
-const FONT_CSS = ['static/packages/scraps/fonts.css', 'static/css/icon-font.css']
-  .map(filename => {
-    const stylesheet = path.join(PROJECT_ROOT, filename);
-    return readFileSync(stylesheet, 'utf8').replaceAll(
-      /url\('((?:\.\/|\.\.\/)fonts\/[\w-]+\.woff2)'\)/g,
-      (_match, url: string) => {
-        const font = readFileSync(path.resolve(path.dirname(stylesheet), url));
-        return `url('data:font/woff2;base64,${font.toString('base64')}')`;
-      }
-    );
-  })
-  .join('\n');
+
+// Snapshot pages load from this origin so the built stylesheet and its assets
+// resolve the way they do in production. Requests to it are served from disk.
+const SNAPSHOT_ORIGIN = 'http://snapshots.test';
 
 function renderToHTML(
   element: ReactElement,
+  theme: 'light' | 'dark',
   rootDisplay: 'inline-block' | 'block' = 'inline-block'
 ): string {
   const cache = createCache({key: 'snap'});
@@ -46,15 +42,16 @@ function renderToHTML(
 <html>
 <head>
   <meta charset="utf-8" />
-  <style>${FONT_CSS}</style>
+  <meta name="color-scheme" content="${theme}" />
+  <link rel="stylesheet" href="/${APP_STYLESHEET}" />
   ${styleTags}
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; animation: none !important; transition: none !important; }
-    body { font-family: 'Rubik', sans-serif; background: transparent; container-type: inline-size; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    body { background: transparent !important; container-type: inline-size; }
     #root { display: ${rootDisplay}; }
   </style>
 </head>
-<body>
+<body class="theme-${theme}">
   <div id="root">${html}</div>
 </body>
 </html>`;
@@ -89,6 +86,58 @@ export async function closeBrowser(): Promise<void> {
   }
 }
 
+interface OpenSnapshotPageOptions {
+  theme: 'light' | 'dark';
+  viewport?: {width: number; height?: number};
+}
+
+/**
+ * Opens a page that serves `html` from the snapshot origin, with the app
+ * stylesheet and fonts loaded. Close the returned context when done.
+ */
+async function openSnapshotPage(
+  html: string,
+  {theme, viewport}: OpenSnapshotPageOptions
+): Promise<{context: BrowserContext; page: Page}> {
+  const browser = await getBrowser();
+  const context = await browser.newContext({
+    deviceScaleFactor: 2,
+    colorScheme: theme,
+    ...(viewport && {viewport: {width: viewport.width, height: viewport.height ?? 720}}),
+  });
+
+  try {
+    await context.route(`${SNAPSHOT_ORIGIN}/**`, route => {
+      const {pathname} = new URL(route.request().url());
+      if (pathname === '/') {
+        return route.fulfill({contentType: 'text/html', body: html});
+      }
+      const file = new URL(`.${pathname}`, APP_STYLESHEET_DIR);
+      return existsSync(file)
+        ? route.fulfill({path: fileURLToPath(file)})
+        : route.fulfill({status: 404});
+    });
+    const page = await context.newPage();
+    await page.goto(`${SNAPSHOT_ORIGIN}/`, {waitUntil: 'load'});
+    await page.evaluate(() => document.fonts.ready);
+    return {context, page};
+  } catch (err) {
+    await context.close();
+    throw err;
+  }
+}
+
+/**
+ * Renders `element` in a real browser page so a test can check layout and
+ * paint order, which jsdom cannot compute. Close the returned context when done.
+ */
+export function openRenderedPage(
+  element: ReactElement,
+  options: OpenSnapshotPageOptions
+): Promise<{context: BrowserContext; page: Page}> {
+  return openSnapshotPage(renderToHTML(element, options.theme, 'block'), options);
+}
+
 interface TakeSnapshotOptions {
   displayName: string;
   fileSlug: string;
@@ -96,21 +145,28 @@ interface TakeSnapshotOptions {
   metadata: SnapshotTestMetadata;
   renderFn: () => ReactElement;
   testFilePath: string;
+  theme: 'light' | 'dark';
   interaction?: SnapshotInteraction;
-  theme?: 'light' | 'dark';
   viewport?: {width: number; height?: number};
   viewportLabel?: string;
 }
 
 /**
- * A pointer interaction to perform before capturing, so snapshots can cover
- * `:hover` / `:active` states. Each value is a CSS selector; the first match is
- * used. `:focus-visible` is intentionally unsupported — Chromium only applies it
- * to keyboard-driven focus, so it cannot be forced reliably from a screenshot.
+ * An interaction to perform before capturing, so snapshots can cover
+ * `:hover` / `:active` states and open overlays. Each value is a CSS selector;
+ * the first match is used. `:focus-visible` is intentionally unsupported —
+ * Chromium only applies it to keyboard-driven focus, so it cannot be forced
+ * reliably from a screenshot.
  */
 export interface SnapshotInteraction {
   active?: string;
   hover?: string;
+  /**
+   * `<dialog>` and `popover` elements to open, in order. Dialogs open as modals.
+   * Snapshot pages run no app JavaScript, so this is how a snapshot shows the
+   * top layer.
+   */
+  open?: string[];
 }
 
 export async function takeSnapshot({
@@ -125,24 +181,24 @@ export async function takeSnapshot({
   viewportLabel,
   interaction,
 }: TakeSnapshotOptions): Promise<void> {
-  const element = renderFn();
-  const fullHTML = renderToHTML(element, viewport ? 'block' : 'inline-block');
-
-  const browser = await getBrowser();
-  const context = await browser.newContext({
-    deviceScaleFactor: 2,
-    ...(viewport && {viewport: {width: viewport.width, height: viewport.height ?? 720}}),
-  });
+  const fullHTML = renderToHTML(renderFn(), theme, viewport ? 'block' : 'inline-block');
+  const {context, page} = await openSnapshotPage(fullHTML, {theme, viewport});
 
   try {
-    const page = await context.newPage();
-    await page.setContent(fullHTML, {waitUntil: 'load'});
-
-    // Wait for fonts to load
-    await page.evaluate(() => document.fonts.ready);
-
-    // Drive pointer states (:hover / :active) before capturing, if requested.
+    // Open overlays and drive pointer states (:hover / :active) before capturing, if requested.
     let releaseActive: (() => Promise<void>) | undefined;
+    for (const selector of interaction?.open ?? []) {
+      await page
+        .locator(selector)
+        .first()
+        .evaluate(el => {
+          if (el instanceof HTMLDialogElement) {
+            el.showModal();
+          } else if (el instanceof HTMLElement) {
+            el.showPopover();
+          }
+        });
+    }
     if (interaction?.hover) {
       await page.locator(interaction.hover).first().hover();
     }
@@ -167,10 +223,7 @@ export async function takeSnapshot({
       mkdirSync(outputDir, {recursive: true});
     }
 
-    const autoTags: Record<string, string> = {};
-    if (theme) {
-      autoTags.theme = theme;
-    }
+    const autoTags: Record<string, string> = {theme};
     if (viewportLabel) {
       autoTags.viewport = viewportLabel;
     }

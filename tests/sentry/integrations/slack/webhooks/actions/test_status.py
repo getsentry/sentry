@@ -1,7 +1,7 @@
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.db import router
 from rest_framework.exceptions import PermissionDenied
@@ -16,6 +16,7 @@ from sentry.integrations.slack.views.unlink_identity import build_unlinking_url
 from sentry.integrations.slack.webhooks.action import (
     ARCHIVE_OPTIONS,
     LINK_IDENTITY_MESSAGE,
+    NOT_MANUALLY_RESOLVABLE_MESSAGE,
     UNLINK_IDENTITY_MESSAGE,
     update_group,
 )
@@ -31,6 +32,7 @@ from sentry.models.groupsnooze import GroupSnooze
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
 from sentry.models.release import Release
 from sentry.models.team import Team
+from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import PerformanceIssueTestCase, TestCase
@@ -433,6 +435,34 @@ class StatusActionTest(BaseEventTest, PerformanceIssueTestCase, HybridCloudTestM
         assert response.data["response_type"] == "ephemeral"
         assert response.data["text"] == "You do not have access to this project."
 
+    def test_archive_dialog_without_project_access(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization)
+        identity = self.create_identity(
+            user=member, identity_provider=self.idp, external_id="slack-limited-user"
+        )
+
+        status_action = self.get_archive_status_action()
+
+        response = self.post_webhook_block_kit(
+            action_data=[status_action],
+            original_message=self.get_original_message(self.group.id),
+            slack_user={"id": identity.external_id},
+        )
+
+        assert response.status_code == 200
+        assert response.data["response_type"] == "ephemeral"
+        assert response.data["text"] == "You do not have access to this project."
+
+        assert self._mock_view_update.call_count == 1
+        assert self._mock_view_update.call_args.kwargs["external_id"] == status_action["action_ts"]
+        view = self._mock_view_update.call_args.kwargs["view"].to_dict()
+        assert view["title"]["text"] == "Archive Issue"
+        assert view["blocks"][0]["text"]["text"] == "You do not have access to this project."
+        assert "submit" not in view
+
     @patch("sentry.integrations.slack.message_builder.issues.get_tags", return_value=[])
     def test_archive_issue_forever_through_unfurl(self, mock_tags: MagicMock) -> None:
         original_message = self.get_original_message(self.group.id)
@@ -811,6 +841,54 @@ class StatusActionTest(BaseEventTest, PerformanceIssueTestCase, HybridCloudTestM
         assert self.notification_text in blocks[1]["text"]["text"]
         assert blocks[3]["text"]["text"] == expect_status
         assert ":white_circle:" in blocks[0]["text"]["text"]
+
+    def test_cannot_resolve_cron_issue(self) -> None:
+        self.group.update(type=MonitorIncidentType.type_id)
+        original_message = self.get_original_message(self.group.id)
+        resolve_now = {
+            **self.get_resolve_status_action(),
+            "action_id": "status",
+            "value": "resolved",
+        }
+
+        for status_action in (resolve_now, self.get_resolve_status_action()):
+            resp = self.post_webhook_block_kit(
+                action_data=[status_action], original_message=original_message
+            )
+            assert resp.status_code == 200, resp.content
+            assert resp.data["text"] == NOT_MANUALLY_RESOLVABLE_MESSAGE
+            assert resp.data["replace_original"] is False
+
+        view = self._mock_view_update.call_args.kwargs["view"]
+        assert view.blocks[0].text.text == NOT_MANUALLY_RESOLVABLE_MESSAGE
+        self.group.refresh_from_db()
+        assert self.group.status == GroupStatus.UNRESOLVED
+
+    def test_cannot_change_status_of_resolved_cron_issue(self) -> None:
+        self.group.update(
+            type=MonitorIncidentType.type_id, status=GroupStatus.RESOLVED, substatus=None
+        )
+        for status_action in (self.get_mark_ongoing_action(), self.get_archive_status_action()):
+            resp = self.post_webhook_block_kit(
+                action_data=[status_action],
+                original_message=self.get_original_message(self.group.id),
+            )
+            assert resp.data["text"] == NOT_MANUALLY_RESOLVABLE_MESSAGE
+        self.group.refresh_from_db()
+        assert self.group.status == GroupStatus.RESOLVED
+
+    def test_can_unarchive_cron_issue(self) -> None:
+        self.group.update(
+            type=MonitorIncidentType.type_id,
+            status=GroupStatus.IGNORED,
+            substatus=GroupSubStatus.FOREVER,
+        )
+        self.post_webhook_block_kit(
+            action_data=[self.get_mark_ongoing_action()],
+            original_message=self.get_original_message(self.group.id),
+        )
+        self.group.refresh_from_db()
+        assert self.group.status == GroupStatus.UNRESOLVED
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @patch("sentry.integrations.slack.message_builder.issues.get_tags", return_value=[])

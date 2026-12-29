@@ -51,6 +51,7 @@ export function ClippedDetail({children}: {children: ReactNode}) {
               justify="center"
               paddingTop="3xl"
               pointerEvents="none"
+              // oxlint-disable-next-line react/todo
               css={theme => css`
                 background: linear-gradient(
                   to bottom,

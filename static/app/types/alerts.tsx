@@ -1,5 +1,12 @@
 import type {JsonFormAdapterFieldConfig} from 'sentry/components/backendJsonFormAdapter/types';
 
+export enum IncidentStatus {
+  OPENED = 1,
+  CLOSED = 2,
+  WARNING = 10,
+  CRITICAL = 20,
+}
+
 export const enum IssueAlertActionType {
   SLACK = 'sentry.integrations.slack.notify_action.SlackNotifyServiceAction',
   NOTIFY_EMAIL = 'sentry.mail.actions.NotifyEmailAction',

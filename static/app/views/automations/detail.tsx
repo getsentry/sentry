@@ -26,6 +26,10 @@ import {getUtcDateString} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
 import {RequestError} from 'sentry/utils/requestError/requestError';
+import {
+  makeAutomationBasePathname,
+  makeAutomationEditPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
@@ -44,7 +48,6 @@ import {useAutomationEditPermission} from './hooks/useCanEditAutomation';
 import {getAutomationActionsWarning} from './hooks/utils';
 import {dataConditionGroupToLLMContext} from './utils/automationLLMContext';
 import {useAutomationQuery, useUpdateAutomation} from './hooks';
-import {makeAutomationBasePathname, makeAutomationEditPathname} from './pathnames';
 
 const CONTEXT_HINT =
   'Sentry alert detail page. This alert runs its actions when an issue matches its conditions. ' +
@@ -299,6 +302,7 @@ function Actions({automation, size}: {automation: Automation; size?: 'sm'}) {
     disabledReason,
     isPending: isPermissionPending,
   } = useAutomationEditPermission(automation.id);
+  const permissionTooltip = {'aria-label': t('Alert permissions'), title: disabledReason};
 
   const toggleDisabled = () => {
     const newEnabled = !automation.enabled;
@@ -320,14 +324,14 @@ function Actions({automation, size}: {automation: Automation; size?: 'sm'}) {
         onClick={toggleDisabled}
         busy={isUpdating || isPermissionPending}
         disabled={!canEdit}
-        tooltipProps={{title: disabledReason}}
+        tooltipProps={permissionTooltip}
       >
         {automation.enabled ? t('Disable') : t('Enable')}
       </Button>
       <LinkButton
         to={makeAutomationEditPathname(organization.slug, automation.id)}
         disabled={!canEdit}
-        tooltipProps={{title: disabledReason}}
+        tooltipProps={permissionTooltip}
         variant="primary"
         icon={<IconEdit />}
         size={size}

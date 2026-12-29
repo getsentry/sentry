@@ -10,9 +10,12 @@ from sentry.utils.kafka import delay_kafka_rebalance
 
 @pytest.fixture
 def frozen_time_with_warp() -> Iterator[None]:
-    with freeze_time() as frozen:
-        with mock.patch.object(time, "sleep", frozen.shift):
-            yield
+    # Patch the module's own `time` reference. Patching `time.sleep` would also let every other
+    # thread in the test process move the frozen clock forward when it sleeps.
+    with freeze_time() as frozen, mock.patch("sentry.utils.kafka.time") as kafka_time:
+        kafka_time.time.side_effect = time.time
+        kafka_time.sleep.side_effect = frozen.shift
+        yield
 
 
 @pytest.mark.usefixtures("frozen_time_with_warp")

@@ -210,6 +210,31 @@ describe('ConversationsTable', () => {
     expect(screen.getAllByText('execute_query').length).toBeGreaterThan(0);
   });
 
+  it('shows the classifiers that a conversation matches', async () => {
+    const classifier = {
+      classifierId: '1',
+      name: 'User frustration',
+      resultAttribute: 'user_frustration',
+      outputType: 'binary',
+      label: 'true',
+    };
+    mockConversations([
+      {
+        ...BASE_CONVERSATION,
+        classifiers: [classifier, {...classifier, name: 'Agent refused', label: 'false'}],
+      },
+    ]);
+
+    render(<TestConversationsTable />, {
+      organization: OrganizationFixture({features: ['classifiers-ui']}),
+    });
+
+    // The tag also renders in the hidden measurement layer.
+    expect(await screen.findAllByText('User frustration')).not.toHaveLength(0);
+    expect(screen.getByRole('columnheader', {name: 'Classifiers'})).toBeInTheDocument();
+    expect(screen.queryByText('Agent refused')).not.toBeInTheDocument();
+  });
+
   it('stretches the conversation column to fill available space', async () => {
     mockConversations([{...BASE_CONVERSATION, title: 'A conversation'}]);
 

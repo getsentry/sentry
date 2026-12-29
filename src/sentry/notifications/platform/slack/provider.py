@@ -17,6 +17,7 @@ from slack_sdk.models.blocks import (
     PlainTextObject,
     SectionBlock,
 )
+from slack_sdk.models.metadata import EntityMetadata, EventAndEntityMetadata
 
 from sentry.notifications.platform.provider import (
     NotificationProvider,
@@ -50,6 +51,7 @@ from sentry.notifications.platform.types import (
     NotificationTargetResourceType,
     NotificationTextBlock,
     NotificationTextBlockType,
+    join_rendered_text,
 )
 from sentry.organizations.services.organization.model import RpcOrganizationSummary
 from sentry.shared_integrations.exceptions import IntegrationError
@@ -72,10 +74,31 @@ class SlackProviderThreadingContext(ProviderThreadingContext):
     thread_ts: str | None = None
 
 
+class SlackThreadData(TypedDict):
+    """
+    The provider_data of a thread a Slack notification started: what later edits of the
+    thread's first message need, which only Slack's response to that message tells us.
+    """
+
+    channel_id: str
+    """
+    The channel the message landed in. A direct message is addressed to the user, but Slack
+    posts it in a channel of its own, and chat.update only accepts that channel.
+    """
+    work_object_url: str | None
+    """
+    The link of the message's Work Object, or None without one. A renderer can give the card a
+    tracked link for that notification, which an edit of the card should keep.
+    """
+
+
 class SlackRenderable(TypedDict):
     blocks: list[Block]
     attachments: NotRequired[list[dict[str, Any]]]
     text: str
+    metadata: NotRequired[EventAndEntityMetadata]
+    unfurl_links: NotRequired[bool]
+    """Whether Slack previews links in the message, such as a link to another Slack message."""
 
 
 class SlackRenderer(NotificationRenderer[SlackRenderable]):
@@ -157,16 +180,18 @@ class SlackRenderer(NotificationRenderer[SlackRenderable]):
         texts = []
         for block in blocks:
             if block.type == NotificationTextBlockType.PLAIN_TEXT:
-                texts.append(block.text)
+                texts.append(block.add_affixes(block.text))
             elif block.type == NotificationTextBlockType.BOLD_TEXT:
-                texts.append(f"*{block.text}*")
+                texts.append(block.add_affixes(f"*{block.text}*"))
             elif block.type == NotificationTextBlockType.ITALIC_TEXT:
-                texts.append(f"_{block.text}_")
+                texts.append(block.add_affixes(f"_{block.text}_"))
             elif block.type == NotificationTextBlockType.CODE:
-                texts.append(f"`{block.text}`")
+                texts.append(block.add_affixes(f"`{block.text}`"))
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
-                texts.append(f"<{block.url}|{block.text}>")
-        return " ".join(texts)
+                texts.append(block.add_affixes(f"<{block.url}|{block.text}>"))
+            elif block.type == NotificationTextBlockType.LINE_BREAK:
+                texts.append("\n")
+        return join_rendered_text(texts)
 
 
 @provider_registry.register(NotificationProviderKey.SLACK)
@@ -325,9 +350,26 @@ class SlackNotificationProvider(NotificationProvider[SlackRenderable]):
                 provider_message_id=response.get("ts"),
                 is_threaded=True,
                 thread_identifier=provider_threading_ctx.thread_ts,
+                thread_provider_data=cls._get_thread_provider_data(response, renderable),
             )
         except IntegrationError as e:
             return integration_error_result(e, is_threaded=True)
+
+    @staticmethod
+    def _get_thread_provider_data(
+        response: dict[str, Any], renderable: SlackRenderable
+    ) -> SlackThreadData | None:
+        channel_id = response.get("channel")
+        if not channel_id:
+            return None
+        metadata = renderable.get("metadata")
+        entities = (metadata.entities or []) if metadata else []
+        work_object_url: str | None = None
+        if entities and isinstance(entities[0], EntityMetadata):
+            work_object_url = entities[0].url
+        elif entities and isinstance(entities[0], dict):
+            work_object_url = entities[0].get("url")
+        return SlackThreadData(channel_id=channel_id, work_object_url=work_object_url)
 
 
 @provider_registry.register(NotificationProviderKey.SLACK_STAGING)

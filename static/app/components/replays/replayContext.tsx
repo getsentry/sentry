@@ -406,14 +406,12 @@ export function Provider({
         speed: initialPrefsRef.current.playbackSpeed,
       });
 
-      // @ts-expect-error TS(2345): Argument of type '(dimension: Dimensions) => void'... Remove this comment to see the full error message
-      inst.on(ReplayerEvents.Resize, (dimension: Dimensions) => {
-        setDimensions(dimension);
+      inst.on(ReplayerEvents.Resize, dimension => {
+        setDimensions(dimension as Dimensions);
       });
       inst.on(ReplayerEvents.Finish, setReplayFinished);
-      // @ts-expect-error TS(2345): Argument of type '(e: {    speed: number;}) => voi... Remove this comment to see the full error message
-      inst.on(ReplayerEvents.SkipStart, (e: {speed: number}) => {
-        setFFSpeed(e.speed);
+      inst.on(ReplayerEvents.SkipStart, e => {
+        setFFSpeed((e as {speed: number}).speed);
       });
       inst.on(ReplayerEvents.SkipEnd, () => {
         setFFSpeed(0);

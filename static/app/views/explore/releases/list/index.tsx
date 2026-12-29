@@ -1,5 +1,4 @@
 import {Fragment, useCallback, useEffect, useMemo} from 'react';
-import {forceCheck} from 'react-lazyload';
 import {keepPreviousData, useQuery} from '@tanstack/react-query';
 import {
   createSerializer,
@@ -25,7 +24,6 @@ import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {PreprodBuildsDisplay} from 'sentry/components/preprod/preprodBuildsDisplay';
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -41,6 +39,7 @@ import {defined} from 'sentry/utils/defined';
 import {DemoTourElement, DemoTourStep} from 'sentry/utils/demoMode/demoTours';
 import {SEMVER_TAGS} from 'sentry/utils/discover/fields';
 import {FieldKey} from 'sentry/utils/fields';
+import {PreprodBuildsDisplay} from 'sentry/utils/preprod/preprodBuildsDisplay';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useApi} from 'sentry/utils/useApi';
@@ -282,19 +281,6 @@ function ReleasesListInnerPage() {
 
   const releases = data?.json;
 
-  useEffect(() => {
-    /**
-     * Manually trigger checking for elements in viewport.
-     * Helpful when LazyLoad components enter the viewport without resize or scroll events,
-     * https://github.com/twobin/react-lazyload#forcecheck
-     *
-     * HealthStatsCharts are being rendered only when they are scrolled into viewport.
-     * This is how we re-check them without scrolling once releases change.
-     */
-    forceCheck();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [releases]);
-
   const selectedProjects = useSelectedProjectsForLLMContext();
 
   useLLMContext({
@@ -471,6 +457,7 @@ function ReleasesListInnerPage() {
                         to={{
                           pathname: location.pathname,
                           search: serializeReleasesListQuery(location.search, {
+                            cursor: null,
                             query: null,
                             tab: null,
                           }),
@@ -485,6 +472,7 @@ function ReleasesListInnerPage() {
                         to={{
                           pathname: location.pathname,
                           search: serializeReleasesListQuery(location.search, {
+                            cursor: null,
                             query: null,
                             tab: 'mobile-builds',
                           }),
@@ -501,6 +489,7 @@ function ReleasesListInnerPage() {
                         to={{
                           pathname: location.pathname,
                           search: serializeReleasesListQuery(location.search, {
+                            cursor: null,
                             query: null,
                             tab: 'snapshots',
                           }),

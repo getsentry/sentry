@@ -53,6 +53,17 @@ class DiscoverSavedQueryPermission(OrganizationPermission):
         return True
 
 
+class DiscoverHomepageQueryPermission(DiscoverSavedQueryPermission):
+    # The homepage endpoint is private, so unlike the public saved query endpoints it
+    # accepts only the saved_query scopes. Tokens holding org:read still get in
+    # through deprecated scope translation.
+    scope_map = {
+        "GET": ["saved_query:read"],
+        "PUT": ["saved_query:write"],
+        "DELETE": ["saved_query:write"],
+    }
+
+
 def filter_to_accessible_discover_queries(
     request: Request, queryset: QuerySet[DiscoverSavedQuery]
 ) -> QuerySet[DiscoverSavedQuery]:

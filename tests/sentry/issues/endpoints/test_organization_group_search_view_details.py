@@ -738,6 +738,6 @@ class GroupSearchViewDetailsScopeTest(APITestCase):
     @override_settings(DEPRECATED_SCOPE_TRANSLATIONS={})
     @override_options({"auth.deprecated-scope-translation.enabled": True})
     @with_feature({"organizations:granular-permission-scopes": False})
-    def test_org_read_accepted_without_granular_scopes(self) -> None:
+    def test_org_read_rejected_without_granular_scopes(self) -> None:
         self._use_token(["org:read"])
-        assert self.client.get(self.url).status_code == 200
+        assert self.client.get(self.url).status_code == 403

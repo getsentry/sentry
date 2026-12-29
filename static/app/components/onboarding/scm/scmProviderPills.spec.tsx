@@ -4,7 +4,7 @@ import {GitLabIntegrationProviderFixture} from 'sentry-fixture/gitlabIntegration
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
-import * as integrationUtil from 'sentry/utils/integrationUtil';
+import * as analytics from 'sentry/utils/analytics';
 
 import {ScmProviderPills} from './scmProviderPills';
 
@@ -137,7 +137,7 @@ describe('ScmProviderPills', () => {
 
   it('fires the install start with the project-creation view + scm variant', async () => {
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(() => {});
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
 
     const providers = [GitHubIntegrationProviderFixture(), gitHubEnterpriseProvider];
 
@@ -160,7 +160,7 @@ describe('ScmProviderPills', () => {
 
   it('fires the install start with the onboarding view + scm variant', async () => {
     jest.spyOn(pipelineModal, 'openPipelineModal').mockImplementation(() => {});
-    const trackSpy = jest.spyOn(integrationUtil, 'trackIntegrationAnalytics');
+    const trackSpy = jest.spyOn(analytics, 'trackAnalytics');
 
     const providers = [GitHubIntegrationProviderFixture(), gitHubEnterpriseProvider];
 

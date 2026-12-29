@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import requests as requests_
 import sentry_sdk
 from django.urls import reverse
@@ -60,7 +60,7 @@ from sentry.integrations.utils.scope import bind_org_context_from_integration
 from sentry.issues.action_log import ActionSource, GroupActionActor, action_context_scope
 from sentry.locks import locks
 from sentry.models.activity import ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
 from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.tracking import (
@@ -99,6 +99,9 @@ UNLINK_IDENTITY_MESSAGE = (
 
 NO_ACCESS_MESSAGE = "You do not have access to the organization for the invitation."
 NO_PROJECT_ACCESS_MESSAGE = "You do not have access to this project."
+NOT_MANUALLY_RESOLVABLE_MESSAGE = (
+    "You can't do that, because this issue's monitor decides when it resolves and reopens."
+)
 NO_PERMISSION_MESSAGE = "You do not have permission to approve member invitations."
 NO_IDENTITY_MESSAGE = "Identity not linked for user."
 ENABLE_SLACK_SUCCESS_MESSAGE = "Slack notifications have been enabled."
@@ -123,6 +126,26 @@ ARCHIVE_OPTIONS = {
 }
 
 
+def has_project_write_access(user: RpcUser, group: Group) -> bool:
+    """Whether the user can act on the group's project (event:write or event:admin)."""
+    return from_user(user, group.organization).has_any_project_scope(
+        group.project, ("event:write", "event:admin")
+    )
+
+
+def is_blocked_status_change(group: Group, action: MessageAction | BlockKitMessageAction) -> bool:
+    """Whether the action changes a status that only the issue's monitor can change."""
+    if group.issue_type.enable_user_resolution:
+        return False
+    if action.name == "resolve_dialog":
+        return True
+    if action.name not in ("status", "unresolved:ongoing", "archive_dialog"):
+        return False
+    return (
+        group.status == GroupStatus.RESOLVED or (action.value or "").split(":", 1)[0] == "resolved"
+    )
+
+
 def update_group(
     group: Group,
     user: RpcUser,
@@ -133,7 +156,7 @@ def update_group(
         raise client.ApiError(
             status_code=403, body="The user does not have access to the organization."
         )
-    if not from_user(user, group.organization).has_project_access(group.project):
+    if not has_project_write_access(user, group):
         raise PermissionDenied(NO_PROJECT_ACCESS_MESSAGE)
 
     with action_context_scope(source=ActionSource.SLACK, actor=GroupActionActor.user(user.id)):
@@ -355,7 +378,9 @@ class SlackActionEndpoint(Endpoint):
         elif resolve_type == "inCurrentRelease":
             status.update({"statusDetails": {"inRelease": "latest"}})
 
-        update_group(group, user, status, request)
+        response = update_group(group, user, status, request)
+        if response.status_code >= 400:
+            raise client.ApiError(status_code=response.status_code, body=response.data)
 
         analytics.record(
             SlackIntegrationStatus(
@@ -409,6 +434,22 @@ class SlackActionEndpoint(Endpoint):
 
         if not identity or not identity_user:
             return self._respond_link_identity(slack_request)
+
+        # Org membership is enforced per action (update_group, Seer's not-member prompt);
+        # this only rejects members who can't act on the issue's project.
+        if group.organization.has_access(identity_user) and not has_project_write_access(
+            identity_user, group
+        ):
+            for action in action_list:
+                if dialog := _DIALOGS.get(action.name):
+                    dialog.show_error(slack_request, NO_PROJECT_ACCESS_MESSAGE)
+            return self.respond_ephemeral(NO_PROJECT_ACCESS_MESSAGE)
+
+        if any(is_blocked_status_change(group, action) for action in action_list):
+            for action in action_list:
+                if dialog := _DIALOGS.get(action.name):
+                    dialog.show_error(slack_request, NOT_MANUALLY_RESOLVABLE_MESSAGE)
+            return self.respond_ephemeral(NOT_MANUALLY_RESOLVABLE_MESSAGE)
 
         original_tags_from_request = slack_request.get_tags()
 
@@ -1166,6 +1207,33 @@ class _ModalDialog(ABC):
             view=modal_payload,
         )
 
+    def show_error(self, slack_request: SlackActionRequest, text: str) -> None:
+        """
+        Replace the loading modal that control opens for this dialog with an error.
+        """
+        external_id = slack_request.get_action_ts()
+        if not external_id:
+            return
+
+        error_view = View(
+            type="modal",
+            title={"type": "plain_text", "text": f"{self.dialog_type.capitalize()} Issue"},
+            blocks=[{"type": "section", "text": {"type": "mrkdwn", "text": text}}],
+            close={"type": "plain_text", "text": "Close"},
+        )
+        slack_client = SlackSdkClient(integration_id=slack_request.integration.id)
+        try:
+            slack_client.views_update(external_id=external_id, view=error_view)
+        except SlackApiError as e:
+            _logger.info(
+                "slack.action.modal-error-update-failed",
+                extra={
+                    **slack_request.get_logging_data(),
+                    "dialog": self.dialog_type,
+                    "exec_summary": repr(e),
+                },
+            )
+
     def open_dialog(self, slack_request: SlackActionRequest, group: Group) -> None:
         # XXX(epurkhiser): In order to update the original message we have to
         # keep track of the response_url in the callback_id. Definitely hacky,
@@ -1247,3 +1315,9 @@ class _ArchiveDialog(_ModalDialog):
             callback_id=callback_id,
             metadata=metadata,
         )
+
+
+_DIALOGS: dict[str, _ModalDialog] = {
+    "resolve_dialog": _ResolveDialog(),
+    "archive_dialog": _ArchiveDialog(),
+}

@@ -97,6 +97,19 @@ SLOW_CONDITIONS = [
     Condition.PERCENT_SESSIONS_COUNT,
 ] + PERCENT_CONDITIONS
 
+# Only these frequency conditions were triggers in legacy issue alerts. Adding a
+# new slow condition must not make it eligible for legacy trigger validation.
+LEGACY_FREQUENCY_TRIGGERS = frozenset(
+    {
+        Condition.EVENT_FREQUENCY_COUNT,
+        Condition.EVENT_FREQUENCY_PERCENT,
+        Condition.EVENT_UNIQUE_USER_FREQUENCY_COUNT,
+        Condition.EVENT_UNIQUE_USER_FREQUENCY_PERCENT,
+        Condition.PERCENT_SESSIONS_COUNT,
+        Condition.PERCENT_SESSIONS_PERCENT,
+    }
+)
+
 # Conditions that are not supported in the UI
 LEGACY_CONDITIONS = [
     Condition.EVENT_CREATED_BY_DETECTOR,

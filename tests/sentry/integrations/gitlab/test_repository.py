@@ -3,7 +3,7 @@ from functools import cached_property
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from requests import PreparedRequest
@@ -553,4 +553,4 @@ class GitLabRepositoryProviderTest(IntegrationRepositoryTestCase):
         response = self.create_repository(self.default_repository_config, self.integration.id)
         repo = self.get_repository(pk=response.data["id"])
         result = self.provider.repository_external_slug(repo)
-        assert result == repo.config["project_id"]
+        assert result == str(repo.config["project_id"])

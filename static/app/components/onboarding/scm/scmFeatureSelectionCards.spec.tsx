@@ -56,6 +56,28 @@ describe('ScmFeatureSelectionCards', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   });
 
+  it('shows no selectable cards while the selection loads', () => {
+    render(
+      <ScmFeatureSelectionCards
+        availableFeatures={ALL_FEATURES}
+        selectedFeatures={[ProductSolution.ERROR_MONITORING]}
+        disabledProducts={NO_DISABLED}
+        onToggleFeature={jest.fn()}
+        featureMeta={FALLBACK_FEATURE_META}
+        isOnboarding
+        isSelectionLoading
+      />
+    );
+
+    expect(screen.getByRole('group')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getAllByTestId('loading-placeholder')).toHaveLength(
+      ALL_FEATURES.length
+    );
+    for (const checkbox of screen.getAllByRole('checkbox')) {
+      expect(checkbox).not.toBeVisible();
+    }
+  });
+
   it('error monitoring card is always disabled', async () => {
     const onToggleFeature = jest.fn();
 

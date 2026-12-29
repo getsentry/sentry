@@ -36,7 +36,7 @@ from sentry.middleware.placeholder import placeholder_get_response
 from sentry.models.avatars.base import AvatarBase
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
-from sentry.organizations.absolute_url import generate_organization_url
+from sentry.organizations.absolute_url import generate_organization_url, organization_absolute_url
 from sentry.organizations.services.organization import (
     RpcOrganization,
     RpcOrganizationSummary,
@@ -350,6 +350,11 @@ class OrganizationMixin:
             if is_using_customer_domain(request):
                 url_prefix = generate_organization_url(request.subdomain)
                 url = absolute_uri(url, url_prefix=url_prefix)
+            elif features.has("system:multi-region"):
+                # Go straight to the org's domain: the path-based URL would only redirect there again.
+                url = organization_absolute_url(
+                    has_customer_domain=True, slug=current_org_slug, path=url
+                )
         elif not features.has("organizations:create"):
             session = getattr(request, "session", None)
             if session and (org_slug := session.get("activeorg")):
@@ -442,7 +447,7 @@ class BaseView(View, OrganizationMixin):
             and organization_slug is None
         ):
             organization_slug = request.subdomain
-        self.active_organization = determine_active_organization(request, organization_slug)
+        self.active_organization = self.get_active_organization(request, organization_slug)
 
         if self.csrf_protect:
             # Debug logging for CSRF issues on auth paths
@@ -517,6 +522,11 @@ class BaseView(View, OrganizationMixin):
         self.default_context = self.get_context_data(request, *args, **kwargs)
 
         return self.handle(request, *args, **kwargs)
+
+    def get_active_organization(
+        self, request: HttpRequest, organization_slug: str | None
+    ) -> RpcUserOrganizationContext | None:
+        return determine_active_organization(request, organization_slug)
 
     def test_csrf(self, request: HttpRequest) -> HttpResponseBase | None:
         middleware = CsrfViewMiddleware(placeholder_get_response)

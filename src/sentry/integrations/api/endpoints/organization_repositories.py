@@ -76,7 +76,7 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
                 required=False,
                 type=str,
                 many=True,
-                description="Optional repository fields to expand, such as `settings`.",
+                description="Optional repository fields to expand: `settings`, or `projects` for the projects linked to each repository that you can access.",
             ),
             CursorQueryParam,
             OpenApiParameter(
@@ -133,11 +133,22 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
         if get_client_kind(request) == ClientKind.SEER:
             queryset = queryset.filter(integration_id__isnull=False)
 
+        visible_project_ids: set[int] = set()
+        if "projects" in expand:
+            visible_project_ids = {
+                project.id
+                for project in self.get_projects(request, organization, include_all_accessible=True)
+            }
+
         response = self.paginate(
             request=request,
             queryset=queryset,
             order_by="name",
-            on_results=lambda x: serialize(x, request.user, RepositorySerializer(expand=expand)),
+            on_results=lambda x: serialize(
+                x,
+                request.user,
+                RepositorySerializer(expand=expand, visible_project_ids=visible_project_ids),
+            ),
             paginator_cls=OffsetPaginator,
             count_hits=True,
         )

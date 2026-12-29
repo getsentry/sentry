@@ -4,7 +4,7 @@ import logging
 from datetime import timedelta
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.db import router, transaction
 from django.utils import timezone

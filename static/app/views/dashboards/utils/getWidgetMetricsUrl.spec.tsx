@@ -5,6 +5,7 @@ import type {PageFilters} from 'sentry/types/core';
 import * as qs from 'sentry/utils/url/qs';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
+import {SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET} from 'sentry/views/dashboards/widgetLibrary/webVitalsWidgets';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 
 import {getWidgetMetricsUrl} from './getWidgetMetricsUrl';
@@ -121,6 +122,63 @@ describe('getWidgetMetricsUrl', () => {
       expect(params.metric).toBeDefined();
       const metrics = Array.isArray(params.metric) ? params.metric : [params.metric];
       expect(metrics).toHaveLength(3);
+    });
+
+    it('opens a score attribute aggregate on its virtual metric', () => {
+      const widget: Widget = {
+        id: '1',
+        title: 'Score Widget',
+        displayType: DisplayType.LINE,
+        interval: '5m',
+        widgetType: WidgetType.TRACEMETRICS,
+        queries: [
+          {
+            name: 'Query 1',
+            fields: [],
+            aggregates: [
+              'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)',
+            ],
+            columns: [],
+            conditions: '',
+            orderby: '',
+            fieldAliases: [],
+          },
+        ],
+      };
+
+      const url = getWidgetMetricsUrl(widget, undefined, selection, organization);
+      const {params} = parseMetricsUrl(url);
+      const metrics = Array.isArray(params.metric) ? params.metric : [params.metric];
+
+      expect(JSON.parse(metrics[0]!).metric).toEqual({
+        name: 'browser.web_vital.lcp.score',
+        type: 'distribution',
+        unit: 'ratio',
+      });
+    });
+
+    it('opens the score metrics for the performance score wheel', () => {
+      const url = getWidgetMetricsUrl(
+        SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET,
+        undefined,
+        selection,
+        organization
+      );
+      const {params} = parseMetricsUrl(url);
+      const metrics = Array.isArray(params.metric) ? params.metric : [params.metric];
+      const rows = metrics.map(metric => JSON.parse(metric!));
+
+      // An average and a count row per vital
+      expect(rows).toHaveLength(10);
+      expect(new Set(rows.map(row => row.metric.name))).toEqual(
+        new Set([
+          'browser.web_vital.lcp.score',
+          'browser.web_vital.fcp.score',
+          'browser.web_vital.inp.score',
+          'browser.web_vital.cls.score',
+          'browser.web_vital.ttfb.score',
+        ])
+      );
     });
 
     it('generates URL with group by columns', () => {

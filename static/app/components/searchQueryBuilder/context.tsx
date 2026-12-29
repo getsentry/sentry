@@ -43,6 +43,7 @@ export const DEFAULT_FILTER_KEY_MENU_WIDTH = 460;
 interface SearchQueryBuilderStateContextData {
   clearSearchQuery: (options?: {reopenDropdown?: boolean}) => void;
   committedQuery: string;
+  committedQueryFromInitialQuery: boolean;
   dispatch: Dispatch<QueryBuilderActions>;
   focusOverride: FocusOverride | null;
   handleSearch: (query: string) => void;
@@ -52,6 +53,7 @@ interface SearchQueryBuilderStateContextData {
 }
 
 interface SearchQueryBuilderConfigContextData {
+  allowCrossAttribute: boolean;
   allowRegexOperators: boolean;
   caseInsensitive: CaseInsensitive | undefined;
   disabled: boolean;
@@ -179,6 +181,7 @@ const SearchQueryBuilderProviderContext = createContext(false);
 
 export function SearchQueryBuilderProvider({
   children,
+  allowCrossAttribute,
   allowRegexOperators,
   disabled = false,
   disallowLogicalOperators,
@@ -300,6 +303,7 @@ export function SearchQueryBuilderProvider({
   const parseQuery = useCallback(
     (query: string) =>
       parseQueryBuilderValue(query, getFieldDefinitionWithTagMetadata, {
+        allowCrossAttribute,
         allowRegexOperators,
         validateRegexPattern,
         getFilterTokenWarning,
@@ -314,6 +318,7 @@ export function SearchQueryBuilderProvider({
         filterKeyAliases,
       }),
     [
+      allowCrossAttribute,
       allowRegexOperators,
       disallowFreeText,
       disallowLogicalOperators,
@@ -407,6 +412,7 @@ export function SearchQueryBuilderProvider({
     return {
       clearSearchQuery,
       committedQuery: state.committedQuery,
+      committedQueryFromInitialQuery: state.committedQueryFromInitialQuery,
       dispatch,
       focusOverride: state.focusOverride,
       handleSearch,
@@ -421,12 +427,14 @@ export function SearchQueryBuilderProvider({
     parseQuery,
     parsedQuery,
     state.committedQuery,
+    state.committedQueryFromInitialQuery,
     state.focusOverride,
     state.query,
   ]);
 
   const configValue = useMemo((): SearchQueryBuilderConfigContextData => {
     return {
+      allowCrossAttribute: Boolean(allowCrossAttribute),
       allowRegexOperators: Boolean(allowRegexOperators),
       caseInsensitive,
       disabled,
@@ -455,6 +463,7 @@ export function SearchQueryBuilderProvider({
       searchSource,
     };
   }, [
+    allowCrossAttribute,
     allowRegexOperators,
     caseInsensitive,
     disabled,

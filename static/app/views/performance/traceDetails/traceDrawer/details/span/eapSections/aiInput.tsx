@@ -24,9 +24,8 @@ import {
   getCodeModeInput,
   isCodeModeNode,
 } from 'sentry/views/insights/pages/agents/utils/codeMode';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 
 import {tryParsePythonDict} from './aiContentDetection';
@@ -90,11 +89,10 @@ export function AIInputSection({
   }
 
   return (
-    <FoldSection
+    <TraceDrawerSection
       key={node.id}
-      sectionKey={SectionKey.AI_INPUT}
+      sectionKey="ai-input"
       title={t('Input')}
-      disableCollapsePersistence
       initialCollapse={initialCollapse}
     >
       {messages && messages.length > 0 ? (
@@ -123,7 +121,7 @@ export function AIInputSection({
           {embeddingsInput.toString()}
         </TraceDrawerComponents.MultilineText>
       ) : null}
-    </FoldSection>
+    </TraceDrawerSection>
   );
 }
 
@@ -143,7 +141,8 @@ export function hasAIInputAttribute(
  *
  * Every attribute runs through the same normalizer, so any supported shape
  * (parts, content, {system, prompt}, {messages: ...}, plain string) works on
- * any attribute. System instructions are prepended to the resulting array.
+ * any attribute. System instructions are merged into the leading system message,
+ * or prepended as one when there is none.
  */
 export function getAIInputMessages(
   node: EapSpanNode,
@@ -167,7 +166,7 @@ export function getAIInputMessages(
     });
     if (messages && messages.length > 0) {
       return {
-        messages: prependSystemInstructions(messages, systemInstructions?.toString()),
+        messages: mergeSystemInstructions(messages, systemInstructions?.toString()),
         fixedInvalidJson,
       };
     }
@@ -185,20 +184,26 @@ export function getAIInputMessages(
   return {messages: null, fixedInvalidJson: false};
 }
 
-function prependSystemInstructions(
+function mergeSystemInstructions(
   messages: AIMessage[],
   systemInstructions: string | undefined
 ): AIMessage[] {
   if (!systemInstructions) {
     return messages;
   }
-  if (messages.length > 0 && messages[0]!.role === 'system') {
+  const instructions = unwrapStructuredContent(systemInstructions);
+  const [first, ...rest] = messages;
+  if (first?.role !== 'system') {
+    return [{role: 'system', content: instructions}, ...messages];
+  }
+  if (typeof first.content !== 'string') {
+    return [first, {role: 'system', content: instructions}, ...rest];
+  }
+  // Some SDKs report the same prompt in both places.
+  if (first.content.includes(instructions.trim())) {
     return messages;
   }
-  return [
-    {role: 'system', content: unwrapStructuredContent(systemInstructions)},
-    ...messages,
-  ];
+  return [{...first, content: `${first.content}\n\n${instructions}`}, ...rest];
 }
 
 /**

@@ -23,6 +23,7 @@ import {
 import type {NewQuery} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
 import {defined} from 'sentry/utils/defined';
 import {EventView} from 'sentry/utils/discover/eventView';
@@ -47,7 +48,6 @@ import {
   ProfilesProvider,
 } from 'sentry/views/explore/profiling/profilesProvider';
 import {useSpansDataset} from 'sentry/views/explore/spans/spansQueryParams';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {useSpansQueryWithoutPageFilters} from 'sentry/views/insights/common/queries/useSpansQuery';
 import {getIsAiGenerationNode} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
@@ -57,6 +57,7 @@ import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/trace
 import {BreadCrumbs} from 'sentry/views/performance/traceDetails/traceDrawer/details/transaction/sections/breadCrumbs';
 import {ReplayPreview} from 'sentry/views/performance/traceDetails/traceDrawer/details/transaction/sections/replayPreview';
 import type {TraceTreeNodeDetailsProps} from 'sentry/views/performance/traceDetails/traceDrawer/tabs/traceTreeNodeDetails';
+import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 
@@ -111,6 +112,30 @@ export function useAvgSpanDuration(
   return result.data?.[0]?.['avg(span.duration)'];
 }
 
+// Each ID goes into the logs query string twice, so a large subtree would make the
+// request URL too long.
+const MAX_DESCENDANT_LOG_SPANS = 100;
+
+function getLogsSpanScope(node: EapSpanNode, project: Project | undefined) {
+  const descendants = node.findAllChildren(isEAPSpanNode);
+  if (!descendants.length || descendants.length > MAX_DESCENDANT_LOG_SPANS) {
+    return {
+      descendantSpanIds: undefined,
+      projectIds: project ? [Number(project.id)] : undefined,
+    };
+  }
+
+  // Child spans can belong to other services, so the query needs their projects too.
+  const projectIds = new Set([node.value.project_id]);
+  for (const descendant of descendants) {
+    projectIds.add(descendant.value.project_id);
+  }
+  return {
+    descendantSpanIds: descendants.map(descendant => descendant.id),
+    projectIds: [...projectIds],
+  };
+}
+
 type EAPSpanNodeDetailsProps = TraceTreeNodeDetailsProps<EapSpanNode>;
 
 export function EAPSpanNodeDetails(props: EAPSpanNodeDetailsProps) {
@@ -139,6 +164,7 @@ export function EAPSpanNodeDetails(props: EAPSpanNodeDetailsProps) {
   }, [node.value.end_timestamp, node.value.start_timestamp, profileId, profilerId]);
 
   const project = projects.find(proj => proj.slug === node.projectSlug);
+  const logsSpanScope = useMemo(() => getLogsSpanScope(node, project), [node, project]);
 
   const issues = node.uniqueIssues;
 
@@ -193,13 +219,7 @@ export function EAPSpanNodeDetails(props: EAPSpanNodeDetailsProps) {
             <LogsQueryParamsProvider
               analyticsPageSource={LogsAnalyticsPageSource.TRACE_DETAILS}
               source="state"
-              freeze={{
-                span: {
-                  traceId: props.traceId,
-                  spanId: node.id,
-                  projectIds: project ? [Number(project.id)] : undefined,
-                },
-              }}
+              freeze={{span: {traceId: props.traceId, spanId: node.id, ...logsSpanScope}}}
             >
               <LogsPageDataProvider>
                 <EAPSpanNodeDetailsContent

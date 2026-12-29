@@ -1,6 +1,5 @@
 import {IconBuilding} from '@sentry/icons/building';
 import {IconGroup} from '@sentry/icons/group';
-import {IconSeer} from '@sentry/icons/seer';
 import {IconUser} from '@sentry/icons/user';
 
 import type {PromptData} from 'sentry/actionCreators/prompts';
@@ -34,7 +33,6 @@ import type {
   BillingConfig,
   BillingDetails,
   BillingMetricHistory,
-  BillingStatTotal,
   EventBucket,
   InvoiceItemType,
   Plan,
@@ -149,25 +147,6 @@ function isNum(val: unknown): val is number {
 // TODO(brendan): remove condition for 0 once -1 is the value we use to represent unlimited reserved quota
 export function isUnlimitedReserved(value: number | null | undefined): boolean {
   return value === UNLIMITED_RESERVED;
-}
-
-export function addBillingStatTotals(
-  a: BillingStatTotal,
-  b: BillingStatTotal[]
-): BillingStatTotal {
-  return b.reduce(
-    (acc, curr) => ({
-      accepted: acc.accepted + (curr?.accepted ?? 0),
-      dropped: acc.dropped + (curr?.dropped ?? 0),
-      droppedOther: acc.droppedOther + (curr?.droppedOther ?? 0),
-      droppedOverQuota: acc.droppedOverQuota + (curr?.droppedOverQuota ?? 0),
-      droppedSpikeProtection:
-        acc.droppedSpikeProtection + (curr?.droppedSpikeProtection ?? 0),
-      filtered: acc.filtered + (curr?.filtered ?? 0),
-      projected: acc.projected + (curr?.projected ?? 0),
-    }),
-    a
-  );
 }
 
 export const getSlot = (
@@ -547,6 +526,20 @@ export const isNewPayingCustomer = (
   hasPartnerMigrationFeature(organization);
 
 /**
+ * Whether a checkout moved a free or trialing subscription onto a paid Team or
+ * Business plan.
+ */
+export const isFirstPaidUpgrade = ({
+  previousSubscription,
+  plan,
+}: {
+  previousSubscription: Subscription;
+  plan?: Plan;
+}) =>
+  (previousSubscription.isFree || previousSubscription.onTrialPlan) &&
+  Boolean(isTeamPlanFamily(plan) || isBizPlanFamily(plan));
+
+/**
  * Get the number of days left on trial
  */
 export function getTrialDaysLeft(subscription: Subscription): number {
@@ -656,13 +649,6 @@ export function getPlanIcon(plan: Plan) {
   }
 
   return <IconUser />;
-}
-
-export function getProductIcon(product: AddOnCategory) {
-  if ([AddOnCategory.LEGACY_SEER, AddOnCategory.SEER].includes(product)) {
-    return <IconSeer />;
-  }
-  return null;
 }
 
 /**

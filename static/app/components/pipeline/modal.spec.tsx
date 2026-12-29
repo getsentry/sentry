@@ -92,6 +92,40 @@ describe('PipelineModal', () => {
     expect(screen.getAllByText(/Step 1 of 2/).length).toBeGreaterThan(0);
   });
 
+  it('hides restart for pipelines that start from a single-use grant', async () => {
+    MockApiClient.addMockResponse({
+      url: API_URL,
+      method: 'POST',
+      body: {
+        step: 'vercel_confirm_install',
+        stepIndex: 1,
+        totalSteps: 2,
+        provider: 'vercel',
+        data: {
+          accountId: 'team_123',
+          accountName: 'My Team',
+          accountSlug: 'my-team',
+          accountType: 'team',
+          organization: organization.name,
+        },
+      },
+      match: [MockApiClient.matchData({action: 'initialize', provider: 'vercel'})],
+    });
+
+    renderGlobalModal({organization});
+
+    act(() =>
+      openPipelineModal({
+        type: 'integration',
+        provider: 'vercel',
+        initialData: {code: 'oauth-code'},
+      })
+    );
+
+    expect(await screen.findByText('My Team')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Restart flow'})).not.toBeInTheDocument();
+  });
+
   it('reports a pipeline error to the caller', async () => {
     const onError = jest.fn();
     MockApiClient.addMockResponse({

@@ -1,12 +1,10 @@
-import {Component} from 'react';
-import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
+import {useEffect} from 'react';
+import {useQueries} from '@tanstack/react-query';
 import moment from 'moment-timezone';
-import {useQueryStates, type Values} from 'nuqs';
+import {useQueryStates} from 'nuqs';
 
 import {toast} from '@sentry/scraps/toast';
 
-import type {Client} from 'sentry/api';
 import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {
   getDiffInMinutes,
@@ -21,17 +19,14 @@ import type {Organization, SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation} from 'sentry/types/organization';
 import {HealthStatsPeriodOption} from 'sentry/types/release';
 import {percent} from 'sentry/utils';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
-import {useApi} from 'sentry/utils/useApi';
 import {getCrashFreePercent} from 'sentry/views/explore/releases/utils';
 
 import {ReleasesDisplayOption} from './releasesDisplayOptions';
-
-function omitIgnoredProps(props: Props) {
-  return omit(props, ['api', 'organization', 'children', 'selection.datetime.utc']);
-}
 
 function getInterval(datetimeObj: DateTimeObject) {
   const diffInMinutes = getDiffInMinutes(datetimeObj);
@@ -72,259 +67,32 @@ export function sessionDisplayToField(display: ReleasesDisplayOption) {
   }
 }
 
-export type ReleasesRequestRenderProps = {
-  errored: boolean;
-  getHealthData: ReturnType<ReleasesRequestBase['getHealthData']>;
-  isHealthLoading: boolean;
+type HealthQueryData = {
+  statusCountByProjectInPeriod: SessionApiResponse | undefined;
+  statusCountByReleaseInPeriod: SessionApiResponse | undefined;
+  totalCountByProjectIn24h: SessionApiResponse | undefined;
+  totalCountByProjectInPeriod: SessionApiResponse | undefined;
+  totalCountByReleaseIn24h: SessionApiResponse | undefined;
+  totalCountByReleaseInPeriod: SessionApiResponse | undefined;
 };
 
-type Props = {
-  api: Client;
-  children: (renderProps: ReleasesRequestRenderProps) => React.ReactNode;
-  display: ReleasesDisplayOption[];
-  organization: Organization;
-  pageFilterQuery: Values<typeof pageFilterParsers>;
-  releases: string[];
-  selection: PageFilters;
-  healthStatsPeriod?: HealthStatsPeriodOption;
-  releasesReloading?: boolean;
-};
-type State = {
-  errored: boolean;
-  loading: boolean;
-  statusCountByProjectInPeriod: SessionApiResponse | null;
-  statusCountByReleaseInPeriod: SessionApiResponse | null;
-  totalCountByProjectIn24h: SessionApiResponse | null;
-  totalCountByProjectInPeriod: SessionApiResponse | null;
-  totalCountByReleaseIn24h: SessionApiResponse | null;
-  totalCountByReleaseInPeriod: SessionApiResponse | null;
-};
-
-class ReleasesRequestBase extends Component<Props, State> {
-  state: State = {
-    loading: false,
-    errored: false,
-    statusCountByReleaseInPeriod: null,
-    totalCountByReleaseIn24h: null,
-    totalCountByProjectIn24h: null,
-    statusCountByProjectInPeriod: null,
-    totalCountByReleaseInPeriod: null,
-    totalCountByProjectInPeriod: null,
-  };
-
-  componentDidMount() {
-    this.fetchData();
-  }
-
-  componentDidUpdate(prevProps: Props) {
-    if (this.props.releasesReloading) {
-      return;
-    }
-    if (isEqual(omitIgnoredProps(prevProps), omitIgnoredProps(this.props))) {
-      return;
-    }
-
-    this.fetchData();
-  }
-
-  get path() {
-    const {organization} = this.props;
-
-    return `/organizations/${organization.slug}/sessions/`;
-  }
-
-  get baseQueryParams() {
-    const {pageFilterQuery, selection, releases} = this.props;
-
-    return {
-      query: new MutableSearch(
-        releases.reduce<string[]>((acc, release, index, allReleases) => {
-          acc.push(`release:"${release}"`);
-          if (index < allReleases.length - 1) {
-            acc.push('OR');
-          }
-
-          return acc;
-        }, [])
-      ).formatString(),
-      interval: getInterval(selection.datetime),
-      ...normalizeDateTimeParams(pageFilterQuery),
-    };
-  }
-
-  fetchData = async () => {
-    const {api, healthStatsPeriod} = this.props;
-
-    api.clear();
-    this.setState({
-      loading: true,
-      errored: false,
-      statusCountByReleaseInPeriod: null,
-      totalCountByReleaseIn24h: null,
-      totalCountByProjectIn24h: null,
-    });
-
-    const promises = [
-      this.fetchStatusCountByReleaseInPeriod(),
-      this.fetchTotalCountByReleaseIn24h(),
-      this.fetchTotalCountByProjectIn24h(),
-    ];
-
-    if (healthStatsPeriod === HealthStatsPeriodOption.AUTO) {
-      promises.push(
-        this.fetchStatusCountByProjectInPeriod(),
-        this.fetchTotalCountByReleaseInPeriod(),
-        this.fetchTotalCountByProjectInPeriod()
-      );
-    }
-
-    try {
-      const [
-        statusCountByReleaseInPeriod,
-        totalCountByReleaseIn24h,
-        totalCountByProjectIn24h,
-        statusCountByProjectInPeriod,
-        totalCountByReleaseInPeriod,
-        totalCountByProjectInPeriod,
-      ] = await Promise.all(promises);
-
-      this.setState({
-        loading: false,
-        statusCountByReleaseInPeriod: statusCountByReleaseInPeriod!,
-        totalCountByReleaseIn24h: totalCountByReleaseIn24h!,
-        totalCountByProjectIn24h: totalCountByProjectIn24h!,
-        statusCountByProjectInPeriod: statusCountByProjectInPeriod!,
-        totalCountByReleaseInPeriod: totalCountByReleaseInPeriod!,
-        totalCountByProjectInPeriod: totalCountByProjectInPeriod!,
-      });
-    } catch (error: any) {
-      const detail: unknown = error.responseJSON?.detail;
-      toast.error(typeof detail === 'string' ? detail : t('Error loading health data'));
-      this.setState({loading: false, errored: true});
-    }
-  };
-
-  /**
-   * Used to calculate crash free rate, count histogram (This Release series), and crash count
-   */
-  async fetchStatusCountByReleaseInPeriod() {
-    const {api, display} = this.props;
-
-    const response: SessionApiResponse = await api.requestPromise(this.path, {
-      query: {
-        ...this.baseQueryParams,
-        field: [
-          ...new Set([...display.map(d => sessionDisplayToField(d)), 'sum(session)']),
-        ], // this request needs to be fired for sessions in both display options (because of crash count), removing potential sum(session) duplicated with Set
-        groupBy: ['project', 'release', 'session.status'],
-      },
-    });
-
-    return response;
-  }
-
-  /**
-   * Used to calculate count histogram (Total Project series)
-   */
-  async fetchStatusCountByProjectInPeriod() {
-    const {api, display} = this.props;
-
-    const response: SessionApiResponse = await api.requestPromise(this.path, {
-      query: {
-        ...this.baseQueryParams,
-        query: undefined,
-        field: [
-          ...new Set([...display.map(d => sessionDisplayToField(d)), 'sum(session)']),
-        ],
-        groupBy: ['project', 'session.status'],
-      },
-    });
-
-    return response;
-  }
-
-  /**
-   * Used to calculate adoption, and count histogram (This Release series)
-   */
-  async fetchTotalCountByReleaseIn24h() {
-    const {api, display} = this.props;
-
-    const response: SessionApiResponse = await api.requestPromise(this.path, {
-      query: {
-        ...this.baseQueryParams,
-        field: display.map(d => sessionDisplayToField(d)),
-        groupBy: ['project', 'release'],
-        interval: '1h',
-        statsPeriod: '24h',
-      },
-    });
-
-    return response;
-  }
-
-  async fetchTotalCountByReleaseInPeriod() {
-    const {api, display} = this.props;
-
-    const response: SessionApiResponse = await api.requestPromise(this.path, {
-      query: {
-        ...this.baseQueryParams,
-        field: display.map(d => sessionDisplayToField(d)),
-        groupBy: ['project', 'release'],
-      },
-    });
-
-    return response;
-  }
-
-  /**
-   * Used to calculate adoption, and count histogram (Total Project series)
-   */
-  async fetchTotalCountByProjectIn24h() {
-    const {api, display} = this.props;
-
-    const response: SessionApiResponse = await api.requestPromise(this.path, {
-      query: {
-        ...this.baseQueryParams,
-        query: undefined,
-        field: display.map(d => sessionDisplayToField(d)),
-        groupBy: ['project'],
-        interval: '1h',
-        statsPeriod: '24h',
-      },
-    });
-
-    return response;
-  }
-
-  async fetchTotalCountByProjectInPeriod() {
-    const {api, display} = this.props;
-
-    const response: SessionApiResponse = await api.requestPromise(this.path, {
-      query: {
-        ...this.baseQueryParams,
-        query: undefined,
-        field: display.map(d => sessionDisplayToField(d)),
-        groupBy: ['project'],
-      },
-    });
-
-    return response;
-  }
-
-  getHealthData = () => {
-    // TODO(sessions): investigate if this needs to be optimized to lower O(n) complexity
-    return {
-      getCrashCount: this.getCrashCount,
-      getCrashFreeRate: this.getCrashFreeRate,
-      get24hCountByRelease: this.get24hCountByRelease,
-      get24hCountByProject: this.get24hCountByProject,
-      getTimeSeries: this.getTimeSeries,
-      getAdoption: this.getAdoption,
-    };
-  };
-
-  getCrashCount = (version: string, project: number, display: ReleasesDisplayOption) => {
-    const {statusCountByReleaseInPeriod} = this.state;
+function makeHealthData(
+  {
+    statusCountByProjectInPeriod,
+    statusCountByReleaseInPeriod,
+    totalCountByProjectIn24h,
+    totalCountByProjectInPeriod,
+    totalCountByReleaseIn24h,
+    totalCountByReleaseInPeriod,
+  }: HealthQueryData,
+  healthStatsPeriod: HealthStatsPeriodOption | undefined
+) {
+  // TODO(sessions): investigate if this needs to be optimized to lower O(n) complexity
+  const getCrashCount = (
+    version: string,
+    project: number,
+    display: ReleasesDisplayOption
+  ) => {
     const field = sessionDisplayToField(display);
 
     return statusCountByReleaseInPeriod?.groups.find(
@@ -335,31 +103,29 @@ class ReleasesRequestBase extends Component<Props, State> {
     )?.totals[field];
   };
 
-  getCrashFreeRate = (
+  const getCrashFreeRate = (
     version: string,
     project: number,
     display: ReleasesDisplayOption
   ) => {
-    const {statusCountByReleaseInPeriod} = this.state;
     const field = sessionDisplayToField(display);
 
     const totalCount = statusCountByReleaseInPeriod?.groups
       .filter(({by}) => by.release === version && by.project === project)
       ?.reduce((acc, group) => acc + group.totals[field]!, 0);
 
-    const crashedCount = this.getCrashCount(version, project, display);
+    const crashedCount = getCrashCount(version, project, display);
 
     return !defined(totalCount) || totalCount === 0
       ? null
       : getCrashFreePercent(100 - percent(crashedCount ?? 0, totalCount ?? 0));
   };
 
-  get24hCountByRelease = (
+  const get24hCountByRelease = (
     version: string,
     project: number,
     display: ReleasesDisplayOption
   ) => {
-    const {totalCountByReleaseIn24h} = this.state;
     const field = sessionDisplayToField(display);
 
     return totalCountByReleaseIn24h?.groups
@@ -367,12 +133,11 @@ class ReleasesRequestBase extends Component<Props, State> {
       ?.reduce((acc, group) => acc + group.totals[field]!, 0);
   };
 
-  getPeriodCountByRelease = (
+  const getPeriodCountByRelease = (
     version: string,
     project: number,
     display: ReleasesDisplayOption
   ) => {
-    const {totalCountByReleaseInPeriod} = this.state;
     const field = sessionDisplayToField(display);
 
     return totalCountByReleaseInPeriod?.groups
@@ -380,8 +145,7 @@ class ReleasesRequestBase extends Component<Props, State> {
       ?.reduce((acc, group) => acc + group.totals[field]!, 0);
   };
 
-  get24hCountByProject = (project: number, display: ReleasesDisplayOption) => {
-    const {totalCountByProjectIn24h} = this.state;
+  const get24hCountByProject = (project: number, display: ReleasesDisplayOption) => {
     const field = sessionDisplayToField(display);
 
     return totalCountByProjectIn24h?.groups
@@ -389,8 +153,7 @@ class ReleasesRequestBase extends Component<Props, State> {
       ?.reduce((acc, group) => acc + group.totals[field]!, 0);
   };
 
-  getPeriodCountByProject = (project: number, display: ReleasesDisplayOption) => {
-    const {totalCountByProjectInPeriod} = this.state;
+  const getPeriodCountByProject = (project: number, display: ReleasesDisplayOption) => {
     const field = sessionDisplayToField(display);
 
     return totalCountByProjectInPeriod?.groups
@@ -398,21 +161,11 @@ class ReleasesRequestBase extends Component<Props, State> {
       ?.reduce((acc, group) => acc + group.totals[field]!, 0);
   };
 
-  getTimeSeries = (version: string, project: number, display: ReleasesDisplayOption) => {
-    const {healthStatsPeriod} = this.props;
-    if (healthStatsPeriod === HealthStatsPeriodOption.AUTO) {
-      return this.getPeriodTimeSeries(version, project, display);
-    }
-
-    return this.get24hTimeSeries(version, project, display);
-  };
-
-  get24hTimeSeries = (
+  const get24hTimeSeries = (
     version: string,
     project: number,
     display: ReleasesDisplayOption
   ) => {
-    const {totalCountByReleaseIn24h, totalCountByProjectIn24h} = this.state;
     const field = sessionDisplayToField(display);
 
     const intervals = totalCountByProjectIn24h?.intervals ?? [];
@@ -444,12 +197,11 @@ class ReleasesRequestBase extends Component<Props, State> {
     ];
   };
 
-  getPeriodTimeSeries = (
+  const getPeriodTimeSeries = (
     version: string,
     project: number,
     display: ReleasesDisplayOption
   ) => {
-    const {statusCountByReleaseInPeriod, statusCountByProjectInPeriod} = this.state;
     const field = sessionDisplayToField(display);
 
     const intervals = statusCountByProjectInPeriod?.intervals ?? [];
@@ -481,39 +233,193 @@ class ReleasesRequestBase extends Component<Props, State> {
     ];
   };
 
-  getAdoption = (version: string, project: number, display: ReleasesDisplayOption) => {
-    const {healthStatsPeriod} = this.props;
+  const getTimeSeries = (
+    version: string,
+    project: number,
+    display: ReleasesDisplayOption
+  ) => {
+    if (healthStatsPeriod === HealthStatsPeriodOption.AUTO) {
+      return getPeriodTimeSeries(version, project, display);
+    }
 
-    const countByRelease = (
-      healthStatsPeriod === HealthStatsPeriodOption.AUTO
-        ? this.getPeriodCountByRelease
-        : this.get24hCountByRelease
-    )(version, project, display);
-    const countByProject = (
-      healthStatsPeriod === HealthStatsPeriodOption.AUTO
-        ? this.getPeriodCountByProject
-        : this.get24hCountByProject
-    )(project, display);
+    return get24hTimeSeries(version, project, display);
+  };
+
+  const getAdoption = (
+    version: string,
+    project: number,
+    display: ReleasesDisplayOption
+  ) => {
+    const isAuto = healthStatsPeriod === HealthStatsPeriodOption.AUTO;
+    const countByRelease = (isAuto ? getPeriodCountByRelease : get24hCountByRelease)(
+      version,
+      project,
+      display
+    );
+    const countByProject = (isAuto ? getPeriodCountByProject : get24hCountByProject)(
+      project,
+      display
+    );
 
     return defined(countByRelease) && defined(countByProject)
       ? percent(countByRelease, countByProject)
       : undefined;
   };
 
-  render() {
-    const {loading, errored} = this.state;
-    const {children} = this.props;
-
-    return children({
-      isHealthLoading: loading,
-      errored,
-      getHealthData: this.getHealthData(),
-    });
-  }
+  return {
+    getCrashCount,
+    getCrashFreeRate,
+    get24hCountByRelease,
+    get24hCountByProject,
+    getTimeSeries,
+    getAdoption,
+  };
 }
 
-export function ReleasesRequest(props: Omit<Props, 'api' | 'pageFilterQuery'>) {
-  const api = useApi();
+function getErrorMessage(error: Error) {
+  const detail = error instanceof RequestError ? error.responseJSON?.detail : undefined;
+  return typeof detail === 'string' ? detail : t('Error loading health data');
+}
+
+export type ReleasesRequestRenderProps = {
+  errored: boolean;
+  getHealthData: ReturnType<typeof makeHealthData>;
+  isHealthLoading: boolean;
+};
+
+type Props = {
+  children: (renderProps: ReleasesRequestRenderProps) => React.ReactNode;
+  display: ReleasesDisplayOption[];
+  organization: Organization;
+  releases: string[];
+  selection: PageFilters;
+  healthStatsPeriod?: HealthStatsPeriodOption;
+  releasesReloading?: boolean;
+};
+
+export function ReleasesRequest({
+  children,
+  display,
+  organization,
+  releases,
+  selection,
+  healthStatsPeriod,
+  releasesReloading,
+}: Props) {
   const [pageFilterQuery] = useQueryStates(pageFilterParsers);
-  return <ReleasesRequestBase {...props} api={api} pageFilterQuery={pageFilterQuery} />;
+
+  const baseQueryParams = {
+    query: new MutableSearch(
+      releases.reduce<string[]>((acc, release, index, allReleases) => {
+        acc.push(`release:"${release}"`);
+        if (index < allReleases.length - 1) {
+          acc.push('OR');
+        }
+
+        return acc;
+      }, [])
+    ).formatString(),
+    interval: getInterval(selection.datetime),
+    ...normalizeDateTimeParams(pageFilterQuery),
+  };
+  const displayFields = display.map(d => sessionDisplayToField(d));
+
+  const sessionsOptions = (query: Record<string, unknown>) => ({
+    ...apiOptions.as<SessionApiResponse>()(
+      '/organizations/$organizationIdOrSlug/sessions/',
+      {path: {organizationIdOrSlug: organization.slug}, query, staleTime: 0}
+    ),
+    // Wait for the release list to finish reloading, so we don't fetch health
+    // data for releases that are about to be replaced. skipToken would change
+    // the query key and drop the data that is on screen during the reload.
+    enabled: !releasesReloading,
+  });
+
+  // `combine` reads the results by position, so keep both in the same order
+  const {errorMessage, getHealthData, isPending} = useQueries({
+    queries: [
+      // Used to calculate crash free rate, count histogram (This Release series), and crash count
+      sessionsOptions({
+        ...baseQueryParams,
+        // this request needs to be fired for sessions in both display options (because of crash count), removing potential sum(session) duplicated with Set
+        field: [...new Set([...displayFields, 'sum(session)'])],
+        groupBy: ['project', 'release', 'session.status'],
+      }),
+      // Used to calculate adoption, and count histogram (This Release series)
+      sessionsOptions({
+        ...baseQueryParams,
+        field: displayFields,
+        groupBy: ['project', 'release'],
+        interval: '1h',
+        statsPeriod: '24h',
+      }),
+      // Used to calculate adoption, and count histogram (Total Project series)
+      sessionsOptions({
+        ...baseQueryParams,
+        query: undefined,
+        field: displayFields,
+        groupBy: ['project'],
+        interval: '1h',
+        statsPeriod: '24h',
+      }),
+      ...(healthStatsPeriod === HealthStatsPeriodOption.AUTO
+        ? [
+            // Used to calculate count histogram (Total Project series)
+            sessionsOptions({
+              ...baseQueryParams,
+              query: undefined,
+              field: [...new Set([...displayFields, 'sum(session)'])],
+              groupBy: ['project', 'session.status'],
+            }),
+            sessionsOptions({
+              ...baseQueryParams,
+              field: displayFields,
+              groupBy: ['project', 'release'],
+            }),
+            sessionsOptions({
+              ...baseQueryParams,
+              query: undefined,
+              field: displayFields,
+              groupBy: ['project'],
+            }),
+          ]
+        : []),
+    ],
+    combine: results => {
+      const [
+        statusCountByReleaseInPeriod,
+        totalCountByReleaseIn24h,
+        totalCountByProjectIn24h,
+        statusCountByProjectInPeriod,
+        totalCountByReleaseInPeriod,
+        totalCountByProjectInPeriod,
+      ] = results.map(result => result.data);
+      const error = results.find(result => result.isError)?.error;
+
+      return {
+        errorMessage: error ? getErrorMessage(error) : undefined,
+        isPending: results.some(result => result.isPending),
+        getHealthData: makeHealthData(
+          {
+            statusCountByReleaseInPeriod,
+            totalCountByReleaseIn24h,
+            totalCountByProjectIn24h,
+            statusCountByProjectInPeriod,
+            totalCountByReleaseInPeriod,
+            totalCountByProjectInPeriod,
+          },
+          healthStatsPeriod
+        ),
+      };
+    },
+  });
+  const errored = defined(errorMessage);
+
+  useEffect(() => {
+    if (errorMessage) {
+      toast.error(errorMessage);
+    }
+  }, [errorMessage]);
+
+  return children({isHealthLoading: !errored && isPending, errored, getHealthData});
 }

@@ -16,8 +16,8 @@ export const TreeSpacer = styled('div')<{hasStem: boolean; spacerCount: number}>
 export const TreeBranchIcon = styled('div')<{hasErrors: boolean}>`
   border: 1px solid
     ${p => (p.hasErrors ? p.theme.colors.red200 : p.theme.tokens.border.primary)};
-  border-width: 0 0 1px 1px;
-  border-radius: 0 0 0 5px;
+  border-width: 0 0 ${p => p.theme.border.md} ${p => p.theme.border.md};
+  border-radius: 0 0 0 ${p => p.theme.radius.sm};
   grid-column: span 1;
   height: 12px;
   align-self: start;

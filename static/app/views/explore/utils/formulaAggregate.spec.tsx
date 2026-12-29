@@ -1,6 +1,10 @@
 import type {SavedFormula} from 'sentry/views/explore/hooks/useGetSavedFormulas';
 
-import {buildFormulaYAxis, getFormulaColumnFunction} from './formulaAggregate';
+import {
+  buildFormulaYAxis,
+  getFormulaColumnFunction,
+  isFormulaAggregate,
+} from './formulaAggregate';
 
 const APDEX: SavedFormula = {
   id: '1',
@@ -61,5 +65,18 @@ describe('getFormulaColumnFunction', () => {
         arguments: ['span.self_time', '300'],
       })
     ).toEqual({name: 'formula.apdex', arguments: ['span.self_time']});
+  });
+});
+
+describe('isFormulaAggregate', () => {
+  it('matches saved formula aggregates', () => {
+    expect(isFormulaAggregate('formula.apdex(span.duration,300)')).toBe(true);
+    expect(isFormulaAggregate('formula.log_rate()')).toBe(true);
+  });
+
+  it('does not match built in aggregates', () => {
+    expect(isFormulaAggregate('count(span.duration)')).toBe(false);
+    expect(isFormulaAggregate('p95(span.duration)')).toBe(false);
+    expect(isFormulaAggregate('span.duration')).toBe(false);
   });
 });

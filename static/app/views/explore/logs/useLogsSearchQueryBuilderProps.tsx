@@ -1,7 +1,9 @@
 import {useCallback, useMemo} from 'react';
 
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
+import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -16,7 +18,6 @@ import {
   useQueryParamsSearch,
   useSetQueryParams,
 } from 'sentry/views/explore/queryParams/context';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {findSuggestedColumns} from 'sentry/views/explore/utils';
 import type {EventValidationData} from 'sentry/views/explore/utils/validateEventParamsOptions';
 
@@ -48,7 +49,9 @@ export function useLogsSearchQueryBuilderProps({
   validatedSearchQueryData?: EventValidationData;
 }) {
   const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
+  const hasCrossAttributeSearch = organization.features.includes(
+    'ourlogs-cross-attribute-searches'
+  );
   const logsSearch = useQueryParamsSearch();
   const oldLogsSearch = usePrevious(logsSearch);
   const fields = useQueryParamsFields();
@@ -63,13 +66,18 @@ export function useLogsSearchQueryBuilderProps({
     invalidFilterKeys,
   } = useMemo(() => {
     const localInvalidFilterKeys: string[] = [];
-    const localArrayAttributes = supportsArrays ? {...arrayAttributes} : {};
+    const localArrayAttributes = {...arrayAttributes};
     const localBooleanAttributes = {...booleanAttributes};
     const localNumberAttributes = {...numberAttributes};
     const localStringAttributes = {...stringAttributes};
 
     if (validatedSearchQueryData?.query.fields.length) {
       for (const item of validatedSearchQueryData.query.fields) {
+        // events/validate reports * as a valid string field, but it isn't an attribute
+        if (item.name === CROSS_ATTRIBUTE_KEY) {
+          continue;
+        }
+
         if (item.valid) {
           if (item.attrType === 'boolean' && item.name) {
             localBooleanAttributes[item.name] ??= {
@@ -95,7 +103,7 @@ export function useLogsSearchQueryBuilderProps({
             };
           }
 
-          if (supportsArrays && item.attrType === 'array' && item.name) {
+          if (item.attrType === 'array' && item.name) {
             localArrayAttributes[item.name] ??= {
               key: item.name,
               name: prettifyAttributeName(item.name),
@@ -124,7 +132,6 @@ export function useLogsSearchQueryBuilderProps({
     booleanAttributes,
     numberAttributes,
     stringAttributes,
-    supportsArrays,
     validatedSearchQueryData,
   ]);
 
@@ -160,6 +167,7 @@ export function useLogsSearchQueryBuilderProps({
     () => ({
       initialQuery,
       searchSource: 'ourlogs',
+      allowCrossAttribute: hasCrossAttributeSearch,
       onSearch,
       arrayAttributes: validatedArrayAttributes,
       booleanAttributes: validatedBooleanAttributes,
@@ -172,7 +180,7 @@ export function useLogsSearchQueryBuilderProps({
       stringSecondaryAliases,
       caseInsensitive,
       onCaseInsensitiveClick: setCaseInsensitive,
-      replaceRawSearchKeys: ['message'],
+      replaceRawSearchKeys: [hasCrossAttributeSearch ? CROSS_ATTRIBUTE_KEY : 'message'],
       matchKeySuggestions: [{key: 'trace', valuePattern: /^[0-9a-fA-F]{32}$/}],
       hiddenAttributeKeys: HiddenLogSearchFields,
       attributeKeyQuery,
@@ -185,6 +193,7 @@ export function useLogsSearchQueryBuilderProps({
       attributeQuery,
       booleanSecondaryAliases,
       caseInsensitive,
+      hasCrossAttributeSearch,
       initialQuery,
       numberSecondaryAliases,
       onSearch,

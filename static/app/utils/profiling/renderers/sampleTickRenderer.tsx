@@ -25,7 +25,7 @@ function computeAbsoluteSampleTimestamps(
   return timeline;
 }
 
-class SampleTickRenderer {
+export class SampleTickRenderer {
   canvas: HTMLCanvasElement;
   context: CanvasRenderingContext2D;
   theme: FlamegraphTheme;
@@ -79,5 +79,3 @@ class SampleTickRenderer {
     }
   }
 }
-
-export {SampleTickRenderer};

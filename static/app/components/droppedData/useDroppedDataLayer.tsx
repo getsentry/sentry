@@ -1,6 +1,5 @@
 import {useCallback} from 'react';
 
-import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
 import type {ChartContextDrawerTarget} from 'sentry/components/charts/contextDrawer/chartContextDrawer';
 import {useChartContextDrawer} from 'sentry/components/charts/contextDrawer/useChartContextDrawer';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
@@ -25,7 +24,6 @@ interface UseDroppedDataLayerParams extends UseDroppedDataParams {
 
 interface UseDroppedDataLayerOptions {
   source: DroppedDataAnalyticsSource;
-  annotationKinds?: readonly AnnotationKind[];
   enabled?: boolean;
   hidden?: boolean;
   showAnnotationTabs?: boolean;
@@ -46,7 +44,6 @@ export function useDroppedDataLayer(
   {environments, ...params}: UseDroppedDataLayerParams,
   {
     source,
-    annotationKinds,
     enabled = true,
     hidden = false,
     showAnnotationTabs = false,
@@ -59,9 +56,9 @@ export function useDroppedDataLayer(
   });
   const openContextDrawer = useChartContextDrawer(params, {
     source,
-    annotationKinds,
-    enabled: isEnabled,
+    enabled: isEnabled || showAnnotationTabs,
     showAnnotationTabs,
+    showDroppedDataTab: isEnabled,
   });
   const openDroppedDataTab = useCallback(() => openContextDrawer(), [openContextDrawer]);
 

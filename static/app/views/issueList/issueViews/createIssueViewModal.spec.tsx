@@ -3,12 +3,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {IssueSortOptions} from 'sentry/views/issueList/utils';
@@ -20,7 +15,6 @@ describe('CreateIssueViewModal', () => {
     Body: ModalBody,
     Header: makeClosableHeader(jest.fn()),
     Footer: ModalFooter,
-    CloseButton: makeCloseButton(jest.fn()),
     closeModal: jest.fn(),
     projects: [2],
     environments: ['env2'],

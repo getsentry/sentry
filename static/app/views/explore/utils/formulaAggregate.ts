@@ -1,8 +1,9 @@
-import type {ParsedFunction} from 'sentry/utils/discover/fields';
+import {parseFunction, type ParsedFunction} from 'sentry/utils/discover/fields';
 import type {
   FormulaParam,
   SavedFormula,
 } from 'sentry/views/explore/hooks/useGetSavedFormulas';
+import {FORMULA_NAME_PREFIX} from 'sentry/views/explore/savedFormulas/formulaBuilder/draft';
 
 const DEFAULT_NUMBER_ARGUMENT = '1';
 
@@ -11,6 +12,10 @@ export function findFormula(
   name: string | undefined
 ): SavedFormula | undefined {
   return name ? formulas.find(formula => formula.name === name) : undefined;
+}
+
+export function isFormulaAggregate(yAxis: string): boolean {
+  return parseFunction(yAxis)?.name.startsWith(FORMULA_NAME_PREFIX) ?? false;
 }
 
 export function getFormulaArgumentParams(formula: SavedFormula): FormulaParam[] {

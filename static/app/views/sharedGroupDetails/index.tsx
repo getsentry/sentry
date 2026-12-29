@@ -29,7 +29,7 @@ type SharedGroupDetailsResponse = Group & {
   project: Group['project'] & {organization: SharedViewOrganization};
 };
 
-function SharedGroupDetails() {
+export default function SharedGroupDetails() {
   const {shareId, orgId} = useParams<{orgId: string | undefined; shareId: string}>();
 
   const orgSlug = useMemo(() => {
@@ -74,7 +74,7 @@ function SharedGroupDetails() {
     <SentryDocumentTitle noSuffix title={group?.title ?? 'Sentry'}>
       <OrganizationContext value={org as Organization}>
         <PatternBackground />
-        <Container padding="3xl 0">
+        <Container padding="3xl 0" edgeGutter="0">
           <Surface variant="overlay" elevation="medium" maxWidth="960px" margin="0 auto">
             <Flex
               align="center"
@@ -123,5 +123,3 @@ const PatternBackground = styled('div')`
   opacity: ${p => (p.theme.type === 'dark' ? 1 : 0.4)};
   filter: ${p => (p.theme.type === 'dark' ? 'invert(1) brightness(0.6)' : 'none')};
 `;
-
-export default SharedGroupDetails;

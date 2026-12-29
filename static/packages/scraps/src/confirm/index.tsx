@@ -4,8 +4,7 @@ import {cloneElement, Fragment, isValidElement, useRef, useState} from 'react';
 import {Alert} from '@sentry/scraps/alert';
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import type {ModalOptions, ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
@@ -76,10 +75,8 @@ export type OpenConfirmOptions = {
    * provided and the promise rejects.
    */
   errorMessage?: React.ReactNode;
-  /**
-   * Header of modal
-   */
-  header?: React.ReactNode;
+  /** Returns the element to focus after closing the confirmation dialog. */
+  getReturnFocus?: ModalOptions['getReturnFocus'];
   /**
    * By default, the Confirm button has autofocus.
    * However, if `isDangerous` is true, the Cancel button receives autofocus instead,
@@ -130,6 +127,11 @@ export type OpenConfirmOptions = {
    * Used to render a message instead of using the static `message` prop.
    */
   renderMessage?: (renderProps: ConfirmMessageRenderProps) => React.ReactNode;
+  /**
+   * Title of the modal. Renders as the modal `Title`, which names the dialog
+   * for screen readers.
+   */
+  title?: string;
 };
 
 interface Props extends OpenConfirmOptions {
@@ -161,6 +163,7 @@ export const openConfirmModal = ({
   confirmText,
   disableConfirmButton = false,
   onClose,
+  getReturnFocus,
   ...rest
 }: OpenConfirmOptions) => {
   if (bypass) {
@@ -171,7 +174,10 @@ export const openConfirmModal = ({
   const modalProps = {...rest, priority, confirmText, cancelText, disableConfirmButton};
 
   onConfirming?.();
-  openModal(renderProps => <ConfirmModal {...renderProps} {...modalProps} />, {onClose});
+  openModal(renderProps => <ConfirmModal {...renderProps} {...modalProps} />, {
+    onClose,
+    getReturnFocus,
+  });
 };
 
 /**
@@ -219,7 +225,7 @@ type ModalProps = ModalRenderProps &
     | 'message'
     | 'confirmText'
     | 'cancelText'
-    | 'header'
+    | 'title'
     | 'isDangerous'
     | 'onConfirm'
     | 'onCancel'
@@ -235,7 +241,7 @@ function ConfirmModal({
   priority,
   confirmText,
   cancelText,
-  header,
+  title,
   isDangerous,
   renderConfirmButton,
   renderCancelButton,
@@ -306,7 +312,7 @@ function ConfirmModal({
 
   return (
     <Fragment>
-      {header && <Header>{header}</Header>}
+      {title && <Header title={title} />}
       <Body>
         {isError && (
           <Alert.Container>
@@ -319,35 +325,33 @@ function ConfirmModal({
         {makeConfirmMessage()}
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="xl">
-          {renderCancelButton ? (
-            renderCancelButton({closeModal, defaultOnClick: handleClose})
-          ) : (
-            <Button
-              onClick={handleClose}
-              autoFocus={!!isDangerous}
-              aria-label={typeof cancelText === 'string' ? cancelText : t('Cancel')}
-            >
-              {cancelText ?? t('Cancel')}
-            </Button>
-          )}
-          {renderConfirmButton ? (
-            // oxlint-disable-next-line react/refs
-            renderConfirmButton({closeModal, defaultOnClick: handleConfirm})
-          ) : (
-            <Button
-              data-test-id="confirm-button"
-              disabled={shouldDisableConfirmButton}
-              busy={isConfirming}
-              variant={priority}
-              onClick={handleConfirm}
-              autoFocus={!isDangerous}
-              aria-label={typeof confirmText === 'string' ? confirmText : t('Confirm')}
-            >
-              {confirmText ?? t('Confirm')}
-            </Button>
-          )}
-        </Grid>
+        {renderCancelButton ? (
+          renderCancelButton({closeModal, defaultOnClick: handleClose})
+        ) : (
+          <Button
+            onClick={handleClose}
+            autoFocus={!!isDangerous}
+            aria-label={typeof cancelText === 'string' ? cancelText : t('Cancel')}
+          >
+            {cancelText ?? t('Cancel')}
+          </Button>
+        )}
+        {renderConfirmButton ? (
+          // oxlint-disable-next-line react/refs
+          renderConfirmButton({closeModal, defaultOnClick: handleConfirm})
+        ) : (
+          <Button
+            data-test-id="confirm-button"
+            disabled={shouldDisableConfirmButton}
+            busy={isConfirming}
+            variant={priority}
+            onClick={handleConfirm}
+            autoFocus={!isDangerous}
+            aria-label={typeof confirmText === 'string' ? confirmText : t('Confirm')}
+          >
+            {confirmText ?? t('Confirm')}
+          </Button>
+        )}
       </Footer>
     </Fragment>
   );

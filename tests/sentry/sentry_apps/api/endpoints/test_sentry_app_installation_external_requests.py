@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 import responses
 from django.urls import reverse
 from django.utils.http import urlencode

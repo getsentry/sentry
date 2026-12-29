@@ -1000,7 +1000,7 @@ const getTooltipStyles = (p: {theme: Theme}) => css`
     position: relative;
     font-weight: ${p.theme.font.weight.sans.medium};
     font-size: ${p.theme.font.size.sm};
-    line-height: 1.4;
+    line-height: ${p.theme.font.lineHeight.comfortable};
     font-family: ${p.theme.font.family.sans};
     max-width: 230px;
     min-width: 230px;
@@ -1015,6 +1015,7 @@ const getTooltipStyles = (p: {theme: Theme}) => css`
       height: 0;
       border-left: 5px solid transparent;
       border-right: 5px solid transparent;
+      /* oxlint-disable-next-line @sentry/scraps/prefer-tokens -- The arrow matches the tooltip's fixed black background. */
       border-top: 5px solid #000;
       transform: translateX(-50%);
     }

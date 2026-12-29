@@ -14,10 +14,18 @@ export enum ChartType {
   SLACK_DISCOVER_TOP5_PERIOD_LINE = 'slack:discover.top5PeriodLine',
   SLACK_DISCOVER_TOP5_DAILY = 'slack:discover.top5Daily',
   SLACK_DISCOVER_PREVIOUS_PERIOD = 'slack:discover.previousPeriod',
+  SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD = 'slack:discover.higherResolutionTotalPeriod',
+  SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_DAILY = 'slack:discover.higherResolutionTotalDaily',
+  SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD = 'slack:discover.higherResolutionTop5Period',
+  SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD_LINE = 'slack:discover.higherResolutionTop5PeriodLine',
+  SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_DAILY = 'slack:discover.higherResolutionTop5Daily',
+  SLACK_DISCOVER_HIGHER_RESOLUTION_PREVIOUS_PERIOD = 'slack:discover.higherResolutionPreviousPeriod',
   SLACK_METRIC_ALERT_EVENTS = 'slack:metricAlert.events',
   SLACK_METRIC_ALERT_SESSIONS = 'slack:metricAlert.sessions',
   SLACK_METRIC_DETECTOR_EVENTS = 'slack:metricDetector.events',
   SLACK_METRIC_DETECTOR_SESSIONS = 'slack:metricDetector.sessions',
+  SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS = 'slack:metricDetector.higherResolutionEvents',
+  SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS = 'slack:metricDetector.higherResolutionSessions',
   SLACK_PERFORMANCE_ENDPOINT_REGRESSION = 'slack:performance.endpointRegression',
   SLACK_PERFORMANCE_FUNCTION_REGRESSION = 'slack:performance.functionRegression',
   SLACK_TIMESERIES = 'slack:timeseries',
@@ -31,7 +39,7 @@ export enum ChartType {
  * prefer not to install with sentry.
  */
 
-type RenderOption = Omit<EChartsOption, 'animation' | 'tooltip' | 'toolbox'>;
+export type RenderOption = Omit<EChartsOption, 'animation' | 'tooltip' | 'toolbox'>;
 
 /**
  * Describes configuration for a renderable chart style
@@ -44,14 +52,19 @@ export type RenderDescriptor<D extends string = string> = {
    */
   getOption: (data: any) => RenderOption;
   /**
-   * Height of the produced image in pixels
+   * Height of the chart in pixels
    */
   height: number;
   key: D;
   /**
-   * Width of the produced image in pixels
+   * Width of the chart in pixels
    */
   width: number;
+  /**
+   * An optional value that tells the echart rendered how many pixels to draw for each pixel of height and width
+   * This value defaults to 1 and can be set to 2 for a higher resolution image that uses twice the number of pixels
+   */
+  devicePixelRatio?: number;
 };
 
 /**

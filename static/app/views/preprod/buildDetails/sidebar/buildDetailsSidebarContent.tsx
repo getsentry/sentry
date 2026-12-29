@@ -87,6 +87,6 @@ function SidebarLoadingSkeleton(props: {['data-testid']: string}) {
 const SkeletonCard = styled('div')`
   padding: ${p => p.theme.space['2xl']};
   border: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: 6px;
+  border-radius: ${p => p.theme.radius.md};
   background: ${p => p.theme.tokens.background.secondary};
 `;

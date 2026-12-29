@@ -73,7 +73,7 @@ export function TrialAlert({organization, subscription}: Props) {
 }
 
 const StyledHeading = styled('span')`
-  font-weight: 400;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   font-size: ${p => p.theme.font.size.xl};
 `;
 

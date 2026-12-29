@@ -48,6 +48,7 @@ export function SearchButton(props: Pick<ButtonProps, 'className'>) {
       icon={<IconSearch />}
       aria-label={t('Command Palette')}
       tooltipProps={{
+        'aria-label': t('Command palette shortcut'),
         title: (
           <Flex align="center" gap="sm">
             {t('Command Palette')}

@@ -14,6 +14,7 @@ import {openSaveQueryModal} from 'sentry/actionCreators/modal';
 import {ActivityAvatar} from 'sentry/components/activity/item/avatar';
 import {SavedEntityTable} from 'sentry/components/savedEntityTable';
 import {t} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
@@ -30,7 +31,6 @@ import {
 } from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useFromSavedQuery} from 'sentry/views/explore/hooks/useSaveQuery';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   confirmDeleteSavedQuery,
   getSavedQueryTraceItemUrl,
@@ -200,7 +200,7 @@ export function SavedQueriesTable({
         {filteredData.map((query, index) => {
           const isExplore = isExploreSavedQuery(query);
           const isPrebuilt = isExplore && Boolean(query.isPrebuilt);
-          const allowRegexOperators =
+          const isLogs =
             isExplore &&
             getSavedQueryTraceItemDataset(query.dataset) === TraceItemDataset.LOGS;
 
@@ -240,7 +240,11 @@ export function SavedQueriesTable({
               <SavedEntityTable.Cell>
                 {isExplore ? (
                   <StyledExploreParams
-                    allowRegexOperators={allowRegexOperators}
+                    allowCrossAttribute={
+                      isLogs &&
+                      organization.features.includes('ourlogs-cross-attribute-searches')
+                    }
+                    allowRegexOperators={isLogs}
                     query={query.query[0].query}
                     visualizes={query.query[0].visualize}
                     groupBys={query.query[0].groupby}

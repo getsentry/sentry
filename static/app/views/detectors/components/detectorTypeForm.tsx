@@ -12,8 +12,8 @@ import {Override} from 'sentry/components/override';
 import {t, tct} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
 import type {DetectorType} from 'sentry/types/workflowEngine/detectors';
+import {makeAutomationCreatePathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeAutomationCreatePathname} from 'sentry/views/automations/pathnames';
 import {makeMonitorBasePathname} from 'sentry/views/detectors/pathnames';
 import {getDetectorTypeLabel} from 'sentry/views/detectors/utils/detectorTypeConfig';
 

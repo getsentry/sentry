@@ -14,6 +14,8 @@ from sentry.issues.models.groupderiveddata import GroupDerivedData
 from sentry.models.activity import Activity
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.grouplink import GroupLink
+from sentry.models.groupsubscription import GroupSubscription
+from sentry.notifications.types import GroupSubscriptionReason
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import assume_test_silo_mode
@@ -280,6 +282,24 @@ class GroupAssigneeTestCase(TestCase):
         assert activity[1].data["assigneeEmail"] is None
         assert activity[1].data["assigneeName"] == self.team.name
         assert activity[1].data["assigneeType"] == "team"
+
+    def test_reassign_team_to_team_keeps_members_of_both_teams_subscribed(self) -> None:
+        subteam = self.create_team(organization=self.organization)
+        shared_member = self.create_user()
+        self.create_member(
+            organization=self.organization, user=shared_member, teams=[self.team, subteam]
+        )
+        old_team_member = self.create_user()
+        self.create_member(organization=self.organization, user=old_team_member, teams=[self.team])
+
+        GroupAssignee.objects.assign(self.group, self.team)
+        GroupAssignee.objects.assign(self.group, subteam)
+
+        assert set(
+            GroupSubscription.objects.filter(
+                group=self.group, reason=GroupSubscriptionReason.assigned
+            ).values_list("user_id", flat=True)
+        ) == {shared_member.id}
 
     @mock.patch.object(ExampleIntegration, "sync_assignee_outbound")
     def test_assignee_sync_outbound_assign(

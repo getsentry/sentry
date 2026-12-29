@@ -10,6 +10,7 @@ import {
 
 import {getBootstrapProjectsQueryOptions} from 'sentry/bootstrap/bootstrapRequests';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import type {ReplayRecord} from 'sentry/types/replay';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiFetch, useFetchAllPages} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -20,7 +21,6 @@ import type {FeedbackEvent} from 'sentry/utils/feedback/types';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {mapResponseToReplayRecord} from 'sentry/utils/replays/replayDataUtils';
 import type {RawReplayError} from 'sentry/utils/replays/types';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 import {useFeedbackEvents} from './useFeedbackEvents';
 import {useReplayProjectSlug} from './useReplayProjectSlug';

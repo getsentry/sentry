@@ -1,48 +1,49 @@
 #!/bin/sh
-# Installs Chrome for Testing $CHROME_FOR_TESTING_VERSION and its matching
-# chromedriver into $CHROME_FOR_TESTING_DIR, and puts them on PATH as
-# google-chrome and chromedriver. The Arm runner image ships no Chrome, and
-# the x64 image's Chrome changes with each image release, so acceptance
-# pins one build for both.
+# Installs the Chrome for Testing build that tools/chrome_for_testing.json
+# pins, and its chromedriver. The selenium plugin runs that build, so CI and
+# laptops test with the same Chrome.
 set -eu
 
-: "${CHROME_FOR_TESTING_VERSION:?}"
-: "${CHROME_FOR_TESTING_DIR:?}"
-: "${GITHUB_PATH:?}"
+python3 tools/chrome_for_testing.py install
+chrome=$(python3 tools/chrome_for_testing.py path chrome)
+chromedriver=$(python3 tools/chrome_for_testing.py path chromedriver)
 
-arch=$(uname -m)
-case "$arch" in
-  x86_64) platform=linux64 ;;
-  aarch64) platform=linux-arm64 ;;
-  *)
-    echo "Chrome for Testing has no Linux build for $arch" >&2
-    exit 1
-    ;;
-esac
+# The Ubuntu 26.04 packages of every library chrome and chromedriver link
+# (readelf -d, NEEDED), plus fonts-liberation from the build's deb.deps so
+# text renders. libc6 and libgcc-s1 are also linked but always installed.
+install_chrome_libraries() {
+  timeout -k 30 240 sudo apt-get update -qq || return
+  timeout -k 30 240 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+    fonts-liberation \
+    libasound2t64 \
+    libatk-bridge2.0-0t64 \
+    libatk1.0-0t64 \
+    libatspi2.0-0t64 \
+    libcairo2 \
+    libcups2t64 \
+    libdbus-1-3 \
+    libexpat1 \
+    libgbm1 \
+    libglib2.0-0t64 \
+    libnspr4 \
+    libnss3 \
+    libpango-1.0-0 \
+    libudev1 \
+    libx11-6 \
+    libxcb1 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxext6 \
+    libxfixes3 \
+    libxkbcommon0 \
+    libxrandr2
+}
 
-chrome="$CHROME_FOR_TESTING_DIR/chrome-$platform/chrome"
-chromedriver="$CHROME_FOR_TESTING_DIR/chromedriver-$platform/chromedriver"
-
-# A cache hit from actions/cache leaves both in place.
-if [ ! -x "$chrome" ] || [ ! -x "$chromedriver" ]; then
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
-  trap 'exit 1' INT TERM
-  mkdir -p "$CHROME_FOR_TESTING_DIR"
-  base_url="https://storage.googleapis.com/chrome-for-testing-public/$CHROME_FOR_TESTING_VERSION/$platform"
-  for name in chrome chromedriver; do
-    curl --fail --silent --show-error --location \
-      --retry 3 --retry-all-errors --connect-timeout 10 --max-time 300 \
-      --output "$tmp/$name.zip" "$base_url/$name-$platform.zip"
-    unzip -q -o "$tmp/$name.zip" -d "$CHROME_FOR_TESTING_DIR"
-  done
-fi
-
-# Chrome fails to start when a shared library it links is missing. Images
-# that ship Chrome already have them, so this only installs when needed.
+# Chrome fails to start when a library it links is missing. The runner image
+# has them today, so this only installs when needed.
 if ! "$chrome" --version >/dev/null 2>&1; then
   attempt=1
-  until timeout -k 30 240 pnpm --filter @sentry-internal/sentry-test exec playwright install-deps chromium; do
+  until install_chrome_libraries; do
     if [ "$attempt" -ge 3 ]; then
       echo "Installing Chrome's system libraries failed after $attempt attempts" >&2
       exit 1
@@ -51,12 +52,6 @@ if ! "$chrome" --version >/dev/null 2>&1; then
     sleep 15
   done
 fi
-
-bin="$CHROME_FOR_TESTING_DIR/bin"
-mkdir -p "$bin"
-ln -sf "$chrome" "$bin/google-chrome"
-ln -sf "$chromedriver" "$bin/chromedriver"
-echo "$bin" >>"$GITHUB_PATH"
 
 "$chrome" --version
 "$chromedriver" --version

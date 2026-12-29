@@ -22,6 +22,7 @@ import {
   type Evaluation,
 } from 'sentry/views/insights/pages/agents/utils/evaluation';
 import {
+  getAttachedFilesLabel,
   getExtractedValueLabels,
   getNodeExtraction,
   isExtractionNode,
@@ -72,6 +73,9 @@ export const NOT_REPORTED = '<not reported>';
 function blankToNull(content: string | null): string | null {
   return content && content.trim().length > 0 ? content : null;
 }
+
+export const MESSAGE_BUBBLES = ['user', 'assistant'] as const;
+export type MessageBubble = (typeof MESSAGE_BUBBLES)[number];
 
 export interface ToolCall {
   hasError: boolean;
@@ -1032,6 +1036,8 @@ export function turnsToMessages(turns: ConversationTurn[]): ConversationMessage[
       (isFiltered(turn.assistantContent) ||
         turn.assistantContent === EMPTY_TEXT_CONTENT ||
         turn.assistantContent === NOT_REPORTED ||
+        !hasHistory ||
+        userCountGrew ||
         !seenAssistantContent.has(turn.assistantContent));
     const hasToolCalls = turn.toolCalls.length > 0;
 
@@ -1110,8 +1116,8 @@ export function parseUserContent(node: AITraceSpanNode): string | null {
 }
 
 /**
- * Returns the system prompt of an LLM call: `gen_ai.system_instructions`, or
- * the system message of its input when the SDK sends it there instead.
+ * Returns the system prompt of an LLM call: the system message of its input,
+ * `gen_ai.system_instructions`, or both when the SDK sends different text in each.
  */
 export function parseSystemPrompt(node: AITraceSpanNode): string | null {
   const {messages} = getAIInputMessages(node);
@@ -1128,26 +1134,26 @@ export function parseSystemPrompt(node: AITraceSpanNode): string | null {
 export function getConversationSystemPrompt(
   nodes: AITraceSpanNode[]
 ): {node: AITraceSpanNode; prompt: string} | null {
-  let first: {node: AITraceSpanNode; prompt: string} | null = null;
-  let firstStart = Infinity;
+  const {generationSpans} = partitionSpansByType(nodes);
   // Agent spans count too: some SDKs send the prompt, as messages or as
   // `gen_ai.system_instructions`, only on the agent span.
-  const candidates = [
-    ...partitionSpansByType(nodes).generationSpans,
-    ...nodes.filter(isAgentNode),
-  ];
+  const candidates = [...generationSpans, ...nodes.filter(isAgentNode)].sort(
+    (a, b) => getNodeStartTimestamp(a) - getNodeStartTimestamp(b)
+  );
   for (const node of candidates) {
-    const start = getNodeStartTimestamp(node);
-    if (start >= firstStart) {
+    const prompt = blankToNull(parseSystemPrompt(node));
+    if (!prompt) {
       continue;
     }
-    const prompt = blankToNull(parseSystemPrompt(node));
-    if (prompt) {
-      first = {node, prompt};
-      firstStart = start;
-    }
+    // Some SDKs set `gen_ai.system_instructions` only on the LLM call, so the
+    // agent span has just the start of the prompt.
+    const call = generationSpans.find(span => span.value?.parent_span_id === node.id);
+    const callPrompt = call ? parseSystemPrompt(call) : null;
+    return call && callPrompt?.startsWith(prompt)
+      ? {node: call, prompt: callPrompt}
+      : {node, prompt};
   }
-  return first;
+  return null;
 }
 
 /**
@@ -1309,9 +1315,13 @@ function evaluationToMarkdown(evaluation: Evaluation | undefined): string[] {
 
 function extractionToMarkdown(extraction: Extraction | undefined): string[] {
   const lines: string[] = [];
-  const source = extraction?.input?.source;
+  const source = extraction?.source;
   if (source) {
     lines.push(toBlockquote(source));
+  }
+  const attachedFiles = getAttachedFilesLabel(extraction?.input ?? null);
+  if (attachedFiles) {
+    lines.push(`Attached files: ${attachedFiles}`);
   }
   const values = getExtractedValueLabels(extraction?.answers ?? []).map(
     ([key, label]) => `- ${key}: ${label}`

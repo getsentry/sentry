@@ -29,7 +29,7 @@ from sentry.integrations.source_code_management.repository_reconciliation import
 )
 from sentry.models.repository import REPOSITORY_NAME_LENGTH, REPOSITORY_URL_LENGTH
 from sentry.organizations.services.organization.model import RpcOrganization
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 from sentry.signals import repo_linked
 from sentry.users.models.user import User
 from sentry.users.services.user.serial import serialize_rpc_user
@@ -131,7 +131,7 @@ class IntegrationRepositoryProvider(Generic[InstT]):
         organization_id: int,
     ) -> InstT:
         if integration_id is None:
-            raise IntegrationError(f"{self.name} requires an integration id.")
+            raise IntegrationConfigurationError(f"{self.name} requires an integration id.")
 
         # Both the integration and the organization integration needs to exist for the installation to be valid.
 

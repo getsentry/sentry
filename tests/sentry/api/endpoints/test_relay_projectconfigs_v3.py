@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from typing import Any, Protocol
 from unittest.mock import MagicMock, patch, sentinel
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import Client
 from django.urls import reverse

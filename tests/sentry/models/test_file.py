@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from django.core.files.base import ContentFile
+from django.core.files.base import File as FileObj
 from django.db import DatabaseError, connections, router
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -114,6 +115,27 @@ class FileTest(TestCase):
 
         assert not FileBlobIndex.objects.filter(file=file).exists()
 
+    def test_assemble_downloads_blobs_outside_transaction(self) -> None:
+        file = self.create_file()
+        blob = FileBlob.from_file(ContentFile(b"ab"))
+        connection = connections[router.db_for_write(FileBlobIndex)]
+        outer_depth = len(connection.atomic_blocks)
+        download_depths: list[int] = []
+        original_getfile = FileBlob.getfile
+
+        def getfile(file_blob: FileBlob) -> "FileObj[bytes]":
+            download_depths.append(len(connection.atomic_blocks))
+            return original_getfile(file_blob)
+
+        with (
+            patch.object(FileBlob, "getfile", autospec=True, side_effect=getfile),
+            file.assemble_from_file_blob_ids([blob.id], sha1(b"ab").hexdigest()) as assembled,
+        ):
+            assert assembled.read() == b"ab"
+
+        assert download_depths == [outer_depth]
+        assert FileBlobIndex.objects.filter(file=file).count() == 1
+
     def test_delete_also_removes_blobs(self) -> None:
         fileobj = ContentFile(b"foo bar")
         baz_file = File.objects.create(name="baz.js", type="default", size=7)
@@ -220,8 +242,8 @@ class FileTest(TestCase):
         file = File.objects.create(name="test.bin", type="default", size=len(random_data))
         file.putfile(fileobj)
 
-        f = file.getfile(prefetch=True)
-        assert f.read() == random_data
+        with file.getfile(prefetch=True) as f:
+            assert f.read() == random_data
 
 
 @django_db_all

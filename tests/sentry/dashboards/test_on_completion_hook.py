@@ -494,6 +494,15 @@ class DashboardOnCompletionHookTest(TestCase):
         self.mock_dry_run = dry_run.start()
         self.addCleanup(dry_run.stop)
 
+    @patch("sentry.dashboards.on_completion_hook.SeerAgentClient")
+    def test_request_fix_keeps_read_only_code_mode(self, mock_client_class: MagicMock) -> None:
+        DashboardOnCompletionHook._request_fix(self.organization, run_id=1, error="bad widget")
+
+        kwargs = mock_client_class.call_args.kwargs
+        assert kwargs["enable_code_mode_tools"] == "only"
+        assert kwargs["code_mode_read_only"] is True
+        mock_client_class.return_value.continue_run.assert_called_once()
+
     @patch("sentry.dashboards.on_completion_hook.fetch_run_status")
     def test_valid_artifact_passes(self, mock_fetch: MagicMock) -> None:
         mock_fetch.return_value = _make_state(artifact_data=VALID_ARTIFACT)

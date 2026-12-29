@@ -118,8 +118,9 @@ describe('useMetricAggregatesTable', () => {
             'avg(value,test-metric,none)',
             'sum(value,test-metric,none)',
             'count(value,test-metric,none)',
-            // The count aggregate includes metric details: count(metric.name,<name>,<type>,none)
-            expect.stringMatching(/^count\(metric\.name,test-metric,counter,none\)$/),
+            expect.stringMatching(
+              /^count_unique\(metric\.name,test-metric,counter,none\)$/
+            ),
           ]),
         }),
       })
@@ -170,7 +171,7 @@ describe('useMetricAggregatesTable', () => {
       expect(mockRequest).toHaveBeenCalled();
     });
 
-    // Verify groupBys come first, then visualize yAxes, plus the count aggregate
+    // Verify groupBys come first, then visualize yAxes, plus the has-data aggregate
     expect(mockRequest).toHaveBeenCalledWith(
       '/organizations/org-slug/events/',
       expect.objectContaining({
@@ -180,9 +181,8 @@ describe('useMetricAggregatesTable', () => {
             'service',
             'avg(value,test-metric,none)',
             'p95(value,test-metric,none)',
-            // The count aggregate includes metric details: count(metric.name,<name>,<type>,none)
             expect.stringMatching(
-              /^count\(metric\.name,test-metric,distribution,none\)$/
+              /^count_unique\(metric\.name,test-metric,distribution,none\)$/
             ),
           ]),
         }),

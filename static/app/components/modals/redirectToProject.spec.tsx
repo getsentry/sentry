@@ -2,8 +2,7 @@ import {act, cleanup, renderGlobalModal, screen} from 'sentry-test/reactTestingL
 
 import {openModal} from '@sentry/scraps/modal';
 
-import {hasProjectBeenRenamed} from 'sentry/api';
-import {PROJECT_MOVED} from 'sentry/constants/apiErrorCodes';
+import {redirectToProject} from 'sentry/actionCreators/redirectToProject';
 import {translateSentryRoute} from 'sentry/router/translateSentryRoute';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 
@@ -65,7 +64,7 @@ describe('RedirectToProjectModal', () => {
     });
   });
 
-  it('keeps an encoded project subpath when the API reports a moved project', async () => {
+  it('keeps an encoded project subpath when redirecting to a renamed project', async () => {
     renderGlobalModal({
       initialRouterConfig: {
         location: {
@@ -81,17 +80,7 @@ describe('RedirectToProjectModal', () => {
       },
     });
 
-    act(() => {
-      expect(
-        hasProjectBeenRenamed({
-          getResponseHeader: () => null,
-          responseJSON: {detail: {code: PROJECT_MOVED, extra: {slug: 'new-slug'}}},
-          responseText: '',
-          status: 302,
-          statusText: 'Found',
-        })
-      ).toBe(true);
-    });
+    await act(() => redirectToProject('new-slug'));
 
     expect(
       await screen.findByRole('button', {name: 'Continue to new-slug'})

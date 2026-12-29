@@ -269,7 +269,6 @@ class ReactPageViewTest(TestCase):
             response = self.client.get("/", follow=True)
             assert response.status_code == 200
             assert response.redirect_chain == [
-                (f"/organizations/{org.slug}/issues/", 302),
                 (f"http://{org.slug}.testserver/issues/", 302),
             ]
 

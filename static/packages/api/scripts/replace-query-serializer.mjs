@@ -4,7 +4,16 @@
  * client and operation sorts keys and writes `null` as a bare key by default.
  */
 import { writeFileSync } from "node:fs";
-import ts from "typescript";
+import {
+  isConditionalExpression,
+  isExportDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isPropertyAssignment,
+  isPropertySignatureDeclaration,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from "tsrs/ast";
 import { edit, parse } from "../lib/generated-source.mjs";
 
 /** The one node under `root` that `match` accepts, or throw. */
@@ -12,14 +21,14 @@ function only(file, root, match, what) {
   const found = [];
   (function visit(node) {
     if (match(node)) found.push(node);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   })(root);
   if (found.length !== 1) throw new Error(`Expected one ${what} in ${file.path}, got ${found.length}`);
   return found[0];
 }
 
-const importFrom = module => node => ts.isImportDeclaration(node) && node.moduleSpecifier.text === module;
-const declares = name => node => ts.isVariableStatement(node)
+const importFrom = module => node => isImportDeclaration(node) && node.moduleSpecifier.text === module;
+const declares = name => node => isVariableStatement(node)
   && node.declarationList.declarations.some(declaration => declaration.name.getText() === name);
 const named = (kind, name) => node => kind(node) && node.name?.getText() === name;
 
@@ -35,17 +44,17 @@ function rewrite(name, edits) {
 export function emit() {
   rewrite("client/utils.gen.ts", file => {
     const at = (match, what) => only(file, file.source, match, what);
-    const isIdentifier = text => node => ts.isIdentifier(node) && node.text === text;
+    const identifier = text => node => isIdentifier(node) && node.text === text;
     const createQuerySerializer = at(declares("createQuerySerializer"), "createQuerySerializer");
     const defaultQuerySerializer = at(declares("defaultQuerySerializer"), "defaultQuerySerializer");
-    const buildUrlSerializer = at(node => named(ts.isPropertyAssignment, "querySerializer")(node)
-      && ts.isConditionalExpression(node.initializer), "conditional querySerializer");
+    const buildUrlSerializer = at(node => named(isPropertyAssignment, "querySerializer")(node)
+      && isConditionalExpression(node.initializer), "conditional querySerializer");
     const outside = node => node.end <= defaultQuerySerializer.pos || node.pos >= defaultQuerySerializer.end;
-    const defaultUse = at(node => isIdentifier("defaultQuerySerializer")(node) && outside(node), "use of defaultQuerySerializer");
+    const defaultUse = at(node => identifier("defaultQuerySerializer")(node) && outside(node), "use of defaultQuerySerializer");
     return [
-      replace(file, at(importFrom("../core/pathSerializer.gen"), "pathSerializer import"),
-        "import { serializeQuery } from '../query-serializer';"),
-      remove(at(node => importFrom("../core/bodySerializer.gen")(node) && node.importClause?.isTypeOnly,
+      replace(file, at(importFrom("../core/pathSerializer.gen.ts"), "pathSerializer import"),
+        "import { serializeQuery } from '../query-serializer.ts';"),
+      remove(at(node => importFrom("../core/bodySerializer.gen.ts")(node) && node.importClause?.isTypeOnly,
         "QuerySerializerOptions import")),
       remove(createQuerySerializer),
       remove(defaultQuerySerializer),
@@ -55,11 +64,11 @@ export function emit() {
   });
 
   rewrite("core/types.gen.ts", file => {
-    const specifiers = only(file, file.source, importFrom("./bodySerializer.gen"), "bodySerializer import")
+    const specifiers = only(file, file.source, importFrom("./bodySerializer.gen.ts"), "bodySerializer import")
       .importClause.namedBindings.elements;
     const index = specifiers.findIndex(specifier => specifier.name.text === "QuerySerializerOptions");
     if (index < 1) throw new Error("Expected QuerySerializerOptions after another bodySerializer import");
-    const property = only(file, file.source, named(ts.isPropertySignature, "querySerializer"), "querySerializer option");
+    const property = only(file, file.source, named(isPropertySignatureDeclaration, "querySerializer"), "querySerializer option");
     return [
       { start: specifiers[index - 1].end, end: specifiers[index].end, text: "" },
       {
@@ -78,13 +87,13 @@ export function emit() {
   });
 
   rewrite("core/bodySerializer.gen.ts", file => [
-    remove(only(file, file.source, importFrom("./pathSerializer.gen"), "pathSerializer import")),
-    remove(only(file, file.source, named(ts.isTypeAliasDeclaration, "QuerySerializerOptionsObject"), "QuerySerializerOptionsObject")),
-    remove(only(file, file.source, named(ts.isTypeAliasDeclaration, "QuerySerializerOptions"), "QuerySerializerOptions")),
+    remove(only(file, file.source, importFrom("./pathSerializer.gen.ts"), "pathSerializer import")),
+    remove(only(file, file.source, named(isTypeAliasDeclaration, "QuerySerializerOptionsObject"), "QuerySerializerOptionsObject")),
+    remove(only(file, file.source, named(isTypeAliasDeclaration, "QuerySerializerOptions"), "QuerySerializerOptions")),
   ]);
 
   rewrite("client/index.ts", file => [
-    remove(only(file, file.source, node => ts.isExportDeclaration(node)
+    remove(only(file, file.source, node => isExportDeclaration(node)
       && node.exportClause?.elements?.some(element => element.name.text === "QuerySerializerOptions"), "QuerySerializerOptions export")),
   ]);
 }

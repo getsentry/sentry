@@ -1,4 +1,5 @@
 import {useMemo, useRef, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconSearch} from '@sentry/icons/search';
 
@@ -12,8 +13,6 @@ import {isComponentCategory} from 'sentry/stories/componentCategories';
 import {storyFrontmatterIndex, storyHeadingIndex} from 'sentry/stories/storyManifest';
 import {fzf} from 'sentry/utils/search/fzf';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {StoryTreeNode} from './storyTree';

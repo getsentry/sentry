@@ -9,12 +9,16 @@ import {EditOwnershipRules} from 'sentry/views/settings/project/projectOwnership
 
 type Props = ModalRenderProps & EditOwnershipRulesModalOptions;
 
-function EditOwnershipRulesModal({Body, Header, onSave, closeModal, ...props}: Props) {
+export function EditOwnershipRulesModal({
+  Body,
+  Header,
+  onSave,
+  closeModal,
+  ...props
+}: Props) {
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Edit Ownership Rules')}</h4>
-      </Header>
+      <Header title={t('Edit Ownership Rules')} />
       <Body>
         <EditOwnershipRules {...props} onSave={onSave} onCancel={closeModal} />
       </Body>
@@ -30,5 +34,3 @@ export const modalCss = (theme: Theme) => css`
     overflow: initial;
   }
 `;
-
-export default EditOwnershipRulesModal;

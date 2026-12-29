@@ -1,4 +1,5 @@
 import {useLayoutEffect} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -6,32 +7,30 @@ import {Stack} from '@sentry/scraps/layout';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {useLastKnownRoute} from './lastKnownRouteContextProvider';
 
 export function RouteNotFound() {
   const navigate = useNavigate();
-  const {pathname, search, hash} = useLocation();
+  const location = useLocation();
   const lastKnownRoute = useLastKnownRoute();
-  const isMissingSlash = pathname[pathname.length - 1] !== '/';
+  const isMissingSlash = !location.pathname.endsWith('/');
 
   useLayoutEffect(() => {
     // Attempt to fix trailing slashes first
     if (isMissingSlash) {
-      navigate(`${pathname}/${search}${hash}`, {replace: true});
+      navigate({...location, pathname: `${location.pathname}/`}, {replace: true});
       return;
     }
 
     Sentry.withScope(scope => {
       scope.setFingerprint(['RouteNotFound']);
       scope.setTag('isMissingSlash', isMissingSlash);
-      scope.setTag('pathname', pathname);
+      scope.setTag('pathname', location.pathname);
       scope.setTag('lastKnownRoute', lastKnownRoute);
       Sentry.captureException(new Error('Route not found'));
     });
-  }, [pathname, search, hash, isMissingSlash, lastKnownRoute, navigate]);
+  }, [location, isMissingSlash, lastKnownRoute, navigate]);
 
   if (isMissingSlash) {
     return null;

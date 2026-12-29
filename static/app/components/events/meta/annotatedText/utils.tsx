@@ -9,7 +9,7 @@ import type {DetailedProject} from 'sentry/types/project';
 import {convertRelayPiiConfig} from 'sentry/views/settings/components/dataScrubbing/convertRelayPiiConfig';
 import {getRuleDescription} from 'sentry/views/settings/components/dataScrubbing/utils';
 
-const REMARKS = {
+const REMARKS: Record<string, string> = {
   a: 'Annotated',
   x: 'Removed',
   s: 'Replaced',
@@ -18,7 +18,7 @@ const REMARKS = {
   e: 'Encrypted',
 };
 
-const NON_DATA_SCRUBBING_RULES = {
+const NON_DATA_SCRUBBING_RULES: Record<string, string> = {
   '!limit': 'size limits',
   '!raw': 'raw payload',
   '!config': 'SDK configuration',
@@ -39,14 +39,11 @@ export function getTooltipText({
   organization?: Organization;
   project?: DetailedProject;
 }) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const method = REMARKS[remark];
 
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   if (NON_DATA_SCRUBBING_RULES[rule_id]) {
     return tct('[method] because of [ruleDescription]', {
       method,
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       ruleDescription: NON_DATA_SCRUBBING_RULES[rule_id],
     });
   }

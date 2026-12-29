@@ -127,7 +127,7 @@ describe('GroupOpenPeriods', () => {
     const candidatesMock = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/investigations/candidates/`,
       method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
+      body: {items: [{status: 'investigate', workflowInvestigationId: '4567'}]},
     });
 
     render(

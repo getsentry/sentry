@@ -3,6 +3,7 @@ import {useQuery} from '@tanstack/react-query';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
@@ -19,7 +20,6 @@ import {
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
 import {parseMetricAggregate} from 'sentry/views/explore/metrics/parseMetricsAggregate';
 import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   selectTraceItemTagCollection,
   traceItemAttributeKeysOptions,
@@ -40,7 +40,6 @@ export function MetricsDetectorSearchBar({
 }: DetectorSearchBarProps) {
   const {selection} = usePageFilters();
   const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   const aggregateFunction = useMetricDetectorFormField(
     METRIC_DETECTOR_FORM_FIELDS.aggregateFunction
   );
@@ -129,15 +128,12 @@ export function MetricsDetectorSearchBar({
   }, [data?.booleanAttributes]);
 
   const visibleArrayTags = useMemo(() => {
-    if (!supportsArrays) {
-      return EMPTY_TAG_COLLECTION;
-    }
     return Object.fromEntries(
       Object.entries(data?.arrayAttributes ?? {}).filter(
         ([key]) => !HiddenTraceMetricSearchFields.includes(key)
       )
     );
-  }, [data?.arrayAttributes, supportsArrays]);
+  }, [data?.arrayAttributes]);
 
   return (
     <TraceItemSearchQueryBuilder

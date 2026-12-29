@@ -1,0 +1,117 @@
+{
+  "platform": "cocoa",
+  "message": "Something happened",
+  "threads": {
+    "values": [
+      {
+        "id": 0,
+        "current": true,
+        "crashed": false,
+        "stacktrace": {
+          "frames": [
+            {
+              "function": "start",
+              "package": "/usr/lib/dyld",
+              "in_app": false
+            },
+            {
+              "function": "main",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "UIApplicationMain",
+              "package": "/System/Library/PrivateFrameworks/UIKitCore.framework/UIKitCore",
+              "in_app": false
+            },
+            {
+              "function": "-[UIApplication sendAction:to:from:forEvent:]",
+              "package": "/System/Library/PrivateFrameworks/UIKitCore.framework/UIKitCore",
+              "in_app": false
+            },
+            {
+              "function": "SentrySDKSetup.configure",
+              "raw_function": "SentrySDKSetup.configure()",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentrySDK.capture",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "CustomerSentrySDK.capture",
+              "raw_function": "CustomerSentrySDK.capture(message: Swift.String)",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "MyApp.SentrySDKHelper.capture",
+              "raw_function": "static MyApp.SentrySDKHelper.capture(event: MyApp.Event)",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentryDefaultThreadInspector.getCurrentThreads",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentryDefaultThreadInspector.getThreadName",
+              "raw_function": "SentryDefaultThreadInspector.getThreadName(_: Swift.UInt32) -> Swift.String",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "ListAppViewController.highCPULoad",
+              "raw_function": "ListAppViewController.highCPULoad()",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "MyApp.reportInfo",
+              "raw_function": "MyApp.reportInfo(message: Swift.String)",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentrySDK.capture",
+              "raw_function": "static SentrySDK.capture(message: Swift.String) -> Sentry.SentryId",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "closure in SentrySDK.capture",
+              "raw_function": "closure #1 in SentrySDK.capture(message: Swift.String)",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "-[SentryHub captureMessage:withScope:]",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "-[SentryClient captureMessage:withScope:]",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentryDefaultThreadInspector.getCurrentThreads",
+              "raw_function": "@objc SentryDefaultThreadInspector.getCurrentThreads()",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentryDefaultThreadInspector.getCurrentThreads",
+              "raw_function": "SentryDefaultThreadInspector.getCurrentThreads()",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

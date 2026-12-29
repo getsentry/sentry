@@ -11,14 +11,13 @@ import type {TourContextType} from 'sentry/components/tours/tourContext';
 import {useAssistant} from 'sentry/components/tours/useAssistant';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {useNavigationTour} from './navigationTour';
 import {usePrimaryNavigation} from './primaryNavigationContext';
 import {useSettingsNavigation} from './useSettingsNavigation';
 
-// TODO: Set to the settings navigation GA date. Users who join after it don't see the tour.
-const TOUR_SETTINGS_NAV_DATE_THRESHOLD = new Date(2027, 11, 1);
+// The settings navigation GA date. Users who join after it never saw the old navigation.
+const TOUR_SETTINGS_NAV_DATE_THRESHOLD = new Date(2026, 11, 3);
 
 // Must match the guide key registered in `src/sentry/assistant/guides.py`.
 const SETTINGS_NAVIGATION_TOUR_GUIDE_KEY = 'tour.settings_navigation';
@@ -35,7 +34,6 @@ const SettingsNavigationTourContext = createContext<TourContextType<Step> | null
 function useCanShowSettingsNavigationTour() {
   const organization = useOrganization({allowNull: true});
   const user = useUser();
-  const hasSettingsV3 = useSettingsV3();
   const inSettings = useSettingsNavigation();
   const {layout} = usePrimaryNavigation();
   const navigationTour = useNavigationTour();
@@ -43,9 +41,7 @@ function useCanShowSettingsNavigationTour() {
 
   // Only users who knew the old settings navigation need the tour.
   const isEligible =
-    hasSettingsV3 &&
-    !!organization &&
-    new Date(user.dateJoined) < TOUR_SETTINGS_NAV_DATE_THRESHOLD;
+    !!organization && new Date(user.dateJoined) < TOUR_SETTINGS_NAV_DATE_THRESHOLD;
   // The organization menu must be visible, and nothing else may be on top.
   const isMenuAvailable = layout === 'sidebar' && !inSettings;
   const isUnobstructed = !navigationTour.currentStepId && !isModalVisible;

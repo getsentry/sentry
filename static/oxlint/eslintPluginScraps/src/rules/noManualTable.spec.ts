@@ -10,8 +10,8 @@ ruleTester.run('no-manual-table', noManualTable, {
   valid: [
     {
       code: `
-        import {SimpleTable} from 'sentry/components/tables/simpleTable';
-        const x = <SimpleTable><SimpleTable.Row /></SimpleTable>;
+        import {Table} from '@sentry/scraps/table';
+        const x = <Table><Table.Row /></Table>;
       `,
     },
     {

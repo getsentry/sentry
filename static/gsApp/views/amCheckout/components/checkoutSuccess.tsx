@@ -2,13 +2,13 @@ import type React from 'react';
 import styled from '@emotion/styled';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
-import {motion} from 'framer-motion';
 import moment from 'moment-timezone';
+import {motion} from 'motion/react';
 
 import Barcode from 'sentry-images/checkout/barcode.png';
 import SentryLogo from 'sentry-images/checkout/sentry-receipt-logo.png';
 
-import {LinkButton} from '@sentry/scraps/button';
+import {LinkButton, type ButtonProps} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
@@ -36,16 +36,24 @@ import {
   getFees,
   getOnDemandItems,
   getPlanIcon,
-  getProductIcon,
 } from 'getsentry/utils/billing';
 import {
   getPlanCategoryName,
   getSingularCategoryName,
   isByteCategory,
 } from 'getsentry/utils/dataCategory';
+import {
+  editPlanButtonAnalytics,
+  giveFeedbackButtonAnalytics,
+  viewSubscriptionButtonAnalytics,
+} from 'getsentry/views/amCheckout/checkoutSuccessAnalytics';
 import * as utils from 'getsentry/views/amCheckout/utils';
 
-interface CheckoutSuccessProps {
+// The receipt images' sizes, so the receipt keeps its height while they load.
+const RECEIPT_LOGO_SIZE = {width: 124, height: 27};
+const RECEIPT_BARCODE_SIZE = {width: 280, height: 31};
+
+export interface CheckoutSuccessProps {
   nextQueryParams: string[];
   basePlan?: Plan;
   invoice?: Invoice;
@@ -56,7 +64,6 @@ interface ChangesProps {
   creditApplied: number;
   credits: Array<InvoiceItem | PreviewInvoiceItem>;
   fees: Array<InvoiceItem | PreviewInvoiceItem>;
-  products: Array<InvoiceItem | PreviewInvoiceItem>;
   reservedVolume: Array<InvoiceItem | PreviewInvoiceItem>;
   total: number;
   plan?: Plan;
@@ -109,7 +116,6 @@ function ScheduledChanges({
   credits,
   fees,
   planItem,
-  products,
   reservedVolume,
   effectiveDate,
   total,
@@ -181,30 +187,6 @@ function ScheduledChanges({
           })}
         </Stack>
       )}
-      {products.map(item => {
-        const addOn = utils.reservedInvoiceItemTypeToAddOn(item.type);
-        if (!addOn) {
-          return null;
-        }
-
-        return (
-          <Container padding="0 xl" key={item.type}>
-            <ScheduledChangeItem
-              firstItem={
-                <Flex align="center" gap="sm">
-                  {getProductIcon(addOn)}
-                  <Text as="div" bold>
-                    {item.description}
-                  </Text>
-                </Flex>
-              }
-              textItems={[
-                `${displayPrice({cents: item.amount})}${shortInterval && `/${shortInterval}`}`,
-              ]}
-            />
-          </Container>
-        );
-      })}
       {fees.map(item => {
         const adjustedAmount =
           item.type === 'balance_change' ? item.amount * -1 : item.amount;
@@ -292,7 +274,6 @@ function Receipt({
   credits,
   fees,
   onDemandItems,
-  products,
   reservedVolume,
   total,
   plan,
@@ -317,7 +298,7 @@ function Receipt({
         >
           <ReceiptPaper background="primary" borderColor="primary">
             <Stack gap="xl" padding="xl" align="center">
-              <img src={SentryLogo} alt={t('Sentry logo')} />
+              <img src={SentryLogo} alt={t('Sentry logo')} {...RECEIPT_LOGO_SIZE} />
               <Grid columns="1fr 2fr 1fr" align="center" gap="sm">
                 <DateSeparator />
                 <Text as="span" size="sm" variant="muted" monospace>
@@ -365,18 +346,6 @@ function Receipt({
                           formattedCategory,
                           item.amount > 0 ? displayPrice({cents: item.amount}) : null,
                         ]}
-                      />
-                    );
-                  })}
-                </ReceiptSection>
-              )}
-              {products.length > 0 && (
-                <ReceiptSection>
-                  {products.map(item => {
-                    return (
-                      <ReceiptItem
-                        key={item.type}
-                        rowItems={[item.description, displayPrice({cents: item.amount})]}
                       />
                     );
                   })}
@@ -451,7 +420,7 @@ function Receipt({
                   )}
                 </ReceiptSection>
               )}
-              <img src={Barcode} alt={t('Barcode')} />
+              <img src={Barcode} alt={t('Barcode')} {...RECEIPT_BARCODE_SIZE} />
             </Stack>
             <ZigZagEdge />
           </ReceiptPaper>
@@ -467,37 +436,39 @@ const checkoutSuccessFeedbackOptions = {
   tags: {'feedback.source': 'checkout_success', 'feedback.owner': 'billing'},
 };
 
-export function CheckoutSuccess({
-  invoice,
-  basePlan,
-  nextQueryParams,
-  previewData,
-}: CheckoutSuccessProps) {
-  const organization = useOrganization();
-  const viewSubscriptionQueryParams =
-    nextQueryParams.length > 0 ? `?${nextQueryParams.join('&')}` : '';
+export function CheckoutSuccessFeedbackButton({variant}: Pick<ButtonProps, 'variant'>) {
+  return (
+    <FeedbackButton
+      variant={variant}
+      feedbackOptions={checkoutSuccessFeedbackOptions}
+      size="md"
+      {...giveFeedbackButtonAnalytics}
+    />
+  );
+}
 
+export function EditPlanButton() {
+  const organization = useOrganization();
+
+  return (
+    <LinkButton
+      aria-label={t('Edit plan')}
+      href={`/checkout/${organization.slug}/?referrer=checkout_success`}
+      {...editPlanButtonAnalytics}
+    >
+      {t('Edit plan')}
+    </LinkButton>
+  );
+}
+
+type CheckoutResult = Pick<CheckoutSuccessProps, 'invoice' | 'previewData'>;
+
+function getCheckoutTiming({invoice, previewData}: CheckoutResult) {
   const isImmediateCharge = !!invoice; // if they paid for something now, the changes are effective immediately
-  const data = isImmediateCharge ? invoice : previewData;
   const invoiceItems: Array<InvoiceItem | PreviewInvoiceItem> = isImmediateCharge
     ? invoice.items
     : (previewData?.invoiceItems ?? []);
   const planItem = invoiceItems.find(item => item.type === 'subscription');
-  const reservedVolume = invoiceItems.filter(
-    item => item.type.startsWith('reserved_') && !item.type.endsWith('_budget')
-  );
-  // TODO(seer): This needs to be updated once we determine how to display Seer enablement and PAYG changes on this page
-  const products = invoiceItems.filter(item => item.type === 'reserved_seer_budget');
-  const onDemandItems = getOnDemandItems({invoiceItems});
-  const fees = getFees({invoiceItems});
-  const credits = getCredits({invoiceItems});
-  // XXX: PreviewData never has the 'balance_change' type
-  // and instead populates creditApplied with the value of the 'credit_applied' type
-  // this is a workaround to ensure we only display CreditApplied if it's not already in the credits array
-  const creditApplied = getCreditApplied({
-    creditApplied: data?.creditApplied ?? 0,
-    invoiceItems,
-  });
 
   // when invoice is provided, we have a renewal date
   const renewalDate =
@@ -514,27 +485,29 @@ export function CheckoutSuccess({
     isImmediateCharge ||
     (effectiveDate && moment(effectiveDate) <= moment().add(1, 'day'));
 
-  const total = isImmediateCharge
-    ? (invoice.amountBilled ?? invoice.amount)
-    : (previewData?.billedAmount ?? 0);
-
-  const commonChangesProps = {
-    plan: basePlan,
+  return {
+    effectiveDate,
+    effectiveToday,
+    invoiceItems,
+    isImmediateCharge,
     planItem,
-    reservedVolume,
-    products,
-    fees,
-    creditApplied,
-    total,
-    credits,
+    renewalDate,
   };
+}
 
-  const contentTitle = isImmediateCharge
+/**
+ * The heading and sentence that confirm the checkout.
+ */
+export function getCheckoutSuccessCopy(result: CheckoutResult) {
+  const {isImmediateCharge, effectiveToday, renewalDate, effectiveDate} =
+    getCheckoutTiming(result);
+
+  const title = isImmediateCharge
     ? t('Pleasure doing business with you')
     : effectiveToday
       ? t('Consider it done')
       : t('Consider it done (soon)');
-  const contentDescription = isImmediateCharge
+  const description = isImmediateCharge
     ? tct(
         "We've processed your payment and updated your subscription. Your plan will renew on [date].",
         {date: renewalDate}
@@ -544,6 +517,76 @@ export function CheckoutSuccess({
       : tct('No charges today. Your subscription will update on [date].', {
           date: effectiveDate,
         });
+
+  return {title, description};
+}
+
+/**
+ * The printed receipt for a charge now, or the changes still to come.
+ */
+export function CheckoutSuccessChanges({
+  basePlan,
+  invoice,
+  previewData,
+}: Pick<CheckoutSuccessProps, 'basePlan' | 'invoice' | 'previewData'>) {
+  const {effectiveDate, effectiveToday, invoiceItems, planItem} = getCheckoutTiming({
+    invoice,
+    previewData,
+  });
+  const data = invoice ?? previewData;
+  const reservedVolume = invoiceItems.filter(
+    item => item.type.startsWith('reserved_') && !item.type.endsWith('_budget')
+  );
+  const onDemandItems = getOnDemandItems({invoiceItems});
+  const fees = getFees({invoiceItems});
+  const credits = getCredits({invoiceItems});
+  // XXX: PreviewData never has the 'balance_change' type
+  // and instead populates creditApplied with the value of the 'credit_applied' type
+  // this is a workaround to ensure we only display CreditApplied if it's not already in the credits array
+  const creditApplied = getCreditApplied({
+    creditApplied: data?.creditApplied ?? 0,
+    invoiceItems,
+  });
+
+  const total = invoice
+    ? (invoice.amountBilled ?? invoice.amount)
+    : (previewData?.billedAmount ?? 0);
+
+  const commonChangesProps = {
+    plan: basePlan,
+    planItem,
+    reservedVolume,
+    fees,
+    creditApplied,
+    total,
+    credits,
+  };
+
+  if (invoice) {
+    return (
+      <Receipt
+        {...commonChangesProps}
+        charges={invoice.charges}
+        planItem={planItem as InvoiceItem}
+        onDemandItems={onDemandItems}
+        dateCreated={invoice.dateCreated}
+      />
+    );
+  }
+  if (effectiveToday || !previewData || !effectiveDate) {
+    return null;
+  }
+  return <ScheduledChanges {...commonChangesProps} effectiveDate={effectiveDate} />;
+}
+
+export function CheckoutSuccess({
+  invoice,
+  basePlan,
+  nextQueryParams,
+  previewData,
+}: CheckoutSuccessProps) {
+  const organization = useOrganization();
+  const {title, description} = getCheckoutSuccessCopy({invoice, previewData});
 
   return (
     <Flex
@@ -556,11 +599,11 @@ export function CheckoutSuccess({
     >
       <Stack align={{zero: 'center', '3xl': 'start'}} maxWidth="500px">
         <Heading size="2xl" as="h1" align={{zero: 'center', '3xl': 'left'}}>
-          {contentTitle}
+          {title}
         </Heading>
         <Stack gap="2xl" align={{zero: 'center', '3xl': 'start'}}>
           <Text variant="muted" size="lg" align={{zero: 'center', '3xl': 'left'}}>
-            {contentDescription}
+            {description}
           </Text>
           <Flex
             gap="sm"
@@ -570,38 +613,21 @@ export function CheckoutSuccess({
             <LinkButton
               variant="primary"
               aria-label={t('View your subscription')}
-              to={`/settings/${organization.slug}/billing/overview/${viewSubscriptionQueryParams}`}
+              to={utils.getSubscriptionOverviewUrl(organization, nextQueryParams)}
+              {...viewSubscriptionButtonAnalytics}
             >
               {t('View your subscription')}
             </LinkButton>
-            <LinkButton
-              aria-label={t('Edit plan')}
-              href={`/checkout/${organization.slug}/?referrer=checkout_success`}
-            >
-              {t('Edit plan')}
-            </LinkButton>
-            <FeedbackButton
-              variant="secondary"
-              feedbackOptions={checkoutSuccessFeedbackOptions}
-              size="md"
-            />
+            <EditPlanButton />
+            <CheckoutSuccessFeedbackButton variant="secondary" />
           </Flex>
         </Stack>
       </Stack>
-      {isImmediateCharge ? (
-        <Receipt
-          {...commonChangesProps}
-          charges={invoice.charges}
-          planItem={planItem as InvoiceItem}
-          onDemandItems={onDemandItems}
-          dateCreated={invoice.dateCreated}
-        />
-      ) : effectiveToday ? null : (
-        previewData &&
-        effectiveDate && (
-          <ScheduledChanges {...commonChangesProps} effectiveDate={effectiveDate} />
-        )
-      )}
+      <CheckoutSuccessChanges
+        basePlan={basePlan}
+        invoice={invoice}
+        previewData={previewData}
+      />
     </Flex>
   );
 }

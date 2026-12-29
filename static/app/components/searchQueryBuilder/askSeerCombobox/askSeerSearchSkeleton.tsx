@@ -19,7 +19,7 @@ export function AskSeerSearchSkeleton() {
   const numbers = useMemo(() => generateThreeUniqueNumbers(), []);
 
   return (
-    <LoadingSkeleton>
+    <Stack flex="1" borderTopColor="primary">
       <Stack>
         <SkeletonCell>
           <SkeletonLine width={`${numbers?.[0] ?? 95}%`} />
@@ -31,16 +31,9 @@ export function AskSeerSearchSkeleton() {
           <SkeletonLine width={`${numbers?.[2] ?? 75}%`} />
         </SkeletonCell>
       </Stack>
-    </LoadingSkeleton>
+    </Stack>
   );
 }
-
-const LoadingSkeleton = styled('div')`
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid ${p => p.theme.tokens.border.primary};
-`;
 
 const SkeletonCell = styled('div')`
   padding: ${p => p.theme.space.lg} ${p => p.theme.space.xl};
@@ -57,7 +50,7 @@ const SkeletonLine = styled('div')<{width: string}>`
   height: 16px;
   width: ${p => p.width};
   background: ${p => p.theme.tokens.background.transparent.accent.muted};
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   animation: pulse 1.5s ease-in-out infinite;
 
   @keyframes pulse {

@@ -41,6 +41,7 @@ class NotificationsDjangoAppTest(TestCase):
         assert set(renderer_registry.registrations) == {
             (NotificationProviderKey.DISCORD, NotificationSource.ISSUE),
             (NotificationProviderKey.DISCORD, NotificationSource.METRIC_ALERT),
+            (NotificationProviderKey.EMAIL, NotificationSource.DEPLOY_RELEASE),
             (NotificationProviderKey.MSTEAMS, NotificationSource.ISSUE),
             (NotificationProviderKey.MSTEAMS, NotificationSource.METRIC_ALERT),
             (NotificationProviderKey.SLACK, NotificationSource.ISSUE),
@@ -53,11 +54,12 @@ class NotificationsDjangoAppTest(TestCase):
             (NotificationProviderKey.SLACK, NotificationSource.SEER_AUTOFIX_SUCCESS),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_AUTOFIX_TRIGGER),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_AUTOFIX_UPDATE),
+            (NotificationProviderKey.SLACK, NotificationSource.SEER_AUTOMATION_RUN_STARTED),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_INVESTIGATION_ERROR),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_INVESTIGATION_STARTED),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_INVESTIGATION_STATUS),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_INVESTIGATION_CONCLUSION),
-            (NotificationProviderKey.SLACK, NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT),
+            (NotificationProviderKey.SLACK, NotificationSource.SEER_INVESTIGATION_NEXT_STEPS),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_AUTOFIX_OUT_OF_CREDITS),
             (NotificationProviderKey.SLACK, NotificationSource.SEER_AGENT_OUT_OF_CREDITS),
         }

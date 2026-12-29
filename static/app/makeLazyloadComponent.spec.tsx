@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import * as Sentry from '@sentry/react';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -111,20 +112,21 @@ describe('makeLazyloadComponent', () => {
       expect(screen.getByRole('button', {name: 'Count: 1'})).toBeInTheDocument();
     });
 
-    it('handles loading errors gracefully', async () => {
+    it('shows the error fallback and logs the failed component load', async () => {
       const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       const errorResolver = () => Promise.reject(new Error('Load failed'));
       const LazyComponent = makeLazyloadComponent(errorResolver);
 
-      // Should not throw when rendering
       render(<LazyComponent title="Test Title" />);
 
-      await waitFor(() => {
-        expect(
-          screen.getByText('There was an error loading a component.')
-        ).toBeInTheDocument();
+      expect(
+        await screen.findByText('There was an error loading a component.')
+      ).toBeInTheDocument();
+      consoleSpy.mockRestore();
+
+      expect(Sentry.logger.error).toHaveBeenCalledWith('Failed to load component', {
+        'error.type': 'Error',
       });
-      expect(consoleSpy).toHaveBeenCalledWith(new Error('Load failed'));
     });
   });
 

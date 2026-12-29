@@ -1,4 +1,4 @@
-import styled from '@emotion/styled';
+import {Container} from '@sentry/scraps/layout';
 
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useFetchEventsTimeSeries} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
@@ -107,7 +107,7 @@ export function WebVitalStatusLineChart({
   }
 
   return (
-    <ChartContainer>
+    <Container position="relative" paddingBottom="xl">
       {webVital && (
         <InsightsLineChartWidget
           title={`${WEB_VITAL_FULL_NAME_MAP[webVital]} (P75)`}
@@ -123,11 +123,6 @@ export function WebVitalStatusLineChart({
           height={250}
         />
       )}
-    </ChartContainer>
+    </Container>
   );
 }
-
-const ChartContainer = styled('div')`
-  position: relative;
-  padding-bottom: ${p => p.theme.space.xl};
-`;

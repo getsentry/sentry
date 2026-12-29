@@ -119,6 +119,7 @@ export function BreadcrumbsTimeline({
     const timestampComponent = isValidDate(timestamp) ? (
       <Timestamp>
         <Tooltip
+          aria-label={t('Breadcrumb timestamp')}
           title={<BreadcrumbTimestampTooltipBody timestamp={timestamp} />}
           maxWidth={400}
         >
@@ -193,7 +194,7 @@ const TextBreak = styled('span')`
 
 const Subtitle = styled('p')`
   margin: 0;
-  font-weight: normal;
+  font-weight: ${p => p.theme.font.weight.sans.regular};
   font-size: ${p => p.theme.font.size.sm};
   display: inline;
 `;

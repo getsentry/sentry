@@ -15,7 +15,7 @@ type SelectAsyncFieldProps<
 > = BaseFieldProps<HTMLInputElement> &
   DistributedOmit<
     SelectFieldProps<TValue, TOption>,
-    'options' | 'isLoading' | 'onInputChange'
+    'options' | 'loading' | 'onInputChange'
   > & {
     /**
      * Query configuration - function receives debounced input, returns query options.
@@ -61,7 +61,7 @@ export function SelectAsyncField<
     <SelectField
       {...props}
       options={options}
-      isLoading={isPending || inputValue !== debouncedInput}
+      loading={isPending || inputValue !== debouncedInput}
       onInputChange={(input, reason) => {
         if (reason === 'input') {
           setInputValue(input);

@@ -6,7 +6,7 @@ from base64 import b64encode
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.test import override_settings

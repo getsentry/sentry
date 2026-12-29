@@ -65,6 +65,7 @@ export type TeamInsightsEventParameters = {
   'issue_details.action_clicked': IssueDetailsWithAlert & {
     action_type:
       | 'deleted'
+      | 'merged'
       | 'bookmarked'
       | 'subscribed'
       | 'shared'

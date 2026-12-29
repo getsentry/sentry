@@ -25,7 +25,7 @@ export interface CloudResourceContext {
   [CloudResourceContextKeys.HOST_TYPE]?: string;
 }
 
-const CLOUD_PROVIDERS = {
+const CLOUD_PROVIDERS: Record<string, string> = {
   alibaba_cloud: t('Alibaba Cloud'),
   aws: t('Amazon Web Services'),
   azure: t('Microsoft Azure'),
@@ -55,7 +55,6 @@ export function getCloudResourceContextData({
           key: ctxKey,
           subject: t('Provider'),
           value:
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
             provider && CLOUD_PROVIDERS[provider] ? CLOUD_PROVIDERS[provider] : provider,
         };
       }

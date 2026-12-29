@@ -5,7 +5,7 @@ import {parseAsString, useQueryStates} from 'nuqs';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
-import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {LinkButton} from '@sentry/scraps/button';
 import {
   Flex,
   Stack,
@@ -13,9 +13,8 @@ import {
   type Responsive,
 } from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -23,8 +22,7 @@ import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -56,42 +54,6 @@ const CLASSIFIER_COLUMNS: TableColumnConfig[] = [
   {key: 'data-type', visible: {sm: true}, width: 130},
 ];
 
-function CreateClassifierMenu() {
-  const organization = useOrganization();
-  const pathname = getNewClassifierPath(organization.slug);
-
-  return (
-    <DropdownMenu
-      position="bottom-end"
-      minMenuWidth={260}
-      items={[
-        {
-          key: 'conversation',
-          label: tct('Classifier on [dataset:conversations]', {dataset: <strong />}),
-          textValue: t('Classifier on conversations'),
-          to: {pathname, query: {dataset: 'conversation'}},
-        },
-        {
-          key: 'trace_spans',
-          label: tct('Classifier on [dataset:spans]', {dataset: <strong />}),
-          textValue: t('Classifier on spans'),
-          to: {pathname, query: {dataset: 'trace_spans'}},
-        },
-      ]}
-      trigger={triggerProps => (
-        <OverlayTrigger.Button
-          showChevron={false}
-          {...triggerProps}
-          variant="primary"
-          icon={<IconAdd />}
-        >
-          {t('Create New Classifier')}
-        </OverlayTrigger.Button>
-      )}
-    />
-  );
-}
-
 function ClassifierRow({
   activityLabelSizer,
   classifier,
@@ -106,8 +68,8 @@ function ClassifierRow({
   const isDisabled = classifier.status === 'disabled';
 
   return (
-    <SimpleTable.Row variant={isDisabled ? 'faded' : 'default'}>
-      <SimpleTable.RowCell>
+    <Table.Row variant={isDisabled ? 'faded' : 'default'}>
+      <Table.RowCell>
         <Stack gap="2xs" minWidth="0">
           <Flex align="center" gap="sm" minWidth="0">
             <ClassifierLink
@@ -128,22 +90,22 @@ function ClassifierRow({
             </Flex>
           )}
         </Stack>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <ClassifierActivity result={stats} labelSizer={activityLabelSizer} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <ResultAttributeName
           resultAttribute={classifier.resultAttribute}
           monospace
           size="sm"
           density="compressed"
         />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Tag variant="muted">{getDatasetLabel(classifier.dataset)}</Tag>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -172,36 +134,30 @@ function ClassifiersTable() {
 
   return (
     <div>
-      <SimpleTable
+      <Table
         columns={CLASSIFIER_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell columnIndex={0}>
-              {t('Classifier')}
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell columnIndex={1}>
+          <Table.HeaderRow>
+            <Table.HeaderCell columnIndex={0}>{t('Classifier')}</Table.HeaderCell>
+            <Table.HeaderCell columnIndex={1}>
               {t('Activity (%s)', CLASSIFIER_LIST_STATS_PERIOD)}
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell columnIndex={2}>
-              {t('Attribute')}
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell columnIndex={3}>
-              {t('Data type')}
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+            <Table.HeaderCell columnIndex={2}>{t('Attribute')}</Table.HeaderCell>
+            <Table.HeaderCell columnIndex={3}>{t('Data type')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isPending ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : isError ? (
-          <SimpleTable.Error
+          <Table.Error
             message={t('Error loading classifiers')}
             onRetry={() => refetch()}
           />
         ) : classifiers.length === 0 ? (
-          <SimpleTable.Empty>
+          <Table.Empty>
             {query ? t('No classifiers match your search.') : t('No classifiers found.')}
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : (
           classifiers.map(classifier => (
             <ClassifierRow
@@ -212,7 +168,7 @@ function ClassifiersTable() {
             />
           ))
         )}
-      </SimpleTable>
+      </Table>
       <Pagination {...getPaginationProps(data?.headers.Link)} />
     </div>
   );
@@ -240,7 +196,13 @@ export default function ClassifiersList() {
             </PageFilterBar>
             <Flex flex={1} align="center" gap="md">
               <ClassifierSearch initialQuery={query} onSearch={handleSearch} />
-              <CreateClassifierMenu />
+              <LinkButton
+                variant="primary"
+                icon={<IconAdd />}
+                to={getNewClassifierPath(organization.slug)}
+              >
+                {t('Create Conversation Classifier')}
+              </LinkButton>
             </Flex>
           </Flex>
           <ClassifiersTable />

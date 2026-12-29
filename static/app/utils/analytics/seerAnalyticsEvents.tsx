@@ -181,7 +181,6 @@ export type SeerAnalyticsEventsParameters = {
   };
   'seer.config_reminder.rendered': {
     can_write_settings: boolean;
-    has_code_review_beta: boolean;
     has_legacy_seer: boolean;
     has_seat_based_seer: boolean;
     has_token_based_seer: boolean;
@@ -208,6 +207,7 @@ export type SeerAnalyticsEventsParameters = {
     tool_kind: string;
   };
   'seer.explorer.message_sent': {referrer: string; surface: 'global_panel'};
+  'seer.explorer.prompt_deep_link.opened': {prompt_length: number};
   'seer.explorer.session_copied_to_clipboard': Record<string, unknown>;
   'seer.explorer.session_created': {referrer: string; surface: 'global_panel'};
   'seer.explorer.session_link_copied': Record<string, unknown>;
@@ -293,6 +293,7 @@ export const seerAnalyticsEventsMap: Record<SeerAnalyticsEventKey, string | null
   'seer.explorer.global_panel.opened': 'Seer Explorer: Global Panel Opened',
   'seer.explorer.global_panel.tool_link_navigation': 'Seer Explorer: Tool Link Visited',
   'seer.explorer.message_sent': 'Seer Explorer: Message Sent',
+  'seer.explorer.prompt_deep_link.opened': 'Seer Explorer: Prompt Deep Link Opened',
   'seer.explorer.session_created': 'Seer Explorer: Session Created',
   'seer.explorer.session_copied_to_clipboard':
     'Seer Explorer: Session Copied to Clipboard',

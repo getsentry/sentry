@@ -3,12 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeCloseButton,
-  makeClosableHeader,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import {CommandPaletteProvider} from 'sentry/components/commandPalette/ui/cmdk';
 import {CommandPalette} from 'sentry/components/commandPalette/ui/commandPalette';
@@ -39,7 +34,6 @@ function renderPalette(organization: Organization) {
         Body={ModalBody}
         Footer={ModalFooter}
         Header={makeClosableHeader(closeModal)}
-        CloseButton={makeCloseButton(closeModal)}
       />
     </CommandPaletteProvider>,
     {organization}

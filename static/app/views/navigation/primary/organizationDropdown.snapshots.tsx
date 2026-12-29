@@ -39,7 +39,7 @@ describe('OrganizationDropdown', () => {
           <DropdownMenu
             isOpen
             triggerLabel="Organization"
-            maxWidth={ORGANIZATION_MENU_MAX_WIDTH}
+            maxMenuWidth={ORGANIZATION_MENU_MAX_WIDTH}
             menuTitle={
               <NavigationMenuHeader
                 organization={OrganizationFixture({name: LONG_SLUG, slug: LONG_SLUG})}

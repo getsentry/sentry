@@ -26,7 +26,7 @@ function hasOrganizationRole(organization: Organization, roleRequired: string): 
 // Helper function to safely get role from project
 function getProjectRole(
   project: DetailedProject | undefined,
-  role: 'debugFilesRole' | 'attachmentsRole'
+  role: 'debugFilesRole'
 ): string | undefined {
   if (!project) {
     return undefined;
@@ -34,9 +34,6 @@ function getProjectRole(
 
   if (role === 'debugFilesRole') {
     return project.debugFilesRole ?? undefined;
-  }
-  if (role === 'attachmentsRole') {
-    return project.attachmentsRole ?? undefined;
   }
 
   return undefined;
@@ -48,7 +45,7 @@ interface UseRoleOptions {
    * The required role ('member', 'admin') are stored in the organization object.
    * eg: Organization.debugFilesRole = 'member'
    */
-  role: Extract<keyof Organization, 'debugFilesRole' | 'attachmentsRole'>; // Extract keys to enforce that they are available on the Organization type
+  role: Extract<keyof Organization, 'debugFilesRole'>; // Extract keys to enforce that they are available on the Organization type
   /**
    * Project.
    * If not provided, the role will be checked against the organization.

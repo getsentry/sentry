@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 from django.test import override_settings
 from urllib3.response import HTTPResponse
 

@@ -174,6 +174,17 @@ const trackGenAISpanDetailsViewed = (organization: Organization, operationType: 
 const trackResetZoom = (organization: Organization) =>
   trackAnalytics('trace.trace_layout.reset_zoom', {organization});
 
+const trackExpandCollapseAll = (
+  organization: Organization,
+  action: 'expand' | 'collapse',
+  changed: boolean
+) =>
+  trackAnalytics('trace.trace_layout.expand_collapse_all', {
+    organization,
+    action,
+    changed,
+  });
+
 const trackPerformanceSetupChecklistTriggered = (organization: Organization) =>
   trackAnalytics('trace.quality.performance_setup.checklist_triggered', {organization});
 
@@ -252,7 +263,16 @@ const trackCompressedTimelinePreferenceChange = (
 ) =>
   trackAnalytics('trace.preferences.compressed_timeline_change', {organization, enabled});
 
-const traceAnalytics = {
+const trackClockDriftCorrectionPreferenceChange = (
+  organization: Organization,
+  enabled: boolean
+) =>
+  trackAnalytics('trace.preferences.clock_drift_correction_change', {
+    organization,
+    enabled,
+  });
+
+export const traceAnalytics = {
   // Trace Onboarding
   trackTracingOnboarding,
   trackPlatformDocsViewed,
@@ -275,6 +295,7 @@ const traceAnalytics = {
   trackTabView,
   // Toolbar actions
   trackResetZoom,
+  trackExpandCollapseAll,
   trackViewShortcuts,
   trackTraceWarningType,
   // Trace Quality Improvement
@@ -290,11 +311,10 @@ const traceAnalytics = {
   trackAutogroupingPreferenceChange,
   trackMissingInstrumentationPreferenceChange,
   trackCompressedTimelinePreferenceChange,
+  trackClockDriftCorrectionPreferenceChange,
   // Trace Drawer Details
   trackEAPSpanHasDetails,
   trackGenAISpanDetailsViewed,
   // AI
   trackAITabClicked,
 };
-
-export {traceAnalytics};

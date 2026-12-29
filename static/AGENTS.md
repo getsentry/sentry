@@ -35,6 +35,9 @@
 - Builds, tests, and typechecks use React Router V8.
 - Import router APIs and types from `react-router`, and `RouterProvider` from
   `react-router/dom`. Use Sentry's Nuqs adapter from `sentry/router/nuqsAdapter`.
+- Import `useNavigate` from `react-router` for new navigation code. The
+  [deprecated Sentry wrapper](app/utils/useNavigate.tsx) supports existing callers
+  that still pass legacy destinations with `query`.
 - Keep using Sentry's routing helpers where required. Use Sentry's
   `reactRouterBrowserTracingIntegration` and `wrapCreateBrowserRouter`.
 - Lazy load route components when possible
@@ -120,7 +123,7 @@ Use core primitives from `@sentry/scraps` instead of hand-rolling styled compone
 - Use container responsive props (e.g. `{xs: 'column', md: 'row'}`) instead of styled media queries. Do not add viewport `screen:` keys; preserve existing viewport behavior with a lint suppression when a container query would change it.
 - Do not add layout `@media` or `@container` queries to Emotion styles, including tests. Use responsive primitive props. `@media` is allowed for modal sizing in `modalCss`, viewport sizing or placement in the core drawer shell, and non-layout features such as reduced motion, hover, pointer, and color scheme.
 - Split layout from typography — compose `Flex`/`Grid` with `Text`/`Heading`; don't couple them in one styled component.
-- Prefer `InfoTip`/`InfoText` over a raw `Tooltip`.
+- Product code must not render `Tooltip` from `@sentry/scraps/tooltip` directly; it is for Scraps internals. Use a component's `tooltipProps` (`Button`, `LinkButton`, `Checkbox`, `Tabs`, `FeatureBadge`, ...), `InfoTip`, or `InfoText` (e.g. `<Tag variant="danger"><InfoText variant="danger" title={reason}>Not sent</InfoText></Tag>`).
 - Add `*.stories.mdx` stories for new components.
 - Use [core components](./app/components/core/) whenever available; reserve Emotion for genuine edge cases.
 

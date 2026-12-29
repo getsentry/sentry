@@ -1119,6 +1119,7 @@ describe('IssuePreview', () => {
           {
             ...ActivityFeedFixture({
               type: GroupActivityType.SEER_RCA_COMPLETED,
+              data: {},
               dateCreated: '2024-01-01T00:01:00Z',
             }),
             data: {run_id: '42'},

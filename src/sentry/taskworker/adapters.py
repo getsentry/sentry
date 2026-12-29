@@ -14,7 +14,7 @@ import threading
 from collections.abc import Iterator, MutableMapping
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from arroyo.backends.kafka import KafkaProducer
 from django.conf import settings
 from django.core.cache.backends.base import BaseCache
@@ -187,6 +187,9 @@ class DatabaseConnectionResetHook:
     This hook makes it so that after every task, whether it failed or not, any connection left in a
     broken transaction state is closed, so the next task reconnects from a clean state
 
+    It also closes connections the server or network dropped. Otherwise the dead connection is kept,
+    and every later task in the process fails with "connection already closed"
+
     Healthy connections are kept, even when the task failed. Closing them would make the next task
     reconnect, and when pgbouncer is at max_client_conn that reconnect is refused, fails the task,
     and would close everything again
@@ -209,8 +212,16 @@ def is_broken(connection: BaseDatabaseWrapper) -> bool:
     if connection.in_atomic_block or connection.needs_rollback or connection.run_on_commit:
         return True
 
+    if connection.connection is None:
+        return False
+
     # Read the attribute rather than get_autocommit(), which would open a connection
-    return connection.connection is not None and not connection.autocommit
+    if not connection.autocommit:
+        return True
+
+    # psycopg2 marks the connection closed once a query finds the server or network dropped it.
+    # Reading the flag issues no query, unlike a health check
+    return bool(connection.connection.closed)
 
 
 def reset_broken_database_connections() -> None:

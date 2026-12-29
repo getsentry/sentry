@@ -119,8 +119,10 @@ export function BasicDemo() {
 
 `<Tabs>` supports three sizes: `md` (default), `sm`, and `xs`. Set `size` on `<Tabs>` to apply it to all tabs in the list.
 
+export const SIZES = /** @type {const} */ (['md', 'sm', 'xs']);
+
 <Storybook.Demo direction="column" align="stretch" gap="3xl">
-  {['md', 'sm', 'xs'].map(size => (
+  {SIZES.map(size => (
     <Stack key={size} gap="md">
       <Text>{size === 'md' ? 'md (default)' : size}</Text>
       <Tabs aria-label={`${size} tabs`} defaultValue="one" size={size}>
@@ -306,8 +308,10 @@ Disable all tabs with the `disabled` prop on `<Tabs>`, or disable individual tab
 
 Tabs come in two visual variants: `flat` (default) and `floating`. The variant is set on the `<TabList>`:
 
+export const VARIANTS = /** @type {const} */ (['flat', 'floating']);
+
 <Storybook.Demo direction="column" align="stretch" gap="3xl">
-  {['flat', 'floating'].map(variant => (
+  {VARIANTS.map(variant => (
     <Stack key={variant} gap="md">
       <Text>{variant === 'flat' ? 'flat (default)' : variant}</Text>
       <Tabs aria-label={`${variant} tabs`} defaultValue="one">

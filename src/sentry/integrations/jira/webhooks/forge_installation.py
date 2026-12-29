@@ -1,21 +1,17 @@
 from __future__ import annotations
 
-import time
-
-import orjson
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
-from sentry.integrations.jira.forge.invocation_token import authenticate_forge_request
-from sentry.integrations.jira.tasks import (
-    FORGE_SYSTEM_TOKEN_MIN_TTL,
-    record_forge_uninstall,
-    sync_forge_installation,
+from sentry.integrations.atlassian_forge.installation import (
+    encrypt_installation_payload,
+    system_token_expiry,
 )
-from sentry.utils.security.encrypted_field_key_store import FernetKeyStore
+from sentry.integrations.jira.forge.invocation_token import authenticate_forge_request
+from sentry.integrations.jira.tasks import record_forge_uninstall, sync_forge_installation
 
 from .base import JiraForgeWebhookBase
 
@@ -49,22 +45,15 @@ class JiraForgeInstallationWebhook(JiraForgeWebhookBase):
         system_token = request.headers.get("X-Forge-OAuth-System")
         if not system_token:
             return self.respond({"detail": "Missing Forge system token"}, status=400)
-        # The token is opaque, so track the guaranteed lifetime instead of decoding it.
-        expires_at = int(time.time()) + FORGE_SYSTEM_TOKEN_MIN_TTL
-
-        # Encrypted so the token stays out of task arguments and error reports.
-        key_id, fernet = FernetKeyStore.get_primary_fernet()
-        encrypted_payload = fernet.encrypt(
-            orjson.dumps(
-                {
-                    "app_id": invocation.app_id,
-                    "installation_id": invocation.installation_id,
-                    "cloud_id": cloud_id,
-                    "api_base_url": invocation.api_base_url,
-                    "system_token": system_token,
-                    "system_token_expires_at": expires_at,
-                }
-            )
-        ).decode()
+        key_id, encrypted_payload = encrypt_installation_payload(
+            {
+                "app_id": invocation.app_id,
+                "installation_id": invocation.installation_id,
+                "cloud_id": cloud_id,
+                "api_base_url": invocation.api_base_url,
+                "system_token": system_token,
+                "system_token_expires_at": system_token_expiry(),
+            }
+        )
         sync_forge_installation.delay(key_id=key_id, encrypted_payload=encrypted_payload)
         return self.respond(status=202)

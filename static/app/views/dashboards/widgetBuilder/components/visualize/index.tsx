@@ -3,7 +3,6 @@ import {closestCenter, DndContext, DragOverlay} from '@dnd-kit/core';
 import {arrayMove, SortableContext, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -14,6 +13,7 @@ import type {SelectValue} from '@sentry/scraps/select';
 import {RadioLineItem} from 'sentry/components/forms/controls/radioGroup';
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {t, tct} from 'sentry/locale';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
 import {generateFieldAsString, type QueryFieldValue} from 'sentry/utils/discover/fields';
@@ -47,7 +47,6 @@ import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
 import {MAX_METRICS_ALLOWED} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   supportsConditionalAggregateFilter,
   withBaseConditionalAggregateField,
@@ -65,7 +64,6 @@ import {buildTraceItemColumnOptions} from './traceItemColumnOptions';
 import {
   NONE,
   _sortFn,
-  getColumnOptions,
   getAggregateValueKey,
   renderTag,
   LegendAliasInput,
@@ -159,14 +157,13 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
       equationSnapshot: {current: null},
     };
 
-  let hiddenKeys: string[] = [];
+  let hiddenKeys: string[] | undefined;
   if (state.dataset === WidgetType.TRACEMETRICS) {
     hiddenKeys = HiddenTraceMetricSearchFields;
   }
   const {traceItemType, ...traceItemOptions} = useWidgetBuilderTraceItemConfig();
   const transformationDataset =
     supportsWidgetTransformations(state.dataset, state.displayType) &&
-    organization.features.includes('explore-interpolation-and-smoothing') &&
     !isEquationMode &&
     (traceItemType === TraceItemDataset.SPANS ||
       traceItemType === TraceItemDataset.LOGS ||
@@ -611,33 +608,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                       state.dataset !== WidgetType.SPANS &&
                       state.dataset !== WidgetType.TRACEMETRICS;
 
-                    // Depending on the dataset and the display type, we use different options for
-                    // displaying in the column select.
-                    // For charts, we show aggregate parameter options for the y-axis as primary options.
-                    // For tables, we show all string tags and fields as primary options, as well
-                    // as aggregates that don't take parameters.
-                    const columnFilterMethod = isTimeSeriesWidget
-                      ? datasetConfig.filterYAxisAggregateParams?.(
-                          field,
-                          state.displayType ?? DisplayType.LINE
-                        )
-                      : field.kind === FieldValueKind.FUNCTION
-                        ? datasetConfig.filterAggregateParams
-                        : datasetConfig.filterTableOptions;
-                    const columnOptions =
-                      (state.dataset === WidgetType.SPANS ||
-                        state.dataset === WidgetType.LOGS ||
-                        state.dataset === WidgetType.TRACEMETRICS) &&
-                      field.kind !== FieldValueKind.FUNCTION
-                        ? traceItemColumnOptions
-                        : getColumnOptions(
-                            state.dataset ?? WidgetType.ERRORS,
-                            field,
-                            fieldOptions,
-                            // If no column filter method is provided, show all options
-                            columnFilterMethod ?? (() => true)
-                          );
-
                     let aggregateOptions: Array<
                       | {
                           label: string | React.ReactNode;
@@ -737,7 +707,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         value={field.alias ?? ''}
                         disabled={disableTransactionWidget}
                         onChange={e => {
-                          const newFields = cloneDeep(fields);
+                          const newFields = structuredClone(fields);
                           newFields[index]!.alias = e.target.value;
                           dispatch(
                             {type: updateAction, payload: newFields},
@@ -745,7 +715,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                           );
                         }}
                         onBlur={e => {
-                          const newFields = cloneDeep(fields);
+                          const newFields = structuredClone(fields);
                           newFields[index]!.alias = e.target.value;
                           dispatch({type: updateAction, payload: newFields});
                           trackAnalytics('dashboards_views.widget_builder.change', {
@@ -787,7 +757,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                               field={field}
                               index={index}
                               hasColumnParameter={hasColumnParameter}
-                              columnOptions={columnOptions}
+                              traceItemColumnOptions={traceItemColumnOptions}
                               aggregateOptions={aggregateOptions}
                               stringFields={stringFields}
                               error={error}
@@ -796,7 +766,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                               source={source}
                               isEditing={isEditing}
                               fieldOptions={fieldOptions}
-                              columnFilterMethod={columnFilterMethod}
                               aggregates={aggregates}
                               disabled={disableTransactionWidget}
                             />
@@ -960,7 +929,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                         field={field}
                                         index={index}
                                         hasColumnParameter={hasColumnParameter}
-                                        columnOptions={columnOptions}
+                                        traceItemColumnOptions={traceItemColumnOptions}
                                         aggregateOptions={aggregateOptions}
                                         stringFields={stringFields}
                                         error={error}
@@ -969,7 +938,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                         source={source}
                                         isEditing={isEditing}
                                         fieldOptions={fieldOptions}
-                                        columnFilterMethod={columnFilterMethod}
                                         aggregates={aggregates}
                                         disabled={disableTransactionWidget}
                                       />
@@ -991,7 +959,8 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                                   fieldValue={field}
                                                   currentValue={currentValue}
                                                   onChange={value => {
-                                                    const newFields = cloneDeep(fields);
+                                                    const newFields =
+                                                      structuredClone(fields);
                                                     if (
                                                       newFields[index]!.kind !==
                                                       FieldValueKind.FUNCTION
@@ -1022,7 +991,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                           fieldValue={field}
                                           currentValue={field.function[1]}
                                           onChange={value => {
-                                            const newFields = cloneDeep(fields);
+                                            const newFields = structuredClone(fields);
                                             if (
                                               newFields[index]!.kind !==
                                               FieldValueKind.FUNCTION
@@ -1171,7 +1140,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                     type: updateAction,
                     payload: [
                       ...(fields ?? []),
-                      cloneDeep(lastMetricField ?? defaultField),
+                      structuredClone(lastMetricField ?? defaultField),
                     ],
                   });
 

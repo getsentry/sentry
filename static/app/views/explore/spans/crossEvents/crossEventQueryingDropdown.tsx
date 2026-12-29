@@ -51,7 +51,7 @@ export function CrossEventQueryingDropdown() {
         <DropdownMenu
           onAction={onAction}
           items={getCrossEventDropdownItems(crossEventDatasetAvailability)}
-          isDisabled={isDisabled}
+          disabled={isDisabled}
           trigger={triggerProps => (
             <OverlayTrigger.IconButton
               {...containerProps}

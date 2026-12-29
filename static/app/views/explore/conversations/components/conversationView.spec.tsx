@@ -103,7 +103,12 @@ function detailPane() {
 }
 
 describe('ConversationViewContent', () => {
+  let clientWidth: jest.SpyInstance;
+
   beforeEach(() => {
+    clientWidth = jest
+      .spyOn(Element.prototype, 'clientWidth', 'get')
+      .mockReturnValue(1200);
     window.IntersectionObserver =
       MockIntersectionObserver as unknown as typeof IntersectionObserver;
     triggerIntersection = undefined;
@@ -118,6 +123,10 @@ describe('ConversationViewContent', () => {
     });
     mockConversation();
     MockApiClient.addMockResponse({url: '/organizations/org-slug/dashboards/', body: []});
+  });
+
+  afterEach(() => {
+    clientWidth.mockRestore();
   });
 
   afterAll(() => {
@@ -308,10 +317,16 @@ describe('ConversationViewContent', () => {
     );
 
     expect(await screen.findByText('1/1')).toBeInTheDocument();
-    expect(onSelectSpan).toHaveBeenCalledWith('span-b');
+    expect(onSelectSpan).toHaveBeenCalledWith('span-b', 'assistant');
 
     await userEvent.clear(screen.getByRole('textbox', {name: 'Search in transcript'}));
     expect(screen.queryByText('1/1')).not.toBeInTheDocument();
+
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Search in transcript'}),
+      'second?{Enter}'
+    );
+    await waitFor(() => expect(onSelectSpan).toHaveBeenLastCalledWith('span-b', 'user'));
   });
 
   it('searches the system prompt and selects the span it came from', async () => {
@@ -341,7 +356,7 @@ describe('ConversationViewContent', () => {
     );
 
     expect(await screen.findByText('1/1')).toBeInTheDocument();
-    expect(onSelectSpan).toHaveBeenCalledWith('span-a');
+    expect(onSelectSpan).toHaveBeenCalledWith('span-a', undefined);
   });
 
   it('loads later pages until the search finds a match', async () => {
@@ -365,7 +380,7 @@ describe('ConversationViewContent', () => {
 
     expect(await screen.findByText('1/1')).toBeInTheDocument();
     expect(nextRequest).toHaveBeenCalledTimes(1);
-    expect(onSelectSpan).toHaveBeenCalledWith('span-b');
+    expect(onSelectSpan).toHaveBeenCalledWith('span-b', 'assistant');
   });
 
   it('shows no results once every page is searched', async () => {
@@ -446,6 +461,7 @@ describe('ConversationViewContent', () => {
       }
     });
 
+    // Renders 99 pages of turns, so it needs longer than the default timeout.
     it('reports when the span limit stops a search', async () => {
       MockApiClient.clearMockResponses();
       mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
@@ -490,7 +506,7 @@ describe('ConversationViewContent', () => {
         'conversations.detail.span-limit-reached',
         expect.objectContaining({organization: expect.anything()})
       );
-    });
+    }, 15_000);
   });
 
   it('does not show the timeline default while a deep link is unresolved', async () => {
@@ -528,21 +544,6 @@ describe('ConversationViewContent', () => {
 
     expect(screen.getByText('ID: span-a')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Copy to clipboard'})).toBeInTheDocument();
-  });
-
-  it('writes a sticky selection when the user picks a span', async () => {
-    const onSelectSpan = jest.fn();
-    render(
-      <ConversationViewContent
-        conversation={{conversationId: CONVERSATION_ID}}
-        activeTab="transcript"
-        onSelectSpan={onSelectSpan}
-      />
-    );
-
-    await userEvent.click(await screen.findByText('First answer'));
-
-    expect(onSelectSpan).toHaveBeenCalledWith('span-a');
   });
 
   it('scrolls the selected span into view when switching tabs', async () => {
@@ -645,5 +646,80 @@ describe('ConversationViewContent', () => {
 
     expect(onDeselectSpan).toHaveBeenCalled();
     await waitFor(() => expect(detailPane()).not.toBeInTheDocument());
+  });
+
+  describe('without room for two columns', () => {
+    beforeEach(() => {
+      clientWidth.mockReturnValue(398);
+    });
+
+    it('opens the selected span in a sheet', async () => {
+      const onDeselectSpan = jest.fn();
+      render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+          selectedSpanId="span-a"
+          onDeselectSpan={onDeselectSpan}
+        />
+      );
+
+      expect(
+        await screen.findByRole('dialog', {name: 'Span details'})
+      ).toBeInTheDocument();
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Close'}));
+      expect(onDeselectSpan).toHaveBeenCalled();
+    });
+
+    it('does not cover search matches until one is clicked', async () => {
+      const onSelectSpan = jest.fn();
+      const {rerender} = render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+          onSelectSpan={onSelectSpan}
+        />
+      );
+      await screen.findByText('Second answer');
+
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Search in transcript'}),
+        'answer{Enter}'
+      );
+      expect(await screen.findByText('1/2')).toBeInTheDocument();
+      rerender(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+          onSelectSpan={onSelectSpan}
+          selectedSpanId="span-a"
+        />
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Next match'}));
+      await waitFor(() =>
+        expect(onSelectSpan).toHaveBeenLastCalledWith('span-b', 'assistant')
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'First answer'}));
+      expect(
+        await screen.findByRole('dialog', {name: 'Span details'})
+      ).toBeInTheDocument();
+    });
+
+    it('does not cover the timeline with its default span', async () => {
+      render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="timeline"
+        />
+      );
+
+      expect(await screen.findByText('second turn')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 });

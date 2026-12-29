@@ -26,6 +26,45 @@ describe('getEscapedKey', () => {
 });
 
 describe('CompactSelect', () => {
+  it('lets a link in an option tooltip take focus and handle a click', async () => {
+    const onChange = jest.fn();
+    const onLinkClick = jest.fn((event: React.MouseEvent) => event.preventDefault());
+    render(
+      <CompactSelect
+        value={undefined}
+        options={[
+          {
+            value: 'apple',
+            label: 'Apple',
+            tooltip: (
+              <a href="#apples" onClick={onLinkClick}>
+                Apple docs
+              </a>
+            ),
+          },
+        ]}
+        onChange={onChange}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button'));
+    const option = screen.getByRole('option', {name: 'Apple'});
+    await waitFor(() => expect(option).toHaveFocus());
+    await userEvent.hover(screen.getByText('Apple'));
+
+    const link = await screen.findByRole('link', {name: 'Apple docs'});
+    await userEvent.click(link);
+
+    expect(link).toHaveFocus();
+    expect(onLinkClick).toHaveBeenCalledTimes(1);
+    expect(option).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+
+    await userEvent.click(document.body);
+    expect(option).not.toBeInTheDocument();
+  });
+
   describe('types', () => {
     it('should enforce correct types for onChange for SingleSelect', () => {
       expect(
@@ -739,6 +778,38 @@ describe('CompactSelect', () => {
         }
       });
 
+      it('preserves the active search when late options trigger virtualization', async () => {
+        const options = [
+          {value: 'a', label: 'Apple'},
+          {value: 'b', label: 'Banana'},
+        ];
+        const props = {
+          search: true,
+          virtualizeThreshold: 1,
+          value: undefined,
+          onChange: jest.fn(),
+        };
+        const {rerender} = render(
+          <CompactSelect {...props} options={options.slice(0, 1)} />,
+          {wrapper: ThemeWrapper}
+        );
+
+        await userEvent.click(screen.getByRole('button'));
+        const search = screen.getByRole('searchbox');
+        await waitFor(() => expect(search).toHaveFocus());
+        await userEvent.keyboard('app');
+
+        rerender(<CompactSelect {...props} options={options} />);
+
+        expect(search).toHaveFocus();
+        expect(search).toHaveValue('app');
+        expect(screen.getByRole('option', {name: 'Apple'})).toBeInTheDocument();
+        expect(screen.queryByRole('option', {name: 'Banana'})).not.toBeInTheDocument();
+
+        await userEvent.clear(search);
+        expect(screen.getByRole('option', {name: 'Banana'})).toBeInTheDocument();
+      });
+
       it('renders only the options near the viewport inside their section', async () => {
         render(
           <CompactSelect
@@ -1170,7 +1241,7 @@ describe('CompactSelect', () => {
       expect(screen.queryByRole('option', {name: 'Option One'})).not.toBeInTheDocument(); // score 1, hidden
     });
 
-    it('passes option and search string to searchMatcher', async () => {
+    it('scores each option once per search query', async () => {
       const searchMatcher = jest.fn().mockReturnValue({score: 1});
 
       render(
@@ -1190,6 +1261,9 @@ describe('CompactSelect', () => {
       await userEvent.click(screen.getByPlaceholderText('Search here…'));
       await userEvent.keyboard('test');
 
+      expect(
+        searchMatcher.mock.calls.filter(([, query]) => query === 'test')
+      ).toHaveLength(2);
       expect(searchMatcher).toHaveBeenCalledWith(
         expect.objectContaining({value: 'opt_one', label: 'Option One'}),
         'test'

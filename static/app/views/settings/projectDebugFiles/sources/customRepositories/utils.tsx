@@ -1,4 +1,3 @@
-import forEach from 'lodash/forEach';
 import set from 'lodash/set';
 
 import {t} from 'sentry/locale';
@@ -45,8 +44,8 @@ export function getRequestMessages(
 
 export function expandKeys(obj: CustomRepo | CustomRepoFormData) {
   const result: Record<string, unknown> = {};
-  forEach(obj, (value, key) => {
+  for (const [key, value] of Object.entries(obj)) {
     set(result, key.split('.'), value);
-  });
+  }
   return result;
 }

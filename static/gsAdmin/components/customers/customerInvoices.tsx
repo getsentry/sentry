@@ -2,10 +2,10 @@ import moment from 'moment-timezone';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 type Props = Partial<React.ComponentProps<typeof ResultGrid>> & {
   orgId: string;
@@ -14,22 +14,22 @@ type Props = Partial<React.ComponentProps<typeof ResultGrid>> & {
 };
 
 const getRow = (region: string, row: any) => [
-  <SimpleTable.RowCell key="name">
+  <Table.RowCell key="name">
     <Link to={`/_admin/invoices/${region}/${row.id}/`}>
       {moment(row.dateCreated).format('ll')}
     </Link>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="status" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="status" justify="center">
     <Tag variant={row.isPaid ? 'success' : row.isClosed ? 'danger' : 'warning'}>
       {row.isPaid ? 'Paid' : row.isClosed ? 'Closed' : 'Pending'}
     </Tag>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="amount" direction="column" align="end" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="amount" direction="column" align="end" gap="xs">
     ${(row.amount / 100).toLocaleString()}
     {row.isRefunded && (
       <Text size="xs">(${(row.amountRefunded / 100).toLocaleString()} refunded)</Text>
     )}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function CustomerInvoices({orgId, region, ...props}: Props) {

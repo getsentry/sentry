@@ -131,6 +131,6 @@ const StyledAlert = styled(Alert)`
 
 const Heading = styled('h1')`
   font-size: ${p => p.theme.font.size.lg};
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   margin-bottom: ${p => p.theme.space.md};
 `;

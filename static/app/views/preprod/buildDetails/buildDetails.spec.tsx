@@ -690,7 +690,7 @@ describe('BuildDetails', () => {
   describe('approve size action', () => {
     const APPROVE_URL = '/organizations/org-slug/preprodartifacts/artifact-1/approve/';
 
-    it('approves size when the build requires approval', async () => {
+    it('approves size from the Approve button when the build requires approval', async () => {
       MockApiClient.addMockResponse({
         url: BUILD_DETAILS_URL,
         method: 'GET',
@@ -714,16 +714,74 @@ describe('BuildDetails', () => {
 
       render(<BuildDetails />, {organization, initialRouterConfig});
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Build Actions'}));
-      await userEvent.click(
-        await screen.findByRole('menuitemradio', {name: 'Approve size'})
-      );
+      await userEvent.click(await screen.findByRole('button', {name: 'Approve'}));
 
       await waitFor(() =>
         expect(approveMock).toHaveBeenCalledWith(
           APPROVE_URL,
           expect.objectContaining({method: 'POST', data: {feature_type: 'size'}})
         )
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Build Actions'}));
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Compare Build'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: /approve/i})
+      ).not.toBeInTheDocument();
+    });
+
+    it('keeps the Approve button disabled until the build reloads', async () => {
+      MockApiClient.addMockResponse({
+        url: BUILD_DETAILS_URL,
+        method: 'GET',
+        body: PreprodBuildDetailsWithSizeInfoFixture({
+          state: BuildDetailsSizeAnalysisState.COMPLETED,
+          size_metrics: [],
+          base_size_metrics: [],
+          approval_status: 'requires_approval',
+        }),
+      });
+      MockApiClient.addMockResponse({
+        url: SIZE_ANALYSIS_URL,
+        method: 'GET',
+        body: createMockSizeAnalysisData(),
+      });
+      const approveMock = MockApiClient.addMockResponse({
+        url: APPROVE_URL,
+        method: 'POST',
+        body: {},
+      });
+
+      render(<BuildDetails />, {organization, initialRouterConfig});
+
+      const approveButton = await screen.findByRole('button', {name: 'Approve'});
+      let finishReload!: () => void;
+      const reloadMock = MockApiClient.addMockResponse({
+        url: BUILD_DETAILS_URL,
+        method: 'GET',
+        body: PreprodBuildDetailsWithSizeInfoFixture({
+          state: BuildDetailsSizeAnalysisState.COMPLETED,
+          size_metrics: [],
+          base_size_metrics: [],
+          approval_status: 'approved',
+        }),
+        asyncDelay: new Promise<void>(resolve => {
+          finishReload = resolve;
+        }),
+      });
+
+      await userEvent.click(approveButton);
+      await waitFor(() => expect(reloadMock).toHaveBeenCalled());
+
+      expect(approveButton).toBeDisabled();
+      await userEvent.click(approveButton);
+      expect(approveMock).toHaveBeenCalledTimes(1);
+
+      finishReload();
+      await waitFor(() =>
+        expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument()
       );
     });
 
@@ -751,15 +809,17 @@ describe('BuildDetails', () => {
 
       render(<BuildDetails />, {organization, initialRouterConfig});
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Build Actions'}));
-      await userEvent.click(
-        await screen.findByRole('menuitemradio', {name: 'Approve size'})
-      );
+      await userEvent.click(await screen.findByRole('button', {name: 'Approve'}));
 
-      await waitFor(() => expect(approveMock).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(approveMock).toHaveBeenCalledWith(
+          APPROVE_URL,
+          expect.objectContaining({method: 'POST', data: {feature_type: 'size'}})
+        )
+      );
     });
 
-    it('disables the action when the build does not need approval', async () => {
+    it('does not show the Approve button when the build does not need approval', async () => {
       MockApiClient.addMockResponse({
         url: BUILD_DETAILS_URL,
         method: 'GET',
@@ -778,14 +838,13 @@ describe('BuildDetails', () => {
 
       render(<BuildDetails />, {organization, initialRouterConfig});
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Build Actions'}));
-
       expect(
-        await screen.findByRole('menuitemradio', {name: 'Approve size'})
-      ).toHaveAttribute('aria-disabled', 'true');
+        await screen.findByRole('button', {name: 'Build Actions'})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument();
     });
 
-    it('disables the action when size is already approved', async () => {
+    it('does not show the Approve button when size is already approved', async () => {
       MockApiClient.addMockResponse({
         url: BUILD_DETAILS_URL,
         method: 'GET',
@@ -804,37 +863,10 @@ describe('BuildDetails', () => {
 
       render(<BuildDetails />, {organization, initialRouterConfig});
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Build Actions'}));
-
       expect(
-        await screen.findByRole('menuitemradio', {name: 'Size approved'})
-      ).toHaveAttribute('aria-disabled', 'true');
-      expect(
-        screen.queryByRole('menuitemradio', {name: 'Approve size'})
-      ).not.toBeInTheDocument();
-    });
-
-    it('disables the action when size analysis is not completed', async () => {
-      MockApiClient.addMockResponse({
-        url: BUILD_DETAILS_URL,
-        method: 'GET',
-        body: PreprodBuildDetailsWithSizeInfoFixture({
-          state: BuildDetailsSizeAnalysisState.PROCESSING,
-        }),
-      });
-      MockApiClient.addMockResponse({
-        url: SIZE_ANALYSIS_URL,
-        method: 'GET',
-        body: createMockSizeAnalysisData(),
-      });
-
-      render(<BuildDetails />, {organization, initialRouterConfig});
-
-      await userEvent.click(await screen.findByRole('button', {name: 'Build Actions'}));
-
-      expect(
-        await screen.findByRole('menuitemradio', {name: 'Approve size'})
-      ).toHaveAttribute('aria-disabled', 'true');
+        await screen.findByRole('button', {name: 'Build Actions'})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument();
     });
   });
 });

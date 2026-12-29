@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal, NotRequired, TypedDict, assert_never
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.db import router, transaction
@@ -25,6 +25,11 @@ from sentry.integrations.models.repository_project_path_config import Repository
 from sentry.issues.auto_source_code_config.code_mapping import (
     convert_stacktrace_frame_path_to_source_path,
     get_sorted_code_mapping_configs,
+)
+from sentry.issues.grouptype import (
+    GroupCategory,
+    ReplayRageClickType,
+    get_group_types_by_category,
 )
 from sentry.models.group import Group
 from sentry.models.options.organization_option import OrganizationOption
@@ -693,6 +698,10 @@ def _get_repo_definitions_by_project(
             .prefetch_related(
                 "branch_overrides", "project_repository__repositoryprojectpathconfig_set"
             )
+            # Keep the order the repos were configured in. Without it Postgres returns
+            # the rows in whatever order the plan reads them, so "the first configured
+            # repo" changes between reads.
+            .order_by("id")
         ):
             repo_def = build_seer_repo_definition(
                 seer_project_repo.project_repository, seer_project_repo
@@ -878,8 +887,7 @@ def update_seer_project_settings(project_ids: list[int], data: SeerProjectSettin
 
     with transaction.atomic(using=router.db_for_write(ProjectOption)):
         if options_to_clear:
-            # Use _raw_delete to skip per-row post_delete signals that each trigger reload_cache.
-            # For efficiency, we reload once per project after the transaction instead.
+            # Skip per-row post_delete signals so we only invalidate once per project.
             ProjectOption.objects.filter(
                 project_id__in=project_ids, key__in=options_to_clear
             )._raw_delete(using=router.db_for_write(ProjectOption))
@@ -896,10 +904,9 @@ def update_seer_project_settings(project_ids: list[int], data: SeerProjectSettin
                 update_fields=["value"],
             )
 
-    # Manually reload each project's cache, since _raw_delete and bulk_create
-    # bypass the cache reloading in update_option and delete_option.
+    # Both _raw_delete and bulk_create bypass the option signals.
     for project_id in project_ids:
-        ProjectOption.objects.reload_cache(project_id, "projectoption.bulk_set_value")
+        ProjectOption.objects.invalidate_cache(project_id, "projectoption.bulk_set_value")
 
 
 class BranchOverrideData(TypedDict):
@@ -1307,11 +1314,8 @@ def get_agentic_triage_cohort(organization: Organization) -> AgenticTriageCohort
             assert_never(cohort)
 
 
-def is_issue_category_eligible(group: Group) -> bool:
-    """Check if the issue category is eligible for Seer."""
-    from sentry.issues.grouptype import GroupCategory
-
-    return group.issue_category in {
+SEER_ELIGIBLE_ISSUE_CATEGORIES = frozenset(
+    {
         GroupCategory.ERROR,
         GroupCategory.MOBILE,
         GroupCategory.FRONTEND,
@@ -1319,6 +1323,25 @@ def is_issue_category_eligible(group: Group) -> bool:
         GroupCategory.HTTP_CLIENT,
         GroupCategory.CONFIGURATION,
     }
+)
+
+
+def is_issue_category_eligible(group: Group) -> bool:
+    """Check if the issue category is eligible for Seer."""
+    return group.issue_category in SEER_ELIGIBLE_ISSUE_CATEGORIES
+
+
+def get_eligible_group_types() -> set[int]:
+    """The IDs of the issue types eligible for Seer."""
+    # Built on each call, since issue types are still being registered while modules import.
+    type_ids = {
+        type_id
+        for category in SEER_ELIGIBLE_ISSUE_CATEGORIES
+        for type_id in get_group_types_by_category(category)
+    }
+    # Rage clicks are a frontend type that can't be fixed in code.
+    type_ids.discard(ReplayRageClickType.type_id)
+    return type_ids
 
 
 AUTOFIX_AUTOTRIGGED_RATE_LIMIT_OPTION_MULTIPLIERS = {

@@ -560,9 +560,8 @@ function expectRows(rows: HTMLElement[]) {
     toHaveAggregateFields(fields: AggregateField[]) {
       expect(rows).toHaveLength(fields.length);
 
-      for (let i = 0; i < fields.length; i++) {
+      for (const [i, field] of fields.entries()) {
         const row = rows[i]!;
-        const field = fields[i]!;
         if (isGroupBy(field)) {
           const groupByElement = within(row).getByTestId('editor-groupby');
           expect(groupByElement).toHaveTextContent(

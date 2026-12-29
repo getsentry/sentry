@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconChevron} from '@sentry/icons/chevron';
@@ -13,13 +13,14 @@ import {Footer} from '@sentry/scraps/menu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import type {CodingAgentIntegration} from 'sentry/components/events/autofix/useAutofix';
 import {useAutofixCreatePrGate} from 'sentry/components/events/autofix/useAutofixCreatePrGate';
-import {useCodingAgents} from 'sentry/components/events/autofix/v3/useCodingAgents';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useCodingAgents} from 'sentry/views/seer/autofix/useCodingAgents';
 
 import {useOpenSeerLink} from './openSeerButton';
 import {
@@ -42,7 +43,10 @@ export function OverviewCardAction({
   // Defer agent-option fetches until the dropdown opens to avoid per-card repo pagination.
   const [menuOpened, setMenuOpened] = useState(false);
 
-  const {autofix, config, isDispatched, trigger} = useNextAction({run, sectionKey});
+  const {autofix, config, isDispatched, trigger, verifyRunCanContinue} = useNextAction({
+    run,
+    sectionKey,
+  });
   const {to: openSeerTo, trackOpen} = useOpenSeerLink(run, sectionKey);
   const singleRunAtRootCause = isSingleRunAtRootCause(run, sectionKey);
 
@@ -67,12 +71,21 @@ export function OverviewCardAction({
     enabled: menuOpened,
     repoEligibility,
   });
+  const handleVerifiedCodingAgentHandoff = useCallback(
+    async (integration: CodingAgentIntegration) => {
+      if (await verifyRunCanContinue()) {
+        handleCodingAgentHandoff(integration);
+      }
+    },
+    [handleCodingAgentHandoff, verifyRunCanContinue]
+  );
 
   const isDraftPr = sectionKey === 'code_changes_ready';
-  const {permissionsTarget, isPending: isCreatePrGatePending} = useAutofixCreatePrGate({
-    group: {id: run.groupId},
-    enabled: isDraftPr,
-  });
+  const {
+    permissionsTarget,
+    readOnlyReason,
+    isPending: isCreatePrGatePending,
+  } = useAutofixCreatePrGate({group: {id: run.groupId}, enabled: isDraftPr});
 
   const menuItems = useMemo<MenuItemProps[]>(() => {
     if (isLoadingOptions) {
@@ -106,7 +119,7 @@ export function OverviewCardAction({
         ),
         disabled: defined(codingAgentDisabledReason),
         tooltip: codingAgentDisabledReason,
-        onAction: () => handleCodingAgentHandoff(integration),
+        onAction: () => handleVerifiedCodingAgentHandoff(integration),
       };
     });
 
@@ -129,7 +142,7 @@ export function OverviewCardAction({
     isLoadingOptions,
     codingAgentIntegrations,
     codingAgentDisabledReason,
-    handleCodingAgentHandoff,
+    handleVerifiedCodingAgentHandoff,
     openSeerTo,
     trackOpen,
   ]);
@@ -178,17 +191,16 @@ export function OverviewCardAction({
             {t('Open Autofix')}
           </LinkButton>
         ) : (
-          <Tooltip title={config.description} skipWrapper>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<config.Icon />}
-              onClick={trigger}
-              disabled={isCreatePrGatePending}
-            >
-              {config.label}
-            </Button>
-          </Tooltip>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<config.Icon />}
+            onClick={trigger}
+            disabled={isCreatePrGatePending || defined(readOnlyReason)}
+            tooltipProps={{title: readOnlyReason ?? config.description}}
+          >
+            {config.label}
+          </Button>
         ))}
       <DropdownMenu
         items={menuItems}

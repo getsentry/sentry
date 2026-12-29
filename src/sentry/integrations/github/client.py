@@ -7,9 +7,9 @@ from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import cached_property
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.core.cache import cache
 from requests import PreparedRequest, Response
@@ -234,6 +234,7 @@ class GithubUserInstallation(TypedDict):
     id: int
     account: GithubInstallationAccount
     target_type: str
+    suspended_at: NotRequired[str | None]
 
 
 class GithubUserInstallations(TypedDict):
@@ -241,6 +242,7 @@ class GithubUserInstallations(TypedDict):
 
 
 class GithubUserOrganization(TypedDict):
+    id: int
     login: str
 
 
@@ -281,6 +283,38 @@ class GithubSetupApiClient(IntegrationProxyClient):
         prepared_request.headers["Accept"] = GITHUB_API_ACCEPT_HEADER
         return prepared_request
 
+    def _get_all_pages(
+        self,
+        path: str,
+        *,
+        api_request_type: GitHubApiRequestType,
+        response_key: str | None = None,
+    ) -> list[Any]:
+        """
+        Follows the `next` links up to `page_number_limit` pages. Use response_key
+        when the API stores the results within a key.
+        """
+        results: list[Any] = []
+        response = self.get(
+            path, params={"per_page": self.page_size}, api_request_type=api_request_type
+        )
+        for page_number in range(1, self.page_number_limit + 1):
+            results.extend(response[response_key] if response_key else response)
+            next_link = get_next_link(response)
+            if not next_link:
+                return results
+            if page_number < self.page_number_limit:
+                response = self.get(next_link, api_request_type=api_request_type)
+
+        logger.warning(
+            "github.setup.pagination_truncated",
+            extra={
+                "api_request_type": str(api_request_type),
+                "page_number_limit": self.page_number_limit,
+            },
+        )
+        return results
+
     def get_installation_info(self, installation_id: int | str) -> dict[str, Any]:
         """
         Authentication: JWT
@@ -303,17 +337,19 @@ class GithubSetupApiClient(IntegrationProxyClient):
         Authentication: Access Token
         Docs: https://docs.github.com/en/rest/apps/installations?apiVersion=2022-11-28#list-app-installations-accessible-to-the-user-access-token
         """
-        return self.get(
+        installations = self._get_all_pages(
             "/user/installations",
+            response_key="installations",
             api_request_type=GitHubApiRequestType.GET_USER_INFO_INSTALLATIONS,
         )
+        return {"installations": installations}
 
     def get_organization_memberships_for_user(self) -> list[GithubUserOrganizationMembership]:
         """
         Authentication: Access Token
         Docs: https://docs.github.com/en/rest/orgs/members?apiVersion=2022-11-28#get-an-organization-membership-for-the-authenticated-user
         """
-        return self.get(
+        return self._get_all_pages(
             "/user/memberships/orgs",
             api_request_type=GitHubApiRequestType.GET_ORGANIZATION_MEMBERSHIPS_FOR_USER,
         )
@@ -414,12 +450,15 @@ class GithubProxyClient(IntegrationProxyClient):
         access_token = data["token"]
         expires_at = datetime.strptime(data["expires_at"], "%Y-%m-%dT%H:%M:%SZ").isoformat()
         permissions = data.get("permissions")
+        # "all" or "selected": whether the installation can see every repo or only chosen ones.
+        repository_selection = data.get("repository_selection")
         last_refresh_at = deprecated_utcnow().isoformat()
         integration.metadata.update(
             {
                 "access_token": access_token,
                 "expires_at": expires_at,
                 "permissions": permissions,
+                "repository_selection": repository_selection,
                 "last_refresh_at": last_refresh_at,
             }
         )
@@ -430,6 +469,7 @@ class GithubProxyClient(IntegrationProxyClient):
         integration.debug_data.update(
             {
                 "permissions": permissions,
+                "repository_selection": repository_selection,
                 "expires_at": expires_at,
                 "last_refresh_at": last_refresh_at,
             }
@@ -1002,7 +1042,7 @@ class GitHubBaseClient(
         ``page_number_limit`` while Github was still advertising more pages,
         raises ``ApiPaginationTruncated`` with the partial result attached.
         """
-        if page_number_limit is None or page_number_limit > self.page_number_limit:
+        if page_number_limit is None:
             page_number_limit = self.page_number_limit
 
         def page_items(response: Any) -> Sequence[Any]:
@@ -1048,9 +1088,9 @@ class GitHubBaseClient(
                         # the extra concurrency is what tips installs over
                         # GitHub's secondary rate limits (the ``rate_limited``
                         # outcome), and how wide the fan-outs actually get. These
-                        # fire only on multi-page picker opens, and rate_limited
-                        # is rarer still, so pin sample_rate=1.0 (prod lowers the
-                        # global default) to keep the rare event visible.
+                        # fire only on multi-page picker opens and repo syncs, and
+                        # rate_limited is rarer still, so pin sample_rate=1.0 (prod
+                        # lowers the global default) to keep the rare event visible.
                         metrics.distribution(
                             "integrations.github.parallel_pagination.pages",
                             len(remaining_pages) + 1,

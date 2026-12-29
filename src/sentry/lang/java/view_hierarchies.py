@@ -1,6 +1,6 @@
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from sentry.attachments import (
     CachedAttachment,

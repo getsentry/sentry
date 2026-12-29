@@ -126,4 +126,51 @@ describe('useProjects', () => {
 
     await waitFor(() => expect(ProjectsStore.getState().projects).toHaveLength(3));
   });
+  it('stops fetching when an older slug response finishes after the current one', async () => {
+    act(() => ProjectsStore.loadInitialData(mockProjects));
+
+    let resolveOld!: () => void;
+    const oldDone = new Promise<void>(r => (resolveOld = r));
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/projects/`,
+      body: [],
+      match: [MockApiClient.matchQuery({query: 'slug:old'})],
+      asyncDelay: oldDone,
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/projects/`,
+      body: [],
+      match: [MockApiClient.matchQuery({query: 'slug:new'})],
+    });
+
+    const {result, rerender} = renderHookWithProviders(useProjects, {
+      organization: org,
+      initialProps: {slugs: ['old']},
+    });
+    rerender({slugs: ['new']});
+    await waitFor(() => expect(result.current.fetching).toBe(false));
+
+    await act(async () => {
+      resolveOld();
+      await oldDone;
+    });
+
+    expect(result.current.fetching).toBe(false);
+  });
+  it('finishes loading when a slug fetch fails while the store is loading', async () => {
+    act(() => ProjectsStore.reset());
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/projects/`,
+      statusCode: 500,
+      body: {},
+    });
+
+    const {result} = renderHookWithProviders(useProjects, {
+      organization: org,
+      initialProps: {slugs: ['missing']},
+    });
+
+    await waitFor(() => expect(result.current.fetchError).not.toBeNull());
+    expect(result.current.initiallyLoaded).toBe(true);
+  });
 });

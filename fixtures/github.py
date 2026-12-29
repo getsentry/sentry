@@ -995,7 +995,8 @@ INSTALLATION_API_RESPONSE = """{
     "push",
     "pull_request"
   ],
-  "single_file_name": "config.yml"
+  "single_file_name": "config.yml",
+  "repository_selection": "selected"
 }"""
 
 LIST_INSTALLATION_API_RESPONSE = """{

@@ -1,7 +1,5 @@
 import type {Location, Query} from 'history';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
-import pick from 'lodash/pick';
 import uniqBy from 'lodash/uniqBy';
 import moment from 'moment-timezone';
 import {createMultiParser, parseAsString} from 'nuqs';
@@ -23,30 +21,27 @@ import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
 import {statsPeriodToDays} from 'sentry/utils/duration/statsPeriodToDays';
 import {AggregationKey} from 'sentry/utils/fields';
+import {omit} from 'sentry/utils/object/omit';
+import {pick} from 'sentry/utils/object/pick';
 import {
+  type QueryValue,
   decodeList,
   decodeScalar,
   decodeSorts,
   encodeSort,
-  type QueryValue,
 } from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import type {WidgetType} from 'sentry/views/dashboards/types';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {
   getDatasetFromLocationOrSavedQueryDataset,
   getSavedQueryDatasetFromLocationOrDataset,
 } from 'sentry/views/discover/savedQuery/datasets';
-import type {TableColumn, TableColumnSort} from 'sentry/views/discover/table/types';
+import type {TableColumn} from 'sentry/views/discover/table/types';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
-import type {DomainView} from 'sentry/views/insights/pages/useFilters';
-import type {SpanOperationBreakdownFilter} from 'sentry/views/performance/transactionSummary/filter';
-import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
-import type {EventsDisplayFilterName} from 'sentry/views/performance/transactionSummary/transactionEvents/utils';
 
 import {decodeColumnOrder} from './decodeColumnOrder';
 import type {Column, ColumnType, Field, Sort} from './fields';
@@ -363,6 +358,7 @@ export class EventView {
     this.interval = props.interval;
     this.createdBy = props.createdBy;
     this.expired = props.expired;
+    this.multiSort = props.multiSort;
     this.additionalConditions = props.additionalConditions
       ? props.additionalConditions.copy()
       : new MutableSearch([]);
@@ -370,7 +366,7 @@ export class EventView {
 
   static fromLocation(location: Location): EventView {
     const {start, end, statsPeriod} = normalizeDateTimeParams(location.query);
-    const params = loadQueryParamsFromLocation(eventViewQueryParsers, location);
+    const params = loadQueryParams(eventViewQueryParsers, location.query);
 
     return new EventView({
       id: params.id ?? undefined,
@@ -395,7 +391,7 @@ export class EventView {
   }
 
   static fromNewQueryWithLocation(newQuery: NewQuery, location: Location): EventView {
-    const params = loadQueryParamsFromLocation(eventViewQueryParsers, location);
+    const params = loadQueryParams(eventViewQueryParsers, location.query);
 
     // apply global selection header values from location whenever possible
     const environment: string[] =
@@ -488,7 +484,7 @@ export class EventView {
     location: Location
   ): EventView {
     if (saved) {
-      const params = loadQueryParamsFromLocation(eventViewQueryParsers, location);
+      const params = loadQueryParams(eventViewQueryParsers, location.query);
       const urlFields = decodeFields(params);
       const fields = urlFields.length === 0 ? EventView.getFields(saved) : urlFields;
       const sorts = decodeSorts(params.sort);
@@ -761,10 +757,6 @@ export class EventView {
     return this.fields.some(field => field.field === 'id');
   }
 
-  numOfColumns(): number {
-    return this.fields.length;
-  }
-
   getColumns(meta?: MetaType): Array<TableColumn<string>> {
     return decodeColumnOrder(this.fields, meta);
   }
@@ -869,23 +861,6 @@ export class EventView {
     const newField: Field = {field: fieldAsString, width: COL_WIDTH_UNDEFINED};
     const newEventView = this.clone();
     newEventView.fields = [...newEventView.fields, newField];
-
-    return newEventView;
-  }
-
-  withResizedColumn(columnIndex: number, newWidth: number) {
-    const field = this.fields[columnIndex];
-    const newEventView = this.clone();
-    if (!field) {
-      return newEventView;
-    }
-
-    const updateWidth = field.width !== newWidth;
-    if (updateWidth) {
-      const fields = [...newEventView.fields];
-      fields[columnIndex] = {...field, width: newWidth};
-      newEventView.fields = fields;
-    }
 
     return newEventView;
   }
@@ -1048,24 +1023,11 @@ export class EventView {
     return newEventView;
   }
 
-  withTeams(teams: Array<'myteams' | number>): EventView {
-    const newEventView = this.clone();
-    newEventView.team = teams;
-    return newEventView;
-  }
-
-  getSorts(): Array<TableColumnSort<string | number>> {
-    return this.sorts.map(sort => ({key: sort.field, order: sort.kind}));
-  }
-
   normalizeDateSelection(location: Location) {
-    const {period, utc} = loadQueryParamsFromLocation(
-      dateSelectionQueryParsers,
-      location
-    );
+    const {period, utc} = loadQueryParams(dateSelectionQueryParsers, location.query);
 
     // pick only the query strings that we care about
-    const picked = pickRelevantLocationQueryStrings(location);
+    const picked = pickRelevantLocationQueryStrings(location.query);
 
     const hasDateSelection = this.statsPeriod || (this.start && this.end);
 
@@ -1086,7 +1048,7 @@ export class EventView {
   // Takes an EventView instance and converts it into the format required for the events API
   getEventsAPIPayload(location: Location): EventQuery & LocationQuery {
     // pick only the query strings that we care about
-    const picked = pickRelevantLocationQueryStrings(location);
+    const picked = pickRelevantLocationQueryStrings(location.query);
 
     // normalize datetime selection
     const normalizedTimeWindowParams = this.normalizeDateSelection(location);
@@ -1173,42 +1135,6 @@ export class EventView {
     return {
       pathname: makeDiscoverPathname({path: '/results/', organization}),
       query: structuredClone(output),
-    };
-  }
-
-  getPerformanceTransactionEventsViewUrlTarget(
-    organization: Organization,
-    options: {
-      breakdown?: SpanOperationBreakdownFilter;
-      showTransactions?: EventsDisplayFilterName;
-      view?: DomainView;
-    }
-  ): {pathname: string; query: Query} {
-    const {showTransactions, breakdown} = options;
-    const output: QueryStringParams = {
-      sort: encodeSorts(this.sorts),
-      project: [...this.project],
-      query: this.query,
-      transaction: this.name,
-      showTransactions,
-      breakdown,
-    };
-
-    for (const field of DATETIME_QUERY_STRING_KEYS) {
-      const value = this[field];
-      if (typeof value !== 'boolean' && value?.length) {
-        output[field] = value;
-      }
-    }
-
-    stringifyQueryParams(output);
-
-    const query = structuredClone(output as any);
-    return {
-      pathname: normalizeUrl(
-        `${getTransactionSummaryBaseUrl(organization, options.view)}/events/`
-      ),
-      query,
     };
   }
 
@@ -1452,9 +1378,8 @@ export const isAPIPayloadSimilar = (
   return true;
 };
 
-export function pickRelevantLocationQueryStrings(location: Location) {
-  const query = location.query || {};
-  const picked = pick(query || {}, EXTERNAL_QUERY_STRING_KEYS);
-
-  return picked;
+export function pickRelevantLocationQueryStrings(
+  query: Readonly<Record<string, QueryValue>>
+) {
+  return pick(query, EXTERNAL_QUERY_STRING_KEYS);
 }

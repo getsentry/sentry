@@ -13,10 +13,10 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
-import {PreprodBuildsDisplay} from 'sentry/components/preprod/preprodBuildsDisplay';
 import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
 import {ReleasesSortOption} from 'sentry/constants/releases';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {PreprodBuildsDisplay} from 'sentry/utils/preprod/preprodBuildsDisplay';
 import ReleasesList from 'sentry/views/explore/releases/list/';
 
 import {ReleasesDisplayOption} from './releasesDisplayOptions';
@@ -503,7 +503,7 @@ describe('ReleasesList', () => {
   it('calls session api for health data', async () => {
     render(<ReleasesList />, {organization});
 
-    await waitFor(() => expect(sessionApiMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(sessionApiMock).toHaveBeenCalledTimes(6));
 
     expect(sessionApiMock).toHaveBeenCalledWith(
       `/organizations/${organization.slug}/sessions/`,
@@ -525,7 +525,6 @@ describe('ReleasesList', () => {
           field: ['sum(session)'],
           groupBy: ['project'],
           interval: '1h',
-          query: undefined,
           statsPeriod: '24h',
         }),
       })

@@ -3,6 +3,7 @@ import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {Table} from '@sentry/scraps/table';
 
 import {
   CallTreeTable,
@@ -13,7 +14,6 @@ import {
   makeCallTreeTableSortFunction,
   useCallTreeTable,
 } from 'sentry/components/profiling/flamegraph/callTreeTable';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {
   CanvasPoolManager,
@@ -166,7 +166,7 @@ export function FlamegraphTreeTable({
         rowCount={rowCount}
         header={
           <Fragment>
-            <SimpleTable.HeaderCell
+            <Table.HeaderCell
               divider={false}
               handleSortClick={() => onSortChange('self weight')}
               sort={sort === 'self weight' ? direction : undefined}
@@ -179,8 +179,8 @@ export function FlamegraphTreeTable({
                 size="sm"
                 position="top"
               />
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell
+            </Table.HeaderCell>
+            <Table.HeaderCell
               divider={false}
               handleSortClick={() => onSortChange('total weight')}
               sort={sort === 'total weight' ? direction : undefined}
@@ -193,14 +193,14 @@ export function FlamegraphTreeTable({
                 size="sm"
                 position="top"
               />
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell
+            </Table.HeaderCell>
+            <Table.HeaderCell
               divider={false}
               handleSortClick={() => onSortChange('name')}
               sort={sort === 'name' ? direction : undefined}
             >
               {t('Frame')}
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
           </Fragment>
         }
       >

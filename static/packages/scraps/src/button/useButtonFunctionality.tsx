@@ -1,7 +1,4 @@
-import type {
-  DO_NOT_USE_ButtonProps as ButtonProps,
-  DO_NOT_USE_LinkButtonProps as LinkButtonProps,
-} from './types';
+import type {ButtonProps, LinkButtonProps} from './types';
 
 export function useButtonFunctionality(props: ButtonProps | LinkButtonProps) {
   // Fallbacking aria-label to string children is not necessary as screen

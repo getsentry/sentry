@@ -15,6 +15,12 @@ ENRICHMENT_ATTRIBUTE_DEFINITIONS = {
             internal_name="sentry.trace_id",
             search_type="string",
         ),
+        # Set on every result classified from a conversation.
+        ResolvedAttribute(
+            public_alias="gen_ai.conversation.id",
+            internal_name="gen_ai.conversation.id",
+            search_type="string",
+        ),
         # Copied from the classified telemetry, see TelemetryInput.copied_attributes.
         simple_sentry_field("environment"),
         simple_sentry_field("release"),

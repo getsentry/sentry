@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import KeysView
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from fixtures.integrations import FIXTURE_DIRECTORY
 from fixtures.integrations.stub_service import StubService

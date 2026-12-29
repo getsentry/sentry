@@ -2,8 +2,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {parseFunction} from 'sentry/utils/discover/fields';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {useSpanItemAttributes} from './useTraceItemAttributes';
 import {useVisualizeFields} from './useVisualizeFields';

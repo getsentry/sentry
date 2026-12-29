@@ -3,8 +3,8 @@ import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {
   getTraceItemTagCollection,
@@ -61,7 +61,7 @@ describe('traceItemAttributeKeysOptions', () => {
       body,
       match: [
         MockApiClient.matchQuery({
-          attributeType: ['string', 'number', 'boolean'],
+          attributeType: ['string', 'number', 'boolean', 'array'],
           itemType: TraceItemDataset.LOGS,
           project: ['1'],
           statsPeriod: '7d',

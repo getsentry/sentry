@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from sentry.api.event_search import (
     ParenExpression,
@@ -15,13 +15,11 @@ from sentry.api.event_search import (
     parse_search_query,
 )
 from sentry.exceptions import InvalidSearchQuery
-from sentry.investigations.models import InvestigationOrchestrationRun
-from sentry.investigations.models.orchestration import (
+from sentry.investigations.services.workflow_report import notebook_report
+from sentry.investigations.statuses import (
     InvestigationOrchestrationPhase,
     InvestigationOrchestrationStatus,
 )
-from sentry.investigations.services.orchestration_events import _report_revision
-from sentry.investigations.services.workflow_report import notebook_report
 from sentry.issues.issue_search import issue_search_config
 from sentry.notebooks.models import Notebook, NotebookActionRequest
 from sentry.notebooks.services.action_requests import LIVE_STATES
@@ -286,16 +284,9 @@ class MetricWorkflowStatus:
         return self.investigation.id
 
 
-InvestigationStatus = InvestigationOrchestrationRun | MetricWorkflowStatus
-
-
-def load_investigation_status(investigation: Notebook) -> InvestigationStatus | None:
+def load_investigation_status(investigation: Notebook) -> MetricWorkflowStatus | None:
     if not (investigation.source_key or "").startswith("v2:metric_open_period:"):
-        return (
-            InvestigationOrchestrationRun.objects.select_related("investigation")
-            .filter(investigation_id=investigation.id)
-            .get_or_none()
-        )
+        return None
     investigation.refresh_from_db()
     project_id = (investigation.source.get("snapshot", {}).get("project") or {}).get("id")
     # The alert thread is a destination for this monitor's project. Notebook links
@@ -329,20 +320,16 @@ def load_investigation_status(investigation: Notebook) -> InvestigationStatus | 
     )
 
 
-def _build_next_step(run: InvestigationStatus) -> SeerInvestigationNextStep | None:
+def _build_next_step(run: MetricWorkflowStatus) -> SeerInvestigationNextStep | None:
     """The step Seer suggests after the current report, if it still stands."""
-    requests = NotebookActionRequest.objects.filter(
+    if run.run_id is None:
+        return None
+    request = NotebookActionRequest.objects.filter(
         notebook_id=run.investigation_id,
         primary=True,
         state__in=LIVE_STATES,
-    )
-    if isinstance(run, MetricWorkflowStatus):
-        if run.run_id is None:
-            return None
-        requests = requests.filter(workflow_run__run_id=run.run_id)
-    else:
-        requests = requests.filter(producer_revision=_report_revision(run))
-    request = requests.first()  # noqa: S035
+        workflow_run__run_id=run.run_id,
+    ).first()  # noqa: S035
     if request is None:
         return None
     return SeerInvestigationNextStep(
@@ -352,7 +339,7 @@ def _build_next_step(run: InvestigationStatus) -> SeerInvestigationNextStep | No
 
 
 def build_investigation_conclusion(
-    run: InvestigationStatus,
+    run: MetricWorkflowStatus,
 ) -> SeerInvestigationConclusion | None:
     """Builds the conclusion from the investigation's summary, or None if there is no summary."""
     investigation = run.investigation

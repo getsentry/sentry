@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/react';
 import {getContextMeta} from 'sentry/components/events/contexts/dataUtils';
 import type {
   RawSpanType,
-  TraceContextSpanProxy,
+  TraceContextType,
 } from 'sentry/components/events/interfaces/spans/types';
 import {
   type EntrySpans,
@@ -111,13 +111,13 @@ export function getSpanInfoFromTransactionEvent(
     (entry): entry is EntrySpans => entry.type === EntryType.SPANS
   );
 
-  const spans: Array<RawSpanType | TraceContextSpanProxy> = spanEntry?.data
-    ? [...spanEntry.data]
-    : [];
+  const spans: Array<RawSpanType | (TraceContextType & {span_id: string})> =
+    spanEntry?.data ? [...spanEntry.data] : [];
 
-  if (event.contexts?.trace?.span_id) {
-    // TODO: Fix this conditional and check if span_id is ever actually undefined.
-    spans.push(event.contexts.trace as TraceContextSpanProxy);
+  // The trace context is the transaction's root span, but its span_id is optional.
+  const traceContext = event.contexts?.trace;
+  if (traceContext?.span_id) {
+    spans.push({...traceContext, span_id: traceContext.span_id});
   }
   const spansById = new Map(spans.map(span => [span.span_id, span]));
   const [parentSpanID]: string[] = perfEvidenceData.parentSpanIds ?? [];

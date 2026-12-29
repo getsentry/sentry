@@ -3,7 +3,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
@@ -66,7 +66,7 @@ function RefundVercelRequestModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Initiate Vercel Refund</Header>
+      <Header title="Initiate Vercel Refund" />
       <Body>
         <Stack gap="xl">
           <Text>Send request to Vercel to initiate a refund for a given invoice.</Text>
@@ -95,10 +95,8 @@ function RefundVercelRequestModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Send Request</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Send Request</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

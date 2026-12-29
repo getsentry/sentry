@@ -256,7 +256,6 @@ class QueryBuilderConfig:
     # used to allow metric alerts to be built and validated before creation in snuba.
     skip_time_conditions: bool = False
     parser_config_overrides: Mapping[str, Any] = field(default_factory=dict)
-    has_metrics: bool = False
     transform_alias_to_input_format: bool = False
     # This skips converting tags back to their non-prefixed versions when processing the results
     # Currently this is only used for avoiding conflicting values when doing the first query

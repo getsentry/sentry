@@ -6,7 +6,6 @@ import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {Location, LocationDescriptor} from 'history';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import {
   createMultiParser,
   parseAsString,
@@ -21,7 +20,7 @@ import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {CursorHandler} from '@sentry/scraps/pagination';
@@ -55,6 +54,7 @@ import {t, tct} from 'sentry/locale';
 import {DataCategory, type PageFilters} from 'sentry/types/core';
 import {SavedSearchType} from 'sentry/types/group';
 import type {NewQuery, Organization, SavedQuery} from 'sentry/types/organization';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
@@ -70,6 +70,7 @@ import {
 import {getDiscoverQueriesUrl} from 'sentry/utils/discover/urls';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {MarkedText} from 'sentry/utils/marked/markedText';
+import {omit} from 'sentry/utils/object/omit';
 import {generateQueryWithTag, decodeList} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
@@ -80,13 +81,20 @@ import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {
+  canCreateAlerts,
+  getCreateAlertFromViewUrl,
+} from 'sentry/views/alerts/createAlertFromView';
 import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {useGlobalAlerts, type AddAlert} from 'sentry/views/app/globalAlerts';
 import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
+import {
+  ExploreBodySearch,
+  ExploreFilterSection,
+} from 'sentry/views/explore/components/styles';
 import {SavedQueryType} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
 import {addRoutePerformanceContext} from 'sentry/views/performance/utils';
@@ -111,9 +119,7 @@ import {
 } from './savedQuery/utils';
 import {Table} from './table';
 import {
-  canCreateAlerts,
   generateTitle,
-  getCreateAlertFromViewUrl,
   handleAddQueryToDashboard,
   SAVED_QUERY_DATASET_TO_WIDGET_TYPE,
 } from './utils';
@@ -171,10 +177,8 @@ type State = {
   showTags: boolean;
   tips: string[];
   totalValues: null | number;
-  homepageQuery?: SavedQuery;
   savedQuery?: SavedQuery;
   savedQueryDataset?: SavedQueryDatasets;
-  showForcedDatasetAlert?: boolean;
   showQueryIncompatibleWithDataset?: boolean;
   showUnparameterizedBanner?: boolean;
   splitDecision?: SavedQueryDatasets;
@@ -232,14 +236,12 @@ class ResultsContent extends Component<Props, State> {
       undefined
     ),
     error: '',
-    homepageQuery: undefined,
     errorCode: 200,
     totalValues: null,
     showTags: readShowTagsState(),
     needConfirmation: false,
     confirmedQuery: false,
     tips: [],
-    showForcedDatasetAlert: true,
     showQueryIncompatibleWithDataset: false,
   };
 
@@ -476,7 +478,7 @@ class ResultsContent extends Component<Props, State> {
       ? (getSavedQueryWithDataset(DEFAULT_EVENT_VIEW_MAP[value]) as NewQuery)
       : DEFAULT_EVENT_VIEW;
 
-    const query = isHomepage && savedQuery ? omit(savedQuery, 'id') : defaultEventView;
+    const query = isHomepage && savedQuery ? omit(savedQuery, ['id']) : defaultEventView;
     const nextEventView = EventView.fromNewQueryWithLocation(query, location);
     if (nextEventView.project.length === 0 && selection.projects) {
       nextEventView.project = selection.projects;
@@ -667,8 +669,8 @@ class ResultsContent extends Component<Props, State> {
             yAxis={yAxisArray}
             isHomepage={isHomepage}
           />
-          <Layout.Body>
-            <Top width="full">
+          <Layout.Body flexGrow={0} padding={{xl: '0 lg', '3xl': '0 xl'}}>
+            <Layout.Main width="full">
               {showUnparameterizedBanner ? <MetricsFallbackBanner /> : null}
               {error ? (
                 <Alert.Container>
@@ -690,9 +692,13 @@ class ResultsContent extends Component<Props, State> {
               />
 
               {!hasDatasetSelectorFeature && <SampleDataAlert query={query} />}
-
-              <DiscoverPageFilters
+            </Layout.Main>
+          </Layout.Body>
+          <ExploreBodySearch>
+            <Layout.Main width="full">
+              <DiscoverQueryControls
                 eventView={eventView}
+                handleSearch={this.handleSearch}
                 organization={organization}
                 location={location}
                 savedQuery={savedQuery}
@@ -701,11 +707,10 @@ class ResultsContent extends Component<Props, State> {
                 setSavedQuery={setSavedQuery}
                 errorCode={errorCode}
               />
-              <SearchBar
-                organization={organization}
-                eventView={eventView}
-                handleSearch={this.handleSearch}
-              />
+            </Layout.Main>
+          </ExploreBodySearch>
+          <Layout.Body>
+            <Top width="full">
               {!transactionsUnsupported && (
                 <ResultsChartContainer
                   organization={organization}
@@ -779,7 +784,7 @@ class ResultsContent extends Component<Props, State> {
             ) : null}
             <Confirm
               priority="primary"
-              header={<strong>{t('May lead to thumb twiddling')}</strong>}
+              title={t('May lead to thumb twiddling')}
               confirmText={t('Do it')}
               cancelText={t('Nevermind')}
               onConfirm={this.handleConfirmed}
@@ -984,24 +989,17 @@ function SearchBar({
   }
 
   return (
-    <Flex
-      direction={{zero: 'column', xl: 'row'}}
-      justify="between"
-      gap="md"
-      marginBottom="xl"
-    >
-      <ResultsSearchQueryBuilder
-        projectIds={eventView.project}
-        query={eventView.query}
-        fields={fields}
-        onSearch={handleSearch}
-        customMeasurements={undefined}
-        dataset={eventView.dataset}
-        enableAISearch
-        includeTransactions
-        recentSearches={savedSearchType}
-      />
-    </Flex>
+    <ResultsSearchQueryBuilder
+      projectIds={eventView.project}
+      query={eventView.query}
+      fields={fields}
+      onSearch={handleSearch}
+      customMeasurements={undefined}
+      dataset={eventView.dataset}
+      enableAISearch
+      includeTransactions
+      recentSearches={savedSearchType}
+    />
   );
 }
 
@@ -1385,8 +1383,9 @@ function SaveQueryButton({
   );
 }
 
-function DiscoverPageFilters({
+function DiscoverQueryControls({
   eventView,
+  handleSearch,
   organization,
   location,
   savedQuery,
@@ -1397,6 +1396,7 @@ function DiscoverPageFilters({
 }: {
   errorCode: number;
   eventView: EventView;
+  handleSearch: (query: string) => void;
   location: Location;
   organization: Organization;
   savedQuery: SavedQuery | undefined;
@@ -1409,18 +1409,34 @@ function DiscoverPageFilters({
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
   return (
-    <Flex
-      direction={{zero: 'column', xl: 'row'}}
-      justify="between"
-      gap="md"
-      marginBottom="xl"
+    <ExploreFilterSection
+      areas={{
+        zero: '"filters" "search" "actions"',
+        sm: '"filters filters" "search actions"',
+        xl: '"filters search actions"',
+      }}
+      columns={{
+        zero: 'minmax(0, 1fr)',
+        sm: 'minmax(0, 1fr) auto',
+        xl: 'auto minmax(0, 1fr) auto',
+      }}
+      align="center"
     >
-      <PageFilterBar condensed>
-        <ProjectPageFilter />
-        <EnvironmentPageFilter />
-        <DatePageFilter {...datePageFilterProps} />
-      </PageFilterBar>
-      <Flex gap="md" align="center">
+      <Container area="filters" minWidth={0} justifySelf={{zero: 'stretch', sm: 'start'}}>
+        <PageFilterBar>
+          <ProjectPageFilter />
+          <EnvironmentPageFilter />
+          <DatePageFilter {...datePageFilterProps} />
+        </PageFilterBar>
+      </Container>
+      <Container area="search" minWidth={0}>
+        <SearchBar
+          organization={organization}
+          eventView={eventView}
+          handleSearch={handleSearch}
+        />
+      </Container>
+      <Flex area="actions" gap="md" align="center" justifySelf="end">
         <DiscoverContextMenu
           organization={organization}
           eventView={eventView}
@@ -1440,7 +1456,7 @@ function DiscoverPageFilters({
           isHomepage={isHomepage}
         />
       </Flex>
-    </Flex>
+    </ExploreFilterSection>
   );
 }
 
@@ -1529,6 +1545,14 @@ export default function ResultsContainer() {
    * exception is if we are showing a prebuilt saved query in which case we want to
    * respect pinned filters.
    */
+
+  // PageFiltersContainer clamps the date range on mount and never raises it, so wait
+  // until the limits are final (e.g. the subscription has loaded). With
+  // skipInitializeUrlParams the clamp only reaches the store, so an early clamp leaves
+  // the picker out of sync with the range the URL queries.
+  if (maxPickableDays.isLoading) {
+    return <LoadingIndicator />;
+  }
 
   return (
     <PageFiltersContainer

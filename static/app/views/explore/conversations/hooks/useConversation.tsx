@@ -33,6 +33,8 @@ import {SpanFields} from 'sentry/views/insights/types';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 
+import type {ConversationClassifier} from './useConversations';
+
 export interface UseConversationsOptions {
   conversationId: string;
   /** Fetch every page for callers that do not provide pagination controls. */
@@ -142,6 +144,8 @@ export interface ConversationApiResponse {
   spans: ConversationApiSpan[];
   stats: ConversationStats;
   title: string | null;
+  // Only returned with the classifiers-ui feature.
+  classifiers?: ConversationClassifier[];
 }
 
 interface UseConversationResult {
@@ -161,6 +165,7 @@ interface UseConversationResult {
   title: string | null;
   /** Who the conversation was with, from the first span that says. */
   user: ConversationUserIdentity | null;
+  classifiers?: ConversationClassifier[];
 }
 
 /** Marks where PII scrubbing changed the span's values, see `markScrubbedValue`. */
@@ -545,6 +550,7 @@ export function useConversation(
   }
 
   return {
+    classifiers: firstPage?.classifiers,
     stats,
     nodes,
     nodeTraceMap,

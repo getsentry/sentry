@@ -122,7 +122,7 @@ describe('ThemeAndStyleProvider', () => {
       expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
     });
 
-    it('uses the theme.css body colors', () => {
+    it('uses the secondary theme.css surface for the body', () => {
       ConfigStore.set('user', userWithTheme('dark'));
       ConfigStore.set('theme', 'dark');
       document.body.className = 'theme-dark';
@@ -130,7 +130,9 @@ describe('ThemeAndStyleProvider', () => {
       render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
 
       expect(bodyBackgroundRules()).toContainEqual(
-        expect.stringContaining('[data-color-scheme] body.theme-dark')
+        expect.stringMatching(
+          /\[data-color-scheme\] body\.theme-dark.*--scraps-background-secondary/s
+        )
       );
     });
 

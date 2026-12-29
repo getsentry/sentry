@@ -16,6 +16,7 @@ import {TourElement} from 'sentry/components/tours/components';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
@@ -59,7 +60,6 @@ import {
 } from 'sentry/views/explore/queryParams/context';
 import {ExploreTables} from 'sentry/views/explore/tables';
 import {ExploreToolbar} from 'sentry/views/explore/toolbar';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 import {useRawCounts} from 'sentry/views/explore/useRawCounts';
 import {Onboarding} from 'sentry/views/performance/onboarding';
 import {TracingEmptyState} from 'sentry/views/performance/tracingEmptyState';
@@ -106,29 +106,33 @@ function SpansTabOnboardingInner({
   });
 
   return (
-    <Layout.Body>
-      <PageFilterBar condensed>
-        <ProjectPageFilter />
-        <EnvironmentPageFilter />
-        <DatePageFilter {...datePageFilterProps} />
-      </PageFilterBar>
-      <OnboardingContentSection>
-        <ExploreQuotaExceededAlert referrer="spans-explore" traceItemDataset="spans" />
-        {organization.features.includes('agent-handoff-empty-states-tracing') ? (
-          <TracingEmptyState
-            project={project}
-            organization={organization}
-            onFirstTraceReady={onFirstTraceReady}
-          />
-        ) : (
-          <Onboarding
-            project={project}
-            organization={organization}
-            onFirstTraceReady={onFirstTraceReady}
-          />
-        )}
-      </OnboardingContentSection>
-    </Layout.Body>
+    <Fragment>
+      <Layout.Body flexGrow={0} background="primary" borderBottomColor="primary">
+        <PageFilterBar condensed>
+          <ProjectPageFilter />
+          <EnvironmentPageFilter />
+          <DatePageFilter {...datePageFilterProps} />
+        </PageFilterBar>
+      </Layout.Body>
+      <Layout.Body>
+        <OnboardingContentSection>
+          <ExploreQuotaExceededAlert referrer="spans-explore" traceItemDataset="spans" />
+          {organization.features.includes('agent-handoff-empty-states-tracing') ? (
+            <TracingEmptyState
+              project={project}
+              organization={organization}
+              onFirstTraceReady={onFirstTraceReady}
+            />
+          ) : (
+            <Onboarding
+              project={project}
+              organization={organization}
+              onFirstTraceReady={onFirstTraceReady}
+            />
+          )}
+        </OnboardingContentSection>
+      </Layout.Body>
+    </Fragment>
   );
 }
 
@@ -216,6 +220,7 @@ function SpanTabContentSectionInner({
   const organization = useOrganization();
   const crossEventDatasetAvailability = useCrossEventDatasetAvailability(organization);
   const crossEventQueries = useCrossEventQueries(crossEventDatasetAvailability);
+  const queryExtras = {caseInsensitive, ...crossEventQueries};
   const sortBys = useQueryParamsSortBys();
   const aggregateSortBys = useQueryParamsAggregateSortBys();
   const groupBys = useQueryParamsGroupBys();
@@ -258,20 +263,16 @@ function SpanTabContentSectionInner({
     query,
     limit: SPANS_TABLE_LIMIT,
     enabled: isReady && queryType === 'aggregate',
-    queryExtras: {caseInsensitive, ...crossEventQueries},
+    queryExtras,
   });
   const spansTableResult = useExploreSpansTable({
     query,
     limit: SPANS_TABLE_LIMIT,
     enabled: isReady && queryType === 'samples',
-    queryExtras: {caseInsensitive, ...crossEventQueries},
+    queryExtras,
   });
   const tracesTableQuery = useQuery({
-    ...useExploreTracesTableApiOptions({
-      query,
-      limit: SPANS_TABLE_LIMIT,
-      queryExtras: {caseInsensitive, ...crossEventQueries},
-    }),
+    ...useExploreTracesTableApiOptions({query, limit: SPANS_TABLE_LIMIT, queryExtras}),
     select: selectJsonWithHeaders,
     enabled: isReady && queryType === 'traces',
   });
@@ -281,11 +282,7 @@ function SpanTabContentSectionInner({
   } satisfies TracesTableResult;
 
   const {result: timeseriesResult, samplingMode: timeseriesSamplingMode} =
-    useExploreTimeseries({
-      query,
-      enabled: isReady,
-      queryExtras: {caseInsensitive, ...crossEventQueries},
-    });
+    useExploreTimeseries({query, enabled: isReady, queryExtras});
 
   useAnalytics({
     queryType,
@@ -336,6 +333,7 @@ function SpanTabContentSectionInner({
               visualizes={visualizes}
               setVisualizes={setVisualizes}
               samplingMode={timeseriesSamplingMode}
+              queryExtras={queryExtras}
               rawSpanCounts={rawSpanCounts}
             />
             <ExploreTables

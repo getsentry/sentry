@@ -12,8 +12,9 @@ describe('SetupReplaysCTA', () => {
     render(<SetupReplaysCTA primaryAction="setup" disabled />);
     const setupBtn = screen.getByTestId('setup-replays-btn');
     await userEvent.hover(setupBtn);
-    await screen.findByTestId('setup-replays-tooltip');
-    expect(screen.getByTestId('setup-replays-tooltip')).toBeInTheDocument();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Select a supported project from the projects dropdown.'
+    );
   });
 
   it('create project', () => {
@@ -30,7 +31,8 @@ describe('SetupReplaysCTA', () => {
     render(<SetupReplaysCTA primaryAction="create" disabled />);
     const createBtn = screen.getByTestId('create-project-btn');
     await userEvent.hover(createBtn);
-    await screen.findByTestId('create-project-tooltip');
-    expect(screen.getByTestId('create-project-tooltip')).toBeInTheDocument();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'You do not have permission to create a project.'
+    );
   });
 });

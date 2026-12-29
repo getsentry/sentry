@@ -1,4 +1,4 @@
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 
 import type {RecordingFrame} from './types';
 import {EventType} from './types';

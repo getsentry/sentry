@@ -116,6 +116,7 @@ class RepositoryProjectPathConfigSerializer(CamelSnakeModelSerializer[Repository
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         query = RepositoryProjectPathConfig.objects.filter(
             project_repository__project_id=cast("str | int", attrs.get("project_id")),
+            project_repository__repository_id=attrs["repository_id"],
             stack_root=attrs.get("stack_root"),
             source_root=attrs.get("source_root"),
         )
@@ -123,7 +124,7 @@ class RepositoryProjectPathConfigSerializer(CamelSnakeModelSerializer[Repository
             query = query.exclude(id=self.instance.id)
         if query.exists():
             raise serializers.ValidationError(
-                "Code path config already exists with this project, stack trace root, and source root"
+                "Code path config already exists with this project, repository, stack trace root, and source root"
             )
         return attrs
 
@@ -366,14 +367,11 @@ class OrganizationCodeMappingsEndpoint(OrganizationEndpoint, OrganizationIntegra
 
         try:
             project = Project.objects.get(id=data["project_id"])
-        except ValueError as exc:
-            if "invalid literal for int() with base 10" in str(exc):
-                return self.respond(
-                    "Invalid projectId param. Expected an integer.",
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            else:
-                raise
+        except (ValueError, TypeError):
+            return self.respond(
+                "Invalid projectId param. Expected an integer.",
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         except (Project.DoesNotExist, KeyError):
             return self.respond("Could not find project", status=status.HTTP_404_NOT_FOUND)
 

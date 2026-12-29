@@ -2,7 +2,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ExternalLink} from 'sentry/components/links/externalLink';
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {
   formatLLMCosts,
   formatLLMCostsExact,
@@ -32,7 +32,12 @@ export function NoCostRecordedMessage() {
 export function LLMCosts({cost, className}: LLMCostsProps) {
   if (cost === null || Number(cost) === 0) {
     return (
-      <InfoText className={className} variant="inherit" title={<NoCostRecordedMessage />}>
+      <InfoText
+        className={className}
+        variant="inherit"
+        aria-label={t('Missing cost data')}
+        title={<NoCostRecordedMessage />}
+      >
         {'—'}
       </InfoText>
     );

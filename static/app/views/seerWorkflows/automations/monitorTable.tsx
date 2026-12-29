@@ -1,30 +1,33 @@
+import {useState} from 'react';
+import {css, type Theme} from '@emotion/react';
 import {IconFire} from '@sentry/icons/fire';
-import {IconMail} from '@sentry/icons/mail';
 import {useQuery} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
+import {Disclosure} from '@sentry/scraps/disclosure';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {SortDirection, TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type SortDirection, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Hovercard} from 'sentry/components/hovercard';
+import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {ActionMetadata} from 'sentry/components/workflowEngine/ui/actionMetadata';
-import {PluginIcon} from 'sentry/icons/pluginIcon';
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import {GroupStatus} from 'sentry/types/group';
-import {ActionType} from 'sentry/types/workflowEngine/actions';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useProjects} from 'sentry/utils/useProjects';
 import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {MetricDetectorDetailsDetect} from 'sentry/views/detectors/components/details/metric/detect';
-import {DetectorLink} from 'sentry/views/detectors/components/detectorLink';
 import {AUTO_REFRESH_INTERVAL} from 'sentry/views/seerWorkflows/utils';
+
+import {AlertTargetTag, type AlertTarget} from './alertTargetTag';
+import {MonitorSummary} from './monitorSummary';
 
 const MAX_VISIBLE_TARGETS = 2;
 
@@ -32,10 +35,8 @@ const COLUMNS: TableColumnConfig[] = [
   {key: 'name', width: 'minmax(0, 1fr)'},
   {key: 'last-breach', visible: {sm: true}, width: '130px'},
   {key: 'notifies', visible: {md: true}, width: 'minmax(0, 220px)'},
-  {key: 'action', width: 'auto'},
+  {key: 'action', width: 'minmax(60px, auto)'},
 ];
-
-type AlertTarget = {label: string; type: ActionType};
 
 function useMonitorAlertTargets(monitorIds: string[]) {
   const organization = useOrganization();
@@ -74,28 +75,6 @@ function getAlertTargetsByMonitor(alerts: Automation[]) {
     }
   }
   return targetsByMonitor;
-}
-
-function AlertTargetTag({target}: {target: AlertTarget}) {
-  return (
-    <Tag
-      variant="muted"
-      icon={
-        target.type === ActionType.EMAIL ? (
-          <IconMail />
-        ) : (
-          <PluginIcon
-            pluginId={
-              target.type === ActionType.SLACK_STAGING ? ActionType.SLACK : target.type
-            }
-            size={14}
-          />
-        )
-      }
-    >
-      {target.label}
-    </Tag>
-  );
 }
 
 function AlertTargets({
@@ -171,6 +150,7 @@ type Props = {
   monitors: MetricDetector[];
   renderAction: (monitor: MetricDetector) => React.ReactNode;
   emptyMessage?: string;
+  groupByProject?: boolean;
   isError?: boolean;
   /**
    * Makes the Last breach header sortable
@@ -183,82 +163,152 @@ export function MonitorTable({
   monitors,
   renderAction,
   emptyMessage,
+  groupByProject,
   isError,
   lastBreachSort,
   pendingRows = 0,
 }: Props) {
   const alertTargets = useMonitorAlertTargets(monitors.map(monitor => monitor.id));
+  const {projects} = useProjects();
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const projectGroups = groupByProject
+    ? Array.from(
+        Map.groupBy(monitors, monitor => monitor.projectId),
+        ([id, group]) => ({
+          id,
+          project: projects.find(project => project.id === id),
+          monitors: group,
+        })
+      ).sort((a, b) => (a.project?.slug ?? a.id).localeCompare(b.project?.slug ?? b.id))
+    : [];
+
+  const setProjectExpanded = (projectId: string, expanded: boolean) =>
+    setCollapsed(previous => {
+      const next = new Set(previous);
+      if (expanded) {
+        next.delete(projectId);
+      } else {
+        next.add(projectId);
+      }
+      return next;
+    });
+
+  const renderRow = (monitor: MetricDetector) => (
+    <Table.Row key={monitor.id}>
+      <Table.RowCell>
+        <Hovercard
+          header={monitor.name}
+          body={<MetricDetectorDetailsDetect detector={monitor} />}
+          position="right-start"
+          containerDisplayMode="block"
+          style={{minWidth: 0}}
+        >
+          <MonitorSummary monitor={monitor} />
+        </Hovercard>
+      </Table.RowCell>
+      <Table.RowCell>
+        <LastBreach monitor={monitor} />
+      </Table.RowCell>
+      <Table.RowCell>
+        <AlertTargets
+          targets={alertTargets.data?.get(monitor.id)}
+          isPending={alertTargets.isPending}
+          isError={alertTargets.isError}
+        />
+      </Table.RowCell>
+      <Table.RowCell justify="end">{renderAction(monitor)}</Table.RowCell>
+    </Table.Row>
+  );
+
+  const header = (
+    <Table.HeaderRow>
+      <Table.HeaderCell>{t('Monitor')}</Table.HeaderCell>
+      <Table.HeaderCell
+        sort={lastBreachSort?.direction}
+        handleSortClick={lastBreachSort?.onSort}
+      >
+        {t('Last breach')}
+      </Table.HeaderCell>
+      <Table.HeaderCell>{t('Notifies')}</Table.HeaderCell>
+      <Table.HeaderCell />
+    </Table.HeaderRow>
+  );
+
+  if (!isError && pendingRows === 0 && projectGroups.length > 1) {
+    return (
+      <Stack gap="2xl">
+        {projectGroups.map(group => {
+          const isCollapsed = collapsed.has(group.id);
+          return (
+            <Disclosure
+              key={group.id}
+              width="100%"
+              expanded={!isCollapsed}
+              onExpandedChange={expanded => setProjectExpanded(group.id, expanded)}
+            >
+              <Disclosure.Title>
+                <Flex align="center" gap="md">
+                  <Text bold>
+                    {group.project ? (
+                      <ProjectBadge project={group.project} avatarSize={18} disableLink />
+                    ) : (
+                      t('Project %s', group.id)
+                    )}
+                  </Text>
+                  {isCollapsed && (
+                    <Text size="sm" variant="muted">
+                      {tn('%s monitor', '%s monitors', group.monitors.length)}
+                    </Text>
+                  )}
+                </Flex>
+              </Disclosure.Title>
+              <Disclosure.Content css={groupContent}>
+                {!isCollapsed && (
+                  <Table columns={COLUMNS} header={header}>
+                    {group.monitors.map(renderRow)}
+                  </Table>
+                )}
+              </Disclosure.Content>
+            </Disclosure>
+          );
+        })}
+      </Stack>
+    );
+  }
 
   return (
-    <SimpleTable
-      columns={COLUMNS}
-      header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Monitor')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell
-            sort={lastBreachSort?.direction}
-            handleSortClick={lastBreachSort?.onSort}
-          >
-            {t('Last breach')}
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Notifies')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-        </SimpleTable.HeaderRow>
-      }
-    >
-      {isError && <SimpleTable.Error />}
+    <Table columns={COLUMNS} header={header}>
+      {isError && <Table.Error />}
       {!isError &&
         pendingRows > 0 &&
         Array.from({length: pendingRows}, (_, index) => (
-          <SimpleTable.Row key={index}>
-            <SimpleTable.RowCell>
+          <Table.Row key={index}>
+            <Table.RowCell>
               <Stack gap="xs" width="100%">
                 <Placeholder height="20px" width="50%" />
                 <Placeholder height="16px" width="70%" />
               </Stack>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell />
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell />
+          </Table.Row>
         ))}
       {!isError && pendingRows === 0 && monitors.length === 0 && (
-        <SimpleTable.Empty>{emptyMessage ?? t('No monitors found')}</SimpleTable.Empty>
+        <Table.Empty>{emptyMessage ?? t('No monitors found')}</Table.Empty>
       )}
-      {!isError &&
-        pendingRows === 0 &&
-        monitors.map(monitor => (
-          <SimpleTable.Row key={monitor.id}>
-            <SimpleTable.RowCell>
-              <Hovercard
-                header={monitor.name}
-                body={<MetricDetectorDetailsDetect detector={monitor} />}
-                position="right-start"
-                containerDisplayMode="block"
-                style={{minWidth: 0}}
-              >
-                <DetectorLink detector={monitor} openInNewTab />
-              </Hovercard>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
-              <LastBreach monitor={monitor} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
-              <AlertTargets
-                targets={alertTargets.data?.get(monitor.id)}
-                isPending={alertTargets.isPending}
-                isError={alertTargets.isError}
-              />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
-              {renderAction(monitor)}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
-        ))}
-    </SimpleTable>
+      {!isError && pendingRows === 0 && monitors.map(renderRow)}
+    </Table>
   );
 }
+
+// Disclosure.Content pads every side evenly, which makes a title float between two tables
+const groupContent = (theme: Theme) => css`
+  padding-top: ${theme.space.xs};
+  padding-right: 0;
+  padding-bottom: 0;
+`;

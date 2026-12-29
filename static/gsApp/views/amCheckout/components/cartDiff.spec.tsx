@@ -4,12 +4,7 @@ import {PlanDetailsLookupFixture} from 'getsentry-test/fixtures/planDetailsLooku
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {
-  AddOnCategory,
-  OnDemandBudgetMode,
-  type Plan,
-  type Subscription,
-} from 'getsentry/types';
+import {OnDemandBudgetMode, type Plan, type Subscription} from 'getsentry/types';
 import {CartDiff} from 'getsentry/views/amCheckout/components/cartDiff';
 import {type CheckoutFormData} from 'getsentry/views/amCheckout/types';
 
@@ -60,7 +55,6 @@ describe('CartDiff', () => {
       plan: bizPlan.id,
       reserved: {...defaultFormData.reserved, errors: 100_000},
       onDemandBudget: {budgetMode: OnDemandBudgetMode.SHARED, sharedMaxBudget: 100_00},
-      addOns: {[AddOnCategory.LEGACY_SEER]: {enabled: true}},
     };
 
     render(<ExampleCartDiff formData={formData} activePlan={bizPlan} />);
@@ -74,7 +68,6 @@ describe('CartDiff', () => {
     expect(planDiff).toHaveTextContent('Plan');
     expect(planDiff).toHaveTextContent('TeamBusiness');
     expect(planDiff).toHaveTextContent('YearlyMonthly');
-    expect(planDiff).toHaveTextContent('Seer');
 
     expect(reservedDiff).toHaveTextContent('Reserved volume');
     expect(reservedDiff).toHaveTextContent('Errors50K100K');

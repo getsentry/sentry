@@ -376,6 +376,7 @@ KNOWN_DIF_FORMATS: dict[str, str] = {
     "application/x-portable-pdb": "portablepdb",
     "application/x-dartsymbolmap+json": "dartsymbolmap",
     "application/x-dxil": "dxil",
+    "application/x-wasm-sourcemap+json": "wasmsourcemap",
 }
 
 NATIVE_UNKNOWN_STRING = "<unknown>"
@@ -718,6 +719,8 @@ MAX_TOP_EVENTS = 10
 REQUIRE_SCRUB_DATA_DEFAULT = False
 REQUIRE_SCRUB_DEFAULTS_DEFAULT = False
 ATTACHMENTS_ROLE_DEFAULT = settings.SENTRY_DEFAULT_ROLE
+# Held only by callers that meet the organization's attachments role.
+ATTACHMENT_SCOPES = frozenset(["attachment:read", "attachment:write"])
 DEBUG_FILES_ROLE_DEFAULT = "admin"
 EVENTS_ADMIN_ROLE_DEFAULT = settings.SENTRY_DEFAULT_ROLE
 REQUIRE_SCRUB_IP_ADDRESS_DEFAULT = False
@@ -729,7 +732,6 @@ METRIC_ALERTS_THREAD_DEFAULT = True
 DATA_CONSENT_DEFAULT = False
 UPTIME_AUTODETECTION = True
 TARGET_SAMPLE_RATE_DEFAULT = 1.0
-SAMPLING_MODE_DEFAULT = "organization"
 ROLLBACK_ENABLED_DEFAULT = True
 AUTOFIX_AUTOMATION_TUNING_DEFAULT = AutofixAutomationTuningSettings.OFF
 DEFAULT_SEER_SCANNER_AUTOMATION_DEFAULT = True
