@@ -39,7 +39,7 @@ _MAX_ROWS = 10_000
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
 # The spans that failure_count() counts.
-_FAILURES = "!span.status:[ok,cancelled,unknown]"
+_FAILURES = "has:span.status !span.status:[ok,cancelled,unknown]"
 _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 
 

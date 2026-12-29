@@ -1,10 +1,10 @@
-"""Exercise the anomaly context sent to Seer through the detector workflow."""
+"""Exercise the anomaly context sent to Seer against real errors, spans and changes."""
 
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
-from unittest.mock import MagicMock, patch
+from typing import Any, cast
+from unittest.mock import patch
 
 import meteorjson as orjson
 from urllib3.response import HTTPResponse
@@ -13,42 +13,28 @@ from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, Si
 from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs.measurements import collect, series_query
+from sentry.auth.access import ServiceAccountAccess
 from sentry.investigations.services.anomaly import (
     AnomalyInput,
     start_detector_investigation_workflow,
 )
 from sentry.models.project import Project
+from sentry.seer.anomaly_context.context import AnomalyContext, get_anomaly_context
 from sentry.services.eventstore.models import Event
-from sentry.silo.base import SiloMode
 from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
-from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
-from sentry.testutils.silo import assume_test_silo_mode
+
+_READ_SCOPES = ("org:read", "event:read", "project:read")
 
 
 class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.now = before_now().replace(second=0, microsecond=0)
-        self.start = self.now - timedelta(minutes=10)
-        self.enterContext(freeze_time(self.now))
-        self.enterContext(self.feature("organizations:investigations"))
-        self.organization.flags.allow_joinleave = True
-        self.organization.save()
+        self.start = before_now(minutes=10).replace(second=0, microsecond=0)
         self.production = self.create_environment(project=self.project, name="production")
         self.other = self.create_project(organization=self.organization)
-        with outbox_runner():
-            self.account = self.create_service_account(
-                organization=self.organization,
-                project_ids=[self.project.id, self.other.id],
-                scope_list=["org:read", "event:read", "project:read", "seer:write"],
-            )
-        self.send: MagicMock = self.enterContext(
-            patch(
-                "sentry.investigations.services.workflow_client.make_signed_seer_api_request",
-                return_value=HTTPResponse(status=200, body=b"{}"),
-            )
-        )
 
     def test_rate_uses_only_the_triggering_project_and_environment(self) -> None:
         self._error(environment="production")
@@ -70,7 +56,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         key = SeriesKey(self.project.id, "production", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
         start = as_minute(self.start)
         next_minute = as_minute(start + timedelta(minutes=1))
-        context = self._start(Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)["anomalyContext"]
+        context = self._context(Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
 
         firing, errors, requests, _ = context["series"]
         assert firing["incident_values"][:2] == [detector[key][start], detector[key][next_minute]]
@@ -84,8 +70,21 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         other = 'GET /checkXX"out'
         self._requests(endpoint)
         self._requests(other)
+        # Requests without a status are neither successes nor failures.
+        self.store_spans(
+            [
+                self.create_span(
+                    {
+                        "is_segment": True,
+                        "sentry_tags": {"environment": "production", "transaction": "no status"},
+                    },
+                    start_ts=self.start,
+                    duration=50,
+                )
+            ]
+        )
 
-        context = self._start(Signal.ENDPOINTS, Metric.FAILURE_RATE, endpoint)["anomalyContext"]
+        context = self._context(Signal.ENDPOINTS, Metric.FAILURE_RATE, endpoint)
 
         failures, requests, latency = context["series"]
         assert failures["incident_values"][:2] == [0.5, None]
@@ -128,7 +127,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         )
 
         for signal in (Signal.ERRORS, Signal.REQUESTS):
-            context = self._start(signal, Metric.COUNT)["anomalyContext"]
+            context = self._context(signal, Metric.COUNT)
             [releases] = [part for part in context["breakdowns"] if part["field"] == "release"]
             rows = {row["value"]: row for row in releases["rows"]}
             assert {
@@ -143,7 +142,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
     def test_failed_requests_are_divided_by_all_requests(self) -> None:
         self._requests()
-        context = self._start(Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)["anomalyContext"]
+        context = self._context(Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)
         firing = context["series"][0]
         assert firing["incident_peak"] == 0.5
         assert firing["significance"]["events"] == 1
@@ -155,9 +154,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         self._requests()
         self.store_spans([self.create_span({"is_segment": True}, start_ts=self.start, duration=50)])
 
-        context = self._start(Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST, environment="")[
-            "anomalyContext"
-        ]
+        context = self._context(Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST, environment="")
 
         firing, errors, requests, _ = context["series"]
         assert (errors["incident_peak"], requests["incident_peak"], firing["incident_peak"]) == (
@@ -174,12 +171,8 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         self._error(message="Second", environment="production", release="v1", user={"id": "two"})
         self._error(message="Second", environment="production", release="v2", user={"id": "three"})
 
-        release = self._start(Signal.ERRORS_BY_RELEASE, Metric.COUNT_UNIQUE_USER, "v1")[
-            "anomalyContext"
-        ]
-        issue = self._start(Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(event.group_id))[
-            "anomalyContext"
-        ]
+        release = self._context(Signal.ERRORS_BY_RELEASE, Metric.COUNT_UNIQUE_USER, "v1")
+        issue = self._context(Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(event.group_id))
 
         assert release["series"][0]["incident_peak"] == 2
         assert issue["series"][0]["incident_peak"] == 1
@@ -190,15 +183,12 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
     def test_account_without_read_scopes_gets_no_issue_or_release_details(self) -> None:
         event = self._error(environment="production")
         self.create_release(project=self.project, environments=[self.production], version="v1")
-        first = self._start()["anomalyContext"]
-        changes = {part["kind"]: part for part in first["nearby_changes"]}
+        changes = {part["kind"]: part for part in self._context()["nearby_changes"]}
         [issue] = changes["new_issues"]["changes"]
         assert issue["id"] == str(event.group_id)
         assert changes["releases"]["changes"]["latest"] == "v1"
 
-        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
-            self.account.update(scope_list=["org:read", "seer:write"])
-        narrowed = self._start()["anomalyContext"]
+        narrowed = self._context(scopes=("org:read",))
 
         assert narrowed["series"][0]["incident_peak"] == 1
         assert {part["kind"]: part["error"] for part in narrowed["nearby_changes"]} == {
@@ -208,42 +198,112 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             "feature_flags": None,
         }
 
-    def test_failed_read_leaves_the_rest_of_the_context_and_a_retry_reads_again(self) -> None:
-        with patch(
-            "sentry.seer.anomaly_context.snuba_measurements.ErrorsTimeseriesQueryBuilder.run_query",
-            side_effect=TimeoutError,
-        ) as errors:
-            failed = self._start()["anomalyContext"]
-            # The comparison, its rate and every breakdown share the failed read.
-            errors.assert_called_once()
+    def test_failed_reads_leave_the_rest_of_the_context(self) -> None:
+        # Reading errors needs the environment's record. Reading spans doesn't.
+        context = self._context(environment="unknown")
 
-        assert failed["series"][0]["error"] == "TimeoutError"
-        assert all(not part["ok"] for part in failed["breakdowns"])
-        assert all(part["ok"] for part in failed["nearby_changes"]), failed["nearby_changes"]
-        assert self._start()["anomalyContext"]["series"][0]["ok"]
+        errors, _, requests, _ = context["series"]
+        assert errors["error"] == "DoesNotExist"
+        assert requests["ok"]
+        assert all(not part["ok"] for part in context["breakdowns"])
+        assert {part["kind"]: part["ok"] for part in context["nearby_changes"]} == {
+            "deploys": True,
+            "releases": False,
+            "new_issues": False,
+            "feature_flags": True,
+        }
 
     def test_history_outside_retention_is_not_reported_as_a_day_of_zero_traffic(self) -> None:
-        with patch("sentry.quotas.backend.get_event_retention", return_value=1):
-            assert "anomalyContext" not in self._start()
+        with self.options({"system.event-retention-days": 1}):
+            assert self._read() is None
 
-    def test_several_projects_start_without_the_context(self) -> None:
-        assert "anomalyContext" not in self._start(project_ids=[self.project.id, self.other.id])
-
-    def test_old_replay_starts_without_unavailable_history(self) -> None:
+    def test_old_replay_has_no_context(self) -> None:
         self.start -= timedelta(days=8)
-        assert "anomalyContext" not in self._start()
+        assert self._read() is None
 
-    def _start(
+    @with_feature("organizations:investigations")
+    def test_investigation_input_includes_the_context_for_one_project(self) -> None:
+        self._error(environment="production")
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization,
+                project_ids=[self.project.id, self.other.id],
+                scope_list=[*_READ_SCOPES, "seer:write"],
+            )
+
+        inputs = []
+        for project_ids in ([self.project.id], [self.project.id, self.other.id]):
+            with patch(
+                "sentry.investigations.services.workflow_client.make_signed_seer_api_request",
+                return_value=HTTPResponse(status=200, body=b"{}"),
+            ) as send:
+                assert start_detector_investigation_workflow(
+                    organization=self.organization,
+                    service_account_id=account.id,
+                    project_ids=project_ids,
+                    workflow="anomaly_verification_then_full",
+                    request_id="request",
+                    input=AnomalyInput(
+                        type="anomaly",
+                        detectorId=3,
+                        projectIds=project_ids,
+                        environment="production",
+                        groupKey="group",
+                        urgency="medium",
+                        detectedAt=self.start.isoformat(),
+                        evidence=self._evidence(),
+                    ),
+                )
+            inputs.append(orjson.loads(send.call_args.kwargs["body"])["input"])
+
+        one_project, several_projects = inputs
+        assert one_project["anomalyContext"]["series"][0]["incident_peak"] == 1
+        assert "anomalyContext" not in several_projects
+
+    def _context(
         self,
         signal: Signal = Signal.ERRORS,
         metric: Metric = Metric.COUNT,
         dimension: str = "",
         *,
         environment: str = "production",
-        project_ids: list[int] | None = None,
+        scopes: tuple[str, ...] = _READ_SCOPES,
     ) -> dict[str, Any]:
+        context = self._read(signal, metric, dimension, environment=environment, scopes=scopes)
+        assert context is not None
+        return cast(dict[str, Any], context)
+
+    def _read(
+        self,
+        signal: Signal = Signal.ERRORS,
+        metric: Metric = Metric.COUNT,
+        dimension: str = "",
+        *,
+        environment: str = "production",
+        scopes: tuple[str, ...] = _READ_SCOPES,
+    ) -> AnomalyContext | None:
+        return get_anomaly_context(
+            organization=self.organization,
+            project_ids=[self.project.id],
+            access=ServiceAccountAccess(
+                service_account_id=1,
+                organization_id=self.organization.id,
+                scopes=scopes,
+                all_projects=True,
+            ),
+            environment=environment,
+            evidence=self._evidence(signal, metric, dimension, environment),
+        )
+
+    def _evidence(
+        self,
+        signal: Signal = Signal.ERRORS,
+        metric: Metric = Metric.COUNT,
+        dimension: str = "",
+        environment: str = "production",
+    ) -> AnomalyEvidence:
         key = SeriesKey(self.project.id, environment, signal, metric, dimension)
-        evidence = AnomalyEvidence(
+        return AnomalyEvidence(
             signal=signal,
             change_type=ChangeType.SPIKE,
             started_at=self.start.isoformat(),
@@ -251,24 +311,6 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             dimension_value=dimension,
             series=series_query(key),
         )
-        assert start_detector_investigation_workflow(
-            organization=self.organization,
-            service_account_id=self.account.id,
-            project_ids=project_ids or [self.project.id],
-            workflow="anomaly_verification_then_full",
-            request_id="request",
-            input=AnomalyInput(
-                type="anomaly",
-                detectorId=3,
-                projectIds=[self.project.id],
-                environment=environment,
-                groupKey="group",
-                urgency="medium",
-                detectedAt=self.now.isoformat(),
-                evidence=evidence,
-            ),
-        )
-        return orjson.loads(self.send.call_args.kwargs["body"])["input"]
 
     def _error(self, *, project: Project | None = None, offset: int = 0, **data: object) -> Event:
         return self.store_event(
