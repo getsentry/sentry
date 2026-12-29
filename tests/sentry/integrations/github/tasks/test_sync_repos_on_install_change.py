@@ -223,7 +223,7 @@ class SyncReposOnInstallChangeTestCase(IntegrationTestCase):
         assert oi.config["last_sync"] > "2020-01-01T00:00:00+00:00"
         assert oi.config["last_repos_change"] == "2020-01-01T00:00:00+00:00"
 
-    def test_skips_disable_for_repo_with_recent_activity(self, _: MagicMock) -> None:
+    def test_disables_removed_repo_with_recent_activity(self, _: MagicMock) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
             repo = Repository.objects.create(
                 organization_id=self.organization.id,
@@ -249,7 +249,7 @@ class SyncReposOnInstallChangeTestCase(IntegrationTestCase):
 
         with assume_test_silo_mode(SiloMode.CELL):
             repo.refresh_from_db()
-            assert repo.status == ObjectStatus.ACTIVE
+            assert repo.status == ObjectStatus.DISABLED
 
     def test_does_not_disable_already_disabled_repos(self, _: MagicMock) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
