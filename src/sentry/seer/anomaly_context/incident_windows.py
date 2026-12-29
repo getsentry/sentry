@@ -33,7 +33,7 @@ class Period:
 
 @dataclass(frozen=True)
 class IncidentWindows:
-    now: datetime  # Ingestion completeness is relative to now, even for historical queries.
+    now: datetime  # Used to skip the latest minutes, whose events may still be arriving.
     incident: Period
     recent: Period
     hour_before: Period
