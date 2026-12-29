@@ -30,5 +30,5 @@ class ConsentDecisionSerializer(CamelSnakeSerializer[DecisionT]):
         required=False,
         allow_null=True,
         default=None,
-        help_text="The organizations receiving access for any other application.",
+        help_text="The organizations any other application can access.",
     )

@@ -115,7 +115,7 @@ class AuthorizeOrganizationsTest(ApplicationOrganizationsTestCase):
         assert token.all_organizations is False
         self.assert_token_reaches(token, self.first)
         [email] = mail.outbox
-        assert "The application Example App can now access" in email.body
+        assert 'The application "Example App" can now access' in email.body
         assert "- First" in email.body
 
     def test_errors_that_the_user_can_fix_keep_the_request(self) -> None:

@@ -79,7 +79,7 @@ class ApiAuthorizationsEndpoint(Endpoint):
         assert application is not None
         if api_authorization.organization_id is not None:
             raise serializers.ValidationError(
-                {"organizationIds": ["This application only gets one organization."]}
+                {"organizationIds": ["This application is limited to one organization."]}
             )
 
         selection = check_organization_selection(

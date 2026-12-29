@@ -130,7 +130,7 @@ def notify_organizations_added(
         actor=user,
         ip_address=request.META["REMOTE_ADDR"],
         context={
-            "token_label": f"The application {application.name}",
+            "token_label": f'The application "{application.name}"',
             "organizations": get_organization_names(user.id, selection.added),
         },
     )
