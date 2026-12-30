@@ -89,7 +89,7 @@ def test_count_significance(before: int, during: int, passed: bool) -> None:
 
 def test_unique_users_are_not_added_up_across_minutes() -> None:
     users = FiringSeries(dataset="errors", aggregate="count_unique(user)", query="")
-    one_user = readings({-1: 0} | dict.fromkeys(range(20), 1))
+    one_user = readings({offset: float(offset >= 0) for offset in range(-60, 10)})
     compared = MeasuredSeries(users, one_user).compare(WINDOWS)
     assert compared["incident_peak"] == 1
     assert compared["significance"]["passed"] is None
