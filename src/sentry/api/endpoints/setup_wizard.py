@@ -19,10 +19,16 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
+from sentry.api.exceptions import SsoRequired
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryPermission
 from sentry.api.serializers import serialize
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
-from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
+from sentry.apidocs.constants import (
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
+from sentry.auth import access
 from sentry.auth.principal import require_user
 from sentry.cache import default_cache
 from sentry.demo_mode.utils import is_demo_user
@@ -180,7 +186,11 @@ class SetupWizardSession(Endpoint):
     @extend_schema(
         operation_id="Initialize a Wizard Session",
         request=WizardSessionInitializeSerializer,
-        responses={200: WizardSessionResponse, 403: RESPONSE_FORBIDDEN},
+        responses={
+            200: WizardSessionResponse,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+        },
     )
     def post(self, request: Request, wizard_hash: str) -> Response:
         if is_demo_user(request.user):
@@ -213,13 +223,14 @@ class SetupWizardSession(Endpoint):
         if project is None:
             return Response(state)
 
-        return self.select_project(user, wizard_hash, mapping, project)
+        return self.select_project(request, user, wizard_hash, mapping, project)
 
     @extend_schema(
         operation_id="Select a Wizard Project",
         request=WizardSessionSelectSerializer,
         responses={
             200: WizardSessionResponse,
+            401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
         },
@@ -250,7 +261,7 @@ class SetupWizardSession(Endpoint):
         if project is None:
             return Response({"detail": "Project not found"}, status=404)
 
-        return self.select_project(user, wizard_hash, mapping, project)
+        return self.select_project(request, user, wizard_hash, mapping, project)
 
     def get_state(self, wizard_hash: str) -> WizardSessionResponse:
         data = default_cache.get(f"{SETUP_WIZARD_CACHE_KEY}{wizard_hash}")
@@ -262,9 +273,35 @@ class SetupWizardSession(Endpoint):
             return {"status": "pending"}
         return {"status": "selected"}
 
+    def enforce_sso(self, request: Request, organization_id: int) -> None:
+        # Mirrors SentryPermission.needs_sso, but builds an organization-scoped
+        # Access object here because this endpoint's permission class does not
+        # scope request.access to a particular organization. Raises SsoRequired
+        # (401) so the client is sent through SSO instead of retrying a failure.
+        org_context = access.get_organization_access_context(
+            request, organization_id=organization_id
+        )
+        if org_context is None:
+            return
+        request_access = access.from_request_org_and_scopes(
+            request=request, rpc_user_org_context=org_context
+        )
+        if not request_access.requires_sso:
+            return
+        if auth.has_completed_sso(request, organization_id) and request_access.sso_is_valid:
+            return
+        raise SsoRequired(organization=org_context.organization, request=request)
+
     def select_project(
-        self, user: User, wizard_hash: str, mapping: OrganizationMapping, project: RpcProject
+        self,
+        request: Request,
+        user: User,
+        wizard_hash: str,
+        mapping: OrganizationMapping,
+        project: RpcProject,
     ) -> Response:
+        self.enforce_sso(request, mapping.organization_id)
+
         try:
             data = get_cache_data(mapping=mapping, project=project, user=user)
         except Http404:
