@@ -1,4 +1,4 @@
-import {useMutation} from '@tanstack/react-query';
+import {useMutation, useQuery} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import {z} from 'zod';
 
@@ -8,9 +8,12 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -18,7 +21,7 @@ import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorT
 
 import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
-import {formatBalance} from 'getsentry/utils/billing';
+import {displayPriceWithCents, formatBalance} from 'getsentry/utils/billing';
 
 const schema = z
   .object({
@@ -44,15 +47,72 @@ const schema = z
         message: 'Choose a date after today (UTC)',
       });
     }
-    if (value.creditAmount !== null && value.creditAmount < 0) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['expiresAt'],
-        message:
-          'Only added credit can expire. Remove expiring credit from the Credits panel.',
-      });
-    }
   });
+
+type Credit = {amountCents: number; expiresAt: string | null};
+
+const CREDIT_COLUMNS: TableColumnConfig[] = [
+  {key: 'remaining', width: 'minmax(min-content, auto)'},
+  {key: 'expires', width: 'minmax(min-content, auto)'},
+  {key: 'actions', width: 'max-content'},
+];
+
+interface CreditsTableProps {
+  onRemove: (amountCents: number, expiresAt: string) => void;
+  orgId: string;
+}
+
+function CreditsTable({orgId, onRemove}: CreditsTableProps) {
+  const {data, isPending, isError} = useQuery(
+    apiOptions.as<{balances: Credit[]}>()(
+      '/_admin/customers/$organizationIdOrSlug/balance-changes/',
+      {path: {organizationIdOrSlug: orgId}, staleTime: 0}
+    )
+  );
+
+  // Organizations on legacy billing have a balance, but no credits to list.
+  if (data?.balances.length === 0) {
+    return null;
+  }
+
+  return (
+    <Table
+      aria-label="Credits"
+      columns={CREDIT_COLUMNS}
+      header={
+        <Table.HeaderRow>
+          <Table.HeaderCell>Remaining</Table.HeaderCell>
+          <Table.HeaderCell>Expires</Table.HeaderCell>
+          <Table.HeaderCell aria-label="Actions" />
+        </Table.HeaderRow>
+      }
+    >
+      {isPending ? (
+        <Table.Empty>
+          <LoadingIndicator />
+        </Table.Empty>
+      ) : isError ? (
+        <Table.Error message="Failed to load the credits." />
+      ) : (
+        data.balances.map(({amountCents, expiresAt}) => (
+          <Table.Row key={expiresAt ?? 'permanent'}>
+            <Table.RowCell>{displayPriceWithCents({cents: amountCents})}</Table.RowCell>
+            <Table.RowCell>
+              {expiresAt ? moment.utc(expiresAt).format('ll') : 'Never'}
+            </Table.RowCell>
+            <Table.RowCell justify="end">
+              {expiresAt ? (
+                <Button size="xs" onClick={() => onRemove(amountCents, expiresAt)}>
+                  Remove
+                </Button>
+              ) : null}
+            </Table.RowCell>
+          </Table.Row>
+        ))
+      )}
+    </Table>
+  );
+}
 
 type BalanceChange = {
   creditAmount: number;
@@ -132,6 +192,13 @@ function ChangeBalanceModal({
             <Text bold>Current Balance: </Text>
             {formatBalance(subscription.accountBalance)}
           </Text>
+          <CreditsTable
+            orgId={orgId}
+            onRemove={(amountCents, expiresAt) => {
+              form.setFieldValue('creditAmount', -amountCents / 100);
+              form.setFieldValue('expiresAt', expiresAt);
+            }}
+          />
           <form.AppField name="creditAmount">
             {field => (
               <field.Layout.Stack
@@ -151,7 +218,7 @@ function ChangeBalanceModal({
             {field => (
               <field.Layout.Stack
                 label="Expires On"
-                hintText="The credit stops working at 00:00 UTC on this date. Leave blank for credit that never expires."
+                hintText="Added credit stops working at 00:00 UTC on this date. Leave blank for credit that never expires. When removing credit, only credit with this date is removed, or the earliest to expire if blank."
               >
                 <field.Input
                   type="date"
@@ -162,9 +229,11 @@ function ChangeBalanceModal({
               </field.Layout.Stack>
             )}
           </form.AppField>
-          <form.Subscribe selector={state => state.values.expiresAt}>
-            {expiresAt =>
-              expiresAt && expiresAt <= subscription.onDemandPeriodEnd ? (
+          <form.Subscribe selector={state => state.values}>
+            {({creditAmount, expiresAt}) =>
+              (creditAmount ?? 0) >= 0 &&
+              expiresAt &&
+              expiresAt <= subscription.onDemandPeriodEnd ? (
                 <Alert variant="warning">
                   This credit expires before the current period is invoiced. The period
                   ends on {moment.utc(subscription.onDemandPeriodEnd).format('ll')}, so

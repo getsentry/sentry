@@ -532,10 +532,6 @@ function setUpMocks(
     body: [],
   });
   MockApiClient.addMockResponse({
-    url: `/_admin/customers/${organization.slug}/balance-changes/`,
-    body: {balances: []},
-  });
-  MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/invoices/`,
     body: [InvoiceFixture()],
   });

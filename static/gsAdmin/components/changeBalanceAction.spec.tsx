@@ -6,6 +6,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import {closeModal} from '@sentry/scraps/modal';
@@ -22,6 +23,10 @@ describe('BalanceChangeAction', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     closeModal();
+    MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/balance-changes/`,
+      body: {balances: []},
+    });
   });
 
   it('renders no balance', async () => {
@@ -34,8 +39,7 @@ describe('BalanceChangeAction', () => {
   it('renders credit', async () => {
     triggerChangeBalanceModal({
       subscription: {...subscription, accountBalance: -3000},
-      orgId: organization.id,
-      onSuccess,
+      ...modalProps,
     });
 
     renderGlobalModal();
@@ -278,10 +282,7 @@ describe('BalanceChangeAction', () => {
       expect(await screen.findByText(/won't apply to that invoice/)).toBeInTheDocument();
     });
 
-    it.each([
-      ['10', '2017-10-17', 'Choose a date after today (UTC)'],
-      ['-10', '2099-02-01', /Only added credit can expire/],
-    ])('rejects %s expiring %s', async (amount, expiresAt, message) => {
+    it('rejects an expiry date that is not in the future', async () => {
       const updateMock = MockApiClient.addMockResponse({
         url: `/_admin/customers/${organization.slug}/balance-changes/`,
         method: 'POST',
@@ -289,11 +290,49 @@ describe('BalanceChangeAction', () => {
       triggerChangeBalanceModal({subscription: periodEndingIn2099, ...modalProps});
       renderGlobalModal();
 
-      await fillExpiry(amount, expiresAt);
+      await fillExpiry('10', '2017-10-17');
       await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
 
-      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(
+        await screen.findByText('Choose a date after today (UTC)')
+      ).toBeInTheDocument();
       expect(updateMock).not.toHaveBeenCalled();
+    });
+
+    it('fills in the form to remove a listed credit', async () => {
+      MockApiClient.addMockResponse({
+        url: `/_admin/customers/${organization.slug}/balance-changes/`,
+        body: {
+          balances: [
+            {amountCents: 50050, expiresAt: '2099-01-15'},
+            {amountCents: 2000, expiresAt: null},
+          ],
+        },
+      });
+      const updateMock = MockApiClient.addMockResponse({
+        url: `/_admin/customers/${organization.slug}/balance-changes/`,
+        method: 'POST',
+      });
+      triggerChangeBalanceModal({subscription: periodEndingIn2099, ...modalProps});
+      const {waitForModalToHide} = renderGlobalModal();
+
+      const permanent = await screen.findByRole('row', {name: /Never/});
+      expect(within(permanent).queryByRole('button')).not.toBeInTheDocument();
+      const expiring = screen.getByRole('row', {name: /Jan 15, 2099/});
+      await userEvent.click(within(expiring).getByRole('button', {name: 'Remove'}));
+
+      expect(screen.getByRole('spinbutton', {name: 'Credit Amount'})).toHaveValue(-500.5);
+      expect(screen.getByLabelText('Expires On')).toHaveValue('2099-01-15');
+      expect(screen.queryByText(/won't apply to that invoice/)).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+      await waitForModalToHide();
+
+      expect(updateMock).toHaveBeenCalledWith(
+        `/_admin/customers/${organization.slug}/balance-changes/`,
+        expect.objectContaining({
+          data: {creditAmount: -50050, expiresAt: '2099-01-15', ticketUrl: '', notes: ''},
+        })
+      );
     });
   });
 });

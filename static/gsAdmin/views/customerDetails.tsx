@@ -38,10 +38,6 @@ import {CloseAccountInfo} from 'admin/components/closeAccountInfo';
 import {CustomerAuditLog} from 'admin/components/customers/customerAuditLog';
 import {CustomerCharges} from 'admin/components/customers/customerCharges';
 import {CustomerContracts} from 'admin/components/customers/customerContracts';
-import {
-  CustomerCredits,
-  customerCreditsApiOptions,
-} from 'admin/components/customers/customerCredits';
 import {CustomerHistory} from 'admin/components/customers/customerHistory';
 import {CustomerIntegrationDebugDetails} from 'admin/components/customers/customerIntegrationDebugDetails';
 import {CustomerInvoices} from 'admin/components/customers/customerInvoices';
@@ -188,7 +184,6 @@ export function CustomerDetails() {
     refetchSubscription();
     refetchOrganization();
     refetchBillingConfig();
-    queryClient.invalidateQueries({queryKey: customerCreditsApiOptions(orgId).queryKey});
     if (organization) {
       queryClient.invalidateQueries({
         queryKey: seerWalletBalanceOptions(organization).queryKey,
@@ -1025,16 +1020,6 @@ export function CustomerDetails() {
           {
             noPanel: true,
             content: <CustomerContracts key={contractsKey} orgId={orgId} />,
-          },
-          {
-            noPanel: true,
-            content: (
-              <CustomerCredits
-                orgId={orgId}
-                canRemove={isBillingAdmin}
-                onRemoved={reloadData}
-              />
-            ),
           },
           {noPanel: true, content: billingDetails},
           {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
