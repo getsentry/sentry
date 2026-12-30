@@ -37,7 +37,11 @@ describe('SetupWizardRoute', () => {
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/projects/`,
-      body: [project, ProjectFixture({id: '3', slug: 'another-project'})],
+      body: [
+        project,
+        ProjectFixture({id: '3', slug: 'another-project'}),
+        ProjectFixture({id: '4', slug: 'no-access', hasAccess: false}),
+      ],
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/user-teams/`,
@@ -65,7 +69,9 @@ describe('SetupWizardRoute', () => {
       screen.getByText(/Only continue if you started this wizard yourself/)
     ).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', {name: 'Project'}));
-    await userEvent.click(await screen.findByRole('option', {name: project.slug}));
+    expect(await screen.findByRole('option', {name: project.slug})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'no-access'})).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', {name: project.slug}));
     MockApiClient.addMockResponse({
       url: '/wizard/session-hash/session/',
       body: {status: 'selected'},
