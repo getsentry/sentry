@@ -74,11 +74,13 @@ def top_sources(
         # A series that fired on one transaction has nothing left without it.
         if breakdown["field"] not in _SOURCE_FIELDS or breakdown["field"] == firing.get("group_by"):
             continue
-        if breakdown["ok"] is True and breakdown["rows"]:
-            value = max(breakdown["rows"], key=lambda row: row["incident"] or 0)["value"]
-            # Events that lack the field aren't one source.
-            if isinstance(value, str) and value:
-                sources.append(ExcludedValue(field=breakdown["field"], value=value))
+        if breakdown["ok"] is not True:
+            continue
+        # Events that lack the field aren't one source.
+        named = [row for row in breakdown["rows"] if isinstance(row["value"], str) and row["value"]]
+        if named:
+            top = max(named, key=lambda row: row["incident"] or 0)
+            sources.append(ExcludedValue(field=breakdown["field"], value=str(top["value"])))
     return sources
 
 

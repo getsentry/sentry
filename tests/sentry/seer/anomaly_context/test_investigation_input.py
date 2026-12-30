@@ -212,6 +212,9 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
     def test_firing_series_is_also_measured_without_its_top_transaction_and_user(self) -> None:
         for transaction, user in (("/busy*", "one"), ("/busy*", "one"), ("/busyX", "two")):
             self._error(environment="production", transaction=transaction, user={"id": user})
+        # Errors without a user are the largest group, but they aren't one source.
+        for _ in range(3):
+            self._error(environment="production", transaction="/busy*")
         self.store_spans(
             [
                 self.create_span(
@@ -234,7 +237,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             (part["without"], part["incident_peak"]) for part in errors if "without" in part
         ] == [
             ({"field": "transaction", "value": "/busy*"}, 1),
-            ({"field": "user.id", "value": "one"}, 1),
+            ({"field": "user.id", "value": "one"}, 4),
         ]
         assert [
             (part["without"], part["incident_peak"]) for part in requests if "without" in part
