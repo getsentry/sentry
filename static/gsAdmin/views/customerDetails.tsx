@@ -446,18 +446,6 @@ export function CustomerDetails() {
         <CustomerCharges inPanel={Panel} orgId={orgId} region={localityName} />
       ),
     },
-    {
-      key: 'credits',
-      name: 'Credits',
-      content: ({Panel}: any) => (
-        <CustomerCredits
-          inPanel={Panel}
-          orgId={orgId}
-          canRemove={isBillingAdmin}
-          onRemoved={reloadData}
-        />
-      ),
-    },
   ];
 
   const billingDetails = (
@@ -1037,6 +1025,16 @@ export function CustomerDetails() {
           {
             noPanel: true,
             content: <CustomerContracts key={contractsKey} orgId={orgId} />,
+          },
+          {
+            noPanel: true,
+            content: (
+              <CustomerCredits
+                orgId={orgId}
+                canRemove={isBillingAdmin}
+                onRemoved={reloadData}
+              />
+            ),
           },
           {noPanel: true, content: billingDetails},
           {noPanel: true, content: <ManualPausesTable orgId={orgId} />},

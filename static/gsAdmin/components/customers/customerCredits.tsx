@@ -5,13 +5,14 @@ import {Button} from '@sentry/scraps/button';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Panel} from 'sentry/components/panels/panel';
+import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 
 import {
   formatCreditExpiry,
   openRemoveCreditModal,
 } from 'admin/components/removeCreditModal';
-import type {SelectableContainerPanel} from 'admin/components/selectableContainer';
 import {displayPriceWithCents} from 'getsentry/utils/billing';
 
 type CreditBalance = {amountCents: number; expiresAt: string | null};
@@ -30,21 +31,16 @@ const COLUMNS: TableColumnConfig[] = [
 
 interface CustomerCreditsProps {
   canRemove: boolean;
-  inPanel: SelectableContainerPanel;
   onRemoved: () => void;
   orgId: string;
 }
 
-export function CustomerCredits({
-  canRemove,
-  inPanel: Panel,
-  onRemoved,
-  orgId,
-}: CustomerCreditsProps) {
+export function CustomerCredits({canRemove, onRemoved, orgId}: CustomerCreditsProps) {
   const {data, isPending, isError} = useQuery(customerCreditsApiOptions(orgId));
 
   return (
     <Panel>
+      <PanelHeader>Credits</PanelHeader>
       <CreditsTable
         aria-label="Credits"
         columns={COLUMNS}

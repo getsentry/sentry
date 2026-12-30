@@ -49,7 +49,7 @@ const schema = z
         code: 'custom',
         path: ['expiresAt'],
         message:
-          'Only added credit can expire. Remove expiring credit from the Credits section.',
+          'Only added credit can expire. Remove expiring credit from the Credits panel.',
       });
     }
   });

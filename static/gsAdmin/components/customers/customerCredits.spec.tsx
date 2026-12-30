@@ -13,13 +13,9 @@ import {CustomerCredits} from 'admin/components/customers/customerCredits';
 
 const BALANCE_CHANGES_URL = '/_admin/customers/acme/balance-changes/';
 
-function Panel({children}: {children: React.ReactNode}) {
-  return <div>{children}</div>;
-}
-
 describe('CustomerCredits', () => {
   const onRemoved = jest.fn();
-  const props = {orgId: 'acme', inPanel: Panel, onRemoved};
+  const props = {orgId: 'acme', onRemoved};
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
