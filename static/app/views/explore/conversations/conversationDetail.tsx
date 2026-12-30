@@ -83,6 +83,7 @@ export default function ConversationDetailPage() {
     nodeTraceMap,
     isLoading,
     hasNextPage,
+    hasReachedPageLimit,
     title,
     user,
   } = useConversation({...conversation, autoFetchAll: false});
@@ -115,9 +116,10 @@ export default function ConversationDetailPage() {
       attachSubConversations(
         extractMessagesFromNodes(nodes),
         subConversations.subConversations,
-        nodes
+        nodes,
+        {hasMoreSpans: hasNextPage && !hasReachedPageLimit}
       ),
-    [nodes, subConversations.subConversations]
+    [nodes, subConversations.subConversations, hasNextPage, hasReachedPageLimit]
   );
   const isInitialLoading = isLoading && nodes.length === 0;
 

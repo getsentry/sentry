@@ -892,20 +892,51 @@ function toSubAgentCall(
 /**
  * Places the direct sub-conversations of a conversation in its transcript, by
  * start time, the same way as sub-agents that no tool call started.
+ *
+ * While the conversation has more spans to load, a sub-conversation is left out
+ * until the turn it belongs to is known. Placed earlier, its row would move, and
+ * close if it was open, when that turn loads.
  */
 export function attachSubConversations(
   messages: ConversationMessage[],
   subConversations: Conversation[],
-  nodes: AITraceSpanNode[]
+  nodes: AITraceSpanNode[],
+  {hasMoreSpans = false}: {hasMoreSpans?: boolean} = {}
 ): ConversationMessage[] {
   if (subConversations.length === 0) {
     return messages;
   }
+  const nodesById = new Map(nodes.map(node => [node.id, node]));
+  const calls = subConversations.map(toSubConversationCall);
   return attachCalls(
     messages,
-    subConversations.map(toSubConversationCall),
-    new Map(nodes.map(node => [node.id, node]))
+    hasMoreSpans
+      ? calls.filter(call => isFollowedBySettledTurn(call, messages, nodesById))
+      : calls,
+    nodesById
   );
+}
+
+/**
+ * Whether a turn that later spans can't change starts after the call. Spans load
+ * by start time, so the turn the call joins is then loaded too. A turn without a
+ * reply isn't settled: its tool calls move to the next turn that has one, see
+ * `mergeEmptyTurns`.
+ */
+function isFollowedBySettledTurn(
+  call: SubConversationCall,
+  messages: ConversationMessage[],
+  nodesById: Map<string, AITraceSpanNode>
+): boolean {
+  return messages.some(message => {
+    const node = nodesById.get(message.nodeId);
+    return (
+      message.role === 'assistant' &&
+      Boolean(message.content || message.reasoning) &&
+      node !== undefined &&
+      getNodeStartTimestamp(node) >= call.startTimestamp
+    );
+  });
 }
 
 function toSubConversationCall(conversation: Conversation): SubConversationCall {
