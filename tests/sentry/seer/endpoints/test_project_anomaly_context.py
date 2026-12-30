@@ -15,15 +15,15 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase):
         self.login_as(self.user)
         self.start = before_now(minutes=10).replace(second=0, microsecond=0)
         self.create_environment(project=self.project, name="production")
-        self.evidence = {
+        self.firing = {
+            "environment": "production",
             "signal": "errors",
+            "metric": "count",
             "changeType": "spike",
             "startedAt": self.start.isoformat(),
-            "metric": "count",
-            "series": {"dataset": "errors", "aggregate": "count()", "query": "event.type:error"},
         }
 
-    def test_returns_the_context_an_investigation_starts_with(self) -> None:
+    def test_returns_the_input_an_investigation_starts_with(self) -> None:
         for offset in (0, 1):
             self.store_event(
                 data={
@@ -35,23 +35,32 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase):
             )
 
         response = self.get_success_response(
-            self.organization.slug,
-            self.project.slug,
-            environment="production",
-            evidence=self.evidence,
+            self.organization.slug, self.project.slug, **self.firing
         )
 
+        assert response.data["projectIds"] == [self.project.id]
+        evidence = response.data["evidence"]
+        assert evidence["changeType"] == "spike"
+        assert evidence["series"] == {"dataset": "errors", "aggregate": "count()", "query": ""}
         context = response.data["anomalyContext"]
-        firing = context["series"][0]
-        assert firing["series"]["query"] == "event.type:error"
-        assert firing["incidentValues"][:2] == [1, 1]
+        assert context["series"][0]["incidentValues"][:2] == [1, 1]
         assert "nearbyChanges" in context
 
-    def test_rejects_evidence_the_detector_cannot_send(self) -> None:
+    def test_fills_in_the_query_of_a_sliced_signal(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            **{**self.firing, "signal": "endpoints", "metric": "p95", "dimensionValue": "/pay"},
+        )
+
+        evidence = response.data["evidence"]
+        assert evidence["dimensionValue"] == "/pay"
+        assert evidence["series"]["groupBy"] == "transaction"
+
+    def test_rejects_a_signal_the_detector_does_not_have(self) -> None:
         self.get_error_response(
             self.organization.slug,
             self.project.slug,
-            environment="production",
-            evidence={**self.evidence, "signal": "weather"},
+            **{**self.firing, "signal": "weather"},
             status_code=400,
         )
