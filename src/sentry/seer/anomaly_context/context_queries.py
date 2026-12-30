@@ -22,6 +22,7 @@ FAILURE_COUNT = "failure_count()"
 _COUNT = AGGREGATES[Metric.COUNT]
 _FAILURE_RATE = AGGREGATES[Metric.FAILURE_RATE]
 _LATENCY = AGGREGATES[Metric.P95_DURATION]
+MEDIAN_DURATION = "p50(span.duration)"
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,8 @@ class ContextQueries:
             operation = EventSet.from_series(per) if per else row
             related = [
                 operation.series(aggregate)
-                for aggregate in (_COUNT, _FAILURE_RATE, _LATENCY)
+                # A p95 can move on a few slow requests. The median shows whether most slowed down.
+                for aggregate in (_COUNT, _FAILURE_RATE, _LATENCY, MEDIAN_DURATION)
                 if per or aggregate != firing["aggregate"]
             ]
         else:
@@ -57,6 +59,12 @@ class ContextQueries:
             if not per:
                 errors["per"] = requests.series(_COUNT)
             related = [errors, requests.series(_COUNT), requests.series(_FAILURE_RATE)]
+            if firing["aggregate"] != _COUNT:
+                # A user count can't show how many errors those users hit.
+                related.append(row.series(_COUNT))
+        if group_by:
+            # Shows whether only the firing row moved, or every row did.
+            related.append(row._replace(dimension=None).series(firing["aggregate"]))
 
         aggregate = FAILURE_COUNT if firing["aggregate"] == _FAILURE_RATE else _COUNT
         breakdowns = {
