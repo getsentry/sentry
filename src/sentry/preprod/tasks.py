@@ -827,7 +827,8 @@ def _assemble_preprod_artifact_installable_app(
 @instrumented_task(
     name="sentry.preprod.tasks.assemble_preprod_artifact_installable_app",
     namespace=preprod_size_tasks,
-    processing_deadline_duration=30,
+    # Same chunk downloads as `assemble_preprod_artifact`, so the same deadline.
+    processing_deadline_duration=60 * 5,
     silo_mode=SiloMode.CELL,
 )
 def assemble_preprod_artifact_installable_app(
