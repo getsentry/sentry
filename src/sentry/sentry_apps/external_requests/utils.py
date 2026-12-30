@@ -117,6 +117,7 @@ def send_and_save_sentry_app_request(
     with SentryAppInteractionEvent(
         operation_type=SentryAppInteractionType.EXTERNAL_REQUEST,
         event_type=SentryAppEventType(event),
+        sentry_app=sentry_app,
     ).capture() as lifecycle:
         buffer = SentryAppWebhookRequestsBuffer(sentry_app)
         slug = sentry_app.slug_for_metrics
