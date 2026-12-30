@@ -675,6 +675,25 @@ class SlackEventRequestSeerResolutionTest(TestCase):
         assert result.organization_id == self.organization.id
         assert result.halt_reason is None
 
+    @patch(
+        "sentry.integrations.slack.requests.event.SeerAgentOperator.has_access",
+        return_value=True,
+    )
+    def test_multi_org_falls_back_to_first_installed_org(self, mock_access: MagicMock) -> None:
+        self._add_second_org()
+        slack_request = self._build_request(text="<@U_BOT> help")
+        org_integrations = integration_service.get_organization_integrations(
+            integration_id=self.integration.id
+        )
+        with patch(
+            "sentry.integrations.slack.requests.event.integration_service.get_organization_integrations",
+            return_value=sorted(org_integrations, key=lambda oi: oi.id, reverse=True),
+        ):
+            result = slack_request.resolve_seer_organization()
+
+        assert result.organization_id == self.organization.id
+        assert result.halt_reason is None
+
     @patch("sentry.integrations.slack.requests.event.get_thread_history", return_value=[])
     @patch(
         "sentry.integrations.slack.requests.event.SeerAgentOperator.has_access",

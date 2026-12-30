@@ -225,7 +225,9 @@ def resolve_seer_organization(
             organization_id=None, halt_reason=SeerSlackHaltReason.NO_VALID_INTEGRATION
         )
 
-    organization_ids = [oi.organization_id for oi in ois]
+    # The service returns rows in no set order. Sort them so the fallback below always picks the
+    # organization that installed the integration first.
+    organization_ids = [oi.organization_id for oi in sorted(ois, key=lambda oi: oi.id)]
     logging_ctx["organization_ids"] = organization_ids
 
     # Each org checked below costs an RPC from CONTROL, so only check the user's active orgs.
@@ -312,7 +314,7 @@ def resolve_seer_organization(
             organization_id=ctx_from_preference.organization.id, halt_reason=None
         )
 
-    # 5. Fallback to the first result
+    # 5. Fallback to the first organization that installed the integration
     first_organization = available_organizations[0]
     logger.info("resolve_seer_organization.fallback_organization", extra=logging_ctx)
     return SeerResolutionResult(
