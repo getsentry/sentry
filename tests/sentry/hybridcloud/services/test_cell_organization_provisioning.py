@@ -257,22 +257,6 @@ class TestRegionOrganizationProvisioningCreateInControl(TestCase):
         with assume_test_silo_mode(SiloMode.CELL):
             assert not Organization.objects.filter(id=organization_id).exists()
 
-    def test_streamline_only_is_true(self) -> None:
-        """
-        All new organizations should never see the legacy UI.
-        """
-        user = self.create_user()
-        provision_options = self.get_provisioning_args(user)
-        organization_id = 42
-        cell_organization_provisioning_rpc_service.create_organization_in_cell(
-            organization_id=organization_id,
-            provision_payload=provision_options,
-            cell_name="us",
-        )
-        with assume_test_silo_mode(SiloMode.CELL):
-            org: Organization = Organization.objects.get(id=organization_id)
-            assert OrganizationOption.objects.get_value(org, "sentry:streamline_ui_only")
-
     def provision_and_capture(
         self, organization_id: int, provision_options: OrganizationProvisioningOptions
     ) -> ProvisioningCapture:

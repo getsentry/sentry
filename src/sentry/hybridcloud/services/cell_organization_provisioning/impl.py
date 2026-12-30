@@ -64,8 +64,6 @@ class DatabaseBackedCellOrganizationProvisioningRpcService(CellOrganizationProvi
         org = Organization.objects.create(
             id=organization_id, name=truncated_name, slug=slug, is_test=is_test
         )
-        # New organizations should not see the legacy UI
-        org.update_option("sentry:streamline_ui_only", True)
 
         # Slug changes mean there was either a collision with the organization slug
         # or a bug in the slugify implementation, so we reject the organization creation

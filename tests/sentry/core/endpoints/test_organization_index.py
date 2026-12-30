@@ -773,21 +773,10 @@ class OrganizationsCreateControlTest(OrganizationIndexTest, HybridCloudTestMixin
 
         with assume_test_silo_mode_of(Organization):
             assert org.get_option("sentry:aggregated_data_consent") is True
-            assert org.get_option("sentry:streamline_ui_only") is True
             assert OrganizationMember.objects.filter(
                 organization_id=org.id, user_id=self.user.id
             ).exists()
             assert Team.objects.filter(organization_id=org.id).exists()
-
-    def test_streamline_only_is_true(self) -> None:
-        """
-        All new organizations should never see the legacy UI.
-        """
-        self.login_as(user=self.user)
-        response = self.get_success_response(name="acme")
-        with assume_test_silo_mode_of(Organization):
-            organization = Organization.objects.get(id=response.data["id"])
-            assert OrganizationOption.objects.get_value(organization, "sentry:streamline_ui_only")
 
     def test_demo_user_cannot_create_organization(self) -> None:
         demo_user = self.create_user("demo@example.com")
