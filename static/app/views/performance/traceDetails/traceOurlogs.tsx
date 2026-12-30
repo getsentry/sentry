@@ -1,5 +1,5 @@
 import type React from 'react';
-import {Fragment, useMemo} from 'react';
+import {useMemo} from 'react';
 import styled from '@emotion/styled';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -113,7 +113,7 @@ function LogsSectionContent({
   });
 
   return (
-    <Fragment>
+    <Stack flex="1" gap="xl" minHeight="0">
       <Flex gap="lg">
         <TraceItemSearchQueryBuilder
           {...tracesItemSearchQueryBuilderProps}
@@ -121,7 +121,7 @@ function LogsSectionContent({
         />
         <LinkButton to={logsUrl}>{t('Open in Logs')}</LinkButton>
       </Flex>
-      <Stack flex="1" marginTop="xl" minHeight="0">
+      <Stack flex="1" minHeight="0">
         <LogsInfiniteTable
           analyticsPageSource={LogsAnalyticsPageSource.TRACE_DETAILS}
           embedded
@@ -130,7 +130,7 @@ function LogsSectionContent({
           showExploreConnectedSpansLink
         />
       </Stack>
-    </Fragment>
+    </Stack>
   );
 }
 
