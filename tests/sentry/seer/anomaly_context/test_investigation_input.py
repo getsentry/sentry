@@ -25,6 +25,7 @@ from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
+from sentry.utils.snuba import SnubaError
 
 _READ_SCOPES = ("org:read", "event:read", "project:read")
 
@@ -196,15 +197,36 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         self._error(message="First", environment="production", release="v1", user={"id": "one"})
         self._error(message="Second", environment="production", release="v1", user={"id": "two"})
         self._error(message="Second", environment="production", release="v2", user={"id": "three"})
+        for offset in (1, -1, -2):
+            self._error(
+                message="First",
+                environment="production",
+                release="v1",
+                user={"id": "one"},
+                offset=offset,
+            )
 
         release = self._context(Signal.ERRORS_BY_RELEASE, Metric.COUNT_UNIQUE_USER, "v1")
         issue = self._context(Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(event.group_id))
 
         assert release["series"][0]["incident_peak"] == 2
         assert issue["series"][0]["incident_peak"] == 1
+        # Someone active in several minutes is still one user.
+        users = release["series"][0]["significance"]
+        assert (users["events"], users["expected"]) == (2, 1)
         # Breakdowns count events across releases, even when the firing metric counts users.
         by_field = {part["field"]: part["rows"] for part in release["breakdowns"]}
-        assert {row["value"]: row["incident"] for row in by_field["release"]} == {"v1": 3, "v2": 1}
+        assert {row["value"]: row["incident"] for row in by_field["release"]} == {"v1": 4, "v2": 1}
+
+    def test_failed_user_totals_keep_the_firing_series(self) -> None:
+        self._error(environment="production", user={"id": "one"})
+        with patch(
+            "sentry.seer.anomaly_context.snuba_measurements.SnubaMeasurements._count_users",
+            side_effect=SnubaError,
+        ):
+            firing = self._context(Signal.ERRORS, Metric.COUNT_UNIQUE_USER)["series"][0]
+        assert firing["incident_peak"] == 1
+        assert firing["significance"]["passed"] is None
 
     def test_account_without_read_scopes_gets_no_issue_or_release_details(self) -> None:
         event = self._error(environment="production")

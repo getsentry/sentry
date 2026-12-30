@@ -5,10 +5,11 @@ import pytest
 from sentry.anomaly_detection.inputs.measurements import FiringSeries
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.series_comparison import MeasuredSeries
-from sentry.seer.anomaly_context.snuba_measurements import MinuteReading
+from sentry.seer.anomaly_context.snuba_measurements import MinuteReading, UniqueUsers
 from tests.sentry.seer.anomaly_context.test_helpers import START, WINDOWS, minute, readings
 
 ERRORS = FiringSeries(dataset="errors", aggregate="count()", query="")
+USERS = FiringSeries(dataset="errors", aggregate="count_unique(user)", query="")
 SPANS = FiringSeries(dataset="spans", aggregate="count()", query="")
 
 
@@ -87,17 +88,28 @@ def test_count_significance(before: int, during: int, passed: bool) -> None:
     assert compared["significance"]["passed"] is passed
 
 
-def test_unique_users_are_not_added_up_across_minutes() -> None:
-    users = FiringSeries(dataset="errors", aggregate="count_unique(user)", query="")
-    one_user = readings({offset: float(offset >= 0) for offset in range(-60, 10)})
-    compared = MeasuredSeries(users, one_user).compare(WINDOWS)
-    assert compared["incident_peak"] == 1
-    assert compared["significance"]["passed"] is None
+@pytest.mark.parametrize(
+    ("users", "passed"),
+    [
+        (UniqueUsers(incident=1, before=0), False),  # One user in every minute.
+        (UniqueUsers(incident=40, before=2), True),
+        (UniqueUsers(incident=29, before=16), False),  # Both counts vary.
+        (None, None),
+    ],
+)
+def test_unique_users_are_not_added_up_across_minutes(
+    users: UniqueUsers | None, passed: bool | None
+) -> None:
+    every_minute = readings({offset: float(offset >= 0) for offset in range(-60, 10)})
+    compared = MeasuredSeries(USERS, every_minute, users=users).compare(WINDOWS)
+    assert compared["incident_mean"] == 1
+    assert compared["significance"]["passed"] is passed
 
-    rate = FiringSeries(dataset="errors", aggregate="count()", query="", per=users)
-    compared = MeasuredSeries(rate, readings({-1: 1, 0: 50}), readings({-1: 1, 0: 1})).compare(
-        WINDOWS
-    )
+
+def test_a_rate_per_unique_user_has_no_significance() -> None:
+    rate = FiringSeries(dataset="errors", aggregate="count()", query="", per=USERS)
+    errors, users = readings({-1: 1, 0: 50}), readings({-1: 1, 0: 1})
+    compared = MeasuredSeries(rate, errors, users).compare(WINDOWS)
     assert compared["significance"]["passed"] is None
 
 

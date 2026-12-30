@@ -40,6 +40,7 @@ from sentry.snuba.spans_rpc import Spans
 _MAX_ROWS = 10_000
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
+_USERS = AGGREGATES[Metric.COUNT_UNIQUE_USER]
 # The spans that failure_count() counts.
 _FAILURES = "has:span.status !span.status:[ok,cancelled,unknown]"
 _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
@@ -48,6 +49,11 @@ _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 class MinuteReading(NamedTuple):
     value: float | None  # None when there is nothing to measure, like a p95 without requests.
     samples: float | None  # How many stored events the value comes from.
+
+
+class UniqueUsers(NamedTuple):
+    incident: float
+    before: float  # In the same length of time right before the incident.
 
 
 # Leaves out minutes that haven't ended, or whose last events may still arrive.
@@ -77,6 +83,17 @@ class SnubaMeasurements:
             raise series
         return series[query["aggregate"]]
 
+    def unique_users(self, query: SeriesQuery) -> UniqueUsers | None:
+        """Count each user once per period. Per-minute counts repeat users who stay active."""
+        events = EventSet.from_series(query)
+        self.scope.require(OrganizationTelemetryPermission)
+        incident = self._complete_incident(events.dataset)
+        before = Period(incident.start - (incident.end - incident.start), incident.start)
+        # Errors from more than a day before the incident may be past their retention.
+        if before.start < self.scope.windows.preceding_day.start or before.start == before.end:
+            return None
+        return UniqueUsers(self._count_users(events, incident), self._count_users(events, before))
+
     def top_value_minutes(
         self, field: str, query: SeriesQuery, limit: int
     ) -> dict[FieldValue, MinuteReadings]:
@@ -85,12 +102,9 @@ class SnubaMeasurements:
         aggregate = query["aggregate"]
         self.scope.require(OrganizationTelemetryPermission)
         # Rank over complete minutes, so an unfinished one can't change the top values.
-        incident = self.scope.windows.incident
-        complete_through = datetime.fromtimestamp(self._complete_through(events.dataset), UTC)
-        end = min(incident.end, complete_through).replace(second=0, microsecond=0)
-        if end <= incident.start:
+        ranking = self._complete_incident(events.dataset)
+        if ranking.end <= ranking.start:
             return {}
-        ranking = Period(incident.start, end)
         match events.dataset:
             case "errors":
                 rows = self._top_error_minutes(events, field, aggregate, limit, ranking)
@@ -189,6 +203,12 @@ class SnubaMeasurements:
             return self._spans_complete_through
         return self.scope.windows.incident.end.timestamp() - INGESTION_DELAY
 
+    def _complete_incident(self, dataset: InventoryDataset) -> Period:
+        incident = self.scope.windows.incident
+        complete_through = datetime.fromtimestamp(self._complete_through(dataset), UTC)
+        end = min(incident.end, complete_through).replace(second=0, microsecond=0)
+        return Period(incident.start, max(incident.start, end))
+
     def _span_filters(self, events: EventSet) -> ScopedSpans:
         filters = [("environment", (self.scope.environment,))]
         if events.dimension:
@@ -233,6 +253,20 @@ class SnubaMeasurements:
             top["data"][result.data["order"]][field]: result.data["data"]
             for result in results.values()
         }
+
+    def _count_users(self, events: EventSet, period: Period) -> float:
+        [row] = self._run_errors(
+            events,
+            ErrorsQueryBuilder(
+                Dataset.Events,
+                {},
+                snuba_params=self._error_params(period),
+                query=events.query,
+                selected_columns=[_USERS],
+                config=_errors_config(),
+            ),
+        )
+        return row[_USERS]
 
     def _error_minutes(self, events: EventSet, axes: set[str]) -> list[SnubaRow]:
         rows = []
