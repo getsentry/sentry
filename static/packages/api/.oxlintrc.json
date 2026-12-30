@@ -6,7 +6,7 @@
   "ignorePatterns": ["dist/**", "src/**"],
   "overrides": [
     {
-      "files": ["build.mjs", "scripts/**", "lib/**"],
+      "files": ["build.mjs", "internal-routes.mjs", "scripts/**", "lib/**"],
       "rules": { "sentry-api/no-typescript-source-strings": "error" }
     },
     {

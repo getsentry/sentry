@@ -61,15 +61,17 @@ export const variables = (source, { exported = false } = {}) =>
       (!exported || statement.modifiers?.some(modifier => modifier.kind === SyntaxKind.ExportKeyword)))
     .flatMap(statement => [...statement.declarationList.declarations]);
 
+/** The text of `source`, a parsed file, with `statements` in place of its own. */
+export const printSource = (source, statements) =>
+  api.printer.printFile(factory.updateSourceFile(source, statements, source.endOfFileToken), { emitContext });
+
 /**
  * Write src/`name` from TypeScript AST `statements`, printed by the compiler,
  * so generated modules are built from nodes rather than source strings.
  */
 export function writeSource(name, statements) {
   const path = srcPath(name);
-  const empty = parseSource(path, "");
-  const file = factory.updateSourceFile(empty, statements, empty.endOfFileToken);
-  writeFileSync(path, api.printer.printFile(file, { emitContext }));
+  writeFileSync(path, printSource(parseSource(path, ""), statements));
 }
 
 /** Put a comment before `node`, which `writeSource` prints. `text` excludes the delimiters. */
