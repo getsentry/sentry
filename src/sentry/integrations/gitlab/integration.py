@@ -23,6 +23,7 @@ from sentry.integrations.base import (
     IntegrationMetadata,
     IntegrationProvider,
 )
+from sentry.integrations.gitlab.commit_authors import get_or_create_commit_author
 from sentry.integrations.gitlab.constants import GITLAB_CLOUD_BASE_URL
 from sentry.integrations.gitlab.types import GitLabIssueStatus
 from sentry.integrations.models.integration import Integration
@@ -37,17 +38,14 @@ from sentry.integrations.source_code_management.commit_context import (
     CommitContextIntegration,
     PRCommentWorkflow,
 )
-from sentry.integrations.source_code_management.repo_sync_status import (
-    RepoSyncTrigger,
-    record_sync_requested,
-)
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
-from sentry.integrations.source_code_management.sync_repos import sync_repos_for_org
+from sentry.integrations.source_code_management.sync_repos import queue_sync_after_install
 from sentry.integrations.source_code_management.url import url_is_under
 from sentry.integrations.types import HaltReason, IntegrationProviderSlug
+from sentry.models.commitauthor import CommitAuthor
 from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.pullrequest import PullRequest
@@ -192,9 +190,15 @@ class GitlabIntegration(
         return self.model.metadata.get("base_url", "").rstrip("/") != GITLAB_CLOUD_BASE_URL
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
-        # GitLab's get_repositories does not wrap errors in IntegrationError,
-        # so plain ApiError bubbles up directly. 403/404 indicate a terminally
-        # broken integration (blocked account, revoked access, deleted group).
+        # get_repositories wraps 401s and 403s in IntegrationConfigurationError. GitLab refused
+        # the login, so it isn't a settings problem.
+        if isinstance(exc, IntegrationConfigurationError) and isinstance(
+            exc.__cause__, (ApiForbiddenError, ApiUnauthorized)
+        ):
+            return "unauthorized"
+        # Other errors aren't wrapped in IntegrationError, so plain ApiError bubbles up directly.
+        # 403/404 indicate a terminally broken integration (blocked account, revoked access,
+        # deleted group).
         if isinstance(exc, ApiError):
             if exc.code == 404:
                 return "configuration_error"
@@ -487,6 +491,11 @@ class GitlabIntegration(
 
     # CommitContextIntegration methods
 
+    def get_or_create_commit_author(
+        self, organization_id: int, email: str, name: str | None
+    ) -> CommitAuthor:
+        return get_or_create_commit_author(self.model, organization_id, email=email, name=name)
+
     def on_create_or_update_comment_error(self, api_error: ApiError, metrics_base: str) -> bool:
         if api_error.code == 429:
             metrics.incr(
@@ -664,15 +673,10 @@ class GitlabIntegrationProvider(IntegrationProvider):
         *,
         extra: dict[str, Any],
     ) -> None:
+        queue_sync_after_install(organization_id=organization.id, integration_id=integration.id)
+
         if not options.get("gitlab.webhook-update-on-install.enabled"):
             return
-
-        org_integration = OrganizationIntegration.objects.get(
-            organization_id=organization.id, integration_id=integration.id
-        )
-        # Discover and relink repositories without waiting for the daily sync cycle.
-        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
-        sync_repos_for_org.delay(organization_integration_id=org_integration.id, track_status=True)
 
         # A recent settings save must not suppress repair of retained hooks on reinstall.
         repository_service.schedule_update_gitlab_project_webhooks(

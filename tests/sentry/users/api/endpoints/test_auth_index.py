@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 from urllib.parse import urlencode
@@ -137,6 +138,20 @@ class AuthVerifyEndpointTest(APITestCase):
         assert {"response": "response"} in validate_response.call_args[0]
         assert SUDO_COOKIE_NAME in response.cookies
         mock_metrics.incr.assert_any_call("auth.2fa.success", sample_rate=1.0, skip_internal=False)
+
+    def test_u2f_not_enrolled_does_not_log_the_password(self) -> None:
+        self.login_as(self.create_user("foo@example.com"))
+
+        with self.assertLogs("sentry.api.endpoints.auth_index", logging.WARNING) as logs:
+            response = self.client.put(
+                self.path,
+                data={"password": "hunter2-hunter2", "challenge": "{}", "response": "{}"},
+            )
+
+        assert response.status_code == 403
+        [record] = logs.records
+        assert record.getMessage() == "u2f_authentication.interface_not_enrolled"
+        assert "hunter2-hunter2" not in repr(record.__dict__)
 
     @mock.patch("sentry.auth.authenticators.U2fInterface.is_available", return_value=True)
     def test_valid_password_with_2fa(self, is_available: mock.MagicMock) -> None:

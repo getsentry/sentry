@@ -7,6 +7,8 @@ from unittest.mock import MagicMock, patch
 from rest_framework.response import Response
 
 from fixtures.bitbucket import PUSH_EVENT_EXAMPLE
+from sentry.constants import ObjectStatus
+from sentry.integrations.atlassian_forge.installation import FORGE_UNINSTALLED_AT_KEY
 from sentry.integrations.bitbucket.webhook import PROVIDER_NAME, is_valid_signature
 from sentry.models.commit import Commit
 from sentry.models.commitauthor import CommitAuthor
@@ -249,6 +251,72 @@ class PushEventWebhookTest(WebhookBaseTest):
         # url has been updated
         repo_out_of_date_url.refresh_from_db()
         assert repo_out_of_date_url.url == "https://bitbucket.org/maxbittker/newsdiffs"
+
+
+class ForgeIntegrationWebhookTest(WebhookBaseTest):
+    method = "post"
+
+    def create_forge_repository(self, **integration_kwargs: Any) -> Repository:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            integration = self.create_provider_integration(
+                provider="bitbucket",
+                external_id="{forge-workspace-uuid}",
+                name="Forge integration",
+                **integration_kwargs,
+            )
+            integration.add_organization(self.organization)
+        self.forge_integration = integration
+        return self.create_repository(integration_id=integration.id)
+
+    def send_unsigned_webhook(self) -> None:
+        self.get_success_response(
+            self.organization_id,
+            raw_data=PUSH_EVENT_EXAMPLE,
+            extra_headers=dict(
+                HTTP_X_EVENT_KEY="repo:push",
+                REMOTE_ADDR=BITBUCKET_IP,
+            ),
+            status_code=204,
+        )
+
+    @patch("sentry.integrations.bitbucket.webhook.PushEventWebhook.__call__")
+    @patch("sentry.integrations.bitbucket.webhook.logger")
+    def test_skips_forge_integration(self, mock_logger: MagicMock, mock_handler: MagicMock) -> None:
+        self.create_forge_repository(
+            metadata={"forge": {"installation_id": "ari:cloud:ecosystem::installation/1"}}
+        )
+
+        self.send_unsigned_webhook()
+
+        mock_handler.assert_not_called()
+        mock_logger.info.assert_any_call(
+            "integrations:bitbucket.webhook.forge_integration",
+            extra={
+                "organization_id": self.organization_id,
+                "integration_id": self.forge_integration.id,
+            },
+        )
+
+    def test_skips_forge_integration_without_storing_commits(self) -> None:
+        self.create_forge_repository(
+            metadata={"forge": {"installation_id": "ari:cloud:ecosystem::installation/1"}}
+        )
+
+        self.send_unsigned_webhook()
+
+        assert not Commit.objects.filter(organization_id=self.organization_id).exists()
+
+    @patch("sentry.integrations.bitbucket.webhook.PushEventWebhook.__call__")
+    def test_skips_uninstalled_forge_integration(self, mock_handler: MagicMock) -> None:
+        self.create_forge_repository(
+            metadata={FORGE_UNINSTALLED_AT_KEY: 1700000000},
+            status=ObjectStatus.DISABLED,
+        )
+
+        self.send_unsigned_webhook()
+
+        mock_handler.assert_not_called()
+        assert not Commit.objects.filter(organization_id=self.organization_id).exists()
 
 
 class WebhookSignatureTest(WebhookBaseTest):

@@ -1590,7 +1590,7 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
         with (
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as schedule,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             resp = self._run_pipeline()
@@ -1604,7 +1604,8 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
             organization_id=self.organization.id, integration=integration
         )
         sync.assert_called_once_with(
-            organization_integration_id=org_integration.id, track_status=True
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True},
+            countdown=None,
         )
         with (
             assume_test_silo_mode(SiloMode.CELL),
@@ -1634,7 +1635,7 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
             json={"id": 99},
         )
         with self.tasks():
-            sync_repos_for_org(**sync.call_args.kwargs)
+            sync_repos_for_org(**sync.call_args.kwargs["kwargs"])
 
         with assume_test_silo_mode(SiloMode.CELL):
             repo = Repository.objects.get(organization_id=self.organization.id)
@@ -1669,7 +1670,7 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
         with (
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as update,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             resp = self._run_pipeline()
@@ -1679,7 +1680,8 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
             organization_id=self.organization.id, integration=integration
         )
         sync.assert_called_once_with(
-            organization_integration_id=new_org_integration.id, track_status=True
+            kwargs={"organization_integration_id": new_org_integration.id, "track_status": True},
+            countdown=None,
         )
         update.assert_called_once_with(
             organization_id=self.organization.id, integration_id=integration.id, force=True
@@ -1714,7 +1716,7 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
         with assume_test_silo_mode(SiloMode.CELL), self.tasks():
             update_all_project_webhooks(**update.call_args.kwargs)
         with self.tasks():
-            sync_repos_for_org(**sync.call_args.kwargs)
+            sync_repos_for_org(**sync.call_args.kwargs["kwargs"])
         with assume_test_silo_mode(SiloMode.CELL), self.tasks():
             update_all_project_webhooks(**update.call_args.kwargs)
             update_all_project_webhooks(**update.call_args.kwargs)
@@ -1731,14 +1733,14 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
             self.options({"gitlab.webhook-update-on-install.enabled": False}),
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as schedule,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             resp = self._run_pipeline()
 
         assert resp.data["status"] == "complete"
         schedule.assert_not_called()
-        sync.assert_not_called()
+        sync.assert_called_once()
 
     @responses.activate
     @patch(
@@ -1805,7 +1807,7 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
             patch.object(Integration, "add_organization", return_value=None),
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as schedule,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             resp = self._run_pipeline()
@@ -1914,7 +1916,7 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
         self.create_organization_integration(organization_id=other_org.id, integration=integration)
 
         with patch(
-            "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+            "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
         ) as sync:
             resp = self._run_pipeline(clientId="app-id-def456")
 
