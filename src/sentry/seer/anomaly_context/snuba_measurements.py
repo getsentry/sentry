@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
-from sentry import features
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import (
     AGGREGATES,
@@ -195,10 +194,9 @@ class SnubaMeasurements:
 
     @cached_property
     def _spans_complete_through(self) -> float:
-        if features.has("organizations:measured-ingestion-delay-metadata", self.scope.organization):
-            status = get_ingestion_delay_status(Spans, self._window.timeseries_params())
-            if status and status.complete_through:
-                return status.complete_through.timestamp()
+        status = get_ingestion_delay_status(Spans, self._window.timeseries_params())
+        if status and status.complete_through:
+            return status.complete_through.timestamp()
         return self.scope.windows.incident.end.timestamp() - INGESTION_DELAY
 
     def _complete_through(self, dataset: InventoryDataset) -> float:

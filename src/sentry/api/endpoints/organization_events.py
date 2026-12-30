@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from concurrent.futures import as_completed
 from typing import Annotated, Any, Literal, TypedDict, cast
 
@@ -47,7 +47,6 @@ from sentry.apidocs.parameters import (
 )
 from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.principal import acting_user
 from sentry.discover.models import DiscoverSavedQuery, DiscoverSavedQueryTypes
 from sentry.explore.models import ExploreSavedFormula, ExploreSavedQueryDataset
 from sentry.ingestion_delay.meta import IngestionMeta
@@ -190,34 +189,6 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
         }
     )
 
-    def get_features(self, organization: Organization, request: Request) -> Mapping[str, bool]:
-        feature_names = [
-            "organizations:profiling",
-            "organizations:dynamic-sampling",
-            "organizations:measured-ingestion-delay-metadata",
-        ]
-        batch_features = features.batch_has(
-            feature_names,
-            organization=organization,
-            actor=acting_user(request.user),
-        )
-
-        all_features: dict[str, bool] = {}
-
-        if batch_features is not None:
-            for feature_name, result in batch_features.get(
-                f"organization:{organization.id}", {}
-            ).items():
-                all_features[feature_name] = bool(result)
-
-        for feature_name in feature_names:
-            if feature_name not in all_features:
-                all_features[feature_name] = features.has(
-                    feature_name, organization=organization, actor=request.user
-                )
-
-        return all_features
-
     @extend_schema(
         operation_id="listOrganizationEvents",
         summary="Query Explore Events in Table Format",
@@ -292,8 +263,6 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                 },
             }
             return Response(empty_body)
-
-        batch_features = self.get_features(organization, request)
 
         save_discover_dataset_decision = True
 
@@ -785,13 +754,6 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
 
         max_per_page = 9999 if dataset in RPC_DATASETS else None
 
-        # Only the EAP RPC datasets can measure ingestion delay, and only the item types the
-        # outcomes lookup understands. The rest would just log an unsupported item type.
-
-        include_measured_ingestion_delay_metadata = batch_features.get(
-            "organizations:measured-ingestion-delay-metadata", False
-        )
-
         def _handle_results(results: Sequence[object]) -> EventsApiResponse:
             # Apply error upsampling for regular Events API
             results_dict = cast(dict[str, Any], results)
@@ -804,11 +766,9 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                 standard_meta=True,
                 dataset=dataset,
             )
-            if (
-                include_measured_ingestion_delay_metadata
-                and isinstance(dataset, type)
-                and issubclass(dataset, RPCBase)
-            ):
+            # Only the EAP RPC datasets can measure ingestion delay, and only the item types the
+            # outcomes lookup understands. The rest would just log an unsupported item type.
+            if isinstance(dataset, type) and issubclass(dataset, RPCBase):
                 status = get_ingestion_delay_status(dataset, snuba_params)
                 if status is not None:
                     handled["meta"]["ingestion"] = serialize_ingestion_status(status)
