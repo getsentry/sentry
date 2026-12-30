@@ -2,10 +2,12 @@ from datetime import timedelta
 
 from django.test import override_settings
 
+from sentry.models.group import GroupStatus
 from sentry.testutils.cases import APITestCase, SnubaTestCase, SpanTestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
+from sentry.types.group import GroupSubStatus
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 _SECRET = "anomaly-context-test-secret"
@@ -145,6 +147,36 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
         )
 
         assert response.data["series"][0]["incident_values"] == [1, 0]
+
+    def test_issue_status_filter_selects_only_matching_errors(self) -> None:
+        _, archived = [
+            self.store_event(
+                data={
+                    "message": issue,
+                    "fingerprint": [issue],
+                    "environment": "production",
+                    "timestamp": self.start.isoformat(),
+                },
+                project_id=self.project.id,
+            ).group
+            for issue in ("open", "archived")
+        ]
+        assert archived is not None
+        archived.status = GroupStatus.IGNORED
+        archived.substatus = GroupSubStatus.FOREVER
+        archived.save(update_fields=["status", "substatus"])
+
+        response = self.get_success_response(
+            self.organization.id,
+            self.project.id,
+            **self.window,
+            firing={**_ERRORS, "query": "is:unresolved"},
+            compareWith=[_ERRORS],
+        )
+
+        unresolved, all_errors = response.data["series"]
+        assert unresolved["incident_values"] == [1, 0]
+        assert all_errors["incident_values"] == [2, 0]
 
     def test_service_account_cannot_read_another_project(self) -> None:
         other = self.create_project(organization=self.organization)
