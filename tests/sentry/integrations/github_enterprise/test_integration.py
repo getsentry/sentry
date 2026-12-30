@@ -1285,7 +1285,7 @@ class GitHubEnterpriseApiPipelineTest(APITestCase):
         pipeline_signature = self._get_pipeline_signature(resp)
 
         with mock.patch(
-            "sentry.integrations.github_enterprise.integration.sync_repos_for_org.apply_async"
+            "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
         ) as mock_sync:
             resp = self._advance_step({"code": "auth-code", "state": pipeline_signature})
         assert resp.status_code == 200
@@ -1299,7 +1299,8 @@ class GitHubEnterpriseApiPipelineTest(APITestCase):
             integration=integration,
         )
         mock_sync.assert_called_once_with(
-            kwargs={"organization_integration_id": org_integration.id, "track_status": True}
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True},
+            countdown=None,
         )
 
     @responses.activate

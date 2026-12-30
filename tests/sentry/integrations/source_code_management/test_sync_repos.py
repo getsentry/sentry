@@ -899,6 +899,41 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
 
     @with_feature(FEATURE)
     @responses.activate
+    def test_requested_sync_retries_a_provider_outage(self, _: MagicMock) -> None:
+        responses.add(
+            responses.GET, self.base_url + "/installation/repositories?per_page=100", status=502
+        )
+        record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.INSTALL)
+
+        with (
+            patch("taskbroker_client.retry.current_task") as mock_task,
+            pytest.raises(RetryTaskError),
+        ):
+            mock_task.return_value.retries_remaining = True
+            sync_repos_for_org(self.oi.id, track_status=True)
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncOk(
+            state="syncing", trigger=RepoSyncTrigger.INSTALL
+        )
+
+        with patch("taskbroker_client.retry.current_task") as mock_task:
+            mock_task.return_value.retries_remaining = False
+            sync_repos_for_org(self.oi.id, track_status=True)
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncFailed(
+            trigger=RepoSyncTrigger.INSTALL, reason="host_unreachable"
+        )
+
+    @responses.activate
+    def test_daily_sync_does_not_retry_a_provider_outage(self, _: MagicMock) -> None:
+        responses.add(
+            responses.GET, self.base_url + "/installation/repositories?per_page=100", status=502
+        )
+
+        sync_repos_for_org(self.oi.id)
+
+    @with_feature(FEATURE)
+    @responses.activate
     def test_daily_sync_batch_does_not_finish_a_requested_sync(self, _: MagicMock) -> None:
         self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
         record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
