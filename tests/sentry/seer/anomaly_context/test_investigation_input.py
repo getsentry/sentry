@@ -96,7 +96,6 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert latency["incident_mean"] == 50
         assert latency["last_15m_samples"] == 2
         assert median["incident_mean"] == 50
-        # The same failure rate across every endpoint, not only the one that fired.
         assert "group_by" not in all_endpoints["series"]
         assert all_endpoints["incident_samples"] == 5
         by_field = {part["field"]: part["rows"] for part in context["breakdowns"]}
@@ -209,7 +208,6 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert release["series"][0]["incident_unique_users"] == 2
         assert issue["series"][0]["incident_peak"] == 1
         assert issue["series"][0]["incident_unique_users"] == 1
-        # A user count comes with the errors behind it, and the same count across all releases.
         *_, errors, all_releases = release["series"]
         assert (errors["series"]["aggregate"], errors["incident_peak"]) == ("count()", 3)
         assert "group_by" not in all_releases["series"]
