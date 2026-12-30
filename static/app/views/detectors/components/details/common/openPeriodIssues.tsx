@@ -252,7 +252,7 @@ export function DetectorDetailsOpenPeriodIssues({
   const numIssues = latestGroupId ? 1 : 0;
 
   const issueSearchQueryParams = {
-    query: `is:unresolved detector:${detector.id}`,
+    query: `is:unresolved monitor:${detector.id}`,
     limit: 5,
     start: location.query.start,
     end: location.query.end,
