@@ -44,6 +44,7 @@ from snuba_sdk import (
 )
 
 from sentry.anomaly_detection.contracts import (
+    Episode,
     Hour,
     Metric,
     Minute,
@@ -534,6 +535,20 @@ class FiringSeries(SeriesQuery, total=False):
 
 _SPAN_SIGNALS = {signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES)}
 _ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.id"}
+
+
+def episode_query(episode: Episode) -> tuple[SeriesQuery, str]:
+    """The query and optional row to measure for this episode."""
+    key = episode.series_key
+    if key.signal != Signal.NEW_ISSUE or not episode.issue_ids:
+        return series_query(key), key.dim_value
+
+    # The lead identifies the failure across environments. Only these issues contributed
+    # in this environment, and a user can appear in more than one of them.
+    if len(episode.issue_ids) == 1:
+        return series_query(key), str(episode.issue_ids[0])
+    query = f"issue.id:[{','.join(map(str, episode.issue_ids))}]"
+    return SeriesQuery(dataset="errors", aggregate=AGGREGATES[key.metric], query=query), ""
 
 
 # TODO: Collection should declare each signal's public query once, errors and derived rates

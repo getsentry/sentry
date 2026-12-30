@@ -47,7 +47,7 @@ from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, Dev
 from sentry.anomaly_detection.evaluation.novelty import Novelty, NoveltyState, size_of
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftSeriesState, RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import MinuteSeries, build
-from sentry.anomaly_detection.inputs.measurements import SeriesQuery, series_query
+from sentry.anomaly_detection.inputs.measurements import SeriesQuery, episode_query
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
 _MINUTE = timedelta(minutes=1)
@@ -704,12 +704,13 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     title = _PUBLIC_TITLES.get(root.series_key.signal, "Unexpected change detected")
     if root.series_key.metric == Metric.FAILURE_RATE:
         title = "More requests failed"
+    series, dimension = episode_query(root)
     evidence = AnomalyEvidence(
         signal=root.series_key.signal,
         change_type=root.change_type,
         started_at=root.start.isoformat(),
         metric=root.series_key.metric,
-        series=series_query(root.series_key),
+        series=series,
     )
     if isfinite(root.actual):
         evidence["actual"] = root.actual
@@ -717,8 +718,8 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         evidence["expected"] = root.expected
     if isfinite(root.confidence):
         evidence["confidence"] = root.confidence
-    if root.series_key.dim_value:
-        evidence["dimension_value"] = root.series_key.dim_value
+    if dimension:
+        evidence["dimension_value"] = dimension
     return AnomalyDecision(
         group_key=action.anomaly.id,
         project_id=root.series_key.project_id,

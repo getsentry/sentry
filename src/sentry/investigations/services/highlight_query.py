@@ -81,7 +81,11 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
             else:
                 raise ValueError("Unsupported rate series")
         elif evidence["signal"] == Signal.NEW_ISSUE:
-            highlight["title"] = "Users affected by the lead issue"
+            highlight["title"] = (
+                "Users affected by this issue"
+                if "group_by" in series
+                else "Users affected by this failure"
+            )
         return highlight
     except (KeyError, TypeError, ValueError, InvalidSearchQuery, msgspec.ValidationError) as exc:
         logger.warning(
