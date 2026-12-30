@@ -72,21 +72,35 @@ describe('MetricsSamplesTable', () => {
     expect(screen.queryByText('No trace')).not.toBeInTheDocument();
   });
 
-  it('shows the data points of a histogram without exemplars', async () => {
+  it('falls back to the data points of a counter without exemplars', async () => {
     MockApiClient.addMockResponse({
       url: EVENTS_URL,
-      body: {
-        data: [makeRow({'metric.type': 'histogram', value: 30})],
-        meta: {fields: {}, units: {}},
-      },
+      body: {data: [makeRow({value: 30})], meta: {fields: {}, units: {}}},
     });
     MockApiClient.addMockResponse({
       url: EVENTS_URL,
       match: [
         MockApiClient.matchQuery({
-          query: `metric.name:http.requests metric.type:[histogram,exemplar] ${ONLY_TRACED_FILTER}`,
+          query: `metric.name:http.requests metric.type:[counter,exemplar] ${ONLY_TRACED_FILTER}`,
         }),
       ],
+      body: {data: [], meta: {fields: {}, units: {}}},
+    });
+
+    render(
+      <MetricsSamplesTable traceMetric={{name: 'http.requests', type: 'counter'}} />,
+      {additionalWrapper: MockMetricQueryParamsContext}
+    );
+
+    const row = (await screen.findByText('No trace')).closest<HTMLElement>(
+      '[role="row"]'
+    )!;
+    expect(within(row).getByText('30')).toBeInTheDocument();
+  });
+
+  it('only queries the exemplars of a histogram', async () => {
+    const eventsRequest = MockApiClient.addMockResponse({
+      url: EVENTS_URL,
       body: {data: [], meta: {fields: {}, units: {}}},
     });
 
@@ -95,11 +109,16 @@ describe('MetricsSamplesTable', () => {
       {additionalWrapper: MockMetricQueryParamsContext}
     );
 
-    const row = (await screen.findByText('No trace')).closest<HTMLElement>(
-      '[role="row"]'
-    )!;
-    expect(within(row).getByText('sum')).toBeInTheDocument();
-    expect(within(row).getByText('30')).toBeInTheDocument();
+    expect(await screen.findByText('No samples found')).toBeInTheDocument();
+    expect(eventsRequest).toHaveBeenCalledTimes(1);
+    expect(eventsRequest).toHaveBeenCalledWith(
+      EVENTS_URL,
+      expect.objectContaining({
+        query: expect.objectContaining({
+          query: 'metric.name:http.requests metric.type:exemplar',
+        }),
+      })
+    );
   });
 
   it('links samples sent by a Sentry SDK outside of a span', async () => {

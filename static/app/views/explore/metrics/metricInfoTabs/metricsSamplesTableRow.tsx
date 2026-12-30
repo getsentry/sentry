@@ -6,7 +6,6 @@ import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {Text} from '@sentry/scraps/text';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
@@ -262,7 +261,7 @@ function MetricDefaultCell({
       : ((meta?.fields?.[field] as ColumnValueType) ?? FieldValueType.STRING),
   };
 
-  const renderedField = (
+  return (
     <FieldRenderer
       column={discoverColumn}
       data={row}
@@ -275,18 +274,6 @@ function MetricDefaultCell({
       allowActions={shouldRemoveAddFilter ? ISSUE_DETAILS_CELL_ACTIONS : undefined}
     />
   );
-
-  // Unlike the value of an exemplar, that of a histogram row isn't a single measurement
-  if (isMetricValue && row[TraceMetricKnownFieldKey.METRIC_TYPE] === 'histogram') {
-    return (
-      <Flex align="center" gap="xs">
-        <Text variant="muted">{t('sum')}</Text>
-        {renderedField}
-      </Flex>
-    );
-  }
-
-  return renderedField;
 }
 
 function TraceLinkCell({

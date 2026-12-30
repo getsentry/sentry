@@ -108,6 +108,12 @@ export function useMetricSamplesQueryString(
       newSearch.addFilterValue(TraceMetricKnownFieldKey.METRIC_NAME, traceMetric.name);
       if (traceMetric.type === 'distribution') {
         newSearch.addFilterValue(TraceMetricKnownFieldKey.METRIC_TYPE, traceMetric.type);
+      } else if (traceMetric.type === 'histogram') {
+        // A histogram row holds a whole data point, its exemplars are the samples
+        newSearch.addFilterValue(
+          TraceMetricKnownFieldKey.METRIC_TYPE,
+          EXEMPLAR_METRIC_TYPE
+        );
       } else {
         // OTLP metrics, which are never distributions, store the traces of a data point
         // in separate exemplar rows
@@ -264,15 +270,16 @@ function useMetricsQueryOptions({
 /**
  * Every series of an OTLP metric exports a data point without a trace at the same time, after
  * all of its exemplars were recorded. They would push the exemplars off the table, so they are
- * only shown for metrics which have no samples with a trace.
+ * only shown for metrics which have no samples with a trace. Histograms only ever show their
+ * exemplars, so they don't need the second query.
  */
 export function useMetricSamplesTable(options: UseMetricSamplesTableOptions) {
   const {disabled, traceMetric} = options;
-  const mayBeOtlp = Boolean(traceMetric) && traceMetric?.type !== 'distribution';
+  const preferTraced = traceMetric?.type === 'counter' || traceMetric?.type === 'gauge';
 
-  const traced = useProgressiveMetricSamples({...options, onlyTraced: mayBeOtlp});
+  const traced = useProgressiveMetricSamples({...options, onlyTraced: preferTraced});
   const showUntraced =
-    mayBeOtlp &&
+    preferTraced &&
     !disabled &&
     traced.result.isFetched &&
     !traced.isError &&
@@ -283,7 +290,9 @@ export function useMetricSamplesTable(options: UseMetricSamplesTableOptions) {
     onlyTraced: false,
   });
 
-  return showUntraced ? {...all, onlyTraced: false} : {...traced, onlyTraced: mayBeOtlp};
+  return showUntraced
+    ? {...all, onlyTraced: false}
+    : {...traced, onlyTraced: preferTraced};
 }
 
 function useProgressiveMetricSamples({
