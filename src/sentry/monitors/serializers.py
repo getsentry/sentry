@@ -212,7 +212,28 @@ class MonitorEnvironmentSerializer(Serializer[MonitorEnvironmentSerializerRespon
         }
 
 
-class MonitorConfigSerializerResponse(TypedDict):
+# Monitors only store the settings they were given, and MONITOR_CONFIG requires the ones that
+# aren't in here.
+class MonitorConfigSerializerResponseOptional(TypedDict, total=False):
+    timezone: Annotated[
+        str | None, ApiDescription("Timezone the schedule is evaluated in, as a tz database name")
+    ]
+    failure_issue_threshold: Annotated[
+        int | None,
+        ApiDescription(
+            "Number of consecutive missed or failed check-ins before an issue is created"
+        ),
+    ]
+    recovery_threshold: Annotated[
+        int | None,
+        ApiDescription("Number of consecutive successful check-ins before the issue is resolved"),
+    ]
+    alert_rule_id: Annotated[
+        int | None, ApiDescription("ID of the alert rule linked to the monitor")
+    ]
+
+
+class MonitorConfigSerializerResponse(MonitorConfigSerializerResponseOptional):
     schedule_type: Annotated[
         Literal["crontab", "interval"], ApiDescription("Type of schedule: crontab or interval")
     ]
@@ -233,22 +254,6 @@ class MonitorConfigSerializerResponse(TypedDict):
         ApiDescription(
             "How long in minutes a check-in can stay in progress before it counts as failed"
         ),
-    ]
-    timezone: Annotated[
-        str | None, ApiDescription("Timezone the schedule is evaluated in, as a tz database name")
-    ]
-    failure_issue_threshold: Annotated[
-        int | None,
-        ApiDescription(
-            "Number of consecutive missed or failed check-ins before an issue is created"
-        ),
-    ]
-    recovery_threshold: Annotated[
-        int | None,
-        ApiDescription("Number of consecutive successful check-ins before the issue is resolved"),
-    ]
-    alert_rule_id: Annotated[
-        int | None, ApiDescription("ID of the alert rule linked to the monitor")
     ]
 
 
