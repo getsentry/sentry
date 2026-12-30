@@ -89,12 +89,15 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         context = self._context(Signal.ENDPOINTS, Metric.FAILURE_RATE, endpoint)
 
-        failures, requests, latency = context["series"]
+        failures, requests, latency, median, all_endpoints = context["series"]
         assert failures["incident_values"][:2] == [0.5, None]
         assert failures["incident_samples"] == 2
         assert requests["incident_peak"] == 2
         assert latency["incident_mean"] == 50
         assert latency["last_15m_samples"] == 2
+        assert median["incident_mean"] == 50
+        assert "group_by" not in all_endpoints["series"]
+        assert all_endpoints["incident_samples"] == 5
         by_field = {part["field"]: part["rows"] for part in context["breakdowns"]}
         assert {row["value"]: row["incident_share"] for row in by_field["transaction"]} == {
             endpoint: 0.5,
@@ -205,6 +208,10 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert release["series"][0]["incident_unique_users"] == 2
         assert issue["series"][0]["incident_peak"] == 1
         assert issue["series"][0]["incident_unique_users"] == 1
+        *_, errors, all_releases = release["series"]
+        assert (errors["series"]["aggregate"], errors["incident_peak"]) == ("count()", 3)
+        assert "group_by" not in all_releases["series"]
+        assert all_releases["incident_unique_users"] == 3
         # Breakdowns count events across releases, even when the firing metric counts users.
         by_field = {part["field"]: part["rows"] for part in release["breakdowns"]}
         assert {row["value"]: row["incident"] for row in by_field["release"]} == {"v1": 3, "v2": 1}
