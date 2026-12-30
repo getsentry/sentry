@@ -63,6 +63,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         firing, errors, requests, _ = context["series"]
         assert firing["incident_values"][:2] == [detector[key][start], detector[key][next_minute]]
         assert errors["incident_peak"] == 1
+        assert errors["incident_samples"] is None
         assert errors["earlier_bursts"]["count"] == 1
         assert errors["baseline_max"] == 0
         assert requests["incident_peak"] == 2
@@ -90,6 +91,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         failures, requests, latency = context["series"]
         assert failures["incident_values"][:2] == [0.5, None]
+        assert failures["incident_samples"] == 2
         assert requests["incident_peak"] == 2
         assert latency["incident_mean"] == 50
         assert latency["last_15m_samples"] == 2

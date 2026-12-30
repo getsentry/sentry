@@ -62,4 +62,5 @@ def test_an_incident_longer_than_a_day_is_not_compared_with_itself() -> None:
 
     assert compared["incident_peak"] == 50
     assert compared["last_15m_mean"] == 20
+    assert compared["incident_samples"] == 70
     assert compared["baseline_max"] == compared["preceding_24h_peak"] == 1

@@ -48,6 +48,7 @@ class SeriesComparison(TypedDict):
     incident_unique_users: NotRequired[int]  # Distinct across the complete minutes of this series.
     incident_mean: float | None
     incident_peak: float | None
+    incident_samples: float | None  # Stored spans behind the values. None for error counts.
     last_15m_mean: float | None
     last_15m_samples: float | None  # Stored events behind the mean.
     baseline_mean: float | None
@@ -115,6 +116,7 @@ class MeasuredSeries:
             incident_values=incident.timeline(),
             incident_mean=incident.mean,
             incident_peak=incident.peak,
+            incident_samples=incident.samples,
             last_15m_mean=recent.mean,
             last_15m_samples=recent.samples,
             baseline_mean=baseline.mean,
