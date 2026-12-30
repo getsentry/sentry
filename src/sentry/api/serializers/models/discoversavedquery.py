@@ -79,7 +79,7 @@ class DiscoverSavedQueryResponseOptional(TypedDict, total=False):
     start: Annotated[str, ApiDescription("Saved start time (ISO 8601)")]
     end: Annotated[str, ApiDescription("Saved end time (ISO 8601)")]
     orderby: Annotated[str, ApiDescription("How the query results are ordered")]
-    limit: Annotated[str, ApiDescription("Maximum number of rows to return")]
+    limit: Annotated[int, ApiDescription("Maximum number of rows to return")]
     yAxis: Annotated[list[str], ApiDescription("Aggregate functions plotted on the chart")]
     display: Annotated[
         str, ApiDescription("Chart type for the saved query, such as default, top5, daily or bar")
