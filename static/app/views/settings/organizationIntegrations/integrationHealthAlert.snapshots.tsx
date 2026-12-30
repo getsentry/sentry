@@ -56,13 +56,17 @@ describe('IntegrationHealthAlert', () => {
       ),
       {viewport}
     );
+
+    it.snapshot(
+      'checking',
+      () => <IntegrationHealthAlert {...props} checkStatus="checking" />,
+      {viewport}
+    );
+
+    it.snapshot(
+      'working again',
+      () => <IntegrationHealthAlert {...props} checkStatus="done" health={undefined} />,
+      {viewport}
+    );
   });
-
-  it.snapshot('checking', () => (
-    <IntegrationHealthAlert {...props} checkStatus="checking" />
-  ));
-
-  it.snapshot('working again', () => (
-    <IntegrationHealthAlert {...props} checkStatus="done" health={undefined} />
-  ));
 });

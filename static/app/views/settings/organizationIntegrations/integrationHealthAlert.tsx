@@ -111,9 +111,11 @@ function HealthAlert({
           {canFix && problem.showIpAddresses && (
             <Fragment>
               {' '}
-              <ExternalLink href={SENTRY_IP_ADDRESSES_URL}>
-                {t("See Sentry's IP addresses")}
-              </ExternalLink>
+              <Text wrap="nowrap">
+                <ExternalLink href={SENTRY_IP_ADDRESSES_URL}>
+                  {t("See Sentry's IP addresses")}
+                </ExternalLink>
+              </Text>
             </Fragment>
           )}
         </div>
