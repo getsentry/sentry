@@ -24,6 +24,9 @@ const Z_P99 = 2.3263;
 export const OUTLIER_CUTOFFS = ['p99.9', 'p99.99'] as const;
 export type OutlierCutoff = (typeof OUTLIER_CUTOFFS)[number];
 
+export const OUTLIERS_OFF = 'off';
+export type OutlierCutoffOption = OutlierCutoff | typeof OUTLIERS_OFF;
+
 // Below `minSampleCount` spans in the sample window the cutoff is less than one
 // span, and the extrapolation isn't backed by enough data to be worth trusting.
 const CUTOFF_QUANTILES: Record<OutlierCutoff, {minSampleCount: number; z: number}> = {
@@ -33,7 +36,7 @@ const CUTOFF_QUANTILES: Record<OutlierCutoff, {minSampleCount: number; z: number
 
 type OutlierBoundResponse = {data: Array<Record<string, number | null>>};
 
-export interface HeatMapYBounds {
+interface HeatMapYBounds {
   yMax: number;
   yMin: number;
 }
@@ -41,7 +44,7 @@ export interface HeatMapYBounds {
 interface UseSpansHeatMapOutlierBoundOptions {
   enabled: boolean;
   query: string;
-  yAxis: SpansHeatMapYAxis | undefined;
+  yAxis: SpansHeatMapYAxis;
 }
 
 /**
@@ -67,7 +70,7 @@ export function useSpansHeatMapOutlierBound({
   const organization = useOrganization();
   const {selection, isReady} = usePageFilters();
 
-  const isActive = enabled && defined(yAxis) && isReady;
+  const isActive = enabled && isReady;
 
   const fields = {
     p0: `min(${yAxis})`,
