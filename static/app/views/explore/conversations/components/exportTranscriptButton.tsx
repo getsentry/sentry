@@ -5,15 +5,22 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t} from 'sentry/locale';
 import type {UseConversationsOptions} from 'sentry/views/explore/conversations/hooks/useConversation';
+import type {Conversation} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {useExportConversation} from 'sentry/views/explore/conversations/hooks/useExportConversation';
 
 interface ExportTranscriptButtonProps {
   conversation: UseConversationsOptions;
+  subConversations: Conversation[];
 }
 
-export function ExportTranscriptButton({conversation}: ExportTranscriptButtonProps) {
-  const {copyConversation, downloadConversation, isExporting} =
-    useExportConversation(conversation);
+export function ExportTranscriptButton({
+  conversation,
+  subConversations,
+}: ExportTranscriptButtonProps) {
+  const {copyConversation, downloadConversation, isExporting} = useExportConversation(
+    conversation,
+    subConversations
+  );
 
   return (
     <DropdownMenu

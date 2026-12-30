@@ -1,3 +1,4 @@
+import {ConversationFixture} from 'sentry-fixture/conversation';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -7,6 +8,14 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {useExportConversation} from './useExportConversation';
 
 const CONVERSATION_ID = 'conv-1';
+const SUB_CONVERSATIONS = [
+  ConversationFixture({
+    conversationId: 'child-1',
+    flow: ['researcher'],
+    startTimestamp: 1_500_000,
+    endTimestamp: 1_600_000,
+  }),
+];
 const EXPORT_URL = `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`;
 
 function spanFixture(answer: string, overrides: Record<string, unknown>) {
@@ -34,7 +43,7 @@ describe('useExportConversation', () => {
     });
   });
 
-  it('paginates every page when the conversation is not fully loaded', async () => {
+  it('exports every page and the sub-conversations when not fully loaded', async () => {
     MockApiClient.addMockResponse({
       url: EXPORT_URL,
       headers: {
@@ -82,7 +91,7 @@ describe('useExportConversation', () => {
     jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     const {result} = renderHookWithProviders(
-      () => useExportConversation({conversationId: CONVERSATION_ID}),
+      () => useExportConversation({conversationId: CONVERSATION_ID}, SUB_CONVERSATIONS),
       {organization}
     );
 
@@ -95,5 +104,6 @@ describe('useExportConversation', () => {
     const markdown = await blobs[0]!.text();
     expect(markdown).toContain('Page one');
     expect(markdown).toContain('Page two');
+    expect(markdown).toContain('### Sub-conversation: researcher (child-1)');
   });
 });

@@ -267,7 +267,10 @@ export default function ConversationDetailPage() {
                 isExpanded={expandAll?.open ?? false}
                 onToggle={toggleExpandAll}
               />
-              <ExportTranscriptButton conversation={conversation} />
+              <ExportTranscriptButton
+                conversation={conversation}
+                subConversations={subConversations.subConversations}
+              />
             </Flex>
           )}
         </Flex>
