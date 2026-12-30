@@ -1,6 +1,7 @@
 import styled from '@emotion/styled';
 import {z} from 'zod';
 
+import {InlineCode} from '@sentry/scraps/code';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
@@ -72,8 +73,9 @@ export function OtlpTab({
             <field.Layout.Stack
               label={t('OTLP Traces Endpoint')}
               hintText={tct(
-                "Set this URL as your OTLP exporter's trace endpoint. [link:Learn more]",
+                "Set this URL as your OTLP exporter's trace endpoint, or as [code:OTEL_EXPORTER_OTLP_TRACES_ENDPOINT]. [link:Learn more]",
                 {
+                  code: <InlineCode />,
                   link: (
                     <ExternalLink href="https://docs.sentry.io/concepts/otlp/#opentelemetry-traces" />
                   ),
@@ -96,8 +98,9 @@ export function OtlpTab({
             <field.Layout.Stack
               label={t('OTLP Logs Endpoint')}
               hintText={tct(
-                "Set this URL as your OTLP exporter's log endpoint. [link:Learn more]",
+                "Set this URL as your OTLP exporter's log endpoint, or as [code:OTEL_EXPORTER_OTLP_LOGS_ENDPOINT]. [link:Learn more]",
                 {
+                  code: <InlineCode />,
                   link: (
                     <ExternalLink href="https://docs.sentry.io/concepts/otlp/#opentelemetry-logs" />
                   ),
@@ -120,7 +123,10 @@ export function OtlpTab({
             {field => (
               <field.Layout.Stack
                 label={t('OTLP Metrics Endpoint')}
-                hintText={t("Set this URL as your OTLP exporter's metrics endpoint.")}
+                hintText={tct(
+                  "Set this URL as your OTLP exporter's metrics endpoint, or as [code:OTEL_EXPORTER_OTLP_METRICS_ENDPOINT].",
+                  {code: <InlineCode />}
+                )}
               >
                 <field.Input
                   readOnly
@@ -157,8 +163,9 @@ export function OtlpTab({
           {field => (
             <field.Layout.Stack
               label={t('OTLP Endpoint')}
-              hintText={t(
-                'Only for tools that add /v1/traces or /v1/logs themselves. If your tool asks for a traces endpoint, use the OTLP Traces Endpoint.'
+              hintText={tct(
+                'Only for [code:OTEL_EXPORTER_OTLP_ENDPOINT] and tools that add [code:/v1/traces] or [code:/v1/logs] themselves. If your tool asks for a traces endpoint, use the OTLP Traces Endpoint.',
+                {code: <InlineCode />}
               )}
             >
               <field.Input
