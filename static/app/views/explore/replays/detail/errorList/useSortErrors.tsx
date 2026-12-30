@@ -1,5 +1,5 @@
 import {useCallback, useMemo} from 'react';
-import {parseAsBoolean, parseAsStringLiteral, useQueryState} from 'nuqs';
+import {parseAsBoolean, parseAsStringLiteral, throttle, useQueryState} from 'nuqs';
 
 import type {SortConfig} from 'sentry/components/replays/virtualizedGrid/headerCell';
 import type {ErrorFrame} from 'sentry/utils/replays/types';
@@ -17,13 +17,15 @@ type Opts = {items: ErrorFrame[]};
 export function useSortErrors({items}: Opts) {
   const [sortAsc, setSortAsc] = useQueryState(
     's_e_asc',
-    parseAsBoolean.withDefault(true).withOptions({history: 'push', throttleMs: 0})
+    parseAsBoolean
+      .withDefault(true)
+      .withOptions({history: 'push', limitUrlUpdates: throttle(0)})
   );
   const [sortBy, setSortBy] = useQueryState(
     's_e_by',
     parseAsStringLiteral(Object.keys(SortStrategies))
       .withDefault('timestamp')
-      .withOptions({history: 'push', throttleMs: 0})
+      .withOptions({history: 'push', limitUrlUpdates: throttle(0)})
   );
 
   const sortConfig = useMemo(

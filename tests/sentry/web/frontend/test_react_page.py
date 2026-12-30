@@ -224,6 +224,19 @@ class ReactPageViewTest(TestCase):
         self.assertTemplateUsed(resp, "sentry/base-react.html")
         assert resp.context["request"]
 
+    def test_rejects_superuser_token(self) -> None:
+        user = self.create_user("foo@example.com", is_superuser=True)
+        org = self.create_organization(owner=user)
+        token = self.create_user_auth_token(user, scope_list=["org:read"])
+
+        resp = self.client.get(
+            reverse("sentry-organization-home", args=[org.slug]),
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert resp.status_code == 403
+        assert b"signed-in browser session" in resp.content
+
     def test_org_subpages_capture_slug(self) -> None:
         owner = self.create_user("bar@example.com")
         org = self.create_organization(owner=owner)

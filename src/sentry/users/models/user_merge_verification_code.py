@@ -38,7 +38,7 @@ class UserMergeVerificationCode(DefaultFieldsModel):
         app_label = "sentry"
         db_table = "sentry_user_verification_codes_temp"
 
-    __repr__ = sane_repr("user_id", "token")
+    __repr__ = sane_repr("user_id")
 
     def regenerate_token(self) -> None:
         self.token = generate_token()

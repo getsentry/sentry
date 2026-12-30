@@ -53,7 +53,7 @@ export function SearchBar({
   );
 
   const onSubmit = useCallback(
-    (e: React.FormEvent<HTMLFormElement>) => {
+    (e: React.SubmitEvent<HTMLFormElement>) => {
       e.preventDefault();
       inputRef.current?.blur();
       onSearch?.(query);

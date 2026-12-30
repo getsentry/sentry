@@ -5,13 +5,15 @@
 
 from typing import Any, TypedDict
 
+from pydantic import Field
+
 from sentry.hybridcloud.rpc import RpcModel
 
 
 class RpcUserOption(RpcModel):
     id: int = -1
     user_id: int = -1
-    value: Any = None
+    value: Any = Field(repr=False, default=None)
     key: str = ""
     project_id: int | None = None
     organization_id: int | None = None
