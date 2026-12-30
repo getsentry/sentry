@@ -17,12 +17,13 @@ from typing import Any
 from django.utils import timezone
 from taskbroker_client.retry import Retry
 
-from sentry import features
+from sentry import features, options
 from sentry.constants import ObjectStatus
 from sentry.integrations.github.repository import GitHubRepositoryProvider
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.integration.model import RpcIntegration
+from sentry.integrations.services.integration_health import integration_health_service
 from sentry.integrations.services.repository.model import RpcRepository, RpcRepositoryRename
 from sentry.integrations.services.repository.service import repository_service
 from sentry.integrations.source_code_management.constants import SYNC_DEADLINE_SECONDS
@@ -108,6 +109,25 @@ def bump_org_integration_last_sync(
     if repos_changed:
         oi.config["last_repos_change"] = now
     oi.save(update_fields=["config"])
+
+
+def _record_access(organization_id: int, integration_id: int, reason: str | None) -> None:
+    """
+    Record whether the sync could reach and log in to the provider, so the customer can be told
+    what to fix. Pass `reason=None` after a success. A failure here is logged, never raised, so
+    it can't fail the sync.
+    """
+    if not options.get("integrations.repo-sync.record-health"):
+        return
+    try:
+        integration_health_service.record_access(
+            organization_id=organization_id, integration_id=integration_id, reason=reason
+        )
+    except Exception:
+        logger.exception(
+            "sync_repos_for_org.record_access_failed",
+            extra={"organization_id": organization_id, "integration_id": integration_id},
+        )
 
 
 def _halt_broken_integration(
@@ -220,6 +240,8 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
+                if installation.is_customer_fixable(halt_reason):
+                    _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
@@ -230,10 +252,14 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
+                if installation.is_customer_fixable(halt_reason):
+                    _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
             raise
+
+        _record_access(rpc_org.id, integration.id, None)
 
         provider_external_ids = {repo["external_id"] for repo in provider_repos}
 

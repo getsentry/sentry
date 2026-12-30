@@ -9,7 +9,6 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t, tct} from 'sentry/locale';
-import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {
   formatExtractedValue,
   getExtractedValueLabels,
@@ -23,6 +22,8 @@ import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/trace
 
 import {
   ConfidenceBadge,
+  ExtractedList,
+  ExtractedValue,
   RawValue,
   TruncatedTag,
   UnrecognizedTag,
@@ -190,6 +191,7 @@ function ResultCard({
             {validField.instructions}
           </Text>
         ) : null}
+        {answer?.kind === 'answer' ? <ExtractedList value={answer.value} /> : null}
         <SourceWording answer={answer} />
         {field?.kind === 'invalid' ? <RawValue value={field.value} /> : null}
         {answer?.kind === 'invalid' ? <RawValue value={answer.value} /> : null}
@@ -229,32 +231,6 @@ function InferredTag() {
   );
 }
 
-function NotInSource({nullProbability}: {nullProbability: number | undefined}) {
-  if (nullProbability === undefined) {
-    return (
-      <Text size="sm" variant="muted">
-        {t('Not in source')}
-      </Text>
-    );
-  }
-  return (
-    <InfoText
-      title={t(
-        "%s confidence reported by the model that the source doesn't contain this field",
-        formatPercentage(nullProbability, 0)
-      )}
-      size="sm"
-      variant="muted"
-    >
-      {t('Not in source')}
-    </InfoText>
-  );
-}
-
-/**
- * The extracted value, with list items as tags that wrap within the value's
- * side of the card.
- */
 function AnswerValue({answer}: {answer: ExtractionAnswer | undefined}) {
   if (!answer) {
     return (
@@ -266,26 +242,7 @@ function AnswerValue({answer}: {answer: ExtractionAnswer | undefined}) {
   if (answer.kind === 'invalid') {
     return <UnrecognizedTag />;
   }
-  if (!hasValue(answer)) {
-    return <NotInSource nullProbability={answer.nullProbability} />;
-  }
-  if (Array.isArray(answer.value)) {
-    return (
-      <Flex wrap="wrap" justify="end" gap="xs" minWidth="0">
-        {answer.value.map((item, index) => (
-          <TruncatedTag key={index}>{formatExtractedValue(item)}</TruncatedTag>
-        ))}
-      </Flex>
-    );
-  }
-  const label = formatExtractedValue(answer.value);
-  return (
-    <Container flex="0 1 auto" minWidth="0">
-      <InfoText title={label} mode="overflowOnly" bold>
-        {label}
-      </InfoText>
-    </Container>
-  );
+  return <ExtractedValue value={answer.value} nullProbability={answer.nullProbability} />;
 }
 
 /**

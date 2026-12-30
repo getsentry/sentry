@@ -4,6 +4,8 @@ from functools import cached_property
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.response import Response
@@ -115,6 +117,17 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
 
         response = self.get_success_response(org.slug)
         self.assert_expected_versions(response, [release4, release1, release3])
+
+    def test_health_data_for_90d(self) -> None:
+        self.login_as(self.user)
+        release = self.create_release(version="1")
+        self.store_session(self.build_session(release=release))
+
+        response = self.get_success_response(
+            self.organization.slug, health="1", summaryStatsPeriod="90d"
+        )
+
+        assert response.data[0]["projects"][0]["healthData"]["totalSessions"] == 1
 
     def test_release_list_order_by_date_added(self) -> None:
         """
@@ -521,6 +534,47 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
         assert response.status_code == 200, response.content
         assert len(response.data) == 1
         assert response.data[0]["version"] == release.version
+
+    def test_query_filter_free_text(self) -> None:
+        self.login_as(user=self.user)
+        build = self.create_release(version="com.foo.BarApp@1.0+1234")
+        spaces = self.create_release(version="Bar App 1.0")
+        self.create_release(version="other")
+
+        for query, expected in (
+            ("1.0", [spaces, build]),
+            ("barapp", [build]),
+            ("bar app 1", [spaces]),
+            ("1.0 (1234)", [build]),
+            ("BarApp@1.0 (1234)", [build]),
+            ("1.0 (99)", []),
+        ):
+            response = self.get_success_response(self.organization.slug, query=query)
+            self.assert_expected_versions(response, expected)
+
+    def test_query_filter_free_text_with_other_filters(self) -> None:
+        self.login_as(user=self.user)
+        production = self.create_environment(name="production", project=self.project)
+        released = self.create_release(
+            version="com.foo.BarApp@1.0+1234",
+            environments=[production],
+            date_released=timezone.now(),
+        )
+        unreleased = self.create_release(version="Bar App 1.0", environments=[production])
+        self.create_release(version="com.foo.BarApp@1.0+5678")
+        self.create_release(version="other", environments=[production])
+
+        for query, expected in (
+            ("1.0 environment:production", [unreleased, released]),
+            ("environment:production 1.0", [unreleased, released]),
+            ("bar app 1 environment:production", [unreleased]),
+            ("1.0 (1234) environment:production", [released]),
+            ("1.0 finalized:true", [released]),
+            ("1.0 environment:production finalized:false", [unreleased]),
+            ("bar environment:production 1234", [released]),
+        ):
+            response = self.get_success_response(self.organization.slug, query=query)
+            self.assert_expected_versions(response, expected)
 
     def test_semver_filter(self) -> None:
         self.login_as(user=self.user)
@@ -2787,12 +2841,7 @@ class OrganizationReleaseListEnvironmentsTest(APITestCase):
         ReleaseProjectEnvironment.objects.create(
             project_id=self.project2.id, release_id=self.release5.id, environment_id=self.env1.id
         )
-        # Use the header that enables __get_new, which lacks the .distinct() that __get_old has.
-        response = self.get_success_response(
-            self.org.slug,
-            query=f"environment:{self.env1.name}",
-            extra_headers={"HTTP_X_PERFORMANCE_OPTIMIZATIONS": "enabled"},
-        )
+        response = self.get_success_response(self.org.slug, query=f"environment:{self.env1.name}")
         self.assert_releases(response, [self.release1, self.release5])
 
     def test_environment_in_query_param(self) -> None:
@@ -2879,6 +2928,186 @@ class OrganizationReleaseListEnvironmentsTest(APITestCase):
 
     def test_invalid_date_range(self) -> None:
         self.get_error_response(self.org.slug, start="null", end="null", status_code=400)
+
+
+class OrganizationReleaseListSearchedEnvironmentTest(APITestCase, BaseMetricsTestCase):
+    """`environment:` in the search picks the environments that the returned numbers cover."""
+
+    endpoint = "sentry-api-0-organization-releases"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.login_as(user=self.user)
+        self.now = timezone.now()
+        self.production = self.create_environment(name="production", project=self.project)
+        self.production_eu = self.create_environment(name="production-eu", project=self.project)
+        self.staging = self.create_environment(name="staging", project=self.project)
+
+        self.everywhere = self.create_release_with_issues(
+            "everywhere", {self.production: 1, self.production_eu: 10, self.staging: 100}
+        )
+        self.production_only = self.create_release_with_issues(
+            "production_only", {self.production: 2}
+        )
+
+    def create_release_with_issues(
+        self, version: str, new_issues: dict[Environment, int]
+    ) -> Release:
+        release = self.create_release(version=version, environments=list(new_issues))
+        for environment, count in new_issues.items():
+            seen = self.now - timedelta(hours=count)
+            ReleaseProjectEnvironment.objects.filter(
+                release=release, environment=environment
+            ).update(new_issues_count=count, first_seen=seen, last_seen=seen)
+        ReleaseProject.objects.filter(release=release).update(new_groups=sum(new_issues.values()))
+        return release
+
+    def assert_new_groups(self, expected: dict[str, int], **params: object) -> None:
+        response = self.get_success_response(self.organization.slug, **params)
+        assert {r["version"]: r["newGroups"] for r in response.data} == expected
+
+    def test_matches_environment_param(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 1, "production_only": 2}, query="environment:production"
+        )
+        searched = self.get_success_response(
+            self.organization.slug, query="environment:production", adoptionStages=1
+        )
+        selected = self.get_success_response(
+            self.organization.slug, environment="production", adoptionStages=1
+        )
+        assert searched.data == selected.data
+
+    def test_multiple_values(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 101, "production_only": 2}, query="environment:[production,staging]"
+        )
+
+    def test_wildcard(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 11, "production_only": 2}, query="environment:PRODUCTION*"
+        )
+        self.assert_new_groups({"everywhere": 10}, query="environment:*-eu")
+        self.assert_new_groups({"everywhere": 10}, query="environment:*tion-*")
+
+    def test_multiple_terms_cover_every_named_environment(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 101}, query="environment:production environment:staging"
+        )
+
+    def test_negated_term(self) -> None:
+        self.assert_new_groups({"production_only": 2}, query="!environment:staging")
+        self.assert_new_groups(
+            {"production_only": 2}, query="environment:production* !environment:staging"
+        )
+
+    def test_unknown_environment(self) -> None:
+        self.assert_new_groups({}, query="environment:unknown")
+        self.assert_new_groups({}, query="environment:unknown*")
+        self.assert_new_groups(
+            {"everywhere": 1, "production_only": 2}, query="environment:[production,unknown]"
+        )
+
+    def test_environment_of_another_organization(self) -> None:
+        other_project = self.create_project(organization=self.create_organization())
+        self.create_environment(name="other", project=other_project)
+        self.assert_new_groups({}, query="environment:other")
+
+    def test_narrows_environment_param(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 100},
+            environment=["production", "staging"],
+            query="environment:staging",
+        )
+
+    def test_keeps_environment_param_without_overlap(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 1}, environment="production", query="environment:staging"
+        )
+
+    def test_health_data(self) -> None:
+        self.bulk_store_sessions(
+            [
+                self.build_session(release=self.everywhere, environment=self.production),
+                self.build_session(
+                    release=self.everywhere, environment=self.staging, status="crashed"
+                ),
+                self.build_session(release=self.production_only, environment=self.staging),
+            ]
+        )
+
+        for params in ({"query": "environment:production"}, {"environment": "production"}):
+            response = self.get_success_response(self.organization.slug, health=1, **params)
+            health_data = {
+                release["version"]: release["projects"][0]["healthData"]
+                for release in response.data
+            }
+            assert health_data["everywhere"]["totalSessions"] == 1
+            assert health_data["everywhere"]["totalSessions24h"] == 1
+            assert health_data["everywhere"]["crashFreeSessions"] == 100.0
+            assert health_data["production_only"]["hasHealthData"]
+            assert health_data["production_only"]["totalSessions"] is None
+            assert health_data["production_only"]["crashFreeSessions"] is None
+
+    def test_session_sort(self) -> None:
+        self.bulk_store_sessions(
+            [
+                self.build_session(release=self.everywhere, environment=self.production),
+                *(
+                    self.build_session(release=self.everywhere, environment=self.staging)
+                    for _ in range(3)
+                ),
+                *(
+                    self.build_session(release=self.production_only, environment=self.production)
+                    for _ in range(2)
+                ),
+            ]
+        )
+
+        response = self.get_success_response(
+            self.organization.slug, query="environment:production", sort="sessions", flatten=1
+        )
+        assert [r["version"] for r in response.data] == ["production_only", "everywhere"]
+
+    def test_adoption_sort(self) -> None:
+        for release, environment, adopted_days_ago in (
+            (self.everywhere, self.staging, 1),
+            (self.production_only, self.production, 2),
+            (self.everywhere, self.production, 3),
+        ):
+            ReleaseProjectEnvironment.objects.filter(
+                release=release, environment=environment
+            ).update(adopted=self.now - timedelta(days=adopted_days_ago))
+
+        response = self.get_success_response(
+            self.organization.slug, query="environment:production", sort="adoption"
+        )
+        assert [r["version"] for r in response.data] == ["production_only", "everywhere"]
+
+    def test_release_stage(self) -> None:
+        ReleaseProjectEnvironment.objects.filter(
+            release=self.everywhere, environment=self.production
+        ).update(adopted=self.now)
+
+        self.assert_new_groups(
+            {"everywhere": 1}, query="environment:production release.stage:adopted"
+        )
+        self.assert_new_groups({}, query="environment:staging release.stage:adopted")
+        self.get_error_response(
+            self.organization.slug,
+            query="environment:[production,staging] release.stage:adopted",
+            status_code=400,
+        )
+
+    def test_latest_release(self) -> None:
+        self.assert_new_groups({"production_only": 2}, query="release:latest")
+        self.assert_new_groups({"everywhere": 100}, query="release:latest environment:staging")
+
+    def test_only_positive_terms_query_environments(self) -> None:
+        for query in ("", "production", "!environment:staging"):
+            with CaptureQueriesContext(connection) as queries:
+                self.get_success_response(self.organization.slug, query=query)
+            assert [q for q in queries if 'FROM "sentry_environment"' in q["sql"]] == []
 
 
 class OrganizationReleaseCreateCommitPatch(ReleaseCommitPatchTest):

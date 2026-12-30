@@ -35,7 +35,11 @@ export function ToastProvider({children}: {children?: ReactNode}) {
       {children}
       <StyledToaster
         position="bottom-right"
-        offset={{bottom: '30px', right: 'calc(30px + var(--scrollbar-size, 0px))'}}
+        offset={{
+          bottom: 'max(30px, var(--safe-area-bottom, 0px))',
+          right:
+            'calc(max(30px, var(--safe-area-right, 0px)) + var(--scrollbar-size, 0px))',
+        }}
         duration={DEFAULT_TOAST_DURATION}
         gap={12}
         visibleToasts={3}

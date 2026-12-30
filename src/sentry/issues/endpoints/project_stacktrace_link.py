@@ -6,6 +6,7 @@ from typing import Annotated, Any, TypedDict
 
 from django.http import QueryDict
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.exceptions import Throttled
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import Scope
@@ -20,6 +21,7 @@ from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
+    RESPONSE_TOO_MANY_REQUESTS,
     RESPONSE_UNAUTHORIZED,
 )
 from sentry.apidocs.descriptions import ApiDescription
@@ -39,6 +41,7 @@ from sentry.integrations.services.integration import integration_service
 from sentry.integrations.utils.stacktrace_link import StacktraceLinkOutcome, get_stacktrace_config
 from sentry.issues.auto_source_code_config.code_mapping import get_sorted_code_mapping_configs
 from sentry.models.project import Project
+from sentry.shared_integrations.exceptions import ApiRateLimitedError
 
 logger = logging.getLogger(__name__)
 
@@ -256,6 +259,7 @@ class ProjectStacktraceLinkEndpoint(ProjectEndpoint):
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
+            429: RESPONSE_TOO_MANY_REQUESTS,
         },
     )
     def get(
@@ -294,7 +298,14 @@ class ProjectStacktraceLinkEndpoint(ProjectEndpoint):
         scope = Scope.get_isolation_scope()
 
         set_top_tags(scope, project, ctx, len(configs) > 0)
-        result = get_stacktrace_config(configs, ctx)
+        try:
+            result = get_stacktrace_config(configs, ctx)
+        except ApiRateLimitedError as e:
+            # Not a 200 with an error: clients would cache it, and offer to set up a code
+            # mapping that already exists.
+            raise Throttled(
+                wait=e.retry_after, detail="The source code provider is rate limiting Sentry."
+            ) from e
         error = result["error"]
         src_path = result["src_path"]
         # Post-processing before exiting scope context

@@ -78,7 +78,7 @@ def _has_supported_primary_hypothesis(run_id: int) -> bool:
     ).exists()
 
 
-def _is_verified_noise(run_id: int) -> bool:
+def _verification_suppresses_alert(run_id: int) -> bool:
     """
     Whether anomaly verification found the anomaly not worth an alert.
     The investigation still runs to the end, but it isn't announced.
@@ -112,7 +112,16 @@ def _is_not_worth_an_alert(run_id: int, output: Any) -> bool:
     single_source = dimensions.anomaly_sources == "single"
     background_task = dimensions.estimated_product_importance == "background"
     existing_failure = dimensions.failure_history == "existing"
-    return single_source and (background_task or existing_failure)
+    if single_source and (background_task or existing_failure):
+        return True
+    return (
+        dimensions.outcome_of_failing_work == "done_slower"
+        and dimensions.failure_rate_per_request == "flat_or_lower"
+        and (
+            dimensions.anomaly_magnitude in ("marginally_outside", "within", "too_few_events")
+            or (dimensions.recovery_status == "back_within" and background_task)
+        )
+    )
 
 
 def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep]:
@@ -275,8 +284,7 @@ def announce_investigation_alert(run_id: int) -> None:
         found is None
         # Only anomaly detection's investigations have a channel.
         or not (channel_id := _get_alert_channel(found[0]))
-        # Anomaly verification called the anomaly noise.
-        or _is_verified_noise(run_id)
+        or _verification_suppresses_alert(run_id)
         # No supported finding that the judge said is worth an alert.
         or (lines := get_alert_lines(run_id)) is None
     ):
@@ -324,7 +332,7 @@ def handle_card_events(*, run_id: int, succeeded: set[str]) -> None:
     if (
         (JUDGE_NODE in succeeded and _get_judged_alert(run_id))
         or (REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id))
-    ) and not _is_verified_noise(run_id):
+    ) and not _verification_suppresses_alert(run_id):
         announce_workflow_report.delay(run_id)
     if NEXT_STEPS_NODE in succeeded:
         reply_with_workflow_next_steps.delay(run_id)

@@ -2,10 +2,7 @@ import {useState} from 'react';
 import {keepPreviousData, skipToken, useQuery} from '@tanstack/react-query';
 import {parseAsArrayOf, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
-import {
-  ANNOTATION_CATEGORIES,
-  annotationKindOf,
-} from 'sentry/components/charts/annotations/kinds';
+import {ANNOTATION_CATEGORY_ORDER} from 'sentry/components/charts/annotations/kinds';
 import {
   annotationTypeParam,
   DATASET_SCOPES,
@@ -13,10 +10,7 @@ import {
   timeseriesAnnotationToItem,
   type AnnotationListRow,
 } from 'sentry/components/charts/annotations/timeseriesAnnotation';
-import type {
-  AnnotationCategory,
-  AnnotationKind,
-} from 'sentry/components/charts/annotations/types';
+import type {AnnotationCategory} from 'sentry/components/charts/annotations/types';
 import {chartStaleTime} from 'sentry/components/charts/chartStaleTime';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -27,13 +21,12 @@ import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
 const SORT_DIRECTIONS = ['asc', 'desc'] as const;
 
 export type AnnotationListSortDirection = (typeof SORT_DIRECTIONS)[number];
 
 export const ANNOTATION_LIST_PARSERS = {
-  contextTypes: parseAsArrayOf(parseAsStringLiteral(CATEGORY_ORDER)),
+  contextTypes: parseAsArrayOf(parseAsStringLiteral(ANNOTATION_CATEGORY_ORDER)),
   contextSortDir: parseAsStringLiteral(SORT_DIRECTIONS).withDefault('desc'),
 };
 
@@ -49,8 +42,8 @@ interface AnnotationListPage extends AnnotationListCursors {
 }
 
 interface UseAnnotationListRowsParams {
-  annotationKinds: readonly AnnotationKind[];
   dataset: DiscoverDatasets;
+  enabled: boolean;
   focus: TimeRange | null;
   interval: string;
 }
@@ -60,8 +53,8 @@ interface UseAnnotationListRowsParams {
  * with pinned annotations first
  */
 export function useAnnotationListRows({
-  annotationKinds,
   dataset,
+  enabled,
   focus,
   interval,
 }: UseAnnotationListRowsParams) {
@@ -74,13 +67,9 @@ export function useAnnotationListRows({
 
   const datasetScope = DATASET_SCOPES[dataset];
   const annotationTypes = enabledAnnotationCategories(organization)
-    .filter(
-      category =>
-        annotationKinds.includes(annotationKindOf(category)) &&
-        (!contextTypes || contextTypes.includes(category))
-    )
+    .filter(category => !contextTypes || contextTypes.includes(category))
     .map(annotationTypeParam);
-  const isEnabled = defined(datasetScope) && annotationTypes.length > 0;
+  const isEnabled = enabled && defined(datasetScope) && annotationTypes.length > 0;
 
   const query = {
     ...(focus

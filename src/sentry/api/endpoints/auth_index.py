@@ -17,7 +17,6 @@ from sentry.analytics.events.auth_v2 import AuthV2DeleteLogin
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import (
-    QuietBasicAuthentication,
     ServiceAccountTokenAuthentication,
     UserAuthTokenAuthentication,
 )
@@ -46,7 +45,7 @@ from sentry.service_accounts.identity import (
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.users.api.serializers.user import DetailedSelfUserSerializer
 from sentry.users.models.authenticator import Authenticator
-from sentry.utils import auth, json, metrics
+from sentry.utils import json, metrics
 from sentry.utils.auth import DISABLE_SSO_CHECK_FOR_LOCAL_DEV, has_completed_sso, initiate_login
 from sentry.utils.settings import is_self_hosted
 from sudo.utils import grant_sudo_privileges
@@ -64,7 +63,7 @@ class BaseAuthIndexEndpoint(Endpoint):
     """
 
     owner = ApiOwner.FOUNDATIONS
-    authentication_classes = (QuietBasicAuthentication, SessionAuthentication)
+    authentication_classes = (SessionAuthentication,)
 
     permission_classes = ()
 
@@ -127,10 +126,7 @@ class BaseAuthIndexEndpoint(Endpoint):
             except LookupError:
                 logger.warning(
                     "u2f_authentication.interface_not_enrolled",
-                    extra={
-                        "validated_data": validator.validated_data,
-                        "user": acting_user_id(request.user),
-                    },
+                    extra={"user": acting_user_id(request.user)},
                 )
         # attempt password authentication
         elif "password" in validator.validated_data:
@@ -149,22 +145,20 @@ class AuthIndexEndpoint(BaseAuthIndexEndpoint):
         "DELETE": ApiPublishStatus.PRIVATE,
         "GET": ApiPublishStatus.PRIVATE,
         "PUT": ApiPublishStatus.PRIVATE,
-        "POST": ApiPublishStatus.PRIVATE,
     }
     """
     Manage session authentication
 
     Intended to be used by the internal Sentry application to handle
-    authentication methods from JS endpoints by relying on internal sessions
-    and simple HTTP authentication.
+    authentication methods from JS endpoints by relying on internal sessions.
     """
 
     def initialize_request(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Request:
         rv = super().initialize_request(request, *args, **kwargs)
         # Allow Bearer token authentication for GET (whoami) only, from users and service accounts.
-        # POST/PUT/DELETE are session-management operations where Bearer auth
-        # is inappropriate — the original restriction to QuietBasicAuthentication
-        # and SessionAuthentication is intentional for those methods.
+        # PUT/DELETE are session-management operations where Bearer auth is
+        # inappropriate — the original restriction to SessionAuthentication is
+        # intentional for those methods.
         if request.method == "GET":
             rv.authenticators = [
                 UserAuthTokenAuthentication(),
@@ -172,6 +166,10 @@ class AuthIndexEndpoint(BaseAuthIndexEndpoint):
                 *(rv.authenticators or []),
             ]
         return rv
+
+    def get_authenticate_header(self, request: Request) -> str:
+        # Without a challenge, DRF turns the 401 for a rejected token into a 403.
+        return UserAuthTokenAuthentication().authenticate_header(request)
 
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(
@@ -220,54 +218,6 @@ class AuthIndexEndpoint(BaseAuthIndexEndpoint):
                 self._reauthenticate_with_sso(request, SUPERUSER_ORG_ID)
 
         return authenticated
-
-    def post(self, request: Request) -> Response:
-        """
-        Authenticate a User
-        ```````````````````
-
-        This endpoint authenticates a user using the provided credentials
-        through a regular HTTP basic auth system.  The response contains
-        cookies that need to be sent with further requests that require
-        authentication.
-
-        This is primarily used internally in Sentry.
-
-        Common example::
-
-            curl -X ###METHOD### -u username:password ###URL###
-        """
-        if not request.user.is_authenticated:
-            return Response(status=status.HTTP_400_BAD_REQUEST)
-
-        if is_demo_user(request.user):
-            return Response(status=status.HTTP_403_FORBIDDEN)
-
-        # If 2fa login is enabled then we cannot sign in with username and
-        # password through this api endpoint.
-        if require_user(request).has_2fa():
-            return Response(
-                {
-                    "2fa_required": True,
-                    "message": "Cannot sign-in with password authentication when 2fa is enabled.",
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        try:
-            # Must use the real request object that Django knows about
-            auth.login(request._request, promote_request_rpc_user(request))
-        except auth.AuthUserPasswordExpired:
-            return Response(
-                {
-                    "message": "Cannot sign-in with password authentication because password has expired."
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        set_request_principal(request, request._request.user, request.auth)
-
-        return self.get(request)
 
     def put(self, request: Request) -> Response:
         """

@@ -108,6 +108,7 @@ describe('AnnotationsChart', () => {
         counts={[bucket('custom', MINUTE), bucket('custom', 120 * MINUTE)]}
         colors={getAnnotationCategoryColors(ThemeFixture())}
         dataset={DiscoverDatasets.SPANS}
+        empty={null}
         source="explore"
         interval="1m"
         timeRange={{start: MINUTE, end: 121 * MINUTE}}
@@ -133,6 +134,7 @@ describe('AnnotationsChart', () => {
         ]}
         colors={getAnnotationCategoryColors(ThemeFixture())}
         dataset={DiscoverDatasets.SPANS}
+        empty={null}
         source="explore"
         interval="1h"
         timeRange={{start: 0, end: 6 * HOUR}}

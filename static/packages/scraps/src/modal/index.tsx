@@ -179,6 +179,8 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               // oxlint-disable-next-line react/todo
               css={css`
                 z-index: ${theme.zIndex.modal};
+                padding: 0 var(--safe-area-right, 0px) var(--safe-area-bottom, 0px)
+                  var(--safe-area-left, 0px);
               `}
             >
               {/* Keep nested React Aria overlays, such as BottomSheet, inside the
@@ -340,13 +342,11 @@ interface UseModalReturn {
   closeModal: () => void;
   isOpen: boolean;
   openModal: (renderer: ModalRenderer, options?: ModalOptions) => void;
-  /** @deprecated Use `isOpen` instead. */
-  visible: boolean;
 }
 
 export function useModal(): UseModalReturn {
   const isOpen = useStore(modalStore, selectIsModalOpen);
-  return {openModal, closeModal: closeModalAction, isOpen, visible: isOpen};
+  return {openModal, closeModal: closeModalAction, isOpen};
 }
 
 export {openModal, closeModal, isModalOpen, subscribeToModalOpen} from './state';

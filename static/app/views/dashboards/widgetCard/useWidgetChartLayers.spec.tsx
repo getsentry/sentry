@@ -144,7 +144,7 @@ describe('useWidgetChartLayers', () => {
       );
 
       await waitFor(() =>
-        expect(result.current.annotationCounts).toEqual([
+        expect(result.current.annotations?.counts).toEqual([
           {category: 'release', count: 2, start: 1_000_000},
         ])
       );
@@ -163,7 +163,7 @@ describe('useWidgetChartLayers', () => {
       );
 
       act(() =>
-        result.current.onAnnotationClick?.(
+        result.current.annotations?.onClick?.(
           {start: 1_000, end: 2_000},
           {element: 'band', categories: ['release'], count: 1}
         )
@@ -192,7 +192,7 @@ describe('useWidgetChartLayers', () => {
       );
 
       expect(annotationStatsRequest).not.toHaveBeenCalled();
-      expect(result.current.onAnnotationClick).toBeUndefined();
+      expect(result.current.annotations).toBeUndefined();
       expect(result.current.showReleases).toBe(true);
     });
 
@@ -203,7 +203,7 @@ describe('useWidgetChartLayers', () => {
       );
 
       await waitFor(() => expect(annotationStatsRequest).toHaveBeenCalled());
-      expect(result.current.annotationCounts).toBeUndefined();
+      expect(result.current.annotations?.counts).toBeUndefined();
     });
   });
 

@@ -3,13 +3,13 @@ import * as Sentry from '@sentry/react';
 import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
+import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex} from '@sentry/scraps/layout';
 
 import {
   type CollapsibleExpandAll,
   CollapsibleExpandAllContext,
 } from 'sentry/components/ai/chat/collapsibleContent';
-import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {
@@ -179,9 +179,13 @@ export function ConversationViewContent({
     }
   }, [canAutoFetchNextPage, isLoading, loadNextPage, needsMoreSelectionData]);
 
+  const [isSearchSelection, setIsSearchSelection] = useState(false);
+  const sheetNode = isSearchSelection ? undefined : selectedNode;
+
   const handleSelectAndOpenDetail = useCallback(
     (node: AITraceSpanNode, message?: MessageBubble) => {
       setTimelineDefaultDismissed(false);
+      setIsSearchSelection(false);
       handleSelectNode(node, message);
     },
     [handleSelectNode]
@@ -210,11 +214,13 @@ export function ConversationViewContent({
     hasUnresolvedSelection && (isLoading || canAutoFetchNextPage || isFetchingNextPage);
 
   if (error) {
-    return <EmptyMessage>{t('Failed to load conversation')}</EmptyMessage>;
+    return <EmptyState title={t('Failed to load conversation')} padding="3xl" />;
   }
 
   if (isEmptyConversation) {
-    return <EmptyMessage>{t('No AI spans found in this conversation')}</EmptyMessage>;
+    return (
+      <EmptyState title={t('No AI spans found in this conversation')} padding="3xl" />
+    );
   }
 
   return (
@@ -234,6 +240,7 @@ export function ConversationViewContent({
                 loadMore={loadNextPage}
                 onSelectMatch={({spanId, range, message}) => {
                   centerOnSelect(spanId, range);
+                  setIsSearchSelection(true);
                   handleSelectSpan(spanId, message);
                 }}
               />
@@ -284,22 +291,25 @@ export function ConversationViewContent({
             )}
           </Fragment>
         }
-        right={
+        onCloseDetail={handleCloseDetail}
+        right={isSheet => {
           // Show the detail pane once a span is resolved: a deep link or manual
           // selection (either tab), or the timeline's default span. While
           // loading, only the deep-linked skeleton is known.
-          isDetailLoading || displayedNode ? (
+          const node = isSheet ? sheetNode : displayedNode;
+          return isDetailLoading || node ? (
             <ConversationSpanDetail
+              embedded={isSheet}
               isLoading={isDetailLoading}
               scrollResetKey={activeTab}
-              node={displayedNode ?? undefined}
-              traceId={displayedNode ? (nodeTraceMap?.get(displayedNode.id) ?? '') : ''}
+              node={node}
+              traceId={node ? (nodeTraceMap.get(node.id) ?? '') : ''}
               activeTab={detailState.detailTab}
               onTabChange={detailTab => setDetailState({detailTab})}
               onClose={handleCloseDetail}
             />
-          ) : null
-        }
+          ) : null;
+        }}
       />
     </TraceStateProvider>
   );

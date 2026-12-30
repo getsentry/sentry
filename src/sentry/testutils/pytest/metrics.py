@@ -33,6 +33,7 @@ def control_metrics_access(
                     bulk_record=mock_indexer.bulk_record,
                     record=mock_indexer.record,
                     resolve=mock_indexer.resolve,
+                    bulk_resolve=mock_indexer.bulk_resolve,
                     reverse_resolve=mock_indexer.reverse_resolve,
                     bulk_reverse_resolve=mock_indexer.bulk_reverse_resolve,
                 )
@@ -104,6 +105,11 @@ def control_metrics_access(
 
             ctx.enter_context(
                 mock.patch.object(indexer, "resolve", functools.partial(fail, indexer.resolve))
+            )
+            ctx.enter_context(
+                mock.patch.object(
+                    indexer, "bulk_resolve", functools.partial(fail, indexer.bulk_resolve)
+                )
             )
             ctx.enter_context(
                 mock.patch.object(

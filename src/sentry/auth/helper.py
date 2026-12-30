@@ -19,12 +19,18 @@ from django.http.request import HttpRequest
 from django.http.response import HttpResponse, HttpResponseBase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 from sentry import audit_log, features, options
 from sentry.api.invite_helper import ApiInviteHelper, remove_invite_details_from_session
 from sentry.audit_log.services.log import AuditLogEvent, log_service
-from sentry.auth.email import AmbiguousUserFromEmail, emails_match, resolve_email_to_user
+from sentry.auth.email import (
+    AmbiguousUserFromEmail,
+    emails_match,
+    filter_matching_emails,
+    resolve_email_to_user,
+)
 from sentry.auth.email_verification import (
     hash_email,
     is_email_verified_by_trusted_provider,
@@ -46,6 +52,7 @@ from sentry.auth.idpmigration import (
 from sentry.auth.partnership_configs import ChannelName
 from sentry.auth.provider import MigratingIdentityId, Provider
 from sentry.auth.providers.fly.provider import FlyOAuth2Provider
+from sentry.auth.sign_in_verification import is_verification_required
 from sentry.auth.store import FLOW_LOGIN, FLOW_SETUP_PROVIDER, AuthHelperSessionStore
 from sentry.auth.superuser import is_active_superuser
 from sentry.auth.view import AuthView
@@ -117,6 +124,14 @@ ERR_USER_SUSPENDED = _("Your account has been suspended.")
 
 ERR_MERGE_FAILED = _(
     "Unable to merge accounts. Please verify your email address to link your SSO identity."
+)
+
+# The login page of an install with one organization can offer only SSO, so it needs the reset.
+ERR_LOGIN_BEFORE_LINKING = _(
+    # The line break keeps the text clear of the alert's close button.
+    "This browser is new to your account.\n"
+    '<a href="{login_url}">Log in with your password</a> or '
+    '<a href="{recover_url}">reset your password</a>, then sign in with SSO again.'
 )
 
 
@@ -308,6 +323,18 @@ class AuthIdentityHandler:
         invite_helper = ApiInviteHelper.from_session_or_email(
             request=request, organization_id=organization.id, email=user.email, logger=logger
         )
+        if invite_helper and not self._can_claim_invite(user, invite_helper):
+            logger.info(
+                "sso.login-pipeline.invite-claim-skipped",
+                extra={
+                    "organization_id": organization.id,
+                    "user_id": user.id,
+                    "organization_member_id": invite_helper.invite_context.member.id
+                    if invite_helper.invite_context.member
+                    else None,
+                },
+            )
+            invite_helper = None
 
         # If we are able to accept an existing invite for the user for this
         # organization, do so, otherwise handle new membership
@@ -338,6 +365,38 @@ class AuthIdentityHandler:
             flags=flags,
         )
         return user, om
+
+    def _can_claim_invite(self, user: User, invite_helper: ApiInviteHelper) -> bool:
+        """
+        Decide whether the pending invite found for this SSO join can be linked to
+        ``user``. Requires one of:
+        - a valid invite token in the session (the user followed the emailed link),
+        - the identity provider asserted the invited address, or
+        - the invited address is a verified email on the user's account.
+        """
+        member = invite_helper.invite_context.member
+        if member is None:
+            return False
+
+        if member.user_id is not None:
+            # Not a pending invite: only the user it already belongs to may use it.
+            return member.user_id == user.id
+
+        if invite_helper.valid_token:
+            return True
+
+        if not member.email:
+            return False
+
+        idp_email = self.identity.get("email")
+        if idp_email and emails_match(member.email, idp_email):
+            return True
+
+        return bool(
+            filter_matching_emails(
+                UserEmail.objects.filter(user_id=user.id, is_verified=True), member.email
+            )
+        )
 
     def _handle_new_membership(self, auth_identity: AuthIdentity) -> RpcOrganizationMember:
         user, om = self._handle_membership(
@@ -825,6 +884,17 @@ class AuthIdentityHandler:
             elif op == "login" and not self._logged_in_user:
                 # confirm authentication, login
                 if self._login_form.is_valid():
+                    login_user = self._login_form.get_user()
+                    # This page has no step to enter an emailed code.
+                    if login_user and is_verification_required(self.request, login_user):
+                        message = format_html(
+                            str(ERR_LOGIN_BEFORE_LINKING),
+                            login_url=reverse("sentry-login"),
+                            recover_url=reverse("sentry-account-recover"),
+                        )
+                        messages.add_message(self.request, messages.ERROR, message)
+                        return self._build_confirmation_response(is_new_account)
+
                     # This flow is special.  If we are going through a 2FA
                     # flow here (login returns False) we want to instruct the
                     # system to return upon completion of the 2fa flow to the
@@ -833,7 +903,7 @@ class AuthIdentityHandler:
                     # If there is no 2fa we don't need to do this and can just
                     # go on.
                     try:
-                        self._login(self._login_form.get_user())
+                        self._login(login_user)
                     except self._NotCompletedSecurityChecks:
                         return self._post_login_redirect()
                 else:

@@ -4,7 +4,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {describe, it} from 'node:test';
 
-import {syncNewApiFindingsComment, Tool} from './new-api-findings-comment.ts';
+import {
+  type DeletedLineMatch,
+  type Finding,
+  syncNewApiFindingsComment,
+  Tool,
+} from './new-api-findings-comment.ts';
 
 interface CommentCall {
   body?: string;
@@ -25,7 +30,7 @@ function signature({rule, path, scope, key}: SignatureParts) {
   return JSON.stringify([rule, path, scope, key]);
 }
 
-const FINDING = {
+const FINDING: Finding = {
   signature: signature({
     rule: 'S026',
     path: 'src/sentry/api/endpoints/example.py',
@@ -34,6 +39,7 @@ const FINDING = {
   }),
   path: 'src/sentry/api/endpoints/example.py',
   line: 12,
+  deleted: null,
   scope: 'ExampleEndpoint.get',
   key: 'query:id',
   rule: 'S026',
@@ -73,6 +79,56 @@ const SPEC_FINDING = {
   title: 'Response field removed without a deprecation',
 };
 
+// a response check finding, on an experimental endpoint since those can get one too
+const RESPONSE_FINDING = {
+  ...FINDING,
+  signature: signature({
+    rule: 'S036',
+    path: 'src/sentry/api/endpoints/example.py',
+    scope: 'ExampleEndpoint.get',
+    key: 'status:402',
+  }),
+  key: 'status:402',
+  rule: 'S036',
+  title: "Response status that isn't in the schema",
+  publish_status: 'experimental',
+};
+
+const ORG_SCOPE = 'GET /organizations/{organization_id_or_slug}/';
+const TEAMS_SCOPE = 'GET /organizations/{organization_id_or_slug}/teams/';
+const PROJECT_SCOPE = 'GET /projects/{organization_id_or_slug}/{project_id_or_slug}/';
+const TEAM_PY = {path: 'src/sentry/api/serializers/models/team.py', line: 42};
+// the sha256 of the path, which github anchors the file at in Files changed
+const TEAM_PY_URL =
+  '(https://github.com/getsentry/sentry/pull/42/files#diff-eaced335fe12ab854ca7edf97e0c12264deb395f5b81a859f49f765a666e5019L42)';
+
+// a field the schema diff saw removed from one endpoint's response
+function specFinding(scope: string, key: string, deleted: DeletedLineMatch | null) {
+  return {
+    ...SPEC_FINDING,
+    signature: signature({
+      rule: 'S039',
+      path: 'tests/apidocs/openapi-derefed.json',
+      scope,
+      key,
+    }),
+    scope,
+    key,
+    deleted,
+  };
+}
+
+// how many times `part` shows up in `text`
+function count(text: string, part: string): number {
+  let found = 0;
+  let at = text.indexOf(part);
+  while (at !== -1) {
+    found++;
+    at = text.indexOf(part, at + part.length);
+  }
+  return found;
+}
+
 const marked = {id: 99, body: '<!-- NEW_API_FINDINGS -->\nold'};
 const FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
 const HAD_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS_HAD_FINDINGS -->';
@@ -87,7 +143,11 @@ function sectionStates(body: string): Record<string, string> {
   return states;
 }
 
-const ALL_CLEAN = {[Tool.FLAKE8]: 'clean', [Tool.SCHEMA_DIFF]: 'clean'};
+const ALL_CLEAN = {
+  [Tool.FLAKE8]: 'clean',
+  [Tool.SCHEMA_DIFF]: 'clean',
+  [Tool.OPENAPI_RESPONSE]: 'clean',
+};
 
 function writeFindings(findings: unknown): string {
   const findingsPath = join(mkdtempSync(join(tmpdir(), 'api-findings-')), 'out.json');
@@ -242,7 +302,9 @@ describe('syncNewApiFindingsComment', () => {
       ])
     );
 
-    assert.ok(calls.create[0]!.body!.includes('#L15) (public experimental)'));
+    assert.ok(
+      calls.create[0]!.body!.includes('#L15) · `query:id` (public experimental)')
+    );
   });
 
   it('explains why private endpoints count only when there is one', async () => {
@@ -288,6 +350,64 @@ describe('syncNewApiFindingsComment', () => {
       body.includes('/blob/deadbeef/tests/apidocs/openapi-derefed.json'),
       false
     );
+  });
+
+  it('links a field removed from several responses once', async () => {
+    const role = {...TEAM_PY, field: 'role'};
+    const findings = [
+      specFinding(ORG_SCOPE, '200:role', role),
+      specFinding(TEAMS_SCOPE, '200:items/role', role),
+    ];
+
+    const body = (await run(writeFindings(findings), {tool: Tool.SCHEMA_DIFF})).create[0]!
+      .body!;
+
+    assert.equal(count(body, TEAM_PY_URL), 1);
+    assert.ok(body.includes(`\`${ORG_SCOPE}\``));
+    assert.ok(body.includes(`\`${TEAMS_SCOPE}\``));
+    assert.ok(body.includes(JSON.stringify(findings[0]!.signature)));
+    assert.ok(body.includes(JSON.stringify(findings[1]!.signature)));
+  });
+
+  it('links each field one deleted line names', async () => {
+    const role = {...TEAM_PY, field: 'role'};
+    const teamRole = {...TEAM_PY, field: 'teamRole'};
+    const findings = [
+      specFinding(ORG_SCOPE, '200:role', role),
+      specFinding(TEAMS_SCOPE, '200:items/role', role),
+      specFinding(ORG_SCOPE, '200:teamRole', teamRole),
+      specFinding(TEAMS_SCOPE, '200:items/teamRole', teamRole),
+    ];
+
+    const body = (await run(writeFindings(findings), {tool: Tool.SCHEMA_DIFF})).create[0]!
+      .body!;
+
+    assert.equal(count(body, TEAM_PY_URL), 2);
+  });
+
+  it('links the field of a single response in its row', async () => {
+    const findings = [specFinding(ORG_SCOPE, '200:role', {...TEAM_PY, field: 'role'})];
+
+    const body = (await run(writeFindings(findings), {tool: Tool.SCHEMA_DIFF})).create[0]!
+      .body!;
+
+    assert.ok(body.includes(`[\`200:role\`]${TEAM_PY_URL}`));
+  });
+
+  it('lists the unlinked fields next to a linked one', async () => {
+    const role = {...TEAM_PY, field: 'role'};
+    const findings = [
+      specFinding(ORG_SCOPE, '200:role', role),
+      specFinding(TEAMS_SCOPE, '200:items/role', role),
+      specFinding(PROJECT_SCOPE, '200:slug', null),
+    ];
+
+    const body = (await run(writeFindings(findings), {tool: Tool.SCHEMA_DIFF})).create[0]!
+      .body!;
+
+    assert.equal(count(body, TEAM_PY_URL), 1);
+    assert.ok(body.includes(`\`${PROJECT_SCOPE}\``));
+    assert.ok(body.includes('`200:slug`'));
   });
 
   it('lists a finding without a key by its endpoint', async () => {
@@ -365,10 +485,15 @@ describe('syncNewApiFindingsComment', () => {
       toolsDone: [],
     });
 
-    const calls = await run(writeFindings([]), {
-      comments: [running],
+    const schemaDiffClean = await afterRun(writeFindings([]), running, {
       sha: 'cafef00d',
       tool: Tool.SCHEMA_DIFF,
+    });
+
+    const calls = await run(writeFindings([]), {
+      comments: [schemaDiffClean],
+      sha: 'cafef00d',
+      tool: Tool.OPENAPI_RESPONSE,
     });
 
     assert.deepEqual(calls, {create: [], update: [], hide: [], delete: [99]});
@@ -624,6 +749,16 @@ describe('syncNewApiFindingsComment', () => {
     assert.equal(sectionStates(calls.create[0]!.body!)[Tool.SCHEMA_DIFF], 'running');
   });
 
+  it('lists the undocumented status of a response finding', async () => {
+    const calls = await run(writeFindings([RESPONSE_FINDING]), {
+      tool: Tool.OPENAPI_RESPONSE,
+    });
+    const body = calls.create[0]!.body!;
+
+    assert.equal(sectionStates(body)[Tool.OPENAPI_RESPONSE], 'findings');
+    assert.ok(body.includes('#L12) · `status:402` (experimental)'));
+  });
+
   it('shows a tool that found nothing before the comment existed as clean', async () => {
     const calls = await run(writeFindings([FINDING]), {toolsDone: [Tool.SCHEMA_DIFF]});
 
@@ -640,10 +775,18 @@ describe('syncNewApiFindingsComment', () => {
       sha: 'cafef00d',
       tool: Tool.SCHEMA_DIFF,
     });
+    const schemaDiffBody = schemaDiffClean.update[0]!.body!;
+    const responseClean = await run(writeFindings([]), {
+      comments: [{id: 99, body: schemaDiffBody}],
+      sha: 'cafef00d',
+      tool: Tool.OPENAPI_RESPONSE,
+    });
 
     assert.equal(sectionStates(flake8Fixed.body)[Tool.SCHEMA_DIFF], 'running');
     assert.equal(flake8Fixed.body.includes(FIXED_MARKER), false);
-    assert.ok(schemaDiffClean.update[0]!.body!.includes(FIXED_MARKER));
+    assert.equal(sectionStates(schemaDiffBody)[Tool.OPENAPI_RESPONSE], 'running');
+    assert.equal(schemaDiffBody.includes(FIXED_MARKER), false);
+    assert.ok(responseClean.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it("pings Junior once with every tool's new findings after the last one reports", async () => {

@@ -2,7 +2,7 @@ import {useEffect, useRef} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {Transition, Variants} from 'motion/react';
-import {motion} from 'motion/react';
+import {motion, stagger} from 'motion/react';
 
 import {Container} from '@sentry/scraps/layout';
 import {Prose} from '@sentry/scraps/text';
@@ -183,8 +183,9 @@ export function PageOverlay({
     delay: 1,
     duration: 1.2,
     ease: 'easeInOut',
-    delayChildren: animateDelay ?? (BackgroundComponent ? 0.5 : 1.5),
-    staggerChildren: 0.15,
+    delayChildren: stagger(0.15, {
+      startDelay: animateDelay ?? (BackgroundComponent ? 0.5 : 1.5),
+    }),
   };
 
   return (

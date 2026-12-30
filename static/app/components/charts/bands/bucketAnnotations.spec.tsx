@@ -11,13 +11,7 @@ const buckets = [0, 1, 2].map(index => ({
 }));
 
 function release(version: string, offset: number): AnnotationItem {
-  return {
-    id: version,
-    kind: 'release',
-    category: 'release',
-    start: START + offset,
-    title: version,
-  };
+  return {id: version, category: 'release', start: START + offset, title: version};
 }
 
 describe('bucketAnnotations', () => {
