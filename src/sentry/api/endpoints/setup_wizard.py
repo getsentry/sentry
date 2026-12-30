@@ -288,6 +288,10 @@ class SetupWizardSession(Endpoint):
             return Response({"detail": "Organization not found"}, status=404)
         # The organization isn't in the URL, so its permission checks haven't run yet.
         OrganizationPermission().determine_access(request, org_context)
+        if not (
+            request.access.has_global_access or project.id in request.access.accessible_project_ids
+        ):
+            return Response({"detail": "Project not found"}, status=404)
 
         try:
             data = get_cache_data(mapping=mapping, project=project, user=user)
