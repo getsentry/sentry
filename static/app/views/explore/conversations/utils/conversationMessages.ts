@@ -60,6 +60,10 @@ function isFiltered(value: string): boolean {
  */
 export const NOT_REPORTED = '<not reported>';
 
+function isCaptured(text: string | undefined): boolean {
+  return Boolean(text) && text !== NOT_REPORTED;
+}
+
 /**
  * Content that is empty or only whitespace has nothing to render, so we treat
  * it as absent (`null`). This is the single guard that keeps blank message
@@ -921,7 +925,8 @@ export function attachSubConversations(
  * Whether a turn that later spans can't change starts after the call. Spans load
  * by start time, so the turn the call joins is then loaded too. A turn without a
  * reply isn't settled: its tool calls move to the next turn that has one, see
- * `mergeEmptyTurns`.
+ * `mergeEmptyTurns`. Nor is a `NOT_REPORTED` placeholder, which moves to the last
+ * loaded generation, see `fillNotReportedTurns`.
  */
 function isFollowedBySettledTurn(
   call: SubConversationCall,
@@ -932,7 +937,7 @@ function isFollowedBySettledTurn(
     const node = nodesById.get(message.nodeId);
     return (
       message.role === 'assistant' &&
-      Boolean(message.content || message.reasoning) &&
+      (isCaptured(message.content) || isCaptured(message.reasoning)) &&
       node !== undefined &&
       getNodeStartTimestamp(node) >= call.startTimestamp
     );
@@ -1273,7 +1278,6 @@ export function getConversationSystemPrompt(
  * shows it better.
  */
 export function hasCapturedMessageContent(messages: ConversationMessage[]): boolean {
-  const isCaptured = (text: string | undefined) => Boolean(text) && text !== NOT_REPORTED;
   return someMessageDeep(
     messages,
     message =>

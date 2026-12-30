@@ -2863,6 +2863,21 @@ describe('attachSubConversations', () => {
     );
   });
 
+  it('waits for all spans when the replies are placeholders', () => {
+    const uncaptured = [
+      createSpan({id: 'g1', opType: 'ai_client', startTimestamp: 0, endTimestamp: 10}),
+      createSpan({id: 'g2', opType: 'ai_client', startTimestamp: 41, endTimestamp: 60}),
+    ];
+    const messages = extractMessagesFromNodes(uncaptured);
+    expect(messages.at(-1)?.content).toBe(NOT_REPORTED);
+
+    expect(
+      attachSubConversations(messages, [subConversation(11_000)], uncaptured, {
+        hasMoreSpans: true,
+      })
+    ).toEqual(messages);
+  });
+
   it('leaves the transcript alone without sub-conversations', () => {
     const messages = extractMessagesFromNodes(nodes);
     expect(attachSubConversations(messages, [], nodes)).toBe(messages);
