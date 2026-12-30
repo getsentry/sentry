@@ -1,3 +1,4 @@
+from typing import cast
 from unittest import mock
 
 from sentry.sentry_apps.token_exchange.util import internal_integration_token_exchange_blocked
@@ -71,8 +72,8 @@ class InternalIntegrationTokenExchangeBlockedTest(TestCase):
             assert (
                 internal_integration_token_exchange_blocked(
                     app,
-                    ["refresh_token"],
-                    endpoint="oauth_token",  # type: ignore[arg-type]
+                    cast("str | None", ["refresh_token"]),
+                    endpoint="oauth_token",
                 )
                 is True
             )
