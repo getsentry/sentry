@@ -1,7 +1,10 @@
+import {Fragment} from 'react';
+
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -58,8 +61,18 @@ export function IntegrationHealthAlert({
           {canFix
             ? problem.solution
             : t('Ask an organization owner, manager, or admin in Sentry to fix this.')}
+          {canFix && problem.showIpAddresses && (
+            <Fragment>
+              {' '}
+              <Text wrap="nowrap">
+                <ExternalLink href={SENTRY_IP_ADDRESSES_URL}>
+                  {t("See Sentry's IP addresses")}
+                </ExternalLink>
+              </Text>
+            </Fragment>
+          )}
         </div>
-        {canFix && (
+        {canFix && problem.fix && (
           <Flex gap="md" wrap="wrap">
             <FixButton
               fix={problem.fix}
@@ -86,11 +99,6 @@ export function IntegrationHealthAlert({
               organization={organization}
               provider={provider}
             />
-            {problem.showIpAddresses && (
-              <LinkButton size="xs" href={SENTRY_IP_ADDRESSES_URL} external>
-                {t("See Sentry's IP addresses")}
-              </LinkButton>
-            )}
           </Flex>
         )}
         <HealthTimes health={health} />

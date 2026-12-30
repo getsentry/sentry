@@ -264,6 +264,7 @@ const StyledLinkButton = styled(LinkButton)`
 
 const IntegrationItemBox = styled('div')`
   flex: 1;
+  min-width: 0;
 `;
 
 function IntegrationStatus({
