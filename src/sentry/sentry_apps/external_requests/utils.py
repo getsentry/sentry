@@ -2,7 +2,7 @@ import logging
 import re
 from collections.abc import Mapping
 from typing import Any, Literal, cast
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from jsonschema import Draft7Validator
 from requests import RequestException
@@ -27,6 +27,28 @@ from sentry.utils.sentry_apps.webhooks import TIMEOUT_STATUS_CODE
 logger = logging.getLogger(__name__)
 
 VALID_SENTRY_APP_URI_RE = re.compile(r"^/(?!/)[^@]*$")
+
+
+def build_sentry_app_url(webhook_url: str, uri: str, params: Mapping[str, Any]) -> str:
+    """Build the integrator URL for a Sentry App UI component ``uri``.
+
+    The ``uri`` may carry its own query string (e.g. ``/route?secret=...``);
+    those parameters are preserved and Sentry's ``params`` are appended.
+    Sentry's parameters win on name collisions so an integrator cannot
+    spoof values such as ``installationId`` through the ``uri``.
+    """
+    urlparts = list(urlparse(webhook_url))
+    uri_parts = urlparse(uri)
+    urlparts[2] = uri_parts.path
+    merged = [
+        (key, value)
+        for key, value in parse_qsl(uri_parts.query, keep_blank_values=True)
+        if key not in params
+    ]
+    merged.extend(params.items())
+    urlparts[4] = urlencode(merged)
+    urlparts[5] = uri_parts.fragment
+    return urlunparse(urlparts)
 
 
 def validate_sentry_app_uri(uri: str) -> None:
