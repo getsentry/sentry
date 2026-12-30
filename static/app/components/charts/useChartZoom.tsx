@@ -19,8 +19,6 @@ import {getToolBox} from './components/toolBox';
 import {CHART_ZOOM_MERGE_OPTIONS} from './chartZoomConfig';
 import {activateZoomAreaSelect} from './utils';
 
-// TODO: replace usages of ChartZoom with useChartZoom
-
 type DateTimeUpdate = Parameters<typeof updateDateTime>[0];
 
 type DataZoomRange = {endValue: number; startValue: number};
@@ -199,8 +197,8 @@ function useChartZoomCancel(disabled?: boolean) {
 }
 
 /**
- * This hook provides an alternative to using the `ChartZoom` component. It returns
- * the props that would be passed to the `BaseChart` as zoomRenderProps.
+ * Returns the props to pass to `BaseChart` to enable zooming without eCharts' toolbox
+ * buttons.
  */
 export function useChartZoom({
   disabled,

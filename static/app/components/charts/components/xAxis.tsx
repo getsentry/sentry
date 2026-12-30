@@ -81,8 +81,7 @@ export function createXAxisOptions({
       fontFamily: theme.font.family.sans,
       margin: 12,
 
-      // This was default with ChartZoom, we are making it default for all charts now
-      // Otherwise the xAxis can look congested when there is always a min/max label
+      // The xAxis can look congested when there is always a min/max label
       showMaxLabel: false,
       showMinLabel: false,
 
