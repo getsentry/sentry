@@ -115,7 +115,7 @@ GET_RATE_LIMIT_METRIC = "integrations.source_code_management.get_rate_limit"
 JWT_AUTH_ROUTES = ("/app/installations", "access_tokens")
 
 
-def _is_rate_limit_forbidden(error: ApiForbiddenError) -> bool:
+def is_rate_limit_error(error: ApiError) -> bool:
     """
     GitHub does not only use 429 for rate limits: it also returns 403 when an
     installation trips its primary or secondary rate limits, naming the limit
@@ -1114,7 +1114,7 @@ class GitHubBaseClient(
                             # secondary), so attribute both to the rate_limited
                             # outcome to keep the fan-out's rate-limit exposure
                             # visible. A plain permission 403 re-raises untagged.
-                            if isinstance(e, ApiRateLimitedError) or _is_rate_limit_forbidden(e):
+                            if isinstance(e, ApiRateLimitedError) or is_rate_limit_error(e):
                                 metrics.incr(
                                     "integrations.github.parallel_pagination",
                                     tags={"outcome": "rate_limited"},

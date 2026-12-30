@@ -44,7 +44,7 @@ from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
-from sentry.integrations.types import HaltReason
+from sentry.integrations.types import HOST_HALT_REASONS, HaltReason
 from sentry.integrations.utils.metrics import IntegrationEventLifecycle
 from sentry.locks import locks
 from sentry.organizations.services.organization import organization_service
@@ -94,8 +94,8 @@ SYNC_BATCH_SIZE = 100
 DISABLE_ACTIVITY_CUTOFF_DAYS = 30
 
 
-# Halts that can clear up within minutes. The daily sync leaves them to the next run, but a sync
-# someone is waiting for (`track_status`), such as after an install, retries them first.
+# Halts that can clear up within minutes. A sync someone is waiting for (`track_status`), such as
+# after an install, retries them first. The daily sync mostly leaves them to the next run.
 TRANSIENT_HALT_REASONS: frozenset[HaltReason] = frozenset(
     {"connection_reset", "host_timeout", "host_unreachable"}
 )
@@ -143,6 +143,19 @@ def _record_access(organization_id: int, integration_id: int, reason: str | None
         )
 
 
+def _should_retry(
+    installation: RepositoryIntegration, reason: HaltReason, track_status: bool
+) -> bool:
+    """
+    Whether to try again before giving up on a halted sync. The daily sync does so only before
+    telling the customer that Sentry can't reach their server: it may just be restarting, and
+    the next sync is a day away.
+    """
+    if track_status:
+        return reason in TRANSIENT_HALT_REASONS
+    return reason in HOST_HALT_REASONS and installation.is_customer_hosted()
+
+
 def _halt_broken_integration(
     lifecycle: IntegrationEventLifecycle,
     exc: BaseException,
@@ -151,13 +164,12 @@ def _halt_broken_integration(
     provider_key: str,
     reason: HaltReason,
 ) -> None:
-    """Record a known broken-integration failure without retrying or paging.
+    """Record a known broken-integration failure without paging.
 
     These are expected terminal states (expired OAuth token, suspended app
     install, etc.) that the periodic sync can't recover from. We halt the
-    lifecycle so no Sentry issue is created, bump a counter that can be
-    dashboarded to watch the broken-integration population, and let the task
-    return cleanly (no retry).
+    lifecycle so no Sentry issue is created, and bump a counter that can be
+    dashboarded to watch the broken-integration population.
     """
     lifecycle.record_halt(exc, create_issue=False)
     metrics.incr(
@@ -253,11 +265,11 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
+                if _should_retry(installation, halt_reason, track_status):
+                    retry_task(raise_on_no_retries=False)
                 if installation.is_customer_fixable(halt_reason):
                     _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
-                    if halt_reason in TRANSIENT_HALT_REASONS:
-                        retry_task(raise_on_no_retries=False)
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
             raise
@@ -267,11 +279,11 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
+                if _should_retry(installation, halt_reason, track_status):
+                    retry_task(raise_on_no_retries=False)
                 if installation.is_customer_fixable(halt_reason):
                     _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
-                    if halt_reason in TRANSIENT_HALT_REASONS:
-                        retry_task(raise_on_no_retries=False)
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
             raise

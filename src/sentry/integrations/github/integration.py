@@ -78,7 +78,12 @@ from sentry.snuba.referrer import Referrer
 from sentry.utils import metrics
 from sentry.utils.http import absolute_uri
 
-from .client import GitHubApiClient, GitHubBaseClient, GithubSetupApiClient
+from .client import (
+    GitHubApiClient,
+    GitHubBaseClient,
+    GithubSetupApiClient,
+    is_rate_limit_error,
+)
 from .issues import GitHubIssuesSpec
 from .repository import GitHubRepositoryProvider
 from .utils import parse_github_blob_url
@@ -255,7 +260,7 @@ class GitHubIntegration(
     # IntegrationInstallation methods
 
     def is_rate_limited_error(self, exc: ApiError) -> bool:
-        if exc.json and RATE_LIMITED_MESSAGE in exc.json.get("message", ""):
+        if is_rate_limit_error(exc):
             metrics.incr("github.link_all_repos.rate_limited_error")
             return True
 

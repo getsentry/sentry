@@ -8,8 +8,6 @@ from datetime import UTC, datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
-from snuba_sdk import Condition, Op
-
 from sentry import features
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import (
@@ -21,6 +19,7 @@ from sentry.anomaly_detection.inputs.measurements import (
 from sentry.anomaly_detection.inputs.query import ScopedSpans, number, utc
 from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.timeseries import INGESTION_DELAY, BucketBoundaries
+from sentry.api.event_search import SearchFilter, SearchKey, SearchValue
 from sentry.api.helpers.ingestion_delay import get_ingestion_delay_status
 from sentry.search.events.builder.errors import (
     ErrorsQueryBuilder,
@@ -28,7 +27,11 @@ from sentry.search.events.builder.errors import (
     ErrorsTopEventsQueryBuilder,
 )
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams, SnubaRow
-from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, EventSet
+from sentry.seer.anomaly_context.context_queries import (
+    FAILURE_COUNT,
+    MEDIAN_DURATION,
+    EventSet,
+)
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.snuba.dataset import Dataset
@@ -42,7 +45,7 @@ _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
 # The spans that failure_count() counts.
 _FAILURES = "has:span.status !span.status:[ok,cancelled,unknown]"
-_SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
+_SAMPLED = {AGGREGATES[Metric.P95_DURATION], MEDIAN_DURATION, AGGREGATES[Metric.FAILURE_RATE]}
 
 
 class MinuteReading(NamedTuple):
@@ -76,6 +79,24 @@ class SnubaMeasurements:
         if isinstance(series, Exception):
             raise series
         return series[query["aggregate"]]
+
+    def error_count(self, query: SeriesQuery, period: Period) -> int:
+        """Run the series' count once over the whole period, without grouping by minute."""
+        self.scope.require(OrganizationTelemetryPermission)
+        events = EventSet.from_series(query)
+        aggregate = query["aggregate"]
+        [row] = self._run_errors(
+            events,
+            ErrorsQueryBuilder(
+                Dataset.Events,
+                {},
+                snuba_params=self._error_params(period),
+                query=events.query,
+                selected_columns=[aggregate],
+                config=_errors_config(),
+            ),
+        )
+        return int(row[aggregate])
 
     def top_value_minutes(
         self, field: str, query: SeriesQuery, limit: int
@@ -301,13 +322,19 @@ class SnubaMeasurements:
         builder: ErrorsQueryBuilder | ErrorsTimeseriesQueryBuilder | ErrorsTopEventsQueryBuilder,
     ) -> list[SnubaRow]:
         if events.dimension:
-            # Match the value literally. A search query would read "*" in it as a wildcard.
+            # A raw value is matched literally. A search query would read "*" in it as a wildcard.
             field, value = events.dimension
-            builder.where.append(
-                Condition(
-                    builder.column(field), Op.EQ, int(value) if field == "issue.id" else value
+            row = builder.default_filter_converter(
+                SearchFilter(
+                    SearchKey(field),
+                    "=",
+                    SearchValue(int(value) if field == "issue.id" else value, use_raw_value=True),
                 )
             )
+            if row is None:
+                # Without the filter the series would cover every row.
+                raise ValueError("Anomaly row has no filter")
+            builder.where.append(row)
         return builder.process_results(builder.run_query(_REFERRER))["data"]
 
     def _error_params(self, period: Period) -> SnubaParams:

@@ -13,6 +13,7 @@ from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, Si
 from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs.measurements import collect, series_query
+from sentry.api.endpoints.timeseries import INGESTION_DELAY
 from sentry.auth.access import ServiceAccountAccess
 from sentry.investigations.services.anomaly import (
     AnomalyInput,
@@ -22,9 +23,10 @@ from sentry.models.project import Project
 from sentry.seer.anomaly_context.context import AnomalyContext, get_anomaly_context
 from sentry.services.eventstore.models import Event
 from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
-from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
+from sentry.utils.snuba import SnubaError
 
 _READ_SCOPES = ("org:read", "event:read", "project:read")
 
@@ -61,6 +63,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         firing, errors, requests, _ = context["series"]
         assert firing["incident_values"][:2] == [detector[key][start], detector[key][next_minute]]
         assert errors["incident_peak"] == 1
+        assert errors["incident_samples"] is None
         assert errors["earlier_bursts"]["count"] == 1
         assert errors["baseline_max"] == 0
         assert requests["incident_peak"] == 2
@@ -86,12 +89,15 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         context = self._context(Signal.ENDPOINTS, Metric.FAILURE_RATE, endpoint)
 
-        failures, requests, latency = context["series"]
+        failures, requests, latency, median, all_endpoints = context["series"]
         assert failures["incident_values"][:2] == [0.5, None]
-        assert failures["significance"]["passed"] is None
+        assert failures["incident_samples"] == 2
         assert requests["incident_peak"] == 2
         assert latency["incident_mean"] == 50
         assert latency["last_15m_samples"] == 2
+        assert median["incident_mean"] == 50
+        assert "group_by" not in all_endpoints["series"]
+        assert all_endpoints["incident_samples"] == 5
         by_field = {part["field"]: part["rows"] for part in context["breakdowns"]}
         assert {row["value"]: row["incident_share"] for row in by_field["transaction"]} == {
             endpoint: 0.5,
@@ -171,8 +177,6 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         context = self._context(Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)
         firing = context["series"][0]
         assert firing["incident_peak"] == 0.5
-        assert firing["significance"]["events"] == 1
-        assert firing["significance"]["total"] == 2
 
     def test_untagged_errors_and_requests_do_not_include_named_environments(self) -> None:
         self._error()
@@ -201,10 +205,35 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         issue = self._context(Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(event.group_id))
 
         assert release["series"][0]["incident_peak"] == 2
+        assert release["series"][0]["incident_unique_users"] == 2
         assert issue["series"][0]["incident_peak"] == 1
+        assert issue["series"][0]["incident_unique_users"] == 1
+        *_, errors, all_releases = release["series"]
+        assert (errors["series"]["aggregate"], errors["incident_peak"]) == ("count()", 3)
+        assert "group_by" not in all_releases["series"]
+        assert all_releases["incident_unique_users"] == 3
         # Breakdowns count events across releases, even when the firing metric counts users.
         by_field = {part["field"]: part["rows"] for part in release["breakdowns"]}
         assert {row["value"]: row["incident"] for row in by_field["release"]} == {"v1": 3, "v2": 1}
+
+    def test_release_matches_literally_and_empty_selects_errors_without_one(self) -> None:
+        self._error(environment="production")
+        self._error(environment="production", release="v*1")
+        self._error(environment="production", release="vX1")
+
+        for release in ("", "v*1"):
+            firing = self._context(Signal.ERRORS_BY_RELEASE, Metric.COUNT, release)["series"][0]
+            assert firing["incident_peak"] == 1
+
+    def test_failed_user_count_keeps_the_minute_series(self) -> None:
+        self._error(environment="production", user={"id": "one"})
+        with patch(
+            "sentry.seer.anomaly_context.snuba_measurements.SnubaMeasurements.error_count",
+            side_effect=SnubaError,
+        ):
+            firing = self._context(Signal.ERRORS, Metric.COUNT_UNIQUE_USER)["series"][0]
+        assert firing["incident_peak"] == 1
+        assert "incident_unique_users" not in firing
 
     def test_account_without_read_scopes_gets_no_issue_or_release_details(self) -> None:
         event = self._error(environment="production")
@@ -301,7 +330,8 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
     @with_feature("organizations:investigations")
     def test_investigation_input_includes_the_context(self) -> None:
-        self._error(environment="production")
+        for offset, user in [(-1, "before"), (0, "a"), (0, "b"), (1, "a"), (1, "c"), (2, "late")]:
+            self._error(environment="production", user={"id": user}, offset=offset)
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization,
@@ -309,10 +339,14 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
                 scope_list=[*_READ_SCOPES, "seer:write"],
             )
 
-        with patch(
-            "sentry.investigations.services.workflow_client.make_signed_seer_api_request",
-            return_value=HTTPResponse(status=200, body=b"{}"),
-        ) as send:
+        # The third minute ends exactly at the ingestion cutoff and is still incomplete.
+        with (
+            freeze_time(self.start + timedelta(minutes=3, seconds=INGESTION_DELAY)),
+            patch(
+                "sentry.investigations.services.workflow_client.make_signed_seer_api_request",
+                return_value=HTTPResponse(status=200, body=b"{}"),
+            ) as send,
+        ):
             assert start_detector_investigation_workflow(
                 organization=self.organization,
                 service_account_id=account.id,
@@ -327,12 +361,17 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
                     groupKey="group",
                     urgency="medium",
                     detectedAt=self.start.isoformat(),
-                    evidence=self._evidence(),
+                    evidence=self._evidence(Signal.ERRORS, Metric.COUNT_UNIQUE_USER),
                 ),
             )
 
         sent = orjson.loads(send.call_args.kwargs["body"])["input"]
-        assert sent["anomalyContext"]["series"][0]["incident_peak"] == 1
+        firing = sent["anomalyContext"]["series"][0]
+        assert firing["incident_values"] == [2, 2]
+        assert firing["incident_unique_users"] == 3
+        assert all(
+            "significance" not in comparison for comparison in sent["anomalyContext"]["series"]
+        )
 
     def _context(
         self,

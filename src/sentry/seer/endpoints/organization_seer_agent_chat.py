@@ -62,7 +62,9 @@ from sentry.seer.endpoints.utils import (
     SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL,
     ResolvedSeerRun,
     record_manual_continuation,
+    refuse_agent_token,
     refuse_service_account_token,
+    refuse_user_token,
     resolve_seer_run,
     seer_out_of_credits_response,
 )
@@ -225,6 +227,8 @@ class OrganizationSeerAgentChatPermission(OrganizationPermission):
             return True
         if request.method == "POST":
             refuse_service_account_token(request)
+            refuse_user_token(request)
+            refuse_agent_token(request)
         return super().has_permission(request, view)
 
     def has_object_permission(self, request: Request, view: APIView, obj: Any) -> bool:

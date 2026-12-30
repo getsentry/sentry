@@ -495,6 +495,11 @@ export function WizardProjectSelection({
               </Grid>
             </Fragment>
           ))}
+        <Text variant="muted" size="sm">
+          {t(
+            'Continuing creates an authentication token for the selected organization and sends it to the wizard running in your terminal. Only continue if you started this wizard yourself.'
+          )}
+        </Text>
         <Flex justify="end" borderTopColor="secondary" paddingTop="xl">
           <form.SubmitButton>{t('Continue')}</form.SubmitButton>
         </Flex>

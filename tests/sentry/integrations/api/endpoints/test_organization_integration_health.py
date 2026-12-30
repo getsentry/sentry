@@ -1,7 +1,10 @@
 from datetime import UTC, datetime
 
+from django.utils import timezone
+
 from sentry.constants import ObjectStatus
 from sentry.integrations.integration_health import record_access
+from sentry.integrations.models.integration_health import INTEGRATION_HEALTH_TTL
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
@@ -36,7 +39,7 @@ class OrganizationIntegrationHealthTest(APITestCase):
                 organization_id=self.organization.id, integration_id=self.gitlab.id, reason=None
             )
 
-        response = self.get_success_response(self.organization.slug)
+            response = self.get_success_response(self.organization.slug)
 
         assert sorted(response.data, key=lambda row: int(row["integrationId"])) == [
             {
@@ -72,17 +75,29 @@ class OrganizationIntegrationHealthTest(APITestCase):
         assert [row["integrationId"] for row in response.data] == [str(self.gitlab.id)]
 
     def test_rejects_invalid_integration_id(self) -> None:
-        for value in ["abc", "\u00b2"]:
+        for value in ["abc", "\u00b2", "9" * 30, "9" * 5000]:
             response = self.get_error_response(
                 self.organization.slug, qs_params={"integrationId": value}, status_code=400
             )
 
-            assert response.data == {"detail": "integrationId must be an integer."}
+            assert "integrationId" in response.data
 
     def test_unknown_integration_id_returns_nothing(self) -> None:
         response = self.get_success_response(
-            self.organization.slug, qs_params={"integrationId": "9" * 30}
+            self.organization.slug, qs_params={"integrationId": self.gitlab.id + 1000}
         )
+
+        assert response.data == []
+
+    def test_excludes_expired_results(self) -> None:
+        with freeze_time(timezone.now() - INTEGRATION_HEALTH_TTL):
+            record_access(
+                organization_id=self.organization.id,
+                integration_id=self.github.id,
+                reason="unauthorized",
+            )
+
+        response = self.get_success_response(self.organization.slug)
 
         assert response.data == []
 
@@ -135,3 +150,15 @@ class OrganizationIntegrationHealthTest(APITestCase):
         response = self.get_success_response(self.organization.slug)
 
         assert len(response.data) == 1
+
+    def test_accepts_the_scopes_of_the_integrations_list(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+        for scope in ["org:integrations", "integration:read"]:
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+
+            self.get_success_response(
+                self.organization.slug,
+                extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+            )

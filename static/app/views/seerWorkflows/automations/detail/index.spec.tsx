@@ -126,7 +126,7 @@ describe('AutomationDetail', () => {
     renderDetail();
     await waitFor(() => expect(request).toHaveBeenCalled());
 
-    expect(await screen.findByText('Page Not Found')).toBeInTheDocument();
+    expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
 
@@ -141,7 +141,7 @@ describe('AutomationDetail', () => {
   it('shows not found without requesting the config when automations are disabled', () => {
     const request = mockConfig(SeerWorkflowConfigFixture({id: '42'}));
     renderDetail(undefined, OrganizationFixture());
-    expect(screen.getByText('Page Not Found')).toBeInTheDocument();
+    expect(screen.getByText('404 — Page not found.')).toBeInTheDocument();
     expect(request).not.toHaveBeenCalled();
   });
 

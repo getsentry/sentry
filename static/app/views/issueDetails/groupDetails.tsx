@@ -50,6 +50,7 @@ import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -557,7 +558,14 @@ function GroupDetailsContentError({
   switch (errorType) {
     case ERROR_TYPES.GROUP_NOT_FOUND:
       return (
-        <GroupLoadingError message={t('The issue you were looking for was not found.')} />
+        <NotFoundPage
+          title={t('Unknown Issue')}
+          parent={t('Issues')}
+          returnTo={{
+            label: t('Go to issues'),
+            to: `/organizations/${organization.slug}/issues/`,
+          }}
+        />
       );
 
     case ERROR_TYPES.MISSING_MEMBERSHIP:

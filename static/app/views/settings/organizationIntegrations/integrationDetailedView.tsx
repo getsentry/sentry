@@ -47,8 +47,10 @@ import {
   isScmProvider,
 } from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
 import type {AlertType, IntegrationTab} from './detailedView/integrationLayout';
@@ -193,6 +195,7 @@ export default function IntegrationDetailedView() {
     data: information,
     isPending: isInformationPending,
     isError: isInformationError,
+    error: informationError,
   } = useQuery({
     ...apiOptions.as<IntegrationInformation>()(
       '/organizations/$organizationIdOrSlug/config/integrations/',
@@ -593,6 +596,19 @@ export default function IntegrationDetailedView() {
         {navigationTabTitle}
         <LoadingIndicator />
       </Fragment>
+    );
+  }
+
+  if (isNotFoundError(informationError)) {
+    return (
+      <NotFoundPage
+        title={t('Unknown Integration')}
+        parent={t('Integrations')}
+        returnTo={{
+          label: t('Go to integrations'),
+          to: `/settings/${organization.slug}/integrations/`,
+        }}
+      />
     );
   }
 
