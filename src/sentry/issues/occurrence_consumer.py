@@ -517,10 +517,14 @@ def process_occurrence_group(items: list[Mapping[str, Any]]) -> None:
         )
 
     for item in items:
-        cache_key = f"occurrence_consumer.process_occurrence_group.{item['id']}"
-        if cache.get(cache_key):
-            logger.info("Skipping processing of occurrence %s due to cache hit", item["id"])
-            continue
-        _process_message(item)
-        # just need a 300 second cache
-        cache.set(cache_key, 1, 300)
+        try:
+            cache_key = f"occurrence_consumer.process_occurrence_group.{item['id']}"
+            if cache.get(cache_key):
+                logger.info("Skipping processing of occurrence %s due to cache hit", item["id"])
+                continue
+            _process_message(item)
+            cache.set(cache_key, 1, 300)
+        except Exception:
+            logger.exception(
+                "Failed to process occurrence message", extra={"message_id": item.get("id")}
+            )
