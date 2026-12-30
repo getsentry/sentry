@@ -80,6 +80,7 @@ RUN : double-check some built files are available \
     && test -f /usr/src/sentry/src/sentry/loader/_registry.json \
     && test -f /usr/src/sentry/src/sentry/integration-docs/python.json \
     && test -f /usr/src/sentry/src/sentry/static/sentry/dist/entrypoints/app.js \
+    && python3 self-hosted/check_odiff.py \
     && sentry help
 
 # Pre-create /data owned by sentry so fresh named volumes are initialized
