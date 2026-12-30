@@ -34,7 +34,8 @@ export function LegendCheckbox({
       align="center"
       flexShrink={0}
       radius="2xs"
-      style={{cursor: 'pointer', height: '1.4em'}}
+      cursor="pointer"
+      height="1.4em"
     >
       <HiddenInput
         type="checkbox"

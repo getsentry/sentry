@@ -37,7 +37,7 @@ export interface TraceRowProps<T extends TraceTree.Node> {
   onRowDoubleClick: (e: React.MouseEvent) => void;
   onRowKeyDown: (e: React.KeyboardEvent) => void;
   onSpanArrowClick: (e: React.MouseEvent) => void;
-  previouslyFocusedNodeRef: React.MutableRefObject<BaseNode | null>;
+  previouslyFocusedNodeRef: React.RefObject<BaseNode | null>;
   projects: Record<string, PlatformKey | undefined>;
   registerListColumnRef: (e: HTMLDivElement | null) => void;
   registerSpanArrowRef: (e: HTMLButtonElement | null) => void;
@@ -55,7 +55,7 @@ export interface TraceRowProps<T extends TraceTree.Node> {
 export function maybeFocusTraceRow(
   ref: HTMLDivElement | null,
   node: BaseNode,
-  previouslyFocusedNodeRef: React.MutableRefObject<BaseNode | null>
+  previouslyFocusedNodeRef: React.RefObject<BaseNode | null>
 ) {
   if (!ref) {
     return;

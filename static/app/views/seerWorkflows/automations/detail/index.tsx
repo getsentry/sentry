@@ -123,6 +123,11 @@ export default function AutomationDetail() {
     );
   }
 
+  // A new automation's updated time matches its created time, to the second
+  const wasUpdated =
+    Math.floor(new Date(config.dateUpdated).getTime() / 1000) !==
+    Math.floor(new Date(config.dateAdded).getTime() / 1000);
+
   const headerDetails = (
     <Stack direction="row" align="center" gap="md" wrap="wrap">
       <Text size="sm" variant="muted">
@@ -150,16 +155,16 @@ export default function AutomationDetail() {
             ? t('All projects')
             : tn('%s project', '%s projects', config.projects.length)}
       </Text>
-      {config.createdBy && (
+      <Stack.Separator />
+      <UpdateTimestamp kind="created" userId={config.createdBy} date={config.dateAdded} />
+      {wasUpdated && (
         <Fragment>
           <Stack.Separator />
-          <AutomationUser label={t('Created by')} userId={config.createdBy} />
-        </Fragment>
-      )}
-      {config.updatedBy && (
-        <Fragment>
-          <Stack.Separator />
-          <AutomationUser label={t('Last updated by')} userId={config.updatedBy} />
+          <UpdateTimestamp
+            kind="updated"
+            userId={config.updatedBy}
+            date={config.dateUpdated}
+          />
         </Fragment>
       )}
     </Stack>
@@ -388,31 +393,52 @@ export default function AutomationDetail() {
   );
 }
 
-function AutomationUser({label, userId}: {label: string; userId: string}) {
-  const {data: user} = useUserFromId({id: Number(userId)});
+/**
+ * When the automation was created or last updated, and by whom if that user can be found.
+ */
+function UpdateTimestamp({
+  kind,
+  userId,
+  date,
+}: {
+  date: string;
+  kind: 'created' | 'updated';
+  userId: string | undefined;
+}) {
+  // userId can be NaN for bot updates
+  const id = Number(userId);
+  const {data: user, isLoading} = useUserFromId({id: Number.isNaN(id) ? undefined : id});
+
+  const hasUser = !!user || isLoading;
+  const label =
+    kind === 'created'
+      ? hasUser
+        ? t('Created by')
+        : t('Created')
+      : hasUser
+        ? t('Last updated by')
+        : t('Last updated');
 
   return (
     <Flex gap="xs" align="center">
       <Text size="sm" variant="muted">
         {label}
       </Text>
-      {user ? (
+      {user && (
         <UserBadge
           user={user}
+          hideName
           hideEmail
           avatarSize={16}
           avatarProps={{hasTooltip: true}}
-          displayName={
-            <Text size="sm" variant="muted">
-              {user.name || user.email}
-            </Text>
-          }
         />
-      ) : (
-        <Text size="sm" variant="muted">
-          {userId}
-        </Text>
       )}
+      <Text size="sm" variant="muted">
+        <TimeSince
+          date={date}
+          tooltipPrefix={kind === 'created' ? t('Created') : t('Last updated')}
+        />
+      </Text>
     </Flex>
   );
 }
