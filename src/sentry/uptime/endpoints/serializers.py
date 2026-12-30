@@ -119,7 +119,7 @@ class UptimeDetectorSerializerResponse(UptimeSubscriptionSerializerResponse):
     status: str
     uptimeStatus: int
     mode: int
-    owner: ActorSerializerResponse
+    owner: ActorSerializerResponse | None
     recoveryThreshold: int
     downtimeThreshold: int
 

@@ -165,6 +165,20 @@ def test_reports_undocumented_status_and_body_drift_keyed_by_endpoint_method() -
     assert checker.exercised == {SCOPE}
 
 
+def test_unpublished_operations_only_check_successful_responses() -> None:
+    spec = orjson.loads(orjson.dumps(SPEC))
+    spec["paths"][ISSUE]["get"]["x-sentry-publish-status"] = "private"
+    checker = Checker(spec, set())
+    get(checker, response(402, {"code": "no_budget"}))
+    get(checker, response(201, {"id": "1"}))
+    get(checker, response(200, {"id": 1}))
+
+    assert sorted(checker.findings) == [
+        ("S036", *SCOPE, "status:201"),
+        ("S037", *SCOPE, "status:200"),
+    ]
+
+
 class PlainView:
     """A view that isn't an Endpoint, like HomeView, so it has no publish_status"""
 
@@ -273,4 +287,4 @@ def test_the_summary_lists_a_worker_that_couldnt_run_the_check(tmp_path: Path) -
         )
 
     assert lines[0] == "report-gw1 couldn't run the check: openapi.json wasn't written"
-    assert lines[1].startswith("3 responses to public operations checked, 1 not in the schema")
+    assert lines[1].startswith("3 responses to documented operations checked, 1 not in the schema")

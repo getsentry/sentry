@@ -3,7 +3,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import datetime
 from itertools import groupby
 from operator import attrgetter
-from typing import Annotated, Any, Literal, TypedDict, cast
+from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 
 from django.db.models import prefetch_related_objects
 
@@ -234,21 +234,31 @@ class MonitorConfigSerializerResponse(TypedDict):
             "How long in minutes a check-in can stay in progress before it counts as failed"
         ),
     ]
-    timezone: Annotated[
-        str | None, ApiDescription("Timezone the schedule is evaluated in, as a tz database name")
+    # Monitors only store the settings they were given, and MONITOR_CONFIG doesn't require these
+    timezone: NotRequired[
+        Annotated[
+            str | None,
+            ApiDescription("Timezone the schedule is evaluated in, as a tz database name"),
+        ]
     ]
-    failure_issue_threshold: Annotated[
-        int | None,
-        ApiDescription(
-            "Number of consecutive missed or failed check-ins before an issue is created"
-        ),
+    failure_issue_threshold: NotRequired[
+        Annotated[
+            int | None,
+            ApiDescription(
+                "Number of consecutive missed or failed check-ins before an issue is created"
+            ),
+        ]
     ]
-    recovery_threshold: Annotated[
-        int | None,
-        ApiDescription("Number of consecutive successful check-ins before the issue is resolved"),
+    recovery_threshold: NotRequired[
+        Annotated[
+            int | None,
+            ApiDescription(
+                "Number of consecutive successful check-ins before the issue is resolved"
+            ),
+        ]
     ]
-    alert_rule_id: Annotated[
-        int | None, ApiDescription("ID of the alert rule linked to the monitor")
+    alert_rule_id: NotRequired[
+        Annotated[int | None, ApiDescription("ID of the alert rule linked to the monitor")]
     ]
 
 

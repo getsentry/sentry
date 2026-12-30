@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from django.urls import reverse
 
+from sentry.api.serializers import serialize
 from sentry.models.dashboard import DashboardRevision
+from sentry.search.eap.constants import QueryPriorities
 from sentry.testutils.cases import APITestCase
 
 
@@ -14,13 +16,14 @@ class OrganizationDashboardRevisionDetailsTestCase(APITestCase):
             title="Dashboard 1",
             created_by=self.user,
             organization=self.organization,
+            query_priority=QueryPriorities.FASTER,
         )
         self.revision = DashboardRevision.objects.create(
             dashboard=self.dashboard,
             created_by_id=self.user.id,
             title="Dashboard 1",
             source="edit",
-            snapshot={"id": str(self.dashboard.id), "title": "Dashboard 1", "widgets": []},
+            snapshot=serialize(self.dashboard, self.user),
             snapshot_schema_version=DashboardRevision.SNAPSHOT_SCHEMA_VERSION,
         )
         self.url = reverse(
@@ -41,6 +44,16 @@ class GetOrganizationDashboardRevisionDetailsTest(OrganizationDashboardRevisionD
         assert response.data["id"] == str(self.dashboard.id)
         assert response.data["title"] == "Dashboard 1"
         assert response.data["widgets"] == []
+        assert response.data["queryPriority"] == "faster"
+
+    def test_fills_in_query_priority_of_older_revisions(self) -> None:
+        del self.revision.snapshot["queryPriority"]
+        self.revision.save()
+
+        response = self.client.get(self.url)
+
+        assert response.status_code == 200
+        assert response.data["queryPriority"] == "normal"
 
     def test_returns_422_for_old_schema_version(self) -> None:
         old_revision = DashboardRevision.objects.create(

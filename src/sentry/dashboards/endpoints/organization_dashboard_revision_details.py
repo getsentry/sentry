@@ -91,4 +91,5 @@ class OrganizationDashboardRevisionDetailsEndpoint(OrganizationDashboardBase):
                 status=422,
             )
 
-        return self.respond(revision.snapshot)
+        # Revisions saved before dashboards had a query priority don't have one
+        return self.respond({"queryPriority": "normal", **revision.snapshot})

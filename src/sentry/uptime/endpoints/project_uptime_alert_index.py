@@ -34,7 +34,7 @@ class ProjectUptimeAlertIndexEndpoint(ProjectEndpoint):
         parameters=[GlobalParams.ORG_ID_OR_SLUG],
         request=UptimeMonitorValidator,
         responses={
-            201: UptimeDetectorSerializer,
+            200: UptimeDetectorSerializer,
             400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,

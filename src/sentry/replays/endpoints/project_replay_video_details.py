@@ -53,6 +53,7 @@ class ProjectReplayVideoDetailsEndpoint(ProjectReplayEndpoint):
         ],
         responses={
             200: inline_sentry_response_serializer("GetReplayVideo", bytes),
+            206: inline_sentry_response_serializer("GetReplayVideoRange", bytes),
             400: RESPONSE_BAD_REQUEST,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
