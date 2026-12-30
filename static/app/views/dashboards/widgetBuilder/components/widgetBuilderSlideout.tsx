@@ -110,7 +110,7 @@ function WidgetBuilderSlideoutInner({
   const organization = useOrganization();
   const location = useLocation();
   const [pageFilterQuery] = useQueryStates(pageFilterParsers);
-  const {visible: isModalVisible} = useModal();
+  const {isOpen: isModalVisible} = useModal();
   const {state, dispatch} = useWidgetBuilderContext();
   const [initialState] = useState(state);
   const [customizeFromLibrary, setCustomizeFromLibrary] = useState(false);

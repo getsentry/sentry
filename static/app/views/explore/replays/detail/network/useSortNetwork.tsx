@@ -1,5 +1,11 @@
 import {useCallback, useMemo} from 'react';
-import {parseAsBoolean, parseAsString, parseAsStringLiteral, useQueryState} from 'nuqs';
+import {
+  parseAsBoolean,
+  parseAsString,
+  parseAsStringLiteral,
+  throttle,
+  useQueryState,
+} from 'nuqs';
 
 import type {SpanFrame} from 'sentry/utils/replays/types';
 
@@ -24,17 +30,21 @@ type Opts = {items: SpanFrame[]};
 export function useSortNetwork({items}: Opts) {
   const [sortAsc, setSortAsc] = useQueryState(
     's_n_asc',
-    parseAsBoolean.withDefault(true).withOptions({history: 'push', throttleMs: 0})
+    parseAsBoolean
+      .withDefault(true)
+      .withOptions({history: 'push', limitUrlUpdates: throttle(0)})
   );
   const [sortBy, setSortBy] = useQueryState(
     's_n_by',
     parseAsStringLiteral(Object.keys(SortStrategies))
       .withDefault('startTimestamp')
-      .withOptions({history: 'push', throttleMs: 0})
+      .withOptions({history: 'push', limitUrlUpdates: throttle(0)})
   );
   const [, setDetailRow] = useQueryState(
     'n_detail_row',
-    parseAsString.withDefault('').withOptions({history: 'push', throttleMs: 0})
+    parseAsString
+      .withDefault('')
+      .withOptions({history: 'push', limitUrlUpdates: throttle(0)})
   );
 
   const sortConfig = useMemo(

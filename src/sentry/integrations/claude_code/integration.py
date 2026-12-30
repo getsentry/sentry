@@ -15,7 +15,7 @@ from typing import Any, Literal
 from django.conf import settings as django_settings
 from django.http.request import HttpRequest
 from django.utils.translation import gettext_lazy as _
-from pydantic import BaseModel, validator
+from pydantic import BaseModel, Field, validator
 from rest_framework.fields import CharField
 
 from sentry import features
@@ -80,7 +80,7 @@ FEATURES = [
 class ClaudeCodeIntegrationMetadata(BaseModel):
     """Metadata stored with the integration."""
 
-    api_key: str
+    api_key: str = Field(repr=False)
     domain_name: Literal["anthropic.com"] = "anthropic.com"
     environment_id: str | None = None
     workspace_name: str | None = "default"

@@ -4,7 +4,6 @@ import type {SentryRouteObject} from 'sentry/router/types';
 import {BeaconDetails} from 'admin/views/beaconDetails';
 import {Beacons} from 'admin/views/beacons';
 import {BillingAdmins} from 'admin/views/billingAdmins';
-import {BillingPlatform} from 'admin/views/billingPlatform';
 import {BroadcastDetails} from 'admin/views/broadcastDetails';
 import {Broadcasts} from 'admin/views/broadcasts';
 import {CustomerDetails} from 'admin/views/customerDetails';
@@ -127,7 +126,6 @@ function buildRoutes() {
       {path: 'options/', children: [{index: true, component: Options}]},
       {path: 'data-requests/', component: DataRequests},
       {path: 'billingadmins/', component: BillingAdmins},
-      {path: 'billing-platform/', component: BillingPlatform},
       {
         path: 'instance-level-oauth',
         children: [

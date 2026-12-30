@@ -102,7 +102,7 @@ export function DroppableHitbox(props: DroppableProps) {
       inset="0px"
       {...offset}
       {...groupHitboxAdjust}
-      style={{pointerEvents: 'none'}}
+      pointerEvents="none"
     />
   );
 }

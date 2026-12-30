@@ -40,6 +40,8 @@ def get_repo_config(repo: Mapping[str, Any], integration_id: int) -> GitHubRepoI
     }
 
 
+# Nothing queues this anymore: installs use `queue_sync_after_install`. It stays registered so
+# tasks queued before that change can still run, and can be deleted after the next deploy.
 @instrumented_task(
     name="sentry.integrations.github.tasks.link_all_repos",
     namespace=integrations_control_tasks,

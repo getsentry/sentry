@@ -32,7 +32,6 @@ from sentry.integrations.base import (
 )
 from sentry.integrations.github.constants import ISSUE_LOCKED_ERROR_MESSAGE, RATE_LIMITED_MESSAGE
 from sentry.integrations.github.issue_sync import GitHubIssueSyncSpec
-from sentry.integrations.github.tasks.link_all_repos import link_all_repos
 from sentry.integrations.github.types import GitHubIssueStatus
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.integration_external_project import IntegrationExternalProject
@@ -45,15 +44,12 @@ from sentry.integrations.source_code_management.commit_context import (
     CommitContextIntegration,
     PRCommentWorkflow,
 )
-from sentry.integrations.source_code_management.repo_sync_status import (
-    RepoSyncTrigger,
-    record_sync_requested,
-)
 from sentry.integrations.source_code_management.repo_trees import RepoTreesIntegration
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
+from sentry.integrations.source_code_management.sync_repos import queue_sync_after_install
 from sentry.integrations.source_code_management.url import url_is_under
 from sentry.integrations.tasks.migrate_repo import migrate_repo
 from sentry.integrations.types import HaltReason, IntegrationProviderSlug
@@ -790,14 +786,7 @@ class GitHubIntegrationProvider(IntegrationProvider):
                 }
             )
 
-        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
-        link_all_repos.apply_async(
-            kwargs={
-                "integration_key": self.key,
-                "integration_id": integration.id,
-                "organization_id": organization.id,
-            }
-        )
+        queue_sync_after_install(organization_id=organization.id, integration_id=integration.id)
 
     def get_pipeline_api_steps(self) -> ApiPipelineSteps[IntegrationPipeline]:
         return [

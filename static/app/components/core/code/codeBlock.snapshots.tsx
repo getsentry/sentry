@@ -17,3 +17,17 @@ describe('CodeBlock wrapping', () => {
     wrapMode => ({tags: {wrapMode, area: 'core'}})
   );
 });
+
+describe('CodeBlock surface', () => {
+  it.snapshot(
+    'on the page background',
+    () => (
+      <Container width="320px" padding="md" background="secondary">
+        <CodeBlock dark language="javascript" filename="instrument.mjs">
+          {'import * as Sentry from "@sentry/node";'}
+        </CodeBlock>
+      </Container>
+    ),
+    {tags: {area: 'core'}}
+  );
+});
