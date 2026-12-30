@@ -22,7 +22,9 @@ if TYPE_CHECKING:
 
 COUNTS = {aggregate for metric, aggregate in AGGREGATES.items() if metric.is_count}
 FAILURE_COUNT = "failure_count()"
-PERCENTILES = {f"{percentile}(span.duration)" for percentile in OPERATIONS_PERCENTILES}
+SPAN_DURATION_PERCENTILES = {
+    f"{percentile}(span.duration)" for percentile in OPERATIONS_PERCENTILES
+}
 _COUNT = AGGREGATES[Metric.COUNT]
 _FAILURE_RATE = AGGREGATES[Metric.FAILURE_RATE]
 _LATENCY = AGGREGATES[Metric.P95_DURATION]

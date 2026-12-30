@@ -27,13 +27,18 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.project import Project
 from sentry.seer.anomaly_context.context import AnomalyContext, assemble_context
-from sentry.seer.anomaly_context.context_queries import COUNTS, PERCENTILES, ContextQueries
+from sentry.seer.anomaly_context.context_queries import (
+    COUNTS,
+    SPAN_DURATION_PERCENTILES,
+    ContextQueries,
+)
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 
 _AGGREGATES_BY_DATASET = {
     "errors": {AGGREGATES[metric] for metric in ERROR_METRICS},
-    "spans": {AGGREGATES[metric] for metric in (*SPAN_COUNTS, Metric.FAILURE_RATE)} | PERCENTILES,
+    "spans": {AGGREGATES[metric] for metric in (*SPAN_COUNTS, Metric.FAILURE_RATE)}
+    | SPAN_DURATION_PERCENTILES,
 }
 _FIELD = r"^[\w.:-]+$"
 
