@@ -38,15 +38,11 @@ from sentry.integrations.source_code_management.commit_context import (
     CommitContextIntegration,
     PRCommentWorkflow,
 )
-from sentry.integrations.source_code_management.repo_sync_status import (
-    RepoSyncTrigger,
-    record_sync_requested,
-)
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
-from sentry.integrations.source_code_management.sync_repos import sync_repos_for_org
+from sentry.integrations.source_code_management.sync_repos import queue_sync_after_install
 from sentry.integrations.source_code_management.url import url_is_under
 from sentry.integrations.types import HaltReason, IntegrationProviderSlug
 from sentry.models.commitauthor import CommitAuthor
@@ -677,15 +673,10 @@ class GitlabIntegrationProvider(IntegrationProvider):
         *,
         extra: dict[str, Any],
     ) -> None:
+        queue_sync_after_install(organization_id=organization.id, integration_id=integration.id)
+
         if not options.get("gitlab.webhook-update-on-install.enabled"):
             return
-
-        org_integration = OrganizationIntegration.objects.get(
-            organization_id=organization.id, integration_id=integration.id
-        )
-        # Discover and relink repositories without waiting for the daily sync cycle.
-        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
-        sync_repos_for_org.delay(organization_integration_id=org_integration.id, track_status=True)
 
         # A recent settings save must not suppress repair of retained hooks on reinstall.
         repository_service.schedule_update_gitlab_project_webhooks(
