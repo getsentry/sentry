@@ -221,3 +221,8 @@ export function useClassifiersEnabled() {
   const organization = useOrganization({allowNull: true});
   return !!organization?.features.includes('classifiers-ui');
 }
+
+export function useCustomClassifiersEnabled() {
+  const organization = useOrganization();
+  return organization.features.includes('classifiers-custom');
+}

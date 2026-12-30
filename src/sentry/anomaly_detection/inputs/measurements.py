@@ -526,6 +526,12 @@ class SeriesQuery(TypedDict):
     per: NotRequired[SeriesQuery]
 
 
+# Defined beside its base: on Python 3.14, msgspec resolves inherited annotations in the
+# subclass's module.
+class FiringSeries(SeriesQuery, total=False):
+    dimension_value: str
+
+
 _SPAN_SIGNALS = {signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES)}
 _ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.id"}
 

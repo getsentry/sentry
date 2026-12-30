@@ -4787,6 +4787,16 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Killswitch to reject the OAuth token-exchange flow (authorization-code, refresh, and
+# client-secret-JWT grants) for internal integrations. Off by default so the flow can be metered
+# and the affected integrations migrated before enforcement is turned on.
+register(
+    "sentry-apps.block-internal-integration-token-exchange",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Rollout rate for legacy webhook payload validation (0.0 to 1.0)
 register(
     "sentry-apps.legacy-webhook-payload-validation.rate",
@@ -4842,6 +4852,15 @@ register(
 # watermark's conditional update, which orders sequential deliveries but not concurrent ones.
 register(
     "integrations.assignee-sync.lock-external-issue",
+    default=False,
+    type=Bool,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Records in IntegrationHealth whether each repo sync could reach and log in to the provider.
+# Turn on only once the integration_health RPC service has deployed to every cell.
+register(
+    "integrations.repo-sync.record-health",
     default=False,
     type=Bool,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,

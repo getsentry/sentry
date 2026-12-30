@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sentry.ai_monitoring.model_deprecation_detection import (
     DeprecatedModelUsage,
@@ -112,17 +112,23 @@ def test_get_severity_tiers() -> None:
     assert severity("2024-05-02") == (PriorityLevel.HIGH, "fatal")  # 1 day
 
 
-def test_title_and_subtitle_follow_the_shutdown() -> None:
-    today = date(2024, 5, 1)
+def test_title_and_subtitle() -> None:
+    deprecation = _deprecation("gpt-4-0613", shutdown="2027-01-14")
 
-    near = _deprecation("gpt-4-0613", shutdown="2024-05-21")
-    tomorrow = replace(near, shutdown=date(2024, 5, 2), replacement=None)
-
-    assert build_title_and_subtitle(near, today) == (
-        "Agent calls gpt-4-0613 through OpenAI, which shuts down on 2024-05-21",
-        "It shuts down on 2024-05-21, in 20 days. Recommended replacement: gpt-4o.",
+    assert build_title_and_subtitle(deprecation) == (
+        "gpt-4-0613 shuts down on Jan 14, 2027",
+        "OpenAI requests to this model will fail after that date. "
+        "Switch to gpt-4o, OpenAI's recommended replacement.",
     )
-    assert build_title_and_subtitle(tomorrow, today)[1] == "It shuts down on 2024-05-02, in 1 day."
+
+
+def test_subtitle_without_a_replacement() -> None:
+    deprecation = replace(_deprecation("gpt-4-0613", shutdown="2027-01-04"), replacement=None)
+
+    assert build_title_and_subtitle(deprecation) == (
+        "gpt-4-0613 shuts down on Jan 4, 2027",
+        "OpenAI requests to this model will fail after that date.",
+    )
 
 
 def test_evidence_display() -> None:
@@ -132,6 +138,7 @@ def test_evidence_display() -> None:
         reported_model="gpt-4-32k",
         span_count=8,
         trace_id=None,
+        last_call=datetime(2024, 5, 1, tzinfo=UTC),
     )
 
     evidence = {e.name: e.value for e in build_evidence_display(usage)}
@@ -156,6 +163,7 @@ class FindDeprecatedModelUsagesTest(TestCase):
                 "gen_ai.provider.name": "openai",
                 "count()": 5,
                 "any(trace)": "a" * 32,
+                "max(timestamp)": 1714521600.0,
             },
             {
                 "project.id": self.project.id,
@@ -163,6 +171,7 @@ class FindDeprecatedModelUsagesTest(TestCase):
                 "gen_ai.provider.name": "openai",
                 "count()": 100,
                 "any(trace)": "c" * 32,
+                "max(timestamp)": 1714521600.0,
             },
         ]
 
@@ -173,5 +182,6 @@ class FindDeprecatedModelUsagesTest(TestCase):
                 reported_model="gpt-4-0613",
                 span_count=5,
                 trace_id="a" * 32,
+                last_call=datetime(2024, 5, 1, tzinfo=UTC),
             )
         ]

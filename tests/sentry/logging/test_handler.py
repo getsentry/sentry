@@ -6,6 +6,8 @@ from unittest import mock
 
 import pytest
 import sentry_sdk
+from django.test import RequestFactory
+from rest_framework.request import Request
 
 from sentry.logging.handlers import (
     GKEStructLogHandler,
@@ -268,3 +270,43 @@ def test_sampling_filter_level_default(
 
     captured_msgs = list(map(lambda r: r.msg, caplog.records))
     assert sorted(captured_msgs) == ["critical", "error", "warning"]
+
+
+@pytest.mark.parametrize("handler_class", (StructLogHandler, GKEStructLogHandler))
+def test_setup_callback_request_is_filtered(handler_class: type[StructLogHandler]) -> None:
+    request = RequestFactory().get("/extensions/github/setup/?code=oauth-code&state=csrf-state")
+    for value in (request, Request(request)):
+        record = make_logrecord(msg="Internal Server Error")
+        vars(record)["request"] = value
+        logged = JSONRenderer()(None, "", handler_class().get_log_kwargs(record))
+        assert "/extensions/github/setup/?code=%5BFiltered%5D&state=%5BFiltered%5D" in logged
+        assert "oauth-code" not in logged
+        assert "csrf-state" not in logged
+
+        record = make_logrecord(msg="Failed: %s", args=(value,))
+        (arg,) = handler_class().get_log_kwargs(record)["positional_args"]
+        assert "code=%5BFiltered%5D&state=%5BFiltered%5D" in arg
+        assert "csrf-state" not in arg
+
+
+def test_setup_callback_url_is_filtered(handler: StructLogHandler) -> None:
+    url = "https://sentry.io/extensions/github/setup/?code=oauth-code&state=csrf-state"
+    by_field = make_logrecord(msg="csrf_failure")
+    vars(by_field)["referer"] = url
+    for record in (
+        by_field,
+        make_logrecord(msg=f"Failed: {url}"),
+        make_logrecord(msg="Failed: %s", args=(url,)),
+        make_logrecord(msg="Failed: %(url)s", args=({"url": url},)),
+    ):
+        logged = JSONRenderer()(None, "", handler.get_log_kwargs(record))
+        assert "setup/?code=%5BFiltered%5D&state=%5BFiltered%5D" in logged
+        assert "oauth-code" not in logged
+        assert "csrf-state" not in logged
+
+
+def test_other_requests_are_kept(handler: StructLogHandler) -> None:
+    request = RequestFactory().get("/settings/?code=kept")
+    record = make_logrecord(msg="Internal Server Error")
+    vars(record)["request"] = request
+    assert handler.get_log_kwargs(record)["request"] is request

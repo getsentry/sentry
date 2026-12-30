@@ -6,14 +6,24 @@ from datetime import datetime
 from typing import Any, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
+from django.db import IntegrityError, router, transaction
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
+from sentry import features
 from sentry.api.serializers import Serializer, register
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.api.serializers.rest_framework.project import ProjectField
 from sentry.auth.principal import acting_user_id, has_user
 from sentry.exceptions import InvalidSearchQuery
+from sentry.models.project import Project
 from sentry.search.events.types import SnubaParams
+from sentry.seer.seer_setup import has_seer_access_with_detail
+from sentry.telemetry_classifiers.compile import (
+    CompiledClassifier,
+    compile_classifier,
+    get_compiled_classifier,
+)
 from sentry.telemetry_classifiers.datasets import compile_filter
 from sentry.telemetry_classifiers.definitions import (
     InvalidClassifierDefinition,
@@ -34,6 +44,9 @@ from sentry.users.services.user.model import RpcUser
 from sentry.users.services.user.service import user_service
 
 RESULT_ATTRIBUTE_PATTERN = re.compile(r"\A[a-z0-9_]+(\.[a-z0-9_]+)*\Z")
+RESULT_ATTRIBUTE_TAKEN = "Another classifier in this project uses this attribute."
+CUSTOM_PROMPT_MAX_LENGTH = 2_000
+CUSTOM_CLASSIFIER_DATASETS = [Dataset.CONVERSATION.value]
 
 
 class TelemetryClassifierResponse(TypedDict):
@@ -145,13 +158,19 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
         id_allowed=True,
         help_text="The ID or slug of the project the classifier runs on.",
     )
-    name = serializers.CharField(max_length=256)
+    name = serializers.CharField(
+        max_length=256,
+        required=False,
+        help_text="Required for prebuilt classifiers. Custom ones default to a suggested name.",
+    )
     result_attribute = serializers.RegexField(
         RESULT_ATTRIBUTE_PATTERN,
         max_length=256,
+        required=False,
         help_text=(
             "The attribute the classifier writes its result to, without the enrichment prefix. "
-            "Must be unique per project."
+            "Must be unique per project. Required for prebuilt classifiers. Custom ones default "
+            "to a suggested attribute."
         ),
         error_messages={
             "invalid": "Use lowercase letters, numbers, and underscores, separated by dots."
@@ -170,7 +189,18 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
     )
     prebuilt_classifier_key = serializers.ChoiceField(
         choices=list(PREBUILT_CLASSIFIERS),
+        required=False,
         help_text="Key of the prebuilt classifier to run.",
+    )
+    compile_id = serializers.CharField(
+        max_length=64,
+        required=False,
+        help_text="ID of a compiled custom prompt, returned by the compile endpoint.",
+    )
+    natural_language_prompt = serializers.CharField(
+        max_length=CUSTOM_PROMPT_MAX_LENGTH,
+        required=False,
+        help_text="A custom prompt to compile and run, without compiling it first.",
     )
 
     def validate_prebuilt_classifier_key(self, key: str) -> str:
@@ -181,14 +211,15 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
         return key
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        # TODO: Support custom classifiers once their prompts can be compiled.
-        if {"natural_language_prompt", "output_type"} & self.initial_data.keys():
-            raise serializers.ValidationError("Custom classifiers aren't supported yet.")
-
-        try:
-            resolve_prebuilt_definition(attrs["prebuilt_classifier_key"], attrs["dataset"])
-        except InvalidClassifierDefinition as error:
-            raise serializers.ValidationError({"prebuilt_classifier_key": str(error)})
+        sources = {"prebuilt_classifier_key", "compile_id", "natural_language_prompt"}
+        if len(sources & attrs.keys()) != 1:
+            raise serializers.ValidationError(
+                "Pass exactly one of prebuiltClassifierKey, compileId or naturalLanguagePrompt."
+            )
+        if "prebuilt_classifier_key" in attrs:
+            self._validate_prebuilt(attrs)
+        else:
+            self._validate_custom(attrs)
 
         snuba_params = SnubaParams(
             projects=[attrs["project"]], organization=self.context["organization"]
@@ -198,20 +229,114 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
         except InvalidSearchQuery as error:
             raise serializers.ValidationError({"filter_query": str(error)})
 
-        if TelemetryClassifier.objects.filter(
-            project=attrs["project"], result_attribute=attrs["result_attribute"]
-        ).exists():
-            raise serializers.ValidationError(
-                {"result_attribute": "Another classifier in this project uses this attribute."}
-            )
+        if "result_attribute" in attrs and _is_result_attribute_taken(
+            attrs["project"], attrs["result_attribute"]
+        ):
+            raise serializers.ValidationError({"result_attribute": RESULT_ATTRIBUTE_TAKEN})
 
         return attrs
 
+    def _validate_prebuilt(self, attrs: dict[str, Any]) -> None:
+        missing = {"name", "result_attribute"} - attrs.keys()
+        if missing:
+            raise serializers.ValidationError(
+                {field: "This field is required." for field in missing}
+            )
+        try:
+            resolve_prebuilt_definition(attrs["prebuilt_classifier_key"], attrs["dataset"])
+        except InvalidClassifierDefinition as error:
+            raise serializers.ValidationError({"prebuilt_classifier_key": str(error)})
+
+    def _validate_custom(self, attrs: dict[str, Any]) -> None:
+        organization = self.context["organization"]
+        if not features.has(
+            "organizations:classifiers-custom", organization, actor=self.context["request"].user
+        ):
+            raise serializers.ValidationError("Custom classifiers aren't available.")
+        has_access, detail = has_seer_access_with_detail(organization)
+        if not has_access:
+            raise PermissionDenied(detail)
+        if attrs["dataset"] not in CUSTOM_CLASSIFIER_DATASETS:
+            raise serializers.ValidationError(
+                {"dataset": "Custom classifiers don't support this dataset."}
+            )
+
+        if "compile_id" in attrs:
+            compiled = get_compiled_classifier(attrs.pop("compile_id"), attrs["project"])
+            if compiled is None:
+                raise serializers.ValidationError(
+                    {"compile_id": "This compiled prompt doesn't exist or has expired."}
+                )
+            if compiled.dataset != attrs["dataset"]:
+                raise serializers.ValidationError(
+                    {"dataset": "The prompt was compiled for another dataset."}
+                )
+            attrs["compiled"] = compiled
+
     def create(self, validated_data: dict[str, Any]) -> TelemetryClassifier:
-        return TelemetryClassifier.objects.create(
+        user_id = acting_user_id(self.context["request"].user)
+        compiled: CompiledClassifier | None = validated_data.pop("compiled", None)
+        if "natural_language_prompt" in validated_data:
+            # Compiled here rather than in validate(), which would reshape the rejection.
+            compiled = compile_classifier(
+                validated_data["natural_language_prompt"],
+                validated_data["dataset"],
+                validated_data["project"],
+                user_id,
+            )
+        if compiled is not None:
+            validated_data = self._with_compiled(validated_data, compiled)
+        try:
+            with transaction.atomic(router.db_for_write(TelemetryClassifier)):
+                return TelemetryClassifier.objects.create(**validated_data, created_by_id=user_id)
+        except IntegrityError:
+            if _is_result_attribute_taken(
+                validated_data["project"], validated_data["result_attribute"]
+            ):
+                raise serializers.ValidationError({"resultAttribute": [RESULT_ATTRIBUTE_TAKEN]})
+            raise
+
+    def _with_compiled(
+        self, validated_data: dict[str, Any], compiled: CompiledClassifier
+    ) -> dict[str, Any]:
+        data = {
+            "name": compiled.name,
+            "result_attribute": compiled.result_attribute,
             **validated_data,
-            created_by_id=acting_user_id(self.context["request"].user),
-        )
+            "natural_language_prompt": compiled.natural_language_prompt,
+            "compiled_prompt": compiled.compiled_prompt.dict(),
+            "output_type": compiled.compiled_prompt.output_type,
+        }
+        if not data["result_attribute"]:
+            raise serializers.ValidationError({"resultAttribute": ["This field is required."]})
+        return data
+
+
+def _is_result_attribute_taken(project: Project, result_attribute: str) -> bool:
+    return TelemetryClassifier.objects.filter(
+        project=project, result_attribute=result_attribute
+    ).exists()
+
+
+class CompileClassifierResponse(TypedDict):
+    compileId: str
+    outputType: TelemetryClassifierOutputType
+    name: str
+    resultAttribute: str
+
+
+class CompileClassifierRequestSerializer(CamelSnakeSerializer[Any]):
+    project = ProjectField(
+        # Any member who can read the project may create a classifier on it for now.
+        scope="project:read",
+        id_allowed=True,
+        help_text="The ID or slug of the project the classifier will run on.",
+    )
+    dataset = serializers.ChoiceField(choices=CUSTOM_CLASSIFIER_DATASETS)
+    natural_language_prompt = serializers.CharField(
+        max_length=CUSTOM_PROMPT_MAX_LENGTH,
+        help_text="Describes what the classifier should match, in the customer's own words.",
+    )
 
 
 class TelemetryClassifierUpdateRequestSerializer(CamelSnakeSerializer[TelemetryClassifier]):

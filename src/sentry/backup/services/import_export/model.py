@@ -237,7 +237,7 @@ class RpcExportOk(RpcModel):
     is_err: Literal[False] = False
     mapped_pks: RpcPrimaryKeyMap
     max_pk: int = 0
-    json_data: str = "[]"
+    json_data: str = Field(repr=False, default="[]")
 
 
 # Using strings, rather than `auto()` integers, makes this more (though not completely) robust to

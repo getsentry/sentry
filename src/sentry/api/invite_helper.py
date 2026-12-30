@@ -43,7 +43,7 @@ def remove_invite_details_from_session(request: HttpRequest) -> None:
 
 @dataclasses.dataclass
 class InviteDetails:
-    invite_token: str | None
+    invite_token: str | None = dataclasses.field(repr=False)
     invite_member_id: int | None
     invite_organization_id: int | None
 

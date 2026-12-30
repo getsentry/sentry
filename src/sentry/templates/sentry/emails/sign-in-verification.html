@@ -2,12 +2,12 @@
 
 {% block main %}
     <h3>Your sign-in code</h3>
-    <p>Enter this code to finish signing in to your Sentry account ({{ email }}):</p>
+    <p>Enter this code to sign in to Sentry as {{ email }}:</p>
     <p style="font-size: 24px; font-weight: bold; letter-spacing: 2px;">{{ code }}</p>
-    <p>It works for {{ minutes_valid }} minutes, in the browser where you started signing in. If you have several codes, use the newest one. We ask once in each browser, and again after your password changes.</p>
-    <p>The sign-in came from:</p>
+    <p>It expires in {{ minutes_valid }} minutes and only works in the browser where you're signing in.</p>
+    <p>Sign-in attempt from:</p>
     <p><pre>
 IP address: {{ ip_address }}
 Date: {{ datetime|date:"N j, Y, P e" }}</pre></p>
-    <p>If this wasn't you, someone else knows your password. Don't share this code, and <a href="{{ recover_url }}">reset your password</a> now.</p>
+    <p>Not you? Someone has your password. Don't share this code, and <a href="{{ recover_url }}">reset your password</a> now.</p>
 {% endblock %}

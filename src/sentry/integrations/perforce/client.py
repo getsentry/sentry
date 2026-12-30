@@ -50,6 +50,13 @@ class InvalidP4Port(ValueError):
     pass
 
 
+class PerforceConfigurationError(ApiError):
+    """The integration's settings don't match the server, such as its SSL fingerprint or encoding.
+
+    It fails the same way on every try until someone changes the settings.
+    """
+
+
 def validate_p4port_transport(p4port: str) -> None:
     parts = [part.strip() for part in p4port.split(":")]
     if len(parts) < 2 or len(parts) > 3 or not parts[-1].isdigit():
@@ -182,13 +189,20 @@ class PerforceClient(RepositoryClient, CommitContextClient):
         """
         lowered = error_msg.lower()
         if "unicode server" in lowered:
-            raise ApiError(
+            raise PerforceConfigurationError(
                 f"Failed to connect to Perforce: {error_msg}. "
                 "This server is running in Unicode mode — set "
                 "'Server Encoding' to 'Unicode server (UTF-8)' in the "
                 "integration configuration."
             )
-        if "SSL" in error_msg or "trust" in lowered:
+        # A fingerprint or trust mismatch fails until the settings change. Other SSL errors, such
+        # as a dropped handshake, can pass on their own.
+        if "fingerprint" in lowered or "trust" in lowered:
+            raise PerforceConfigurationError(
+                f"Failed to connect to Perforce (SSL issue): {error_msg}. "
+                f"Ensure ssl_fingerprint is correct. Obtain with: p4 -p {self.p4port} trust -y"
+            )
+        if "SSL" in error_msg:
             raise ApiError(
                 f"Failed to connect to Perforce (SSL issue): {error_msg}. "
                 f"Ensure ssl_fingerprint is correct. Obtain with: p4 -p {self.p4port} trust -y"
@@ -211,7 +225,7 @@ class PerforceClient(RepositoryClient, CommitContextClient):
         try:
             validate_p4port_transport(self.p4port)
         except InvalidP4Port as e:
-            raise ApiError(str(e))
+            raise PerforceConfigurationError(str(e))
 
         with tempfile.TemporaryDirectory(prefix="sentry-p4-") as p4_home:
             trust_path = f"{p4_home}/.p4trust"
@@ -266,7 +280,7 @@ class PerforceClient(RepositoryClient, CommitContextClient):
                         p4.disconnect()
                     except Exception:
                         pass
-                    raise ApiError(
+                    raise PerforceConfigurationError(
                         f"Failed to establish SSL trust: {trust_error}. "
                         f"Ensure ssl_fingerprint is correct. Obtain with: p4 -p {self.p4port} trust -y"
                     )

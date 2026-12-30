@@ -56,6 +56,11 @@ export function StoryLanding() {
           background="secondary"
           borderBottomColor="primary"
           padding="3xl 0"
+          edgeGutter="0"
+          style={{
+            marginLeft: 'calc(-1 * var(--safe-area-left, 0px))',
+            marginRight: 'calc(-1 * var(--safe-area-right, 0px))',
+          }}
         >
           <Flex
             maxWidth="1080px"

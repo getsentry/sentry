@@ -8,18 +8,60 @@ from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 
+from sentry.auth import access
 from sentry.auth.helper import AuthHelper
 from sentry.auth.store import FLOW_LOGIN
 from sentry.constants import WARN_SESSION_EXPIRED
 from sentry.models.authprovider import AuthProvider
-from sentry.organizations.services.organization import RpcOrganization, organization_service
-from sentry.utils.auth import construct_link_with_query, initiate_login
+from sentry.organizations.services.organization import (
+    RpcOrganization,
+    RpcUserOrganizationContext,
+    organization_service,
+)
+from sentry.utils.auth import (
+    construct_link_with_query,
+    has_completed_sso,
+    initiate_login,
+    set_active_org,
+)
 from sentry.web.frontend.auth_login import AuthPageView
 
 logger = logging.getLogger("sentry.saml_setup_error")
 
 
+def _must_complete_sso(request: HttpRequest, organization: RpcUserOrganizationContext) -> bool:
+    organization_access = access.from_request_org_and_scopes(
+        request=request, rpc_user_org_context=organization
+    )
+    return organization_access.requires_sso and not (
+        organization_access.sso_is_valid
+        and has_completed_sso(request, organization.organization.id)
+    )
+
+
 class AuthOrganizationLoginView(AuthPageView):
+    def get_active_organization(
+        self, request: HttpRequest, organization_slug: str | None
+    ) -> RpcUserOrganizationContext | None:
+        previous_slug = request.session.get("activeorg")
+        organization = super().get_active_organization(request, organization_slug)
+
+        # Pages outside an organization load the active one. If the user leaves before
+        # completing SSO, those pages would keep sending them back here. AuthHelper activates
+        # the organization once SSO is complete.
+        if (
+            organization is not None
+            and organization.member is not None
+            and organization.organization.slug != previous_slug
+            and _must_complete_sso(request, organization)
+        ):
+            if previous_slug is None:
+                request.session.pop("activeorg", None)
+            else:
+                set_active_org(request, previous_slug)
+
+        return organization
+
     def handle_sso(
         self, request: HttpRequest, organization: RpcOrganization, auth_provider: AuthProvider
     ) -> HttpResponseBase:

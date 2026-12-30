@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from sentry import audit_log
@@ -58,6 +59,25 @@ class SyncReposOnInstallChangeTestCase(IntegrationTestCase):
                 event=audit_log.get_event_id("REPO_ADDED"),
             )
             assert entries.count() == 2
+
+    def test_skips_malformed_repos(self, _: MagicMock) -> None:
+        malformed: Any = {"full_name": "getsentry/no-id", "private": False}
+
+        sync_repos_on_install_change(
+            integration_id=self.integration.id,
+            action="added",
+            repos_added=[malformed, *self._make_repos_added()],
+            repos_removed=[],
+            repository_selection="selected",
+        )
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            names = set(
+                Repository.objects.filter(organization_id=self.organization.id).values_list(
+                    "name", flat=True
+                )
+            )
+        assert names == {"getsentry/sentry", "getsentry/snuba"}
 
     def test_repos_removed(self, _: MagicMock) -> None:
         with assume_test_silo_mode(SiloMode.CELL):

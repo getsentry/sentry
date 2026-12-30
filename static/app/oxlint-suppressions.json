@@ -212,7 +212,7 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "app-boundaries/no-views": {"count": 2}
   },
-  "components/demo/demoHeader.tsx": {"@sentry/scraps/no-raw-values": {"count": 2}},
+  "components/demo/demoHeader.tsx": {"@sentry/scraps/no-raw-values": {"count": 1}},
   "components/discover/quickContextCommitRow.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/no-raw-values": {"count": 1}
@@ -249,7 +249,6 @@
   "components/errors/detailedError.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/errors/notFound.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/events/autofix/autofixReferrer.tsx": {
     "app-boundaries/no-views": {"count": 1}
   },

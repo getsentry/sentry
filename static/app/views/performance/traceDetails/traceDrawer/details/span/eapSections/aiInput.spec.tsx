@@ -54,10 +54,14 @@ describe('AIInputSection', () => {
   it('renders system prompt without a nested disclosure while keeping user messages visible', () => {
     render(
       <AIInputSection
-        node={makeAiNode([
-          {role: 'system', content: 'System prompt'},
-          {role: 'user', content: 'User message'},
-        ])}
+        node={makeAiNodeWithAttributes({
+          'gen_ai.input.messages': JSON.stringify([
+            {role: 'system', content: 'System prompt'},
+            {role: 'user', content: 'User message'},
+          ]),
+          // The same prompt in both places is shown once.
+          'gen_ai.system_instructions': 'System prompt',
+        })}
       />
     );
 
@@ -82,10 +86,13 @@ describe('AIInputSection', () => {
     expect(screen.queryByRole('button', {name: 'System'})).not.toBeInTheDocument();
   });
 
-  it('unwraps structured system instructions to extract text', () => {
+  it('unwraps structured system instructions and appends them to the system message', () => {
     render(
       <AIInputSection
         node={makeAiNodeWithAttributes({
+          'gen_ai.input.messages': JSON.stringify([
+            {role: 'system', content: 'You are a helpful assistant.'},
+          ]),
           'gen_ai.system_instructions': JSON.stringify([
             {
               type: 'text',
@@ -96,6 +103,8 @@ describe('AIInputSection', () => {
       />
     );
 
+    expect(screen.getAllByText('system')).toHaveLength(1);
+    expect(screen.getByText('You are a helpful assistant.')).toBeVisible();
     expect(
       screen.getByText('You are Seer, a powerful AI assistant built by Sentry.')
     ).toBeVisible();

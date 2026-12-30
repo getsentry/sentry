@@ -37,6 +37,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {makeMonitorCreatePathname} from 'sentry/views/detectors/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {ProjectScoreCards} from './projectScoreCards/projectScoreCards';
 import {ProjectCharts} from './projectCharts';
@@ -118,6 +119,22 @@ export function ProjectDetail() {
     }
     syncProjectWithSlug();
   }, [projectQueryParam, projectId, navigate, location.pathname, location.query]);
+
+  // An empty list may mean that loading the projects failed, so only that case can retry.
+  if (!loadingProjects && !project && projects.length > 0) {
+    return (
+      <Stack flex={1} padding="2xl 3xl">
+        <NotFoundPage
+          title={t('Unknown Project')}
+          parent={t('Projects')}
+          returnTo={{
+            label: t('Go to projects'),
+            to: makeProjectsPathname({path: '/', organization}),
+          }}
+        />
+      </Stack>
+    );
+  }
 
   if (!loadingProjects && !project) {
     return (

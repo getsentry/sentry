@@ -90,7 +90,7 @@ export function EmailVerification({
       {resend.errorMessage && (
         <Alert.Container>
           <Alert role="alert" variant="danger" showIcon={false}>
-            {resend.errorMessage} {t('If you already have a code, you can still use it.')}
+            {resend.errorMessage} {t('Already have a code? Enter it below.')}
           </Alert>
         </Alert.Container>
       )}
@@ -118,16 +118,11 @@ export function EmailVerification({
         </Container>
         {hasResent && (
           <Text as="p" role="status" align="center" size="sm">
-            {t('We sent a new code. Earlier codes no longer work.')}
+            {t('New code sent. Old codes won’t work.')}
           </Text>
         )}
         <Text as="p" align="center" size="sm" variant="muted">
-          {t(
-            'Codes work for 15 minutes. If you don’t see the email, check your spam folder. If you have more than one, use the newest.'
-          )}
-        </Text>
-        <Text as="p" align="center" size="sm" variant="muted">
-          {t('We ask once in each browser, and again after your password changes.')}
+          {t('It expires in 15 minutes. Don’t see it? Check your spam folder.')}
         </Text>
       </Stack>
 
@@ -148,9 +143,7 @@ export function EmailVerification({
           disabled={isProcessing || resendCooldown > 0}
           onClick={sendNewCode}
         >
-          {resendCooldown > 0
-            ? t('Send a new code (%s)', resendCooldown)
-            : t('Send a new code')}
+          {resendCooldown > 0 ? t('Resend code (%s)', resendCooldown) : t('Resend code')}
         </Button>
       </Flex>
 

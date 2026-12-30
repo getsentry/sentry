@@ -39,7 +39,7 @@ describe('PreprodSearchBar', () => {
     });
 
     render(<PreprodSearchBar initialQuery="" projects={[1]} />, {
-      organization: OrganizationFixture({features: ['trace-item-array-query-support']}),
+      organization: OrganizationFixture(),
     });
 
     await waitFor(() => {
@@ -48,32 +48,6 @@ describe('PreprodSearchBar', () => {
         expect.stringContaining('tags[app.features,array]')
       );
     });
-  });
-
-  it('gates out array attributes when the flag is disabled', async () => {
-    // Even if array attributes come back, the local flag guard drops them.
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/trace-items/attributes/',
-      body: [
-        {key: 'app.name', name: 'app.name', attributeType: 'string'},
-        {key: 'tags[app.features,array]', name: 'app.features', attributeType: 'array'},
-      ],
-    });
-
-    render(<PreprodSearchBar initialQuery="" projects={[1]} />, {
-      organization: OrganizationFixture(),
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('preprod-search')).toHaveAttribute(
-        'data-string-attributes',
-        expect.stringContaining('app.name')
-      );
-    });
-    expect(screen.getByTestId('preprod-search')).toHaveAttribute(
-      'data-array-attributes',
-      ''
-    );
   });
 
   it('keeps array attributes whose unwrapped name is in the allowlist', async () => {
@@ -95,7 +69,7 @@ describe('PreprodSearchBar', () => {
         projects={[1]}
         allowedKeys={['app_name', 'install_groups']}
       />,
-      {organization: OrganizationFixture({features: ['trace-item-array-query-support']})}
+      {organization: OrganizationFixture()}
     );
 
     await waitFor(() => {
@@ -126,7 +100,7 @@ describe('PreprodSearchBar', () => {
         projects={[1]}
         allowedKeys={['app_name', 'install_groups']}
       />,
-      {organization: OrganizationFixture({features: ['trace-item-array-query-support']})}
+      {organization: OrganizationFixture()}
     );
 
     await waitFor(() => {

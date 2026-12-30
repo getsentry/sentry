@@ -33,7 +33,6 @@ import type {
   BillingConfig,
   BillingDetails,
   BillingMetricHistory,
-  BillingStatTotal,
   EventBucket,
   InvoiceItemType,
   Plan,
@@ -148,25 +147,6 @@ function isNum(val: unknown): val is number {
 // TODO(brendan): remove condition for 0 once -1 is the value we use to represent unlimited reserved quota
 export function isUnlimitedReserved(value: number | null | undefined): boolean {
   return value === UNLIMITED_RESERVED;
-}
-
-export function addBillingStatTotals(
-  a: BillingStatTotal,
-  b: BillingStatTotal[]
-): BillingStatTotal {
-  return b.reduce(
-    (acc, curr) => ({
-      accepted: acc.accepted + (curr?.accepted ?? 0),
-      dropped: acc.dropped + (curr?.dropped ?? 0),
-      droppedOther: acc.droppedOther + (curr?.droppedOther ?? 0),
-      droppedOverQuota: acc.droppedOverQuota + (curr?.droppedOverQuota ?? 0),
-      droppedSpikeProtection:
-        acc.droppedSpikeProtection + (curr?.droppedSpikeProtection ?? 0),
-      filtered: acc.filtered + (curr?.filtered ?? 0),
-      projected: acc.projected + (curr?.projected ?? 0),
-    }),
-    a
-  );
 }
 
 export const getSlot = (

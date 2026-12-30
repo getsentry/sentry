@@ -18,6 +18,7 @@ import {toast} from '@sentry/scraps/toast';
 import {Client} from 'sentry/api';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {unreachable} from 'sentry/utils/unreachable';
 
@@ -450,6 +451,8 @@ export function BackendJsonSubmitForm({
                                 }
                                 disabled={disabledProp}
                                 queryOptions={asyncQueryOptions}
+                                knownOptions={staticOptions}
+                                getErrorMessage={getRequestErrorUserMessage}
                               />
                             </fieldApi.Layout.Stack>
                           );
@@ -471,6 +474,8 @@ export function BackendJsonSubmitForm({
                                 }
                                 disabled={disabledProp}
                                 queryOptions={asyncQueryOptions}
+                                knownOptions={staticOptions}
+                                getErrorMessage={getRequestErrorUserMessage}
                               />
                             ) : (
                               <fieldApi.SelectAsync
@@ -484,6 +489,8 @@ export function BackendJsonSubmitForm({
                                 }
                                 disabled={disabledProp}
                                 queryOptions={asyncQueryOptions}
+                                knownOptions={staticOptions}
+                                getErrorMessage={getRequestErrorUserMessage}
                               />
                             )}
                           </fieldApi.Layout.Stack>

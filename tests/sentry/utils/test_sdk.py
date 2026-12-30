@@ -11,7 +11,7 @@ import sentry_sdk.scope
 from django.conf import settings
 from django.db import OperationalError
 from django.http import HttpRequest
-from django.test import override_settings
+from django.test import RequestFactory, override_settings
 from rest_framework.request import Request
 from sentry_sdk import Scope
 from sentry_sdk.types import Event, Log, SpanJSON
@@ -1155,3 +1155,34 @@ def test_before_send_log_filters_setup_callback(mock_in_rollout: MagicMock) -> N
         "other": "state=kept",
         "count": 1,
     }
+
+
+@patch("sentry.utils.sdk.in_random_rollout", return_value=True)
+def test_before_send_log_filters_setup_callback_in_objects(mock_in_rollout: MagicMock) -> None:
+    path = "/extensions/github/setup/"
+    request = RequestFactory().get(f"{path}?{SETUP_QUERY}")
+    other_request = RequestFactory().get("/settings/?code=kept")
+    log = cast(
+        Log,
+        {
+            "body": "Internal Server Error",
+            "attributes": {
+                "request": request,
+                "drf_request": Request(request),
+                "typed": {"type": "string", "value": f"{path}?{SETUP_QUERY}"},
+                "urls": [f"{path}?{SETUP_QUERY}"],
+                "other_request": other_request,
+                "other_urls": ["/settings/"],
+            },
+        },
+    )
+    filtered = sdk.before_send_log(log, {})
+    assert filtered
+    attributes: dict[str, Any] = filtered["attributes"]
+    assert attributes["request"] == f"<WSGIRequest: GET '{path}?{FILTERED_SETUP_QUERY}'>"
+    for key in ("drf_request", "typed", "urls"):
+        assert FILTERED_SETUP_QUERY in str(attributes[key])
+        assert "oauth-code" not in repr(attributes[key])
+        assert "csrf-state" not in repr(attributes[key])
+    assert attributes["other_request"] is other_request
+    assert attributes["other_urls"] == ["/settings/"]

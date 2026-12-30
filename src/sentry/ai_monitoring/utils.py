@@ -1,20 +1,23 @@
 import logging
 import re
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 from urllib.parse import quote, urlencode
 
 from rest_framework.request import Request
 
+from sentry import analytics
 from sentry.ai_monitoring.message_normalizer import (
     FILTERED,
     extract_assistant_output,
     normalize_to_messages,
     stringify_message_content,
 )
+from sentry.analytics.events.ai_conversation_tree_returned import AIConversationTreeReturnedEvent
 from sentry.apidocs.descriptions import ApiDescription
+from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.relay.config.ai_model_costs import AIModelCost, AIModelMetadataConfig
@@ -57,6 +60,39 @@ def get_conversation_url(
         f"/organizations/{organization.slug}/explore/agents/conversations/"
         f"{quote(conversation_id, safe='')}/",
         query=query,
+    )
+
+
+# Every span of a conversation is expected to carry the same tree, so read it from the
+# first span that has one.
+CONVERSATION_TREE_COLUMN = (
+    "first_if(`has:gen_ai.conversation.tree`, gen_ai.conversation.tree, timestamp)"
+    " as conversation_tree"
+)
+
+
+def record_returned_conversation_trees(
+    request: Request,
+    organization: Organization,
+    endpoint: Literal["list", "details"],
+    project_ids: Sequence[int | None],
+    tree_lookup: bool = False,
+) -> None:
+    """Record that a response included conversations with a tree.
+
+    `project_ids` holds one entry per conversation with a tree.
+    """
+    if not project_ids:
+        return
+    analytics.record(
+        AIConversationTreeReturnedEvent(
+            organization_id=organization.id,
+            user_id=acting_user_id(request.user),
+            endpoint=endpoint,
+            conversation_count=len(project_ids),
+            project_ids=sorted({project_id for project_id in project_ids if project_id}),
+            tree_lookup=tree_lookup,
+        )
     )
 
 
