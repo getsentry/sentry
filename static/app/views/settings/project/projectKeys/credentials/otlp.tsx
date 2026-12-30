@@ -159,6 +159,22 @@ export function OtlpTab({
           )}
         </form.AppField>
 
+        <Stack
+          gap="md"
+          role="group"
+          aria-label={t('OpenTelemetry Collector Exporter Configuration')}
+        >
+          <Text>{t('OpenTelemetry Collector Exporter Configuration')}</Text>
+          <UnsetHeightCodeBlock language="yaml" filename="config.yaml" isRounded>
+            {collectorConfig}
+          </UnsetHeightCodeBlock>
+          <Text size="sm" variant="muted">
+            {t(
+              'Use this example configuration in your OpenTelemetry Collector config file to export OTLP data to Sentry.'
+            )}
+          </Text>
+        </Stack>
+
         <form.AppField name="otlpEndpoint">
           {field => (
             <field.Layout.Stack
@@ -178,22 +194,6 @@ export function OtlpTab({
             </field.Layout.Stack>
           )}
         </form.AppField>
-
-        <Stack
-          gap="md"
-          role="group"
-          aria-label={t('OpenTelemetry Collector Exporter Configuration')}
-        >
-          <Text>{t('OpenTelemetry Collector Exporter Configuration')}</Text>
-          <UnsetHeightCodeBlock language="yaml" filename="config.yaml" isRounded>
-            {collectorConfig}
-          </UnsetHeightCodeBlock>
-          <Text size="sm" variant="muted">
-            {t(
-              'Use this example configuration in your OpenTelemetry Collector config file to export OTLP data to Sentry.'
-            )}
-          </Text>
-        </Stack>
       </FieldList>
     </form.AppForm>
   );
