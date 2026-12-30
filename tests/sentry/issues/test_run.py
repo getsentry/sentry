@@ -4,8 +4,10 @@ from datetime import datetime
 from typing import Any
 from unittest import mock
 
+import pytest
 from arroyo.backends.kafka import KafkaPayload
-from arroyo.types import BrokerValue, Message, Partition
+from arroyo.processing.strategies.batching import ValuesBatch
+from arroyo.types import BrokerValue, Message, Partition, Value
 from arroyo.types import Topic as ArroyoTopic
 from django.db import close_old_connections
 
@@ -16,7 +18,7 @@ from sentry.issues.producer import (
     _prepare_occurrence_message,
     _prepare_status_change_message,
 )
-from sentry.issues.run import OccurrenceStrategyFactory
+from sentry.issues.run import OccurrenceStrategyFactory, process_batch, process_message
 from sentry.issues.status_change_message import StatusChangeMessage
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -24,8 +26,48 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.thread_leaks.pytest import thread_leak_allowlist
 from sentry.types.group import PriorityLevel
 from sentry.utils import json
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.utils.kafka_config import get_topic_definition
 from tests.sentry.issues.test_utils import OccurrenceTestMixin, StatusChangeTestMixin
+
+
+def test_process_batch_with_lone_surrogate() -> None:
+    partition = Partition(ArroyoTopic("ingest-occurrences"), 0)
+    valid = {"id": "1", "fingerprint": ["group"], "subtitle": "first"}
+    invalid = {"id": "2", "subtitle": "missing fingerprint\ude00"}
+    recoverable = {"id": "3", "fingerprint": ["group"], "subtitle": "a\ud800b"}
+    records: ValuesBatch[KafkaPayload] = [
+        BrokerValue(KafkaPayload(None, json.dumps(data).encode(), []), partition, i, datetime.now())
+        for i, data in enumerate([valid, invalid, recoverable])
+    ]
+    with (
+        mock.patch("sentry.issues.occurrence_consumer.process_occurrence_group") as process_group,
+        ContextPropagatingThreadPoolExecutor(max_workers=1) as worker,
+    ):
+        process_batch(worker, Message(Value(records, records[-1].committable)))
+
+    process_group.assert_called_once_with([valid, {**recoverable, "subtitle": "ab"}])
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        rb'{"issue_title":"\ude00",}',
+        rb'{"issue_title":"\ude00","value":NaN,"value":1}',
+        rb'{"issue_title":"\ude00","value":1e400}',
+        rb'{"project_id":1,"project_\ude00id":2}',
+        rb'{"payload_type":"status_change","fingerprint":["gr\ude00oup"]}',
+    ],
+)
+def test_process_message_rejects_invalid_payload_with_surrogate(value: bytes) -> None:
+    with (
+        mock.patch("sentry.issues.occurrence_consumer._process_message") as process,
+        mock.patch("sentry.issues.run.logger") as logger,
+    ):
+        process_message(Message(Value(KafkaPayload(None, value, []), {})))
+
+    process.assert_not_called()
+    logger.exception.assert_called_once_with("failed to process message payload")
 
 
 # need to shut down the connections in the thread for tests to pass

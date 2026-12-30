@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json  # noqa: S003 - sentry.utils.json.loads ignores the numeric parsers
 import logging
 from collections import defaultdict
 from collections.abc import Mapping
@@ -35,6 +36,7 @@ from sentry.types.actor import parse_and_validate_actor
 from sentry.utils import metrics
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.utils.safe import get_path, set_path
+from sentry.utils.strings import strip_lone_surrogates
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,46 @@ class InvalidEventPayloadError(Exception):
 
 class EventLookupError(Exception):
     pass
+
+
+def decode_occurrence_message(value: bytes) -> dict[str, Any]:
+    try:
+        payload = orjson.loads(value)
+    except orjson.JSONDecodeError as exc:
+        if "surrogate" not in exc.msg:
+            raise
+        # The producer can escape lone UTF-16 surrogates. Decode before stripping
+        # them so valid pairs and literal backslashes survive. Keep orjson's
+        # numeric handling, including its rejection of NaN and infinity.
+        decoded = json.loads(
+            exc.doc, parse_int=orjson.loads, parse_float=orjson.loads, parse_constant=orjson.loads
+        )
+        payload = _clean_surrogates(decoded)
+        # Repairing text must never redirect an occurrence or status change.
+        routing_fields = ("id", "project_id", "event_id", "fingerprint", "payload_type", "assignee")
+        if isinstance(payload, dict) and any(
+            payload.get(k) != decoded.get(k) for k in routing_fields
+        ):
+            raise InvalidEventPayloadError("Invalid surrogate in occurrence routing fields")
+
+    if not isinstance(payload, dict):
+        raise InvalidEventPayloadError("Expected an occurrence message object")
+    return payload
+
+
+def _clean_surrogates(value: object) -> object:
+    if isinstance(value, str):
+        return strip_lone_surrogates(value)
+    if isinstance(value, list):
+        return [_clean_surrogates(item) for item in value]
+    if isinstance(value, dict):
+        cleaned = {}
+        for key, item in value.items():
+            # Reject malformed keys since rewriting one could overwrite another field.
+            key.encode("utf-8")
+            cleaned[key] = _clean_surrogates(item)
+        return cleaned
+    return value
 
 
 def create_rate_limit_key(project_id: int, fingerprint: str) -> str:
@@ -430,15 +472,11 @@ def process_occurrence_batch(
         assert isinstance(item, BrokerValue)
 
         try:
-            payload = orjson.loads(item.payload.value)
+            payload = decode_occurrence_message(item.payload.value)
+            partition_key: str = payload["fingerprint"][0] if payload["fingerprint"] else ""
+            occcurrence_mapping[partition_key].append(payload)
         except Exception:
             logger.exception("Failed to unpack message payload")
-            continue
-
-        # group by the fingerprint, there should only be one of them
-        partition_key: str = payload["fingerprint"][0] if payload["fingerprint"] else ""
-
-        occcurrence_mapping[partition_key].append(payload)
 
     # Number of occurrences that are being processed in this batch
     metrics.gauge("occurrence_consumer.checkin.parallel_batch_count", len(batch))
