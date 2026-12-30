@@ -21,6 +21,7 @@ import {
   AlwaysPresentTraceMetricFields,
   EXEMPLAR_METRIC_TYPE,
   NONE_UNIT,
+  OTLP_METRICS_ORIGIN,
 } from 'sentry/views/explore/metrics/constants';
 import {ingestionDelayedRelativePeriod} from 'sentry/views/explore/metrics/ingestionDelay';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
@@ -52,6 +53,10 @@ interface UseMetricSamplesTableOptions {
   traceMetric?: TraceMetric;
 }
 
+interface MetricSamplesQueryOptions extends UseMetricSamplesTableOptions {
+  onlyTraced: boolean;
+}
+
 interface MetricSamplesTableResult {
   result: {
     data: TraceMetricEventsResponseItem[] | undefined;
@@ -76,10 +81,12 @@ export function getMetricSamplesFields(fields: string[]): string[] {
  * The samples query has to narrow to the panel's metric itself, which the aggregate
  * query gets for free from its aggregate arguments. Exported so exports of this table
  * filter identically to what the table shows.
+ *
+ * `onlyTraced` leaves out OTLP rows which aren't part of a trace, see `useMetricSamplesTable`.
  */
 export function useMetricSamplesQueryString(
   selectedMetric: TraceMetric | undefined,
-  requiredQuery?: string
+  {onlyTraced, requiredQuery}: {onlyTraced: boolean; requiredQuery?: string}
 ) {
   const userSearch = useQueryParamsSearch();
   const frozenSearch = useMetricsFrozenSearch();
@@ -99,11 +106,26 @@ export function useMetricSamplesQueryString(
 
     if (traceMetric) {
       newSearch.addFilterValue(TraceMetricKnownFieldKey.METRIC_NAME, traceMetric.name);
-      newSearch.addFilterValue(
-        TraceMetricKnownFieldKey.METRIC_TYPE,
-        // A histogram row holds a whole data point, its exemplars are the samples
-        traceMetric.type === 'histogram' ? EXEMPLAR_METRIC_TYPE : traceMetric.type
-      );
+      if (traceMetric.type === 'distribution') {
+        newSearch.addFilterValue(TraceMetricKnownFieldKey.METRIC_TYPE, traceMetric.type);
+      } else {
+        // OTLP metrics, which are never distributions, store the traces of a data point
+        // in separate exemplar rows
+        newSearch.addFilterValueList(TraceMetricKnownFieldKey.METRIC_TYPE, [
+          traceMetric.type,
+          EXEMPLAR_METRIC_TYPE,
+        ]);
+      }
+      if (onlyTraced) {
+        newSearch.addOp('(');
+        newSearch.addFilterValue('has', TraceMetricKnownFieldKey.OLD_SPAN_ID);
+        newSearch.addOp('OR');
+        newSearch.addFilterValue(
+          `!${TraceMetricKnownFieldKey.ORIGIN}`,
+          OTLP_METRICS_ORIGIN
+        );
+        newSearch.addOp(')');
+      }
       if (traceMetric.unit && traceMetric.unit !== '-') {
         if (traceMetric.unit !== NONE_UNIT) {
           newSearch.addFilterValue(
@@ -121,7 +143,7 @@ export function useMetricSamplesQueryString(
     }
 
     return newSearch.formatString();
-  }, [frozenSearch, requiredQuery, selectedMetric, userSearch]);
+  }, [frozenSearch, onlyTraced, requiredQuery, selectedMetric, userSearch]);
 }
 
 function useMetricsQueryOptions({
@@ -129,12 +151,14 @@ function useMetricsQueryOptions({
   traceMetric,
   fields,
   ingestionDelaySeconds = INGESTION_DELAY,
+  onlyTraced,
   referrer,
   queryExtras,
   requiredQuery,
 }: {
   fields: string[];
   limit: number;
+  onlyTraced: boolean;
   referrer: string;
   ingestionDelaySeconds?: number;
   queryExtras?: RPCQueryExtras;
@@ -157,7 +181,10 @@ function useMetricsQueryOptions({
       ? {...sort, field: attribute}
       : sort
   );
-  const queryString = useMetricSamplesQueryString(traceMetric, requiredQuery);
+  const queryString = useMetricSamplesQueryString(traceMetric, {
+    onlyTraced,
+    requiredQuery,
+  });
 
   const baseDatetime = useMemo(() => {
     const datetime = frozenTracePeriod
@@ -234,16 +261,42 @@ function useMetricsQueryOptions({
   return {queryOptions, other: {eventView, pageFiltersReady}};
 }
 
-export function useMetricSamplesTable({
+/**
+ * Every series of an OTLP metric exports a data point without a trace at the same time, after
+ * all of its exemplars were recorded. They would push the exemplars off the table, so they are
+ * only shown for metrics which have no samples with a trace.
+ */
+export function useMetricSamplesTable(options: UseMetricSamplesTableOptions) {
+  const {disabled, traceMetric} = options;
+  const mayBeOtlp = Boolean(traceMetric) && traceMetric?.type !== 'distribution';
+
+  const traced = useProgressiveMetricSamples({...options, onlyTraced: mayBeOtlp});
+  const showUntraced =
+    mayBeOtlp &&
+    !disabled &&
+    traced.result.isFetched &&
+    !traced.isError &&
+    !traced.result.data?.length;
+  const all = useProgressiveMetricSamples({
+    ...options,
+    disabled: !showUntraced,
+    onlyTraced: false,
+  });
+
+  return showUntraced ? {...all, onlyTraced: false} : {...traced, onlyTraced: mayBeOtlp};
+}
+
+function useProgressiveMetricSamples({
   disabled,
   limit,
   traceMetric,
   fields,
   ingestionDelaySeconds,
+  onlyTraced,
   queryExtras,
   requiredQuery,
   staleTime,
-}: UseMetricSamplesTableOptions) {
+}: MetricSamplesQueryOptions) {
   const {isReady: querySpeedReady, samplingMode} = useExploreQuerySpeed();
   const canTriggerHighAccuracy = useCallback(
     (result: MetricSamplesTableResult['result']) => {
@@ -262,6 +315,7 @@ export function useMetricSamplesTable({
       traceMetric,
       fields,
       ingestionDelaySeconds,
+      onlyTraced,
       queryExtras,
       requiredQuery,
       staleTime,
@@ -276,15 +330,17 @@ function useMetricSamplesTableImpl({
   traceMetric,
   fields,
   ingestionDelaySeconds = INGESTION_DELAY,
+  onlyTraced,
   queryExtras,
   requiredQuery,
   staleTime,
-}: UseMetricSamplesTableOptions & {enabled: boolean}): MetricSamplesTableResult {
+}: MetricSamplesQueryOptions & {enabled: boolean}): MetricSamplesTableResult {
   const {queryOptions, other} = useMetricsQueryOptions({
     limit,
     traceMetric,
     fields,
     ingestionDelaySeconds,
+    onlyTraced,
     referrer: 'api.explore.metric-samples-table',
     queryExtras,
     requiredQuery,
