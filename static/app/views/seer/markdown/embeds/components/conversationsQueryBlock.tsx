@@ -75,7 +75,6 @@ function getUserLabel(user: ConversationUser | null): string | null {
   return fields.find(value => value && value.toLowerCase() !== 'none') ?? null;
 }
 
-/** A row carries epoch milliseconds; the detail URL wants ISO timestamps. */
 function getConversationIdLabel(conversationId: string): string {
   // UUIDs are long and opaque, so show a short prefix; other id formats
   // (e.g. `resp_...`, `slack:1234`) are already short enough.

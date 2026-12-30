@@ -1,7 +1,9 @@
 from functools import cached_property
 
+from sentry.models.apitoken import ApiToken
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.silo import assume_test_silo_mode_of
 from sentry.utils import json
 
 
@@ -21,6 +23,18 @@ class GroupEventJsonTest(TestCase):
         assert resp["Content-Type"] == "application/json"
         data = json.loads(resp.content.decode("utf-8"))
         assert data["event_id"] == self.event.event_id
+
+    def test_rejects_token(self) -> None:
+        self.event = self.store_event(
+            data={"timestamp": before_now(minutes=1).isoformat()}, project_id=self.project.id
+        )
+        with assume_test_silo_mode_of(ApiToken):
+            token = self.create_user_auth_token(self.user, scope_list=["event:read"])
+
+        resp = self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+        assert resp.status_code == 403
+        assert b"signed-in browser session" in resp.content
 
     def test_cross_project_access_denied(self) -> None:
         """User on team A cannot read event JSON from a project they lack access to."""

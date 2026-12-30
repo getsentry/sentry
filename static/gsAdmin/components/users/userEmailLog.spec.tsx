@@ -15,8 +15,8 @@ const user = UserFixture({
 const activityUrl = `/_admin/users/${user.id}/email-activity/`;
 const bouncesUrl = `/_admin/users/${user.id}/email-bounces/`;
 
-function renderEmailLog() {
-  return render(
+function ExampleUserEmailLog() {
+  return (
     <SelectableContainer
       sections={[
         {
@@ -41,7 +41,7 @@ describe('UserEmailLog', () => {
 
   it('loads activity for the selected email', async () => {
     const request = mockActivity();
-    renderEmailLog();
+    render(<ExampleUserEmailLog />);
 
     expect(await screen.findByText('delivered')).toBeInTheDocument();
     expect(request).toHaveBeenCalledWith(
@@ -62,13 +62,13 @@ describe('UserEmailLog', () => {
 
   it('shows an empty activity log', async () => {
     MockApiClient.addMockResponse({url: activityUrl, body: {activity: []}});
-    renderEmailLog();
+    render(<ExampleUserEmailLog />);
     expect(await screen.findByText('No results found')).toBeInTheDocument();
   });
 
   it('shows activity loading errors', async () => {
     MockApiClient.addMockResponse({url: activityUrl, statusCode: 502});
-    renderEmailLog();
+    render(<ExampleUserEmailLog />);
     expect(
       await screen.findByText('There was a problem loading SendGrid details')
     ).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe('UserEmailLog', () => {
       method: 'DELETE',
       statusCode: 204,
     });
-    renderEmailLog();
+    render(<ExampleUserEmailLog />);
 
     await userEvent.click(await screen.findByRole('button', {name: 'remove bounce'}));
     await waitFor(() =>
@@ -104,7 +104,7 @@ describe('UserEmailLog', () => {
       method: 'DELETE',
       statusCode: 502,
     });
-    renderEmailLog();
+    render(<ExampleUserEmailLog />);
 
     await userEvent.click(await screen.findByRole('button', {name: 'remove bounce'}));
     await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));

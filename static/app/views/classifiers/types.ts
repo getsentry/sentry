@@ -37,4 +37,11 @@ type PrebuiltClassifierBase = {
   resultAttribute: string;
 };
 
+export type CompiledClassifier = {
+  compileId: string;
+  name: string;
+  outputType: ClassifierOutputType;
+  resultAttribute: string;
+};
+
 export type PrebuiltClassifier = PrebuiltClassifierBase & ClassifierOutputConfig;

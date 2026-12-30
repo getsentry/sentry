@@ -15,6 +15,7 @@ from sentry.analytics.events.seer_scm_connect_events import (
     SeerScmConnectResolvedEvent,
     SeerScmConnectShownEvent,
 )
+from sentry.seer import agent_token
 from sentry.seer.agent.client_models import (
     MemoryBlock,
     Message,
@@ -598,6 +599,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             code_mode_read_only=False,
             enable_investigation_tools=True,
             enable_inbox_tools=True,
+            enable_automation_tools=True,
             enable_scm_connect_prompt=False,
             reasoning_effort="medium",
         )
@@ -811,6 +813,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             code_mode_read_only=False,
             enable_investigation_tools=True,
             enable_inbox_tools=True,
+            enable_automation_tools=True,
             enable_scm_connect_prompt=False,
             reasoning_effort="medium",
         )
@@ -1223,6 +1226,67 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             {"query": "What is this error about?"},
             format="json",
             HTTP_AUTHORIZATION=f"Bearer {token_str}",
+        )
+
+        assert response.status_code == 403, response.data
+        assert response.data["detail"]["code"] == "user-required"
+        mock_client_class.assert_not_called()
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_post_with_user_token_is_user_required(self, mock_client_class: MagicMock) -> None:
+        """A personal API token is refused on the chat POST, like a service-account token."""
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization, role="member")
+        token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+        mock_client_class.return_value.start_run.return_value = MagicMock(
+            seer_run_state_id=1, uuid=uuid.uuid4()
+        )
+
+        response = self.client.post(
+            self.url,
+            {"query": "hi"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert response.status_code == 403, response.data
+        assert response.data["detail"]["code"] == "user-required"
+        mock_client_class.return_value.start_run.assert_not_called()
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_post_with_browser_session_is_allowed(self, mock_client_class: MagicMock) -> None:
+        """The same member can still start a chat run from an interactive session."""
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization, role="member")
+        mock_client = MagicMock()
+        mock_client.start_run.return_value = MagicMock(seer_run_state_id=1, uuid=uuid.uuid4())
+        mock_client_class.return_value = mock_client
+
+        self.login_as(member)
+        response = self.client.post(self.url, {"query": "hi"}, format="json")
+
+        assert response.status_code == 200, response.data
+        mock_client_class.assert_called_once()
+
+    @with_feature("organizations:seer-agent-token-flow")
+    @override_settings(SEER_API_SHARED_SECRET="test-seer-api-shared-secret-thirty-two")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_post_with_agent_token_is_user_required(self, mock_client_class: MagicMock) -> None:
+        """A Seer agent token is refused on the chat POST, like a personal token."""
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization, role="member")
+        token, _ = agent_token.encode_agent_token(
+            user_id=member.id,
+            organization_id=self.organization.id,
+            scopes=["org:read"],
+            session_id="s1",
+        )
+
+        response = self.client.post(
+            self.url,
+            {"query": "hi"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
         )
 
         assert response.status_code == 403, response.data

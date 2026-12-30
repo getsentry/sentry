@@ -27,7 +27,7 @@ export function DeleteButton({token, focusOverrideKey, label}: DeleteButtonProps
   return (
     <StyledDeleteButton aria-label={label} onClick={onClick}>
       <InteractionStateLayer />
-      <IconClose legacySize="8px" />
+      <IconClose size="xs" />
     </StyledDeleteButton>
   );
 }

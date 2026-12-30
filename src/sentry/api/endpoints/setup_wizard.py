@@ -23,7 +23,11 @@ from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryPermission
 from sentry.api.serializers import serialize
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
-from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
+from sentry.apidocs.constants import (
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
 from sentry.auth.principal import require_user
 from sentry.cache import default_cache
 from sentry.demo_mode.utils import is_demo_user
@@ -182,7 +186,11 @@ class SetupWizardSession(Endpoint):
     @extend_schema(
         operation_id="Initialize a Wizard Session",
         request=WizardSessionInitializeSerializer,
-        responses={200: WizardSessionResponse, 403: RESPONSE_FORBIDDEN},
+        responses={
+            200: WizardSessionResponse,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+        },
     )
     def post(self, request: Request, wizard_hash: str) -> Response:
         if is_demo_user(request.user):
@@ -222,6 +230,7 @@ class SetupWizardSession(Endpoint):
         request=WizardSessionSelectSerializer,
         responses={
             200: WizardSessionResponse,
+            401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
         },

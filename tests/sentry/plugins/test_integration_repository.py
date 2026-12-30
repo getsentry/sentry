@@ -412,8 +412,20 @@ class IntegrationRepositoryTestCase(TestCase):
         assert orphan.provider == "integrations:github"
         assert orphan.integration_id == self.integration.id
 
+    def test_create_repositories__reports_repos_a_concurrent_writer_created(
+        self, get_jwt: MagicMock
+    ) -> None:
+        with patch("sentry.models.Repository.objects.create", side_effect=IntegrityError):
+            created, reactivated, not_created = self.provider.create_repositories(
+                [self.config], self.rpc_organization
+            )
+
+        assert created == []
+        assert reactivated == []
+        assert [config["external_id"] for config in not_created] == [self.repo_external_id]
+
     def test_create_repositories__ignores_rows_of_other_provider(self, get_jwt: MagicMock) -> None:
-        # The bulk path (link_all_repos, install-change sync) matches by external id too.
+        # The bulk path (repo sync, install-change sync) matches by external id too.
         hidden = self.create_repo(
             project=self.project,
             name="group/hidden",

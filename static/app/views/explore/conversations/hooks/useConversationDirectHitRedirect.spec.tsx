@@ -10,6 +10,7 @@ const CONVERSATION: Conversation = {
   endTimestamp: 2000,
   errors: 0,
   firstInput: null,
+  flow: [],
   generationDuration: 500,
   inputTokens: 0,
   lastOutput: null,

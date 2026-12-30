@@ -119,6 +119,16 @@ describe('ServiceAccountAccess', () => {
     it.snapshot('default-read-scopes', () => renderPermissions({}), options);
 
     it.snapshot(
+      'required-scope-locked',
+      () =>
+        renderPermissions({
+          value: [...READ_SCOPES, 'seer:write'],
+          requiredScopes: ['seer:write'],
+        }),
+      options
+    );
+
+    it.snapshot(
       'write-and-admin-scopes',
       () =>
         renderPermissions(

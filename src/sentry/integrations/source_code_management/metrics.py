@@ -47,7 +47,6 @@ class SCMIntegrationInteractionType(StrEnum):
     GET_ISSUE_COMMENTS = "get_issue_comments"
 
     # Tasks
-    LINK_ALL_REPOS = "link_all_repos"
     SYNC_REPOS = "sync_repos"
     SYNC_REPOS_ON_INSTALL_CHANGE = "sync_repos_on_install_change"
 
@@ -185,17 +184,6 @@ class CommitContextHaltReason(StrEnum):
     COMMIT_NOT_IN_DEFAULT_BRANCH = "commit_not_in_default_branch"
     MISSING_PR = "missing_pr"
     ALREADY_QUEUED = "already_queued"
-
-
-class LinkAllReposHaltReason(StrEnum):
-    """
-    Common reasons why a link all repos task may halt without success/failure.
-    """
-
-    MISSING_INTEGRATION = "missing_integration"
-    MISSING_ORGANIZATION = "missing_organization"
-    RATE_LIMITED = "rate_limited"
-    REPOSITORY_NOT_CREATED = "repository_not_created"
 
 
 class SourceCodeSearchEndpointHaltReason(StrEnum):

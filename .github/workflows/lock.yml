@@ -1,21 +1,30 @@
 name: 'lock closed issues/PRs'
 on:
   schedule:
-    - cron: '* */12 * * *'
+    # Hourly, because each run locks at most 100 issues and 100 pull requests.
+    - cron: '17 * * * *'
   workflow_dispatch:
 permissions: {}
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
 
 jobs:
   lock:
     permissions:
+      contents: read
       issues: write
       pull-requests: write
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: dessant/lock-threads@be8aa5be94131386884a6da4189effda9b14aa21 # v4.0.1
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
-          github-token: ${{ github.token }}
-          issue-inactive-days: 15
-          issue-lock-reason: ''
-          pr-inactive-days: 15
-          pr-lock-reason: ''
+          persist-credentials: false
+          sparse-checkout: .github/workflows/scripts
+
+      - name: Lock closed threads without recent activity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/workflows/scripts/lock-threads.sh

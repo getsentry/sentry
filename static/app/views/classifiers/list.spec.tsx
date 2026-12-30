@@ -279,20 +279,13 @@ describe('ClassifiersList', () => {
     expect(await screen.findByText('Error loading classifiers')).toBeInTheDocument();
   });
 
-  it('opens the create flow for the chosen dataset', async () => {
+  it('links to the conversation classifier create flow', async () => {
     mockClassifiers([TelemetryClassifierFixture()]);
 
     renderList();
 
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Create New Classifier'})
-    );
-
     expect(
-      await screen.findByRole('menuitemradio', {name: 'Classifier on conversations'})
-    ).toHaveAttribute('href', `${path}new/?dataset=conversation`);
-    expect(
-      screen.getByRole('menuitemradio', {name: 'Classifier on spans'})
-    ).toHaveAttribute('href', `${path}new/?dataset=trace_spans`);
+      await screen.findByRole('button', {name: 'Create Conversation Classifier'})
+    ).toHaveAttribute('href', `${path}new/`);
   });
 });

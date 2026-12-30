@@ -16,7 +16,8 @@ metadata = IntegrationMetadata(
     description=(
         "Connect your PlanetScale organization so Seer can read query insights, branch "
         "metrics and schemas for its databases. The connection is read-only and shared "
-        "with your Sentry organization."
+        "with your Sentry organization.\n\n"
+        "See the [installation docs](https://docs.sentry.io/integrations/debugging/planetscale-seer/) for setup steps."
     ),
     features=[
         FeatureDescription(
