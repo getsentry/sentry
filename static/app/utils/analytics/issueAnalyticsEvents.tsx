@@ -16,13 +16,6 @@ type IssueStream = {group_id: string; was_shown_suggestion: boolean};
 
 interface GroupEventParams extends CommonGroupAnalyticsData, BaseEventAnalyticsParams {}
 
-interface StreamlineGroupEventParams extends GroupEventParams {
-  streamline: boolean;
-}
-interface StreamlineGroupParams extends CommonGroupAnalyticsData {
-  streamline: boolean;
-}
-
 interface ExternalIssueParams extends CommonGroupAnalyticsData {
   external_issue_provider: string;
   external_issue_type: IntegrationType;
@@ -82,16 +75,16 @@ export type IssueEventParameters = {
   'issue_details.comment_created': Record<string, unknown>;
   'issue_details.comment_deleted': Record<string, unknown>;
   'issue_details.comment_updated': Record<string, unknown>;
-  'issue_details.copy_event_id_clicked': StreamlineGroupEventParams;
-  'issue_details.copy_event_link_clicked': StreamlineGroupEventParams;
+  'issue_details.copy_event_id_clicked': GroupEventParams;
+  'issue_details.copy_event_link_clicked': GroupEventParams;
   'issue_details.copy_issue_details_as_markdown': {
     groupId: string;
     hasAutofix: boolean;
     eventId?: string;
   };
-  'issue_details.copy_issue_markdown_link_clicked': StreamlineGroupParams;
-  'issue_details.copy_issue_short_id_clicked': StreamlineGroupParams;
-  'issue_details.copy_issue_url_clicked': StreamlineGroupParams;
+  'issue_details.copy_issue_markdown_link_clicked': CommonGroupAnalyticsData;
+  'issue_details.copy_issue_short_id_clicked': CommonGroupAnalyticsData;
+  'issue_details.copy_issue_url_clicked': CommonGroupAnalyticsData;
   'issue_details.event_navigation_selected': {content: string};
   'issue_details.external_issue_created': ExternalIssueParams;
   'issue_details.external_issue_loaded': ExternalIssueParams & {success: boolean};
@@ -100,11 +93,7 @@ export type IssueEventParameters = {
   'issue_details.issue_content_selected': {content: string; surface: 'tabs' | 'dropdown'};
   'issue_details.issue_tags_click': Record<string, unknown>;
   'issue_details.merged_issues.drawer_opened': {group_id: string; project_id: string};
-  'issue_details.section_fold': {
-    open: boolean;
-    org_streamline_only: boolean | undefined;
-    sectionKey: string;
-  };
+  'issue_details.section_fold': {open: boolean; sectionKey: string};
   'issue_details.set_priority': SetPriorityParams;
   'issue_details.similar_issues.diff_clicked': {
     error_message?: string;

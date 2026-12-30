@@ -375,7 +375,6 @@ function AutofixPreviews({
           analyticsEventName="Issue Details: Seer Opened"
           analyticsParams={{
             group_id: group.id,
-            has_streamlined_ui: true,
             autofix_exists: true,
             autofix_step_type: sections[sections.length - 1]?.step ?? null,
             has_root_cause: hasRootCause,

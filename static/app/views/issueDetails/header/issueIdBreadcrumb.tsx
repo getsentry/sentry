@@ -43,7 +43,6 @@ export function useIssueIdBreadcrumbItem({project, group}: ShortIdBreadcrumbProp
     trackAnalytics('issue_details.copy_issue_short_id_clicked', {
       organization,
       ...getAnalyticsDataForGroup(group),
-      streamline: true,
     });
   }, [organization, group]);
 
@@ -124,7 +123,6 @@ export function IssueIdBreadcrumb({project, group}: ShortIdBreadcrumbProps) {
       trackAnalytics('issue_details.copy_issue_short_id_clicked', {
         organization,
         ...getAnalyticsDataForGroup(group),
-        streamline: true,
       });
     });
   }, [copy, organization, group]);

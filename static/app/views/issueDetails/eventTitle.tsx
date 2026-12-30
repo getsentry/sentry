@@ -68,7 +68,6 @@ export function EventTitle({event, group, ref, ...props}: EventNavigationProps) 
         organization,
         ...getAnalyticsDataForGroup(group),
         ...getAnalyticsDataForEvent(event),
-        streamline: true,
       });
     });
   };
@@ -134,7 +133,6 @@ export function EventTitle({event, group, ref, ...props}: EventNavigationProps) 
                         trackAnalytics('issue_details.event_json_clicked', {
                           organization,
                           group_id: parseInt(`${event.groupID}`, 10),
-                          streamline: true,
                         })
                       }
                     >

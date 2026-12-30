@@ -71,7 +71,6 @@ export function OrganizationFixture(params: Partial<Organization> = {}): Organiz
     relayPiiConfig: null,
     require2FA: false,
     requiresSso: false,
-    streamlineOnly: true,
     safeFields: [],
     scrubIPAddresses: false,
     sensitiveFields: [],

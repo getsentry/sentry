@@ -27,7 +27,6 @@ import {GroupStore} from 'sentry/stores/groupStore';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import {GroupStatus} from 'sentry/types/group';
-import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {getUtcDateString} from 'sentry/utils/dates';
@@ -51,7 +50,6 @@ import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
-import {useUser} from 'sentry/utils/useUser';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -481,14 +479,12 @@ function useTrackView({
   project,
   tab,
   drawer,
-  organization,
   hasAutofixQuota,
 }: {
   drawer: IssueDrawer | null;
   event: Event | null;
   group: Group | null;
   hasAutofixQuota: boolean;
-  organization: Organization;
   tab: Tab;
   project?: Project;
 }) {
@@ -496,7 +492,6 @@ function useTrackView({
   const {alert_date, alert_rule_id, alert_type, ref_fallback, query, notification_uuid} =
     loadTrackViewQuery(search);
   const groupEventType = useLoadedEventType();
-  const user = useUser();
 
   useRouteAnalyticsEventNames('issue_details.viewed', 'Issue Details: Viewed');
   useRouteAnalyticsParams({
@@ -512,9 +507,6 @@ function useTrackView({
     alert_type: alert_type ?? undefined,
     ref_fallback: ref_fallback ?? undefined,
     group_event_type: groupEventType,
-    prefers_streamlined_ui: user?.options?.prefersIssueDetailsStreamlinedUI ?? false,
-    enforced_streamlined_ui: user?.options?.prefersIssueDetailsStreamlinedUI === null,
-    org_streamline_only: organization.streamlineOnly ?? undefined,
     has_seer_access: hasAutofixQuota,
     notification_uuid: notification_uuid ?? undefined,
   });
@@ -657,15 +649,7 @@ function GroupDetailsContentInner({
     }
   }, [isAnyDrawerOpen, openSeerDrawerFromUrl, openSeerDrawer]);
 
-  useTrackView({
-    group,
-    event,
-    project,
-    tab: currentTab,
-    drawer,
-    organization,
-    hasAutofixQuota,
-  });
+  useTrackView({group, event, project, tab: currentTab, drawer, hasAutofixQuota});
 
   useEngagedViewTracking({group, project});
 
