@@ -1161,7 +1161,11 @@ export class TokenConverter {
   };
 
   checkInvalidAggregateKey = (key: AggregateFilterType['key']) => {
-    const hasEmptyParameter = key.args?.args.some(arg => arg.value === null);
+    // An empty backtick-delimited `_if` filter (count_if(``,span.duration)) is
+    // rejected by the backend, so it counts as an empty parameter.
+    const hasEmptyParameter = key.args?.args.some(
+      arg => arg.value === null || /^`\s*`$/.test(arg.value.value)
+    );
 
     if (hasEmptyParameter) {
       return {

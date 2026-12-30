@@ -1,4 +1,9 @@
 import {
+  ensureSearchFilterArgument,
+  isSearchFilterParameter,
+  unwrapSearchFilterArgument,
+} from 'sentry/components/arithmeticBuilder/conditionalFilter/conditionalFilter';
+import {
   comparisonOperators,
   FilterType,
   filterTypeConfig,
@@ -13,7 +18,11 @@ import {
 } from 'sentry/components/searchSyntax/parser';
 import {t} from 'sentry/locale';
 import {escapeDoubleQuotes} from 'sentry/utils';
-import {FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
+import {
+  FieldValueType,
+  type AggregateParameter,
+  type FieldDefinition,
+} from 'sentry/utils/fields';
 
 const SHOULD_ESCAPE_REGEX = /[\s"(),]/;
 
@@ -333,4 +342,119 @@ export function areWildcardOperatorsAllowed(
   }
 
   return false;
+}
+
+/**
+ * Raw text of each argument of an aggregate filter key, such as
+ * ['`span.op:db`', 'span.duration'] for count_if(`span.op:db`,span.duration).
+ */
+export function getAggregateArgTexts(token: AggregateFilter): string[] {
+  return token.key.args?.args.map(arg => arg.value?.text ?? '') ?? [];
+}
+
+/**
+ * Split aggregate parameter text on commas. Commas inside explicit tags
+ * (`tags[foo,number]`), quoted values, and backtick-delimited `_if` filters
+ * (`` `span.op:[db,http]` ``) do not split. A backtick inside a quoted value of an
+ * `_if` filter does not end the filter.
+ */
+export function splitAggregateParameters(text: string): string[] {
+  const parameters: string[] = [];
+  let inQuote = false;
+  let closingDelimiter: '`' | ']' | null = null;
+  let start = 0;
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuote) {
+      if (c === '\\') {
+        i++;
+      } else if (c === '"') {
+        inQuote = false;
+      }
+      continue;
+    }
+
+    if (c === '"') {
+      inQuote = true;
+    } else if (closingDelimiter) {
+      if (c === closingDelimiter) {
+        closingDelimiter = null;
+      }
+    } else if (c === '[') {
+      closingDelimiter = ']';
+    } else if (c === '`') {
+      closingDelimiter = '`';
+    } else if (c === ',') {
+      parameters.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+
+  parameters.push(text.slice(start));
+
+  return parameters;
+}
+
+/**
+ * Wrap a search filter in backticks for the first argument of an `_if` aggregate.
+ * The search grammar allows backticks inside quoted values
+ * (`` `span.description:"a `b` c"` ``), so only backticks outside quotes are
+ * removed. The equation builder's grammar does not allow them anywhere, so it uses
+ * `ensureSearchFilterArgument` instead.
+ */
+export function wrapSearchFilterArgument(filter: string): string {
+  let result = '';
+  let inQuote = false;
+
+  for (let i = 0; i < filter.length; i++) {
+    const c = filter[i]!;
+    if (inQuote) {
+      result += c;
+      if (c === '\\' && i + 1 < filter.length) {
+        result += filter[++i];
+      } else if (c === '"') {
+        inQuote = false;
+      }
+      continue;
+    }
+    if (c === '"') {
+      inQuote = true;
+    }
+    if (c !== '`') {
+      result += c;
+    }
+  }
+
+  // An unclosed quote would let a backtick end the filter early.
+  return inQuote ? ensureSearchFilterArgument(filter) : `\`${result.trim()}\``;
+}
+
+/**
+ * Whether an aggregate takes an `_if` search filter argument, such as
+ * count_if(`span.op:db`,span.duration).
+ */
+export function hasSearchFilterParameter(definition: FieldDefinition | null): boolean {
+  return Boolean(definition?.parameters?.some(isSearchFilterParameter));
+}
+
+/**
+ * Label for an argument, as the equation builder shows it: the filter without its
+ * backticks, and the column's default label (`spans` for `span.duration`).
+ */
+export function getConditionalAggregateArgumentLabel(
+  parameter: AggregateParameter | undefined,
+  value: string
+): string {
+  if (isSearchFilterParameter(parameter)) {
+    return unwrapSearchFilterArgument(value);
+  }
+  if (
+    parameter?.kind === 'column' &&
+    parameter.defaultLabel &&
+    value === parameter.defaultValue
+  ) {
+    return parameter.defaultLabel;
+  }
+  return value;
 }
