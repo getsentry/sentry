@@ -613,6 +613,10 @@ describe('syncNewApiFindingsComment', () => {
         '- [src/sentry/api/endpoints/example.py#L12](https://github.com/getsentry/sentry/blob/deadbeef/src/sentry/api/endpoints/example.py#L12)'
       )
     );
+    assert.ok(
+      calls.create[1]!.body!.includes('<details>\n<summary><b>What to fix</b></summary>')
+    );
+    assert.ok(calls.create[1]!.body!.endsWith('</details>'));
   });
 
   it('posts the comment on a Junior fix PR without pinging Junior', async () => {
