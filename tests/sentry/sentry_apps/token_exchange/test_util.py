@@ -60,3 +60,21 @@ class InternalIntegrationTokenExchangeBlockedTest(TestCase):
             )
 
         assert incr.call_args.kwargs["tags"]["grant_type"] == "unknown"
+
+    def test_non_string_grant_type_does_not_raise(self) -> None:
+        app = self.create_internal_integration(organization=self.organization)
+        with (
+            override_options({OPTION: True}),
+            mock.patch("sentry.sentry_apps.token_exchange.util.metrics.incr") as incr,
+        ):
+            # A JSON body can send grant_type as a list or object; membership must not raise.
+            assert (
+                internal_integration_token_exchange_blocked(
+                    app,
+                    ["refresh_token"],
+                    endpoint="oauth_token",  # type: ignore[arg-type]
+                )
+                is True
+            )
+
+        assert incr.call_args.kwargs["tags"]["grant_type"] == "unknown"

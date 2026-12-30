@@ -39,8 +39,9 @@ class GrantTypes:
 
 
 # The grant types the token-exchange flow accepts. Used to bound the metric tag so a caller-supplied
-# grant_type cannot inflate its cardinality.
-_METERED_GRANT_TYPES = frozenset({AUTHORIZATION, REFRESH, CLIENT_SECRET_JWT})
+# grant_type cannot inflate its cardinality. A tuple, not a set, so membership compares by equality
+# and tolerates a non-hashable grant_type (e.g. a JSON list or object) instead of raising.
+_METERED_GRANT_TYPES = (AUTHORIZATION, REFRESH, CLIENT_SECRET_JWT)
 
 
 def token_expiration() -> datetime:
