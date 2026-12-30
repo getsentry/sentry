@@ -464,6 +464,18 @@ class DisallowAgentToken(BasePermission):
         return not agent_token.is_agent_auth(request.auth)
 
 
+class DisallowViewerContextUser(BasePermission):
+    """
+    Blocks requests signed in through a viewer context (a service such as Seer acting for a
+    user). The auth middleware signs that user in before SessionNoAuthTokenAuthentication
+    runs, so the request looks like a browser session; pair this with that authenticator to
+    keep an endpoint limited to a genuine user session.
+    """
+
+    def has_permission(self, request: Request, view: object) -> bool:
+        return not auth.is_user_from_viewer_context(request)
+
+
 class SentryIsAuthenticated(IsAuthenticated):
     """
     Used to deny access for demo users in both view and object permission checks.
