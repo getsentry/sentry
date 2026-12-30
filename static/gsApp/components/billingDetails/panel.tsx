@@ -13,8 +13,8 @@ import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 
-import {AccountCreditBreakdown} from 'getsentry/components/accountCreditBreakdown';
 import {BillingDetailsForm} from 'getsentry/components/billingDetails/form';
+import {ExpiringAccountCredits} from 'getsentry/components/expiringAccountCredits';
 import {useBillingDetails} from 'getsentry/hooks/useBillingDetails';
 import type {Subscription} from 'getsentry/types';
 import {hasSomeBillingDetails} from 'getsentry/utils/billing';
@@ -106,7 +106,7 @@ export function BillingDetailsPanel({
                   })
                 : tct('Balance due: [amount]', {amount: formatCurrency(accountBalance)})}
             </Text>
-            <AccountCreditBreakdown subscription={subscription} />
+            <ExpiringAccountCredits subscription={subscription} />
           </Stack>
         )}
         {isEditing ? (

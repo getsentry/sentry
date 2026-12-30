@@ -3,9 +3,9 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {AccountCreditBreakdown} from 'getsentry/components/accountCreditBreakdown';
+import {ExpiringAccountCredits} from 'getsentry/components/expiringAccountCredits';
 
-describe('AccountCreditBreakdown', () => {
+describe('ExpiringAccountCredits', () => {
   const subscription = {
     ...SubscriptionFixture({organization: OrganizationFixture()}),
     onDemandPeriodEnd: '2027-01-29',
@@ -19,9 +19,9 @@ describe('AccountCreditBreakdown', () => {
     ['2027-01-15', 'Jan 15, 2027'],
     // The first day of the next period.
     ['2027-01-30', 'Jan 30, 2027'],
-  ])('lists every credit when one expires on %s', (expiresAt, date) => {
+  ])('lists only the credit that expires on %s', (expiresAt, date) => {
     render(
-      <AccountCreditBreakdown
+      <ExpiringAccountCredits
         subscription={{
           ...subscription,
           accountCredits: [{amountCents: 5000, expiresAt}, ...laterCredits],
@@ -31,8 +31,6 @@ describe('AccountCreditBreakdown', () => {
 
     expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([
       `$50 expires ${date}`,
-      '$379.50 expires Mar 1, 2027',
-      '$20 never expires',
     ]);
   });
 
@@ -45,7 +43,7 @@ describe('AccountCreditBreakdown', () => {
     ['there are no credits', undefined],
   ])('renders nothing when %s', (_, accountCredits) => {
     const {container} = render(
-      <AccountCreditBreakdown subscription={{...subscription, accountCredits}} />
+      <ExpiringAccountCredits subscription={{...subscription, accountCredits}} />
     );
     expect(container).toBeEmptyDOMElement();
   });
