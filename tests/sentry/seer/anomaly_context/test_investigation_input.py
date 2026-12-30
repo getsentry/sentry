@@ -209,6 +209,15 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         by_field = {part["field"]: part["rows"] for part in release["breakdowns"]}
         assert {row["value"]: row["incident"] for row in by_field["release"]} == {"v1": 3, "v2": 1}
 
+    def test_release_matches_literally_and_empty_selects_errors_without_one(self) -> None:
+        self._error(environment="production")
+        self._error(environment="production", release="v*1")
+        self._error(environment="production", release="vX1")
+
+        for release in ("", "v*1"):
+            firing = self._context(Signal.ERRORS_BY_RELEASE, Metric.COUNT, release)["series"][0]
+            assert firing["incident_peak"] == 1
+
     def test_firing_series_is_also_measured_without_its_top_transaction_and_user(self) -> None:
         for transaction, user in (("/busy*", "one"), ("/busy*", "one"), ("/busyX", "two")):
             self._error(environment="production", transaction=transaction, user={"id": user})

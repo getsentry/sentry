@@ -9,7 +9,6 @@ from functools import cached_property
 from typing import TYPE_CHECKING, NamedTuple, assert_never
 
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import NotFilter, TraceItemFilter
-from snuba_sdk import Condition, Op
 
 from sentry import features
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
@@ -359,13 +358,19 @@ class SnubaMeasurements:
         builder: ErrorsQueryBuilder | ErrorsTimeseriesQueryBuilder | ErrorsTopEventsQueryBuilder,
     ) -> list[SnubaRow]:
         if events.dimension:
-            # Match the value literally. A search query would read "*" in it as a wildcard.
+            # A raw value is matched literally. A search query would read "*" in it as a wildcard.
             field, value = events.dimension
-            builder.where.append(
-                Condition(
-                    builder.column(field), Op.EQ, int(value) if field == "issue.id" else value
+            row = builder.default_filter_converter(
+                SearchFilter(
+                    SearchKey(field),
+                    "=",
+                    SearchValue(int(value) if field == "issue.id" else value, use_raw_value=True),
                 )
             )
+            if row is None:
+                # Without the filter the series would cover every row.
+                raise ValueError("Anomaly row has no filter")
+            builder.where.append(row)
         if events.without:
             # A raw value is matched literally. A search query would read "*" in it as a wildcard.
             field, value = events.without
