@@ -118,6 +118,22 @@ describe('useSpansHeatMaps', () => {
     expect(heatMapRequest).toHaveBeenCalledTimes(1);
   });
 
+  it('sizes the buckets from the plot, not the whole chart', async () => {
+    renderHookWithProviders(useSpansHeatMaps, {
+      organization,
+      // The full width would be enough for a 1h interval, but the plot isn't
+      initialProps: {...initialProps, width: 841},
+    });
+
+    await waitFor(() => expect(heatMapRequest).toHaveBeenCalledTimes(1));
+    expect(heatMapRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({interval: '3h', yBuckets: 44}),
+      })
+    );
+  });
+
   it('waits for the charts to be measured', async () => {
     const {result, rerender} = renderHookWithProviders(useSpansHeatMaps, {
       organization,

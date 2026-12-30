@@ -36,11 +36,17 @@ import {
 } from './useSpansHeatMapOutlierBound';
 
 /**
- * Approximate height, in pixels, of the plot in a `DEV_CHART_HEIGHT` chart,
- * without the header and footer. A fixed height means that a footer that wraps
- * doesn't change the buckets and refetch the heat map.
+ * Height, in pixels, of the plot in a `DEV_CHART_HEIGHT` chart, without the
+ * header and footer. A fixed height means that a footer that wraps doesn't
+ * change the buckets and refetch the heat map.
  */
-const PLOT_HEIGHT = 300;
+const PLOT_HEIGHT = 309;
+
+/**
+ * Width, in pixels, of the borders and padding on both sides of the plot. Even
+ * a small error in the width can pick a different interval.
+ */
+const PLOT_HORIZONTAL_INSET = 34;
 
 const PERCENTILES = ['p99', 'p75', 'p50'] as const;
 
@@ -49,8 +55,8 @@ interface UseSpansHeatMapsOptions {
   query: string;
   visualizes: readonly Visualize[];
   /**
-   * Width of the charts. The buckets depend on it, so nothing is fetched while
-   * it is 0.
+   * Width of the charts, with their borders. The buckets depend on it, so
+   * nothing is fetched while it is 0.
    */
   width: number;
   samplingMode?: SamplingMode;
@@ -125,7 +131,7 @@ function useSpansHeatMap({
 
   const bucketDimensions = calculateHeatMapBucketDimensions(
     selection,
-    {width, height: PLOT_HEIGHT},
+    {width: width - PLOT_HORIZONTAL_INSET, height: PLOT_HEIGHT},
     intervalOptions.map(option => option.value)
   );
 
