@@ -36,6 +36,29 @@ class TestValidator(TestCase):
 
         assert self.validator.run()
 
+    def test_rejects_internal_integration(self) -> None:
+        internal_app = self.create_internal_integration(organization=self.organization)
+        install = SentryAppInstallation.objects.get(
+            sentry_app=internal_app.id, organization_id=internal_app.owner_id
+        )
+        application = internal_app.application
+        assert application is not None
+        proxy_user = internal_app.proxy_user
+        assert proxy_user is not None
+
+        validator = Validator(
+            install=install,
+            client_id=application.client_id,
+            user=proxy_user,
+        )
+
+        with pytest.raises(SentryAppIntegratorError) as exc:
+            validator.run()
+
+        assert exc.value.message == "Internal integrations cannot exchange grants for tokens"
+        assert exc.value.status_code == 403
+        assert exc.value.webhook_context == {"sentry_app_id": internal_app.id}
+
     def test_rejects_deleting_app(self) -> None:
         SentryApp.objects.get(id=self.install.sentry_app_id).update(
             status=SentryAppStatus.DELETION_IN_PROGRESS

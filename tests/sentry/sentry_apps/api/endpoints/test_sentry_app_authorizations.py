@@ -9,6 +9,7 @@ from sentry.constants import SentryAppInstallationStatus, SentryAppStatus
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apitoken import ApiToken
+from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallation
 from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
@@ -164,6 +165,27 @@ class TestSentryAppAuthorizations(APITestCase):
 
         assert response.data["detail"] == "Installation is being deleted"
         self._assert_token_unchanged(initial_response.data["id"])
+
+    def test_rejects_authorization_for_internal_integration(self) -> None:
+        internal_app = self.create_internal_integration(organization=self.create_organization())
+        internal_install = SentryAppInstallation.objects.get(
+            sentry_app=internal_app.id, organization_id=internal_app.owner_id
+        )
+        application = internal_app.application
+        assert application is not None
+        assert internal_install.api_grant is not None
+
+        response = super().get_response(
+            internal_install.uuid,
+            client_id=application.client_id,
+            client_secret=application.client_secret,
+            grant_type=GrantTypes.AUTHORIZATION,
+            code=internal_install.api_grant.code,
+        )
+
+        assert response.status_code == 403
+        assert response.data["detail"] == "Internal integrations cannot exchange grants for tokens"
+        assert not ApiToken.objects.filter(application=application).exists()
 
     def _assert_token_unchanged(self, token_id: str) -> None:
         token = ApiToken.objects.get(application=self.sentry_app.application)
