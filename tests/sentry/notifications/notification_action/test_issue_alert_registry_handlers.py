@@ -822,6 +822,32 @@ class TestSentryAppIssueAlertHandler(BaseWorkflowTest):
         # Both orgs should have different sentry app installations
         assert action_1_uuid != action_2_uuid
 
+    def test_build_rule_action_blob_sentry_app_unset_optional_setting(self) -> None:
+        action = self.create_action(
+            type=Action.Type.SENTRY_APP,
+            data={
+                "settings": [
+                    {"name": "teamId", "value": "team-1", "label": "Engineering"},
+                    {"name": "assigneeId"},
+                ]
+            },
+            config={
+                "target_identifier": str(self.sentry_app.id),
+                "target_type": ActionTarget.SENTRY_APP.value,
+            },
+        )
+
+        blob = self.handler.build_rule_action_blob(action, self.organization.id)
+
+        assert blob == {
+            "id": ACTION_FIELD_MAPPINGS[Action.Type.SENTRY_APP]["id"],
+            "settings": [
+                {"name": "teamId", "value": "team-1", "label": "Engineering"},
+                {"name": "assigneeId", "value": None},
+            ],
+            "sentryAppInstallationUuid": self.sentry_app_installation.uuid,
+        }
+
     def test_build_rule_action_blob_sentry_app_no_settings(self) -> None:
         target_id = str(self.sentry_app.id)
 

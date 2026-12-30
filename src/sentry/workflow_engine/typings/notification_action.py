@@ -748,7 +748,8 @@ class SentryAppFormConfigDataBlob(DataBlob):
             data.get("value"), (str, type(None), int)
         ):
             raise ValueError("Sentry app config must contain name and value keys")
-        return cls(name=data["name"], value=data["value"], label=data.get("label"))
+        # Optional form fields left empty are saved without a value key.
+        return cls(name=data["name"], value=data.get("value"), label=data.get("label"))
 
     name: str = ""
     value: str | None = ""
