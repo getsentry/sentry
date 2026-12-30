@@ -1,5 +1,5 @@
+import itertools
 import os
-import random
 from datetime import datetime, timedelta
 from time import time
 from typing import Any
@@ -677,6 +677,10 @@ class SeerEmbeddingDeletionTest(TestCase):
 class DeleteIssuePlatformTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
     referrer = Referrer.TESTING_TEST.value
 
+    def setUp(self) -> None:
+        super().setUp()
+        self.query_window_padding = itertools.count()
+
     def create_occurrence(self, event: Event, type_id: int) -> tuple[IssueOccurrence, Group]:
         occurrence, group_info = self.process_occurrence(
             project_id=self.project.id,
@@ -699,10 +703,12 @@ class DeleteIssuePlatformTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
     def select_rows(
         self, entity: Entity, columns: list[str], project_id: int
     ) -> None | dict[str, object]:
-        # Adding the random microseconds is to circumvent Snuba's caching mechanism
+        # Snuba caches results for a second, keyed on SQL that has whole-second timestamps.
+        # Every query uses a longer window than the last, so none can read a cached result.
         now = datetime.now()
-        start_time = now - timedelta(days=1, microseconds=random.randint(0, 100000000))
-        end_time = now + timedelta(days=1, microseconds=random.randint(0, 100000000))
+        padding = timedelta(days=1, seconds=next(self.query_window_padding))
+        start_time = now - padding
+        end_time = now + padding
 
         select = [Column(column) for column in columns]
         where = [
