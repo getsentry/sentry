@@ -292,8 +292,6 @@ class ParseQueryTest(APITestCase, SnubaTestCase):
         result = self.parse_query("timesSeen:10")
         assert result == {"tags": {}, "times_seen": 10, "query": ""}
 
-    # TODO: query parser for '>' timestamp should set inclusive to False.
-    @pytest.mark.xfail
     def test_greater_than_comparator(self) -> None:
         result = self.parse_query("timesSeen:>10 event.timestamp:>2016-01-02")
         assert result == {
@@ -327,8 +325,6 @@ class ParseQueryTest(APITestCase, SnubaTestCase):
             "date_to_inclusive": False,
         }
 
-    # TODO: query parser for '<=' timestamp should set inclusive to True.
-    @pytest.mark.xfail
     def test_less_than_equal_comparator(self) -> None:
         result = self.parse_query("event.timestamp:<=2016-01-02 timesSeen:<=10")
         assert result == {
