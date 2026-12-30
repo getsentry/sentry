@@ -29,10 +29,9 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.models.project import Project
 from sentry.notebooks.endpoints.validators.base import StrictCamelSnakeValidator
 from sentry.seer.anomaly_context.context import assemble_context
-from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, ContextQueries
+from sentry.seer.anomaly_context.context_queries import ContextQueries
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
-from sentry.seer.anomaly_context.snuba_measurements import FAILED_SPANS
 
 _AGGREGATES_BY_DATASET = {
     "errors": {AGGREGATES[metric] for metric in ERROR_METRICS},
@@ -44,7 +43,7 @@ _FIELD = r"^[\w.:-]+$"
 
 class AnomalyQueryValidator(StrictCamelSnakeValidator):
     dataset = serializers.ChoiceField(choices=["errors", "events", "spans", "transactions"])
-    aggregate = serializers.ChoiceField(choices=[*AGGREGATES.values(), FAILURE_COUNT])
+    aggregate = serializers.ChoiceField(choices=list(AGGREGATES.values()))
     query = serializers.CharField(allow_blank=True, max_length=4096)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -54,10 +53,6 @@ class AnomalyQueryValidator(StrictCamelSnakeValidator):
             attrs["dataset"] = "spans"
             query = attrs["query"]
             attrs["query"] = f"{REQUEST_QUERY} AND ({query})" if query else REQUEST_QUERY
-        if attrs["dataset"] == "spans" and attrs["aggregate"] == FAILURE_COUNT:
-            attrs["aggregate"] = AGGREGATES[Metric.COUNT]
-            query = attrs["query"]
-            attrs["query"] = f"({query}) {FAILED_SPANS}" if query else FAILED_SPANS
         if attrs["aggregate"] not in _AGGREGATES_BY_DATASET[attrs["dataset"]]:
             raise serializers.ValidationError("Unsupported aggregate for this dataset.")
         return attrs

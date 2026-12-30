@@ -37,7 +37,7 @@ _MAX_ROWS = 10_000
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
 # The spans that failure_count() counts.
-FAILED_SPANS = "has:span.status !span.status:[ok,cancelled,unknown]"
+_FAILURES = "has:span.status !span.status:[ok,cancelled,unknown]"
 _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 
 
@@ -181,7 +181,7 @@ class SnubaMeasurements:
         query = events.query
         if aggregate == FAILURE_COUNT:
             # Without this, the samples would include successful requests.
-            query = f"({query}) {FAILED_SPANS}" if query else FAILED_SPANS
+            query = f"({query}) {_FAILURES}" if query else _FAILURES
         top = Spans.run_table_query(
             params=replace(
                 self._spans_params, start=ranking.start, end=ranking.end, granularity_secs=None

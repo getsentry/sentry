@@ -132,34 +132,6 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
 
         assert [series["ok"] for series in response.data["series"]] == [False, False, True]
 
-    def test_failures_per_request(self) -> None:
-        self.store_spans(
-            [
-                self.create_span(
-                    {
-                        "is_segment": True,
-                        "sentry_tags": {"environment": "production", "status": status},
-                    },
-                    start_ts=self.start + timedelta(minutes=offset),
-                    duration=50,
-                )
-                for offset, status in ((0, "internal_error"), (0, "ok"), (1, "ok"))
-            ]
-        )
-
-        response = self.get_success_response(
-            self.organization.id,
-            self.project.id,
-            startedAt=self.window["startedAt"],
-            endedAt=(self.start + timedelta(minutes=3)).isoformat(),
-            environment="production",
-            series=[{**_REQUESTS, "aggregate": "failure_count()", "per": _REQUESTS}],
-        )
-
-        [rate] = response.data["series"]
-        # A minute without failures is 0. A minute without requests has no rate.
-        assert rate["incident_values"] == [0.5, 0, None]
-
     def test_empty_release_selects_errors_without_a_release(self) -> None:
         for data in ({}, {"release": "v1"}):
             self.store_event(
@@ -194,7 +166,6 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             {"series": [_ERRORS] * 5},
             {"series": [{**_ERRORS, "group_by": "release"}]},
             {"series": [{**_ERRORS, "aggregate": "failure_rate()"}]},
-            {"series": [{**_ERRORS, "aggregate": "failure_count()"}]},
             {"endedAt": self.window["startedAt"]},
         ]
         for overrides in invalid:
