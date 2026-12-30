@@ -17,6 +17,7 @@ import type {InfiniteApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import type {ParsedHeader} from 'sentry/utils/parseLinkHeader';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {conversationToAtif} from 'sentry/views/explore/conversations/utils/conversationAtif';
 import {
   extractMessagesFromNodes,
   messagesToMarkdown,
@@ -40,13 +41,13 @@ type ConversationInfiniteData = InfiniteData<
   ParsedHeader | undefined
 >;
 
-interface ConversationExport {
-  markdown: string;
+interface ConversationExport extends ReturnType<typeof buildConversationNodes> {
   title: string | null;
 }
 
 export interface UseExportConversationResult {
   copyConversation: () => void;
+  downloadAtif: () => void;
   downloadConversation: () => void;
   isExporting: boolean;
 }
@@ -67,9 +68,8 @@ export function useExportConversation(
         data: InfiniteData<ApiResponse<ConversationApiResponse>>
       ): ConversationExport => {
         const spans = data.pages.flatMap(page => page.json.spans ?? []);
-        const nodes = buildConversationNodes(spans, {organization}).nodes;
         return {
-          markdown: messagesToMarkdown(extractMessagesFromNodes(nodes)),
+          ...buildConversationNodes(spans, {organization}),
           title: data.pages[0]?.json.title ?? null,
         };
       };
@@ -141,9 +141,9 @@ export function useExportConversation(
 
   const copyConversation = useCallback(
     () =>
-      void runExport(async ({markdown}) => {
+      void runExport(async ({nodes}) => {
         trackAnalytics('conversations.detail.copy-conversation', {organization});
-        await copyToClipboard(markdown, {
+        await copyToClipboard(messagesToMarkdown(extractMessagesFromNodes(nodes)), {
           successMessage: t('Copied transcript to clipboard'),
           errorMessage: t('Failed to copy transcript. Try downloading instead.'),
         });
@@ -153,11 +153,14 @@ export function useExportConversation(
 
   const downloadConversation = useCallback(
     () =>
-      void runExport(({markdown, title}) => {
-        trackAnalytics('conversations.detail.export-conversation', {organization});
+      void runExport(({nodes, title}) => {
+        trackAnalytics('conversations.detail.export-conversation', {
+          organization,
+          format: 'markdown',
+        });
         downloadTextFile(
           buildExportFilename(title, conversation.conversationId, 'md'),
-          markdown,
+          messagesToMarkdown(extractMessagesFromNodes(nodes)),
           'text/markdown'
         );
         toast.success(t('Transcript exported'));
@@ -165,5 +168,27 @@ export function useExportConversation(
     [runExport, organization, conversation.conversationId]
   );
 
-  return {copyConversation, downloadConversation, isExporting};
+  const downloadAtif = useCallback(
+    () =>
+      void runExport(({nodes, nodeTraceMap, title}) => {
+        trackAnalytics('conversations.detail.export-conversation', {
+          organization,
+          format: 'atif',
+        });
+        downloadTextFile(
+          buildExportFilename(title, conversation.conversationId, 'atif.jsonl'),
+          conversationToAtif({
+            conversationId: conversation.conversationId,
+            nodes,
+            nodeTraceMap,
+            title,
+          }),
+          'application/x-ndjson'
+        );
+        toast.success(t('Transcript exported'));
+      }),
+    [runExport, organization, conversation.conversationId]
+  );
+
+  return {copyConversation, downloadAtif, downloadConversation, isExporting};
 }

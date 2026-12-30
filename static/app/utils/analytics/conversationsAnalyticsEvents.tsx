@@ -11,7 +11,7 @@ export type ConversationsEventParameters = {
   'conversations.detail.expand-system-prompt': {expanded: boolean};
   'conversations.detail.expand-thinking': {expanded: boolean};
   'conversations.detail.expand-tool-calls': {expanded: boolean};
-  'conversations.detail.export-conversation': Record<string, unknown>;
+  'conversations.detail.export-conversation': {format: 'atif' | 'markdown'};
   'conversations.detail.jump-to-end': Record<string, unknown>;
   // `referrer` names the link the page was opened from, such as a parent's
   // sub-conversation (`conversation-tree-child`).
