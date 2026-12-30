@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {skipToken, useQuery} from '@tanstack/react-query';
@@ -10,7 +10,7 @@ import type {SelectOption} from '@sentry/scraps/compactSelect';
 import {Stack} from '@sentry/scraps/layout';
 import {singleLineRenderer} from '@sentry/scraps/markdown';
 import {Select} from '@sentry/scraps/select';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
@@ -51,10 +51,15 @@ const integrationLinkParsers = {
   guild_id: parseAsSingleScalar,
   signed_params: parseAsSingleScalar,
   targetId: parseAsSingleScalar,
+  // Bitbucket Forge links name the organization they were made for.
+  organization: parseAsSingleScalar,
 };
 
 // Providers whose install links carry a single signed `signed_params` blob.
 const SIGNED_PARAMS_PROVIDERS = new Set(['msteams', 'jira', 'bitbucket']);
+
+// Organization slugs, including older ones with underscores.
+const ORG_SLUG_PATTERN = /^[a-zA-Z0-9][\w-]*$/;
 
 /**
  * Landing page that completes an integration install initiated from a
@@ -86,10 +91,13 @@ const SIGNED_PARAMS_PROVIDERS = new Set(['msteams', 'jira', 'bitbucket']);
  *    `signedInstallParams`.
  *
  *  - Bitbucket (Forge app)
- *    `/extensions/bitbucket/link/?signed_params=...` (linked from the Sentry
- *    page in a Bitbucket workspace's settings). Drives the pipeline with
- *    `signedInstallParams`. Without `signed_params`, Bitbucket starts its
- *    usual authorize flow.
+ *    `/extensions/bitbucket/link/?signed_params=...&organization=...` (linked
+ *    from the Sentry page in a Bitbucket workspace's settings). The link names
+ *    the organization, so there's no picker: the page makes it the active
+ *    organization and opens the pipeline's confirm step right away, driven with
+ *    `signedInstallParams`. A link that doesn't name an organization (in
+ *    `organization` or the org subdomain) or has no `signed_params` shows an
+ *    error.
  *
  *  - Vercel
  *    `/extensions/vercel/link/...` (redirected from
@@ -118,8 +126,21 @@ export default function IntegrationOrganizationLink() {
       guild_id: guildId,
       signed_params: signedParams,
       targetId,
+      organization: organizationParam,
     },
   ] = useQueryStates(integrationLinkParsers);
+  // Bitbucket links come from the Forge app's settings page, which names the
+  // organization. The pipeline still only links the organization it signed.
+  const isBitbucketLink = integrationSlug === 'bitbucket';
+  const linkOrgSlug = isBitbucketLink
+    ? (organizationParam ?? ConfigStore.get('customerDomain')?.subdomain ?? null)
+    : null;
+  // The organization param isn't signed, and the page can redirect to the
+  // organization's subdomain, so it must be a slug and nothing else.
+  const bitbucketLinkOrgSlug =
+    linkOrgSlug !== null && ORG_SLUG_PATTERN.test(linkOrgSlug) ? linkOrgSlug : null;
+  const isInvalidBitbucketLink =
+    isBitbucketLink && (signedParams === null || bitbucketLinkOrgSlug === null);
   const [selectedOrgSlug, setSelectedOrgSlug] = useState<string | null>(null);
 
   const {
@@ -183,6 +204,10 @@ export default function IntegrationOrganizationLink() {
   );
 
   useEffect(() => {
+    // A Bitbucket link names its organization; see below.
+    if (isBitbucketLink) {
+      return;
+    }
     // If only one organization, select it and redirect
     if (organizations.length === 1) {
       // oxlint-disable-next-line react/set-state-in-effect
@@ -194,7 +219,14 @@ export default function IntegrationOrganizationLink() {
       selectOrganization(customerDomain.subdomain);
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [organizations, location.search, selectOrganization]);
+  }, [organizations, location.search, selectOrganization, isBitbucketLink]);
+
+  useEffect(() => {
+    if (bitbucketLinkOrgSlug && !isInvalidBitbucketLink) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      selectOrganization(bitbucketLinkOrgSlug);
+    }
+  }, [bitbucketLinkOrgSlug, isInvalidBitbucketLink, selectOrganization]);
 
   const hasAccess = organization?.access.includes('org:integrations');
 
@@ -346,11 +378,28 @@ export default function IntegrationOrganizationLink() {
       vstsParams ??
       undefined;
 
-    startFlow({provider, organization, onInstall, urlParams});
+    startFlow({
+      provider,
+      organization,
+      onInstall,
+      urlParams,
+      // A Bitbucket link installs into the organization it names, which may not
+      // be the one the user is browsing. Its signed params expire, and a
+      // rejected link can only be replaced, not retried.
+      modalParams: isBitbucketLink
+        ? {
+            organization,
+            rejectedInitialDataMessage: t(
+              "This link has expired or isn't valid. Get a new link from the Sentry page in your Bitbucket workspace's settings."
+            ),
+          }
+        : undefined,
+    });
   }, [
     provider,
     organization,
     isInvalidFlow,
+    isBitbucketLink,
     gitHubAppListingParams,
     cursorOriginParams,
     discordAppDirectoryParams,
@@ -396,19 +445,25 @@ export default function IntegrationOrganizationLink() {
       <IntegrationFeatures organization={organization} features={featuresComponents}>
         {({disabled, disabledReason}) => (
           <Stack align="center" justify="center">
-            <Button
-              variant="primary"
+            <InstallButton
+              providerName={provider.name}
               disabled={!hasAccess || disabled}
-              onClick={handleInstallClick}
-            >
-              {t('Install %s', provider.name)}
-            </Button>
+              onInstall={handleInstallClick}
+              startOnLoad={isBitbucketLink}
+            />
             {disabled && <IntegrationLayout.DisabledNotice reason={disabledReason} />}
           </Stack>
         )}
       </IntegrationFeatures>
     );
-  }, [provider, organization, hasAccess, handleInstallClick, isInvalidFlow]);
+  }, [
+    provider,
+    organization,
+    hasAccess,
+    handleInstallClick,
+    isInvalidFlow,
+    isBitbucketLink,
+  ]);
 
   const renderBottom = useMemo(() => {
     const {FeatureList} = getIntegrationFeatureGate();
@@ -430,7 +485,13 @@ export default function IntegrationOrganizationLink() {
                   {organization: <strong>{organization.slug}</strong>}
                 )}
               </p>
-              <TextCopyInput>{generateOrgSlugUrl(selectedOrgSlug)}</TextCopyInput>
+              <TextCopyInput>
+                {
+                  // A Bitbucket link only works with its signed params.
+                  generateOrgSlugUrl(selectedOrgSlug) +
+                    (isBitbucketLink ? location.search : '')
+                }
+              </TextCopyInput>
             </Alert>
           </Alert.Container>
         )}
@@ -460,6 +521,8 @@ export default function IntegrationOrganizationLink() {
     organization,
     renderAddButton,
     selectedOrgSlug,
+    isBitbucketLink,
+    location.search,
   ]);
 
   if (isPendingOrganizations) {
@@ -481,6 +544,37 @@ export default function IntegrationOrganizationLink() {
       />
     ),
   }));
+
+  if (isBitbucketLink) {
+    return (
+      <NarrowLayout>
+        <SentryDocumentTitle title={t('Finish integration installation')} />
+        <Heading as="h3" size="xl">
+          {t('Finish integration installation')}
+        </Heading>
+        {isInvalidBitbucketLink ? (
+          <Alert.Container>
+            <Alert variant="danger">
+              {t(
+                "This link is incomplete. Get a new link from the Sentry page in your Bitbucket workspace's settings."
+              )}
+            </Alert>
+          </Alert.Container>
+        ) : organizationQuery.error ? (
+          <Alert.Container>
+            <Alert variant="danger">
+              {tct(
+                "Can't connect Bitbucket to [organization]: it doesn't exist, or you're not a member of it.",
+                {organization: <strong>{bitbucketLinkOrgSlug}</strong>}
+              )}
+            </Alert>
+          </Alert.Container>
+        ) : (
+          renderBottom
+        )}
+      </NarrowLayout>
+    );
+  }
 
   return (
     <NarrowLayout>
@@ -506,5 +600,37 @@ export default function IntegrationOrganizationLink() {
       </FieldGroup>
       {renderBottom}
     </NarrowLayout>
+  );
+}
+
+interface InstallButtonProps {
+  disabled: boolean;
+  onInstall: () => void;
+  providerName: string;
+  /**
+   * Opens the install flow once the button is enabled, for a link that already
+   * names what to install and where. The button stays to reopen it.
+   */
+  startOnLoad: boolean;
+}
+
+function InstallButton({
+  providerName,
+  disabled,
+  onInstall,
+  startOnLoad,
+}: InstallButtonProps) {
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (startOnLoad && !disabled && !startedRef.current) {
+      startedRef.current = true;
+      onInstall();
+    }
+  }, [startOnLoad, disabled, onInstall]);
+
+  return (
+    <Button variant="primary" disabled={disabled} onClick={onInstall}>
+      {t('Install %s', providerName)}
+    </Button>
   );
 }

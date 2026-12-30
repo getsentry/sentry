@@ -141,7 +141,7 @@ runs:
     - name: Install dependencies
       shell: bash
       working-directory: ${{ inputs.workdir }}
-      run: uv sync --frozen --active
+      run: uv sync --locked --active
 
     - name: Set up outputs
       id: config

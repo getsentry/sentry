@@ -4,23 +4,34 @@ import {IconIssues} from '@sentry/icons/issues';
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
 import {formatElapsedDuration} from '@sentry/scraps/duration';
-import {EntityHeader} from '@sentry/scraps/entityHeader';
+import {
+  EntityHeader,
+  type EntityHeaderMetadataItemProps,
+} from '@sentry/scraps/entityHeader';
 import type {LinkProps} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 import {userDisplayName} from 'sentry/utils/formatters';
+import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {getInvestigationSource} from 'sentry/views/investigations/source';
 import {getWorkflowStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {SeerStatusBlockVariant} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
 import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
   formatSourceType,
+  getActorName,
   getInvestigationDisplayTitle,
 } from 'sentry/views/investigations/utils';
+import {getStrategyLabel} from 'sentry/views/seerWorkflows/strategies';
+import {
+  getAutomationDetailPath,
+  useAutomationsEnabled,
+} from 'sentry/views/seerWorkflows/utils';
 
 import {ACTIVITY_ELEMENT_ID} from './outline';
 import {useInvestigationViewers} from './presence';
@@ -33,6 +44,67 @@ const STATUS_TAG_VARIANT = {
   complete: 'success',
   cancelled: 'muted',
 } as const satisfies Record<SeerStatusBlockVariant, string>;
+
+/** The trigger's type and name, linked to its page when it has one to open. */
+function useTriggerMetadata(
+  trigger: InvestigationDetail['trigger']
+): EntityHeaderMetadataItemProps | null {
+  const organization = useOrganization();
+  const automationsEnabled = useAutomationsEnabled();
+
+  switch (trigger?.type) {
+    case 'user':
+      return {
+        type: 'text',
+        label: t('User'),
+        value: getActorName(trigger.user),
+        mode: 'full',
+      };
+    case 'automation': {
+      const {id, name, strategy} = trigger.automation;
+      const item = {
+        label: t('Automation'),
+        value: name ?? getStrategyLabel(strategy),
+        mode: 'full',
+      } as const;
+      return automationsEnabled
+        ? {...item, type: 'link', to: getAutomationDetailPath(organization.slug, id)}
+        : {...item, type: 'text'};
+    }
+    case 'detector': {
+      const {id, name} = trigger.detector;
+      const item = {label: t('Monitor'), mode: 'full'} as const;
+      return name === null
+        ? {...item, type: 'text', value: t('Deleted')}
+        : {
+            ...item,
+            type: 'link',
+            value: name,
+            to: makeMonitorDetailsPathname(organization.slug, id),
+          };
+    }
+    default:
+      return null;
+  }
+}
+
+// A prompt can be pages long, and a tooltip can't scroll.
+const MAX_PROMPT_LENGTH = 500;
+
+function PromptTooltip({prompt}: {prompt: string}) {
+  return (
+    <Fragment>
+      <Tooltip.Header>{t('Original prompt')}</Tooltip.Header>
+      <Tooltip.Grid>
+        <Tooltip.Row>
+          <Text size="sm" wrap="pre-wrap">
+            {ellipsize(prompt, MAX_PROMPT_LENGTH)}
+          </Text>
+        </Tooltip.Row>
+      </Tooltip.Grid>
+    </Fragment>
+  );
+}
 
 interface InvestigationEntityHeaderProps {
   /** `count` is `null` when the comments couldn't be loaded. */
@@ -58,6 +130,8 @@ export function InvestigationEntityHeader({
   const runSeconds = useRunSeconds(workflow && getWorkflowTiming(workflow));
   const viewers = useInvestigationViewers(investigation.id);
   const source = getInvestigationSource(investigation);
+  const prompt = investigation.source?.prompt;
+  const triggerMetadata = useTriggerMetadata(investigation.trigger);
   const participants = workflow?.participants ?? [];
 
   const title = {
@@ -130,6 +204,7 @@ export function InvestigationEntityHeader({
       metadata={{
         label: t('Investigation properties'),
         items: [
+          triggerMetadata,
           source.groupId
             ? {
                 type: 'link',
@@ -140,11 +215,14 @@ export function InvestigationEntityHeader({
                 ),
                 leadingGraphic: <IconIssues size="md" variant="muted" />,
               }
-            : {
-                type: 'text',
-                label: t('Source'),
-                value: formatSourceType(investigation.sourceType),
-              },
+            : triggerMetadata && !prompt
+              ? null
+              : {
+                  type: 'text',
+                  label: t('Source'),
+                  value: formatSourceType(investigation.sourceType),
+                  tooltip: prompt ? <PromptTooltip prompt={prompt} /> : undefined,
+                },
           {
             type: 'date',
             label: t('Last update'),

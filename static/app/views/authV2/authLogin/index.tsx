@@ -27,13 +27,19 @@ import {AuthCritter} from 'sentry/views/authV2/authCritter';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
 import {AccountAuthentication} from './components/accountAuthentication';
+import {EmailVerification} from './components/emailVerification';
 import {OrganizationSwitcher} from './components/organizationSwitcher';
 import {RequiredOrganizationSso} from './components/requiredOrganizationSso';
+import {SsoFallback} from './components/ssoFallback';
 import {SwitchAccountAlert} from './components/switchAccountAlert';
 import {authConfigQueryOptions} from './hooks/useAuthConfig';
 import {authOrganizationQueryOptions} from './hooks/useAuthOrganization';
 import {useDemoLogin} from './hooks/useDemoLogin';
-import type {EmailAuthResult} from './hooks/useEmailAuth';
+import {
+  type EmailAuthResult,
+  type EmailCodeSent,
+  submitSsoFallback,
+} from './hooks/useEmailAuth';
 import {useSingleOrganizationLogin} from './hooks/useSingleOrganizationLogin';
 import type {AuthenticatedResult, MfaMethod} from './types';
 
@@ -110,6 +116,7 @@ export default function AuthLogin() {
     authOrganization?.ssoRequired && !authOrganization.authenticated
       ? authOrganization
       : null;
+  const [ssoFallbackCode, setSsoFallbackCode] = useState<EmailCodeSent>();
   const [isOrganizationSlugInputVisible, setIsOrganizationSlugInputVisible] =
     useState(false);
 
@@ -148,6 +155,22 @@ export default function AuthLogin() {
     [completeAuthentication, handleMfaRequired]
   );
 
+  const requestSsoFallback =
+    orgSlug && focusedOrgAuth && authOrganization?.canSkipSso
+      ? () => submitSsoFallback(orgSlug, requestedNextUri ?? undefined)
+      : undefined;
+  const handleSsoFallbackResult = useCallback(
+    (result: EmailAuthResult | EmailCodeSent) => {
+      if (result.status === 'email-verification-required') {
+        setSsoFallbackCode(result);
+        return;
+      }
+
+      handleAuthResult(result);
+    },
+    [handleAuthResult]
+  );
+
   const demoLogin = useDemoLogin({
     authOrganization,
     enabled: Boolean(loginConfig && !pendingMfaMethods),
@@ -183,6 +206,10 @@ export default function AuthLogin() {
 
     if (pendingMfaMethods) {
       return 'mfa' as const;
+    }
+
+    if (ssoFallbackCode && requestSsoFallback) {
+      return 'sso_fallback_code' as const;
     }
 
     if (organizationSsoOnly) {
@@ -291,6 +318,13 @@ export default function AuthLogin() {
                 onAuthenticated={completeAuthentication}
                 onMfaRequired={handleMfaRequired}
               />
+            ) : ssoFallbackCode && requestSsoFallback ? (
+              <EmailVerification
+                maskedEmail={ssoFallbackCode.maskedEmail}
+                requestCode={requestSsoFallback}
+                onAuthResult={handleAuthResult}
+                onBack={() => setSsoFallbackCode(undefined)}
+              />
             ) : organizationSsoOnly ? (
               <RequiredOrganizationSso
                 authOrganization={organizationSsoOnly}
@@ -316,6 +350,12 @@ export default function AuthLogin() {
                     {organizationAuthenticationContext}
                   </AccountAuthentication.Context>
                 </AccountAuthentication>
+                {requestSsoFallback && (
+                  <SsoFallback
+                    requestFallback={requestSsoFallback}
+                    onResult={handleSsoFallbackResult}
+                  />
+                )}
                 {canRegister && (
                   <Text as="div" align="center" size="sm">
                     {tct('New to Sentry? [register:Create an account]', {

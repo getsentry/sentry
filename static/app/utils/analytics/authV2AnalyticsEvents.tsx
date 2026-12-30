@@ -3,7 +3,8 @@ type AuthV2LoginState =
   | 'login'
   | 'mfa'
   | 'organization_error'
-  | 'organization_sso';
+  | 'organization_sso'
+  | 'sso_fallback_code';
 
 export type AuthV2EventParameters = {
   'auth.login.rendered': {

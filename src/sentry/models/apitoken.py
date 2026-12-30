@@ -648,6 +648,9 @@ def exchange_grant[T](
             try:
                 # Issue the credential and delete the grant atomically
                 with outbox_context(transaction.atomic(router.db_for_write(ApiGrant))):
+                    # The user can revoke the application at any time, which deletes the grant.
+                    if not ApiGrant.objects.select_for_update().filter(id=grant.id).exists():
+                        raise InvalidGrantError("grant no longer exists")
                     issued = issue(grant)
 
                     # Remove the ApiGrant from the database to prevent reuse of the same

@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from datetime import timezone as datetime_timezone
 from typing import Any
@@ -23,7 +24,11 @@ from sentry.integrations.source_code_management.commit_context import (
     SourceLineInfo,
 )
 from sentry.integrations.source_code_management.metrics import CommitContextHaltReason
-from sentry.integrations.types import EventLifecycleOutcome
+from sentry.integrations.types import (
+    EventLifecycleOutcome,
+    ExternalProviders,
+    IntegrationProviderSlug,
+)
 from sentry.models.commit import Commit
 from sentry.models.commitauthor import CommitAuthor
 from sentry.models.group import Group
@@ -414,6 +419,66 @@ class TestCommitContextAllFrames(TestCommitContextIntegration):
             "commitId": created_commit.id,
             "suspectCommitStrategy": SuspectCommitStrategy.SCM_BASED,
         }
+
+    def _process_blame(self, email: str | None, provider_path: str) -> GroupOwner:
+        blame = replace(
+            self.blame_no_existing_commit,
+            commit=replace(self.blame_no_existing_commit.commit, commitAuthorEmail=email),
+        )
+        with (
+            patch(f"{provider_path}.get_commit_context_all_frames", return_value=[blame]),
+            self.tasks(),
+        ):
+            process_commit_context(
+                event_id=self.event.event_id,
+                event_platform=self.event_platform,
+                event_frames=get_frame_paths(self.event),
+                group_id=self.event_group.id,
+                project_id=self.event.project_id,
+            )
+        return GroupOwner.objects.get(
+            group=self.event.group, type=GroupOwnerType.SUSPECT_COMMIT.value
+        )
+
+    def test_create_commit_gitlab_noreply_email_matches_user_mapping(self) -> None:
+        gitlab_integration = self.create_integration(
+            organization=self.organization,
+            provider=IntegrationProviderSlug.GITLAB.value,
+            external_id="example.gitlab.com:group-x",
+            metadata={"base_url": "https://example.gitlab.com"},
+        )
+        organization_integration = integration_service.get_organization_integration(
+            integration_id=gitlab_integration.id, organization_id=self.organization.id
+        )
+        assert organization_integration is not None
+        self.code_mapping.update(organization_integration_id=organization_integration.id)
+        mapped_user = self.create_user()
+        self.create_member(user=mapped_user, organization=self.organization)
+        self.create_external_user(
+            user=mapped_user,
+            organization=self.organization,
+            integration=gitlab_integration,
+            provider=ExternalProviders.GITLAB.value,
+            external_name="@Jordi-M",
+        )
+
+        group_owner = self._process_blame(
+            "1234-Jordi-M@users.noreply.example.gitlab.com",
+            "sentry.integrations.gitlab.integration.GitlabIntegration",
+        )
+
+        author = Commit.objects.get(key="commit-id").author
+        assert author is not None
+        assert author.external_id == "gitlab:Jordi-M"
+        assert group_owner.user_id == mapped_user.id
+
+    def test_create_commit_without_author_email(self) -> None:
+        group_owner = self._process_blame(
+            None, "sentry.integrations.github.integration.GitHubIntegration"
+        )
+
+        assert Commit.objects.get(key="commit-id").author is None
+        assert group_owner.user_id is None
 
     @patch("sentry.analytics.record")
     @patch(

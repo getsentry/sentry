@@ -3,10 +3,11 @@ import {useLocation, useNavigate, useParams} from 'react-router';
 
 import {updateDashboardVisit} from 'sentry/actionCreators/dashboards';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {t} from 'sentry/locale';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {DashboardDetailWithInjectedProps as DashboardDetail} from './detail';
 import {OrgDashboards} from './orgDashboards';
@@ -44,7 +45,14 @@ export default function ViewEditDashboard() {
     <OrgDashboards initialDashboard={optimisticDashboard}>
       {({dashboard, error, onDashboardUpdate}) => {
         return error ? (
-          <NotFound />
+          <NotFoundPage
+            title={t('Unknown Dashboard')}
+            parent={t('Dashboards')}
+            returnTo={{
+              label: t('Go to dashboards'),
+              to: `/organizations/${organization.slug}/dashboards/`,
+            }}
+          />
         ) : dashboard ? (
           <ErrorBoundary>
             <DashboardDetail

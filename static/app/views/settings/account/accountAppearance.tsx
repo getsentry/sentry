@@ -5,7 +5,6 @@ import {z} from 'zod';
 import {AutoSaveForm, FieldGroup} from '@sentry/scraps/form';
 
 import {updateUser} from 'sentry/actionCreators/account';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import type {User} from 'sentry/types/user';
@@ -14,6 +13,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {removeBodyTheme} from 'sentry/utils/removeBodyTheme';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {THEME_OPTIONS, themeSchema} from './accountDetails';
@@ -40,7 +40,12 @@ export default function AccountAppearance() {
   const user = useUser();
 
   if (!organization?.features.includes('theme-variants')) {
-    return <NotFound />;
+    return (
+      <NotFoundPage
+        title={t('Appearance')}
+        returnTo={{label: t('Go to account'), to: '/settings/account/details/'}}
+      />
+    );
   }
 
   return (

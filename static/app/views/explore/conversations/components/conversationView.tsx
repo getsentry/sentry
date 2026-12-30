@@ -3,13 +3,13 @@ import * as Sentry from '@sentry/react';
 import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
+import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex} from '@sentry/scraps/layout';
 
 import {
   type CollapsibleExpandAll,
   CollapsibleExpandAllContext,
 } from 'sentry/components/ai/chat/collapsibleContent';
-import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {
@@ -214,11 +214,13 @@ export function ConversationViewContent({
     hasUnresolvedSelection && (isLoading || canAutoFetchNextPage || isFetchingNextPage);
 
   if (error) {
-    return <EmptyMessage>{t('Failed to load conversation')}</EmptyMessage>;
+    return <EmptyState title={t('Failed to load conversation')} padding="3xl" />;
   }
 
   if (isEmptyConversation) {
-    return <EmptyMessage>{t('No AI spans found in this conversation')}</EmptyMessage>;
+    return (
+      <EmptyState title={t('No AI spans found in this conversation')} padding="3xl" />
+    );
   }
 
   return (

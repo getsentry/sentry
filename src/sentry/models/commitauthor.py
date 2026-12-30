@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
 
 COMMIT_AUTHOR_EMAIL_LENGTH = 200
+COMMIT_AUTHOR_EXTERNAL_ID_LENGTH = 164
 
 
 class CommitAuthorManager(BaseManager["CommitAuthor"]):
@@ -38,9 +39,10 @@ class CommitAuthor(Model):
 
     # Format varies by provider:
     # - GitHub/GitHub Enterprise: "github:username", "github_enterprise:username"
+    # - GitLab: "gitlab:username", only for private commit emails
     # - Other providers: null
     # - Legacy data(?): integer (rare)
-    external_id = models.CharField(max_length=164, null=True)
+    external_id = models.CharField(max_length=COMMIT_AUTHOR_EXTERNAL_ID_LENGTH, null=True)
 
     # Last time we queried the author's public profile email from the SCM API
     # (e.g. GitHub) in an attempt to create an ExternalActor mapping. Null means
@@ -80,7 +82,7 @@ class CommitAuthor(Model):
 
     def get_username_from_external_id(self) -> str | None:
         """
-        Note: only works for GitHub and GitHub Enterprise
+        Note: only works for GitHub, GitHub Enterprise and GitLab private commit emails
         """
         return (
             self.external_id.split(":", 1)[1]

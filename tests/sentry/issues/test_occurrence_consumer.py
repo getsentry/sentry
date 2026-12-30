@@ -9,6 +9,8 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from arroyo.backends.kafka import KafkaPayload
+from arroyo.types import Message, Value
 from django.core.cache import cache
 from jsonschema import ValidationError
 
@@ -24,6 +26,7 @@ from sentry.issues.occurrence_consumer import (
     process_occurrence_group,
 )
 from sentry.issues.producer import _prepare_status_change_message
+from sentry.issues.run import process_message
 from sentry.issues.status_change_message import StatusChangeMessage
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
@@ -36,6 +39,7 @@ from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.types.group import PriorityLevel
+from sentry.utils import json
 from sentry.utils.samples import load_data
 from tests.sentry.issues.test_utils import OccurrenceTestMixin
 
@@ -93,6 +97,21 @@ class IssueOccurrenceTestBase(OccurrenceTestMixin, TestCase, SnubaTestCase):
 
 
 class IssueOccurrenceProcessMessageTest(IssueOccurrenceTestBase):
+    @django_db_all
+    def test_process_message_with_lone_surrogates(self) -> None:
+        data = get_test_message(
+            self.project.id,
+            issue_title="before\ude00after",
+            evidence_data={"values": ["\ud83d", "😄", r"\ude00", 42, None]},
+        )
+        payload = KafkaPayload(None, json.dumps(data).encode(), [])
+        process_message(Message(Value(payload, {})))
+
+        occurrence = IssueOccurrence.fetch(data["id"], self.project.id)
+        assert occurrence is not None
+        assert occurrence.issue_title == "beforeafter"
+        assert occurrence.evidence_data == {"values": ["", "😄", r"\ude00", 42, None]}
+
     @django_db_all
     def test_occurrence_consumer_with_event(self) -> None:
         message = get_test_message(self.project.id)

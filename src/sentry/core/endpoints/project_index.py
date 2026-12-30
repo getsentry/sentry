@@ -53,9 +53,7 @@ class ProjectIndexEndpoint(Endpoint):
         needs_sso = []
         for organization in organizations:
             org_access = access.from_user(user, organization)
-            if org_access.requires_sso and not (
-                org_access.sso_is_valid and auth.has_completed_sso(request, organization.id)
-            ):
+            if auth.must_complete_sso(request, org_access, organization.id):
                 needs_sso.append(organization)
         return needs_sso
 
