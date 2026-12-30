@@ -84,7 +84,8 @@ class AnomalyContextValidator(StrictCamelSnakeValidator):
     started_at = serializers.DateTimeField(default_timezone=UTC)
     ended_at = serializers.DateTimeField(default_timezone=UTC, required=False)
     environment = serializers.CharField(allow_blank=True, trim_whitespace=False, max_length=200)
-    series = AnomalySeriesValidator(many=True, min_length=1, max_length=4)
+    firing = AnomalySeriesValidator()
+    compare_with = AnomalySeriesValidator(many=True, max_length=3, default=list)
     breakdowns = serializers.ListField(
         child=serializers.RegexField(_FIELD, max_length=200), max_length=3, default=list
     )
@@ -115,7 +116,7 @@ class ProjectAnomalyContextEndpoint(ProjectEndpoint):
         },
     )
     def post(self, request: Request, project: Project) -> Response:
-        """Compare up to four series and break down the first.
+        """Compare the firing series and up to three others, and break down the firing one.
 
         An empty environment selects untagged events. Each result reports its own availability.
         """
@@ -145,5 +146,7 @@ class ProjectAnomalyContextEndpoint(ProjectEndpoint):
             access=request.access,
             windows=windows,
         )
-        queries = ContextQueries.for_series(data["series"], data["breakdowns"])
+        queries = ContextQueries.for_series(
+            data["firing"], data["compare_with"], data["breakdowns"]
+        )
         return Response(assemble_context(scope, queries))

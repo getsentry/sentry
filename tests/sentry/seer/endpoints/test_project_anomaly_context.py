@@ -65,10 +65,8 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             self.organization.id,
             self.project.id,
             **self.window,
-            series=[
-                {**_ERRORS, "query": "event.type:error !user.id:first"},
-                _ERRORS,
-            ],
+            firing={**_ERRORS, "query": "event.type:error !user.id:first"},
+            compareWith=[_ERRORS],
             breakdowns=["user.id"],
         )
 
@@ -100,14 +98,12 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             self.organization.id,
             self.project.id,
             **self.window,
-            series=[
-                {
-                    **_REQUESTS,
-                    "group_by": "transaction",
-                    "dimension_value": endpoint,
-                    "per": _REQUESTS,
-                }
-            ],
+            firing={
+                **_REQUESTS,
+                "group_by": "transaction",
+                "dimension_value": endpoint,
+                "per": _REQUESTS,
+            },
         )
 
         [row] = response.data["series"]
@@ -123,11 +119,8 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             self.organization.id,
             self.project.id,
             **self.window,
-            series=[
-                {**_REQUESTS, "query": "is_transaction:true count():>100"},
-                {**_ERRORS, "query": "count():>100"},
-                _REQUESTS,
-            ],
+            firing={**_REQUESTS, "query": "is_transaction:true count():>100"},
+            compareWith=[{**_ERRORS, "query": "count():>100"}, _REQUESTS],
         )
 
         assert [series["ok"] for series in response.data["series"]] == [False, False, True]
@@ -148,7 +141,7 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             self.organization.id,
             self.project.id,
             **self.window,
-            series=[{**_ERRORS, "group_by": "release", "dimension_value": ""}],
+            firing={**_ERRORS, "group_by": "release", "dimension_value": ""},
         )
 
         assert response.data["series"][0]["incident_values"] == [1, 0]
@@ -156,22 +149,22 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
     def test_service_account_cannot_read_another_project(self) -> None:
         other = self.create_project(organization=self.organization)
         self.get_error_response(
-            self.organization.id, other.id, **self.window, series=[_ERRORS], status_code=403
+            self.organization.id, other.id, **self.window, firing=_ERRORS, status_code=403
         )
 
     def test_rejects_scope_expansion_and_unbounded_queries(self) -> None:
         invalid: list[dict[str, object]] = [
             {"allEnvironments": True},
-            {"series": []},
-            {"series": [_ERRORS] * 5},
-            {"series": [{**_ERRORS, "group_by": "release"}]},
-            {"series": [{**_ERRORS, "aggregate": "failure_rate()"}]},
+            {"firing": [_ERRORS]},
+            {"compareWith": [_ERRORS] * 4},
+            {"firing": {**_ERRORS, "group_by": "release"}},
+            {"firing": {**_ERRORS, "aggregate": "failure_rate()"}},
             {"endedAt": self.window["startedAt"]},
         ]
         for overrides in invalid:
             self.get_error_response(
                 self.organization.id,
                 self.project.id,
-                raw_data={**self.window, "series": [_ERRORS], **overrides},
+                raw_data={**self.window, "firing": _ERRORS, **overrides},
                 status_code=400,
             )

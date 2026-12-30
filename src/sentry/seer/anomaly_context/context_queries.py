@@ -59,18 +59,19 @@ class ContextQueries:
                 errors["per"] = requests.series(_COUNT)
             related = [errors, requests.series(_COUNT), requests.series(_FAILURE_RATE)]
 
-        return cls.for_series([firing, *related], ["release", "transaction", "user.id"])
+        return cls.for_series(firing, related, ["release", "transaction", "user.id"])
 
     @classmethod
-    def for_series(cls, series: list[FiringSeries], fields: Sequence[str]) -> ContextQueries:
-        firing = series[0]
+    def for_series(
+        cls, firing: FiringSeries, compare_with: list[FiringSeries], fields: Sequence[str]
+    ) -> ContextQueries:
         row = EventSet.from_series(firing)
         aggregate = FAILURE_COUNT if firing["aggregate"] == _FAILURE_RATE else _COUNT
         breakdowns = {field: row.series(aggregate) for field in fields}
         if group_by := firing.get("group_by"):
             # The firing dimension itself is useful only across all rows.
             breakdowns[group_by] = row._replace(dimension=None).series(aggregate)
-        return cls(series, breakdowns)
+        return cls([firing, *compare_with], breakdowns)
 
     def aggregates_by_event_set(self) -> dict[EventSet, set[str]]:
         """Group the aggregates that can share a Snuba query."""
