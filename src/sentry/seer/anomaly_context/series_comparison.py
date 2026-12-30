@@ -43,7 +43,7 @@ class EarlierBursts(TypedDict):
 
 class SeriesComparison(TypedDict):
     series: FiringSeries
-    without: NotRequired[ExcludedValue]  # The series leaves out this value's events.
+    without: NotRequired[ExcludedValue]
     ok: Literal[True]
     error: None
     incident_values: list[float | None]

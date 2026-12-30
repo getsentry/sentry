@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, TypedDict
 from sentry.auth.access import ServiceAccountAccess
 from sentry.models.organization import Organization
 from sentry.models.project import Project
-from sentry.seer.anomaly_context.context_queries import ContextQueries, own_events
+from sentry.seer.anomaly_context.context_queries import ContextQueries, EventSet
 from sentry.seer.anomaly_context.event_breakdown import (
     Breakdown,
     FailedBreakdown,
@@ -79,8 +79,10 @@ def get_anomaly_context(
             ]
             # One transaction or user can cause a whole spike. Show what is left without it.
             firing = queries.series[0]
+            # Without its denominator, so a rate is counted as the events that remain.
+            numerator = EventSet.from_series(firing).series(firing["aggregate"])
             series.extend(
-                compare_series(measurements, own_events(firing), source)
+                compare_series(measurements, numerator, source)
                 for source in top_sources(breakdowns, firing)
             )
             return AnomalyContext(

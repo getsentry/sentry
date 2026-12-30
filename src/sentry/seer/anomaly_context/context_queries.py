@@ -79,11 +79,6 @@ class ContextQueries:
         return axes
 
 
-def own_events(series: FiringSeries) -> FiringSeries:
-    """A rate's numerator. Any other series is returned as it is."""
-    return EventSet.from_series(series).series(series["aggregate"])
-
-
 class ExcludedValue(TypedDict):
     """One value of a field whose events a series leaves out."""
 

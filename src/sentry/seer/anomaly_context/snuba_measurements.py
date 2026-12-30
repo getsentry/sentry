@@ -372,13 +372,11 @@ class SnubaMeasurements:
                 raise ValueError("Anomaly row has no filter")
             builder.where.append(row)
         if events.without:
-            # A raw value is matched literally. A search query would read "*" in it as a wildcard.
             field, value = events.without
             others = builder.default_filter_converter(
                 SearchFilter(SearchKey(field), "!=", SearchValue(value, use_raw_value=True))
             )
             if others is None:
-                # Without the filter the series would still include the value.
                 raise ValueError("Excluded value has no filter")
             builder.where.append(others)
         return builder.process_results(builder.run_query(_REFERRER))["data"]
