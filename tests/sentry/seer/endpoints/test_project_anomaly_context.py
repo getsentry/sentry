@@ -25,8 +25,8 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
         super().setUp()
         self.start = before_now(minutes=15).replace(second=0, microsecond=0)
         self.window = {
-            "startedAt": self.start.isoformat(),
-            "endedAt": (self.start + timedelta(minutes=2)).isoformat(),
+            "started_at": self.start.isoformat(),
+            "ended_at": (self.start + timedelta(minutes=2)).isoformat(),
             "environment": "production",
         }
         self.create_environment(project=self.project, name="production")
@@ -68,7 +68,7 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             self.project.id,
             **self.window,
             firing={**_ERRORS, "query": "event.type:error !user.id:first"},
-            compareWith=[_ERRORS],
+            compare_with=[_ERRORS],
             breakdowns=["user.id"],
         )
 
@@ -133,7 +133,7 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
         )
 
         response = self.get_success_response(
-            self.organization.id, self.project.id, **self.window, firing=p50, compareWith=[p100]
+            self.organization.id, self.project.id, **self.window, firing=p50, compare_with=[p100]
         )
 
         assert [series["incident_values"] for series in response.data["series"]] == [
@@ -148,13 +148,13 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             self.project.id,
             **self.window,
             firing={**_REQUESTS, "query": "is_transaction:true count():>100"},
-            compareWith=[{**_ERRORS, "query": "count():>100"}, _REQUESTS],
+            compare_with=[{**_ERRORS, "query": "count():>100"}, _REQUESTS],
         )
 
         assert [series["ok"] for series in response.data["series"]] == [False, False, True]
 
-    def test_empty_release_selects_errors_without_a_release(self) -> None:
-        for data in ({}, {"release": "v1"}):
+    def test_empty_value_selects_errors_without_the_field(self) -> None:
+        for data in ({}, {"release": "v1", "user": {"id": "one"}}):
             self.store_event(
                 data={
                     "message": "Failure",
@@ -170,9 +170,13 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             self.project.id,
             **self.window,
             firing={**_ERRORS, "group_by": "release", "dimension_value": ""},
+            compare_with=[
+                {**_ERRORS, "group_by": "user.id", "dimension_value": value}
+                for value in ("", "one")
+            ],
         )
 
-        assert response.data["series"][0]["incident_values"] == [1, 0]
+        assert [series["incident_values"] for series in response.data["series"]] == [[1, 0]] * 3
 
     def test_issue_status_filter_selects_only_matching_errors(self) -> None:
         _, archived = [
@@ -197,7 +201,7 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             self.project.id,
             **self.window,
             firing={**_ERRORS, "query": "is:unresolved"},
-            compareWith=[_ERRORS],
+            compare_with=[_ERRORS],
         )
 
         unresolved, all_errors = response.data["series"]
@@ -212,12 +216,12 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
 
     def test_rejects_scope_expansion_and_unbounded_queries(self) -> None:
         invalid: list[dict[str, object]] = [
-            {"allEnvironments": True},
+            {"all_environments": True},
             {"firing": [_ERRORS]},
-            {"compareWith": [_ERRORS] * 4},
+            {"compare_with": [_ERRORS] * 4},
             {"firing": {**_ERRORS, "group_by": "release"}},
             {"firing": {**_ERRORS, "aggregate": "failure_rate()"}},
-            {"endedAt": self.window["startedAt"]},
+            {"ended_at": self.window["started_at"]},
         ]
         for overrides in invalid:
             self.get_error_response(

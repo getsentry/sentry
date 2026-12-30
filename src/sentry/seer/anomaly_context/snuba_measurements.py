@@ -48,7 +48,7 @@ class MinuteReading(NamedTuple):
 
 # Leaves out minutes that haven't ended, or whose last events may still arrive.
 type MinuteReadings = dict[Minute, MinuteReading]
-type FieldValue = str | int | float | None
+FieldValue = str | int | float | None
 
 
 @dataclass
@@ -285,8 +285,8 @@ class SnubaMeasurements:
             # Match the value literally. A search query would read "*" in it as a wildcard.
             field, value = events.dimension
             column = builder.column(field)
-            if field == "release" and not value:
-                # Errors without a release store null, which never equals "".
+            if not value:
+                # Errors without the field can store null, which never equals "".
                 column = Function("coalesce", [column, ""])
             builder.where.append(
                 Condition(column, Op.EQ, int(value) if field == "issue.id" else value)

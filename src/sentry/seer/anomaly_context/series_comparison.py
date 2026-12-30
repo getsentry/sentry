@@ -7,10 +7,11 @@ import statistics
 from dataclasses import dataclass
 from datetime import timedelta
 from operator import itemgetter
-from typing import Literal, TypedDict
+from typing import Annotated, Literal, TypedDict
 
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import AGGREGATES, FiringSeries
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.seer.anomaly_context.context_queries import COUNTS
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, IncidentWindows, Period
 from sentry.seer.anomaly_context.investigation_scope import ReadFailure
@@ -41,7 +42,7 @@ class Burst(TypedDict):
 class EarlierBursts(TypedDict):
     count: int
     largest: Burst | None
-    latest: list[Burst]  # Oldest first.
+    latest: Annotated[list[Burst], ApiDescription("Oldest first")]
     typical_minute: float
     minutes_with_data: int
 
@@ -49,9 +50,11 @@ class EarlierBursts(TypedDict):
 class CountSignificance(TypedDict):
     passed: bool
     events: float
-    total: float | None  # A rate's denominator.
+    total: Annotated[float | None, ApiDescription("A rate's denominator")]
     expected: float
-    samples: float | None  # Stored events, when the count may be extrapolated.
+    samples: Annotated[
+        float | None, ApiDescription("Stored events, when the count may be extrapolated")
+    ]
     reason: str
 
 
@@ -73,26 +76,36 @@ class UnknownSignificance(TypedDict):
     reason: str
 
 
-type Significance = CountSignificance | LatencySignificance | UnknownSignificance
+Significance = CountSignificance | LatencySignificance | UnknownSignificance
 
 
 class SeriesComparison(TypedDict):
     series: FiringSeries
     ok: Literal[True]
     error: None
-    incident_values: list[float | None]
+    incident_values: Annotated[list[float | None], ApiDescription("One value per complete minute")]
     incident_mean: float | None
     incident_peak: float | None
     last_15m_mean: float | None
-    last_15m_samples: float | None  # Stored events behind the mean.
-    baseline_mean: float | None
+    last_15m_samples: Annotated[float | None, ApiDescription("Stored events behind the mean")]
+    baseline_mean: Annotated[
+        float | None, ApiDescription("The baseline is the hour before the incident")
+    ]
     baseline_p95: float | None
     baseline_max: float | None
     preceding_24h_mean: float | None
     preceding_24h_peak: float | None
-    earlier_bursts: EarlierBursts | None
+    earlier_bursts: Annotated[
+        EarlierBursts | None,
+        ApiDescription("Times in the 24 hours before the incident that came close to its peak"),
+    ]
     ratio_to_baseline_mean: float | None
-    significance: Significance
+    significance: Annotated[
+        Significance,
+        ApiDescription(
+            "Whether the change is more than chance. For latency, only whether there are enough samples"
+        ),
+    ]
 
 
 class FailedComparison(ReadFailure):

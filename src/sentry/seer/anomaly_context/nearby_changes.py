@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, TypedDict
+from typing import Annotated, Literal, TypedDict
 
 from django.db.models import Max, Q, prefetch_related_objects
 
@@ -18,6 +18,7 @@ from sentry.api.bases.organization import (
 from sentry.api.event_search import SearchFilter, SearchKey, SearchValue
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.group_stream import StreamGroupSerializerSnuba
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.flags.models import ActionEnum, FlagAuditLogModel
 from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
@@ -38,9 +39,14 @@ _NAMED_IN_SUMMARY = 3
 
 class NearbyDeploy(TypedDict):
     release: str
-    environment: str | None
+    environment: Annotated[
+        str | None,
+        ApiDescription(
+            "The environment's name as the deploy recorded it, which can differ from the events'"
+        ),
+    ]
     at: datetime
-    minutes_before_start: float
+    minutes_before_start: Annotated[float, ApiDescription("Negative after the incident started")]
     projects: list[str]
 
 
@@ -48,12 +54,14 @@ class NearbyRelease(TypedDict):
     version: str
     at: datetime
     deploys: int
-    minutes_before_start: float
+    minutes_before_start: Annotated[float, ApiDescription("Negative after the incident started")]
 
 
 class NearbyReleases(TypedDict):
     near: list[NearbyRelease]
-    latest: str | None
+    latest: Annotated[
+        str | None, ApiDescription("The newest release in this environment, near the start or not")
+    ]
 
 
 class FlagChange(TypedDict):
@@ -61,7 +69,10 @@ class FlagChange(TypedDict):
     action: str
     at: datetime
     by: str | None
-    incident_errors_with_flag: int | None
+    incident_errors_with_flag: Annotated[
+        int | None,
+        ApiDescription("Errors during the incident that evaluated the flag. Null when not known"),
+    ]
 
 
 class NewIssue(TypedDict):
@@ -74,21 +85,35 @@ class NewIssue(TypedDict):
     user_count: int
 
 
-class ChangeGroup[Kind, Found](TypedDict):
-    kind: Kind
+class ChangeGroup(TypedDict):
     ok: Literal[True]
     summary: str
     error: None
-    changes: Found
 
 
-type NearbyChangeGroup = (
-    ChangeGroup[Literal["deploys"], list[NearbyDeploy]]
-    | ChangeGroup[Literal["releases"], NearbyReleases]
-    | ChangeGroup[Literal["feature_flags"], list[FlagChange]]
-    | ChangeGroup[Literal["new_issues"], list[NewIssue]]
-)
-type ChangeKind = Literal["deploys", "releases", "feature_flags", "new_issues"]
+class DeployGroup(ChangeGroup):
+    kind: Literal["deploys"]
+    changes: list[NearbyDeploy]
+
+
+class ReleaseGroup(ChangeGroup):
+    kind: Literal["releases"]
+    changes: NearbyReleases
+
+
+class FeatureFlagGroup(ChangeGroup):
+    kind: Literal["feature_flags"]
+    changes: list[FlagChange]
+
+
+class NewIssueGroup(ChangeGroup):
+    kind: Literal["new_issues"]
+    changes: list[NewIssue]
+
+
+# The OpenAPI schema can't read type aliases made with a type statement.
+NearbyChangeGroup = DeployGroup | ReleaseGroup | FeatureFlagGroup | NewIssueGroup
+ChangeKind = Literal["deploys", "releases", "feature_flags", "new_issues"]
 
 
 class FailedChangeGroup(ReadFailure):
@@ -107,22 +132,21 @@ class NearbyChanges:
             self._read("new_issues", OrganizationEventPermission, self.new_issues),
         ]
 
-    def _read[Kind: ChangeKind, Found](
+    def _read(
         self,
-        kind: Kind,
+        kind: ChangeKind,
         permission: type[OrganizationPermission],
-        read: Callable[[], tuple[str, Found]],
-    ) -> ChangeGroup[Kind, Found] | FailedChangeGroup:
+        read: Callable[[], NearbyChangeGroup],
+    ) -> NearbyChangeGroup | FailedChangeGroup:
         try:
             self.scope.require(permission)
-            summary, changes = read()
-            return ChangeGroup(kind=kind, ok=True, summary=summary, error=None, changes=changes)
+            return read()
         except Exception as error:
             return FailedChangeGroup(
                 kind=kind, ok=False, error=self.scope.report_failure(kind, error)
             )
 
-    def deploys(self) -> tuple[str, list[NearbyDeploy]]:
+    def deploys(self) -> DeployGroup:
         # Deploy tools may use a different environment name from events.
         period = self.scope.windows.deploys
         project = self.scope.project
@@ -171,9 +195,15 @@ class NearbyChanges:
             summary += (
                 f". Nearest to other environments: {_listed([_describe_deploy(d) for d in others])}"
             )
-        return _page_summary(summary, len(deploys)), [*here[:_DEPLOYS_SHOWN], *others]
+        return DeployGroup(
+            kind="deploys",
+            ok=True,
+            summary=_page_summary(summary, len(deploys)),
+            error=None,
+            changes=[*here[:_DEPLOYS_SHOWN], *others],
+        )
 
-    def releases(self) -> tuple[str, NearbyReleases]:
+    def releases(self) -> ReleaseGroup:
         # A release can be created days before it ships to this environment.
         environment_id = self.scope.environment_object.id
         releases = list(
@@ -221,11 +251,15 @@ class NearbyChanges:
             )
             or f"No release from 3h before the start (latest: {latest})"
         )
-        return _page_summary(summary, len(releases)), NearbyReleases(
-            near=near[:_RELEASES_SHOWN], latest=latest
+        return ReleaseGroup(
+            kind="releases",
+            ok=True,
+            summary=_page_summary(summary, len(releases)),
+            error=None,
+            changes=NearbyReleases(near=near[:_RELEASES_SHOWN], latest=latest),
         )
 
-    def feature_flags(self) -> tuple[str, list[FlagChange]]:
+    def feature_flags(self) -> FeatureFlagGroup:
         # The audit log is organization-wide. Rank matching changes by errors in this project.
         period = self.scope.windows.changes
         logs = list(
@@ -252,7 +286,13 @@ class NearbyChanges:
             _listed([_describe_flag_change(change) for change in changes])
             or "No matching feature flag changes from 3h before the start"
         )
-        return _page_summary(summary, len(logs)), changes[:_FLAG_CHANGES_SHOWN]
+        return FeatureFlagGroup(
+            kind="feature_flags",
+            ok=True,
+            summary=_page_summary(summary, len(logs)),
+            error=None,
+            changes=changes[:_FLAG_CHANGES_SHOWN],
+        )
 
     def _applies_to_environment(self, tags: Mapping[str, object]) -> bool:
         if isinstance(tags.get("environment"), str):
@@ -280,7 +320,7 @@ class NearbyChanges:
             self.scope.report_failure("errors_by_flag", error)
             return {}
 
-    def new_issues(self) -> tuple[str, list[NewIssue]]:
+    def new_issues(self) -> NewIssueGroup:
         period = self.scope.windows.new_issues
         project = self.scope.project
         environment = self.scope.environment_object
@@ -327,7 +367,13 @@ class NearbyChanges:
                 for issue in issues
             ]
         )
-        return summary or "No issues first seen from 30 min before the start", issues
+        return NewIssueGroup(
+            kind="new_issues",
+            ok=True,
+            summary=summary or "No issues first seen from 30 min before the start",
+            error=None,
+            changes=issues,
+        )
 
     def _nearest_first(self, at: datetime) -> tuple[bool, float]:
         """Put changes before the start first, since those could have caused it."""

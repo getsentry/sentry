@@ -51,8 +51,8 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         self._deploy(staging_only, self.staging, -9)
         self._deploy(self.create_release(other, version="unrelated"), self.production, 0)
 
-        _, deploys = self.changes.deploys()
-        _, releases = self.changes.releases()
+        deploys = self.changes.deploys()["changes"]
+        releases = self.changes.releases()["changes"]
 
         assert [(d["release"], d["environment"]) for d in deploys] == [
             ("v1", "production"),
@@ -67,7 +67,8 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         self._deploy(release, self.production, -5)
         untagged = NearbyChanges(replace(self.changes.scope, environment=""))
 
-        summary, [deploy] = untagged.deploys()
+        group = untagged.deploys()
+        summary, [deploy] = group["summary"], group["changes"]
 
         assert summary.startswith("No deploy recorded. Nearest to other environments: ")
         assert deploy["environment"] == "production"
@@ -80,7 +81,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         self._deploy(release, deleted, -5)
         deleted.delete()
 
-        _, deploys = NearbyChanges(replace(self.changes.scope, environment="")).deploys()
+        deploys = NearbyChanges(replace(self.changes.scope, environment="")).deploys()["changes"]
 
         assert [d["environment"] for d in deploys] == ["", None]
 
@@ -91,7 +92,8 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
             release = self.create_release(self.project, version=version)
             self._deploy(release, self.production, offset)
 
-        summary, deploys = NearbyChanges(replace(self.changes.scope, windows=windows)).deploys()
+        group = NearbyChanges(replace(self.changes.scope, windows=windows)).deploys()
+        summary, deploys = group["summary"], group["changes"]
 
         assert [(d["release"], d["minutes_before_start"]) for d in deploys] == [
             ("before", 60),
@@ -107,7 +109,8 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
             environment = self.create_environment(project=self.project, name=f"other-{minutes}")
             self._deploy(release, environment, -minutes)
 
-        summary, deploys = self.changes.deploys()
+        group = self.changes.deploys()
+        summary, deploys = group["summary"], group["changes"]
 
         assert [d["release"] for d in deploys[:10]] == [f"v{n}" for n in range(1, 11)]
         assert [d["environment"] for d in deploys[10:]] == [f"other-{n}" for n in range(1, 6)]
@@ -119,7 +122,8 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         for _ in range(100):
             self._deploy(release, self.staging, -1)
 
-        summary, [deploy] = self.changes.deploys()
+        group = self.changes.deploys()
+        summary, [deploy] = group["summary"], group["changes"]
 
         assert deploy["environment"] == "staging"
         assert summary.startswith("No deploy recorded under the environment name production")
@@ -134,8 +138,8 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
                 date_added=self.start + timedelta(minutes=offset),
             )
 
-        _, deploys = self.changes.deploys()
-        _, releases = self.changes.releases()
+        deploys = self.changes.deploys()["changes"]
+        releases = self.changes.releases()["changes"]
 
         assert deploys == []
         [near] = releases["near"]
@@ -161,7 +165,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
                 project_id=self.project.id,
             )
 
-        _, [issue] = self.changes.new_issues()
+        [issue] = self.changes.new_issues()["changes"]
 
         assert (issue["title"], issue["count"], issue["user_count"]) == ("New", "3", 2)
 
@@ -180,7 +184,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
                 project_id=self.project.id,
             )
 
-        _, changes = self.changes.feature_flags()
+        changes = self.changes.feature_flags()["changes"]
 
         assert [(c["flag"], c["incident_errors_with_flag"]) for c in changes] == [
             ("beta", 1),
@@ -192,7 +196,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         # Counting errors needs the environment's record.
         unknown = NearbyChanges(replace(self.changes.scope, environment="unknown"))
 
-        _, [flag] = unknown.feature_flags()
+        [flag] = unknown.feature_flags()["changes"]
 
         assert flag["flag"] == "beta"
         assert flag["incident_errors_with_flag"] is None

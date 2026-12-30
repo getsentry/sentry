@@ -5,11 +5,12 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Literal, TypedDict
+from typing import Annotated, Literal, TypedDict
 
 from rest_framework.exceptions import PermissionDenied
 
 from sentry.api.bases.organization import OrganizationPermission
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.auth.access import Access
 from sentry.models.environment import Environment
 from sentry.models.organization import Organization
@@ -22,7 +23,9 @@ logger = logging.getLogger(__name__)
 
 class ReadFailure(TypedDict):
     ok: Literal[False]
-    error: str
+    error: Annotated[
+        str, ApiDescription("The type of error that stopped this part from being read")
+    ]
 
 
 @dataclass(frozen=True)
