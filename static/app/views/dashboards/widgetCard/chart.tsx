@@ -91,6 +91,7 @@ type TableComponentProps = Pick<
 
 type WidgetCardChartProps = TableComponentProps & {
   noPadding?: boolean;
+  showConfidence?: boolean;
   showLoadingText?: boolean;
   windowWidth?: number;
 };
@@ -441,9 +442,8 @@ function CategoricalSeriesComponent(props: TableComponentProps): React.ReactNode
   );
 }
 
-function HeatmapSeriesComponent(props: TableComponentProps): React.ReactNode {
-  const {heatmapResults, loading} = props;
-  const organization = useOrganization();
+function HeatmapSeriesComponent(props: WidgetCardChartProps): React.ReactNode {
+  const {heatmapResults, loading, showConfidence} = props;
 
   const plottables = useMemo(() => {
     return heatmapResults ? ([new HeatMap(heatmapResults)] as [HeatMap]) : null;
@@ -466,9 +466,7 @@ function HeatmapSeriesComponent(props: TableComponentProps): React.ReactNode {
       just the current widget, but how does the UI react? */}
       <HeatMapWidgetVisualization
         plottables={plottables}
-        showConfidence={organization.features.includes(
-          'data-browsing-time-series-confidence'
-        )}
+        showConfidence={showConfidence}
       />
     </ChartWrapper>
   );

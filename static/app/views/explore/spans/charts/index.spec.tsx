@@ -897,6 +897,30 @@ describe('ExploreCharts', () => {
       expect(screen.getByRole('button', {name: 'Outliers: shown'})).toBeInTheDocument();
     });
 
+    it('offers only the Confidence layer for heatmap', async () => {
+      mockOutlierBound(10);
+      render(
+        <ControlledExploreCharts
+          initialVisualizes={[{yAxes: ['heatmap(span.duration)']}]}
+        />,
+        {
+          organization: OrganizationFixture({
+            features: [
+              'anomaly-detection-alerts',
+              'data-browsing-time-series-confidence',
+              'explore-anomaly-detection',
+              'explore-dev-features',
+            ],
+          }),
+        }
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
+
+      expect(screen.getByRole('option', {name: 'Confidence'})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'Anomalies'})).not.toBeInTheDocument();
+    });
+
     it('locks the chart type for heatmap', async () => {
       render(
         <ControlledExploreCharts

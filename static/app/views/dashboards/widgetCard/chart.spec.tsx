@@ -77,12 +77,9 @@ describe('WidgetCardChart', () => {
     expect(screen.getByRole('heading', {name: 'No data to plot.'})).toBeInTheDocument();
   });
 
-  it.each([
-    {features: ['data-browsing-time-series-confidence'], isMarked: true},
-    {features: [], isMarked: false},
-  ])(
-    'marks low confidence heat map cells: $isMarked with features $features',
-    ({features, isMarked}) => {
+  it.each([true, false])(
+    'marks low confidence heat map cells when showConfidence is %s',
+    showConfidence => {
       render(
         <WidgetCardChart
           widget={WidgetFixture({displayType: DisplayType.HEATMAP})}
@@ -91,12 +88,15 @@ describe('WidgetCardChart', () => {
           })}
           loading={false}
           selection={PageFiltersFixture()}
+          showConfidence={showConfidence}
         />,
-        {organization: OrganizationFixture({features})}
+        {organization}
       );
 
       const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-      expect(series?.some(({id}) => id === LOW_CONFIDENCE_CELLS_NAME)).toBe(isMarked);
+      expect(series?.some(({id}) => id === LOW_CONFIDENCE_CELLS_NAME)).toBe(
+        showConfidence
+      );
     }
   );
 });

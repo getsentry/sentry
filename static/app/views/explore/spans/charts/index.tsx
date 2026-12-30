@@ -33,6 +33,7 @@ import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useDismissAlert} from 'sentry/utils/useDismissAlert';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {WidgetSyncContextProvider} from 'sentry/views/dashboards/contexts/widgetSyncContext';
+import {HeatMap} from 'sentry/views/dashboards/widgets/heatMapWidget/plottables/heatMap';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
@@ -372,6 +373,11 @@ function Chart({
   );
 
   const plottables = useChartInfosPlottables(chartInfos);
+  const heatMapSeries = heatMap?.data;
+  const heatMapPlottables = useMemo<[HeatMap] | null>(
+    () => (heatMapSeries ? [new HeatMap(heatMapSeries)] : null),
+    [heatMapSeries]
+  );
 
   const hasAnomalyDetection =
     organization.features.includes('explore-anomaly-detection') &&
@@ -390,9 +396,9 @@ function Chart({
         : undefined,
       dataset,
       interval: chartInterval,
-      plottables,
+      plottables: isHeatMap ? (heatMapPlottables ?? []) : plottables,
       source: 'explore',
-      enabled: !isHeatMap,
+      visualization: isHeatMap ? 'heatMap' : 'timeSeries',
     });
 
   const anomaliesResult = useAnomalies({
@@ -612,7 +618,13 @@ function Chart({
         Visualization={
           visualize.visible &&
           (heatMap && heatMapYAxis ? (
-            <SpansHeatMap chartIndex={index} heatMap={heatMap} yAxis={heatMapYAxis} />
+            <SpansHeatMap
+              chartIndex={index}
+              heatMap={heatMap}
+              plottables={heatMapPlottables}
+              yAxis={heatMapYAxis}
+              showConfidence={showConfidence}
+            />
           ) : (
             <ChartVisualization
               key={chartRemountKey}

@@ -248,7 +248,7 @@ function WidgetCard(props: Props) {
   const chartLayers = useWidgetChartLayers({
     widget,
     interval: widgetInterval,
-    enabled: canUseTimeseriesVisualization,
+    enabled: canUseTimeseriesVisualization || widget.displayType === DisplayType.HEATMAP,
     // disableFullscreen is true while creating or editing a widget.
     hidden: disableFullscreen,
   });
@@ -389,6 +389,10 @@ function WidgetCard(props: Props) {
       />
     ) : undefined;
 
+  const layersControl = chartLayers.layerControl && (
+    <ChartLayersControl triggerLabel="icon" {...chartLayers.layerControl} />
+  );
+
   if (canUseTimeseriesVisualization) {
     // Legend state requires a stable widget ID to persist to the URL.
     // Unsaved widgets (no ID yet, e.g. in the widget builder preview) skip this.
@@ -425,11 +429,7 @@ function WidgetCard(props: Props) {
             onFullScreenViewClick={disableFullscreen ? undefined : onFullScreenViewClick}
             borderless={props.borderless}
             revealTooltip={props.forceDescriptionTooltip ? 'always' : undefined}
-            headerActions={
-              chartLayers.layerControl && (
-                <ChartLayersControl triggerLabel="icon" {...chartLayers.layerControl} />
-              )
-            }
+            headerActions={layersControl}
             titleSummary={breakdownTotal}
           >
             <VisualizationWidget
@@ -479,6 +479,7 @@ function WidgetCard(props: Props) {
           borderless={props.borderless}
           revealTooltip={props.forceDescriptionTooltip ? 'always' : undefined}
           noVisualizationPadding
+          headerActions={layersControl}
         >
           <WidgetCardChartContainer
             selection={selection}
@@ -489,6 +490,7 @@ function WidgetCard(props: Props) {
             dashboardFilters={dashboardFilters}
             minTableColumnWidth={minTableColumnWidth}
             onDataFetchStart={onDataFetchStart}
+            showConfidence={chartLayers.showConfidence}
             showLoadingText={showLoadingText && isLoadingTextVisible}
             onWidgetTableSort={onWidgetTableSort}
             onWidgetTableResizeColumn={onWidgetTableResizeColumn}

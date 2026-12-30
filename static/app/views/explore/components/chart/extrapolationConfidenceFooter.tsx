@@ -67,7 +67,9 @@ export function shouldShowExtrapolationConfidenceFooter(
 /**
  * Whether any plottable has low confidence data, i.e., data the chart can mark as low confidence.
  */
-export function hasLowConfidencePlottables(plottables: Plottable[]): boolean {
+export function hasLowConfidencePlottables(
+  plottables: Array<Pick<Plottable, 'confidence'>>
+): boolean {
   return plottables.some(
     plottable => plottable.confidence === 'low' || plottable.confidence === 'mixed'
   );

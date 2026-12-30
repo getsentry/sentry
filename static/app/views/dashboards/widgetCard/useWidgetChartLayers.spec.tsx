@@ -8,7 +8,7 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {WidgetType} from 'sentry/views/dashboards/types';
+import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
 
 import {useWidgetChartLayers} from './useWidgetChartLayers';
 
@@ -277,6 +277,35 @@ describe('useWidgetChartLayers', () => {
         selected: false,
       });
     });
+  });
+
+  it('offers only the Confidence layer on heat maps', () => {
+    const {result} = renderHookWithProviders(
+      () =>
+        useWidgetChartLayers({
+          widget: WidgetFixture({
+            displayType: DisplayType.HEATMAP,
+            widgetType: WidgetType.TRACEMETRICS,
+          }),
+        }),
+      {
+        organization: OrganizationFixture({
+          features: [
+            'data-browsing-time-series-confidence',
+            'explore-data-fidelity-annotations',
+            'dashboards-data-fidelity-annotations',
+            'timeseries-annotations',
+          ],
+        }),
+      }
+    );
+
+    expect(result.current.layerControl?.layers).toEqual([
+      {value: 'confidence', label: 'Confidence', selected: true},
+    ]);
+    expect(result.current.showReleases).toBe(false);
+    expect(result.current.annotations).toBeUndefined();
+    expect(droppedDataRequest).not.toHaveBeenCalled();
   });
 
   it('has no layers when disabled', () => {

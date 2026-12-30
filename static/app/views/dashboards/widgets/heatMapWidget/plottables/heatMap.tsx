@@ -13,6 +13,7 @@ import type {
 } from 'sentry/views/dashboards/widgets/common/types';
 import {LOW_CONFIDENCE_CELLS_NAME} from 'sentry/views/dashboards/widgets/heatMapWidget/settings';
 import {createHeatMapColorScale} from 'sentry/views/dashboards/widgets/heatMapWidget/utils/heatMapColorScale';
+import type {PlottableConfidence} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
 import {markLineColor} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/markLineColor';
@@ -46,6 +47,17 @@ export class HeatMap implements HeatMapPlottable {
 
   get isEmpty(): boolean {
     return this.heatMapSeries.values.every(item => item.zAxis === null);
+  }
+
+  get confidence(): PlottableConfidence {
+    const values = this.heatMapSeries.values.filter(item => item.zAxis !== null);
+    const lowCount = values.filter(isLowConfidenceHeatMapItem).length;
+
+    if (lowCount > 0) {
+      return lowCount === values.length ? 'low' : 'mixed';
+    }
+
+    return values.some(item => defined(item.confidence)) ? 'high' : 'full';
   }
 
   get yAxisValueType(): PlottableTimeSeriesValueType {
