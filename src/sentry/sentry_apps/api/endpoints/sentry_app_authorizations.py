@@ -69,7 +69,9 @@ class SentryAppAuthorizationsEndpoint(SentryAppAuthorizationsBaseEndpoint):
 
         try:
             grant_type = request.data.get("grant_type")
-            if internal_integration_token_exchange_blocked(installation.sentry_app, grant_type):
+            if internal_integration_token_exchange_blocked(
+                installation.sentry_app, grant_type, endpoint="authorizations"
+            ):
                 raise SentryAppIntegratorError(
                     "Internal integrations cannot exchange grants for tokens",
                     status_code=403,

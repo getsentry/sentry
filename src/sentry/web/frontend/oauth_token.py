@@ -329,7 +329,9 @@ class OAuthTokenView(View):
                 sentry_app: SentryApp | None = application.sentry_app
             except SentryApp.DoesNotExist:
                 sentry_app = None
-            if internal_integration_token_exchange_blocked(sentry_app, grant_type):
+            if internal_integration_token_exchange_blocked(
+                sentry_app, grant_type, endpoint="oauth_token"
+            ):
                 return self.error(
                     request=request,
                     name="invalid_grant",
