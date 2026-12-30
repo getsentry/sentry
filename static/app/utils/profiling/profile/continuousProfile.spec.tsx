@@ -171,5 +171,56 @@ describe('ContinuousProfile', () => {
       // We do not deduplicate stacks, so the third sample has a different stack_id
       expect(profile.samples[2]!.stack_id).toBe(2);
     });
+
+    it('skips threads with null or empty events', () => {
+      const trace = makeSentryAndroidContinuousProfileChunk({
+        metadata: {timestamp: '2021-01-01T00:00:00.000Z'},
+        shared: {frames: [{name: 'foo', line: 0}]},
+        profiles: [
+          {
+            endValue: 100,
+            events: null,
+            name: 'idle',
+            startValue: 0,
+            threadID: 2,
+            type: 'evented',
+            unit: 'nanoseconds',
+          },
+          {
+            endValue: 100,
+            events: [],
+            name: 'empty',
+            startValue: 0,
+            threadID: 3,
+            type: 'evented',
+            unit: 'nanoseconds',
+          },
+          {
+            endValue: 100,
+            events: [
+              {type: 'O', frame: 0, at: 0},
+              {type: 'C', frame: 0, at: 1},
+            ],
+            name: 'main',
+            startValue: 0,
+            threadID: 1,
+            type: 'evented',
+            unit: 'nanoseconds',
+          },
+        ],
+      });
+
+      const profile = eventedProfileToSampledProfile(0, trace.profiles);
+      expect(profile.thread_metadata).toEqual({1: {name: 'main'}});
+      expect(profile.samples.every(s => s.thread_id === '1')).toBe(true);
+
+      expect(() =>
+        importAndroidContinuousProfileChunk(trace, '123', {
+          span: undefined,
+          type: 'flamechart',
+          frameFilter: undefined,
+        })
+      ).not.toThrow();
+    });
   });
 });
