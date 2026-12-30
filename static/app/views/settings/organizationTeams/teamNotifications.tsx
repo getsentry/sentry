@@ -20,8 +20,6 @@ import {t, tct} from 'sentry/locale';
 import type {ExternalTeam, Integration} from 'sentry/types/integrations';
 import type {Team} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {fetchMutation} from 'sentry/utils/queryClient';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -62,22 +60,12 @@ export default function TeamNotificationSettings() {
     })
   );
 
-  const {mutateAsync: deleteExternalTeam} = useMutation({
-    mutationFn: ({
-      teamIdOrSlug,
-      externalTeamId,
-    }: {
-      externalTeamId: string;
-      teamIdOrSlug: string;
-    }) =>
-      fetchMutation({
-        url: getApiUrl(
-          '/teams/$organizationIdOrSlug/$teamIdOrSlug/external-teams/$externalTeamId/',
-          {path: {organizationIdOrSlug: organization.slug, teamIdOrSlug, externalTeamId}}
-        ),
-        method: 'DELETE',
-      }),
-  });
+  const {mutateAsync: deleteExternalTeam} = useMutation(
+    apiOptions.mutation(
+      '/teams/$organizationIdOrSlug/$teamIdOrSlug/external-teams/$externalTeamId/',
+      {method: 'DELETE'}
+    )
+  );
 
   if (isTeamPending || isIntegrationsPending) {
     return (
@@ -105,8 +93,11 @@ export default function TeamNotificationSettings() {
   const handleDelete = async (externalTeam: ExternalTeam) => {
     try {
       await deleteExternalTeam({
-        teamIdOrSlug: team.slug,
-        externalTeamId: externalTeam.id,
+        path: {
+          organizationIdOrSlug: organization.slug,
+          teamIdOrSlug: team.slug,
+          externalTeamId: externalTeam.id,
+        },
       });
       toast.success(t('Deletion successful'));
     } catch {

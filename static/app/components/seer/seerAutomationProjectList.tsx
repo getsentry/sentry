@@ -24,12 +24,11 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {SearchBar} from 'sentry/components/searchBar';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {
   makeDetailedProjectQueryKey,
   useDetailedProject,
 } from 'sentry/utils/project/useDetailedProject';
-import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SEER_THRESHOLD_MAP} from 'sentry/views/settings/projectSeer';
@@ -132,22 +131,11 @@ export function SeerAutomationProjectList() {
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
 
-  const {mutateAsync: updateProject} = useMutation({
-    mutationFn: ({
-      projectSlug,
-      data,
-    }: {
-      data: Record<string, unknown>;
-      projectSlug: string;
-    }) =>
-      fetchMutation({
-        url: getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
-          path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: projectSlug},
-        }),
-        method: 'PUT',
-        data,
-      }),
-  });
+  const {mutateAsync: updateProject} = useMutation(
+    apiOptions.mutation('/projects/$organizationIdOrSlug/$projectIdOrSlug/', {
+      method: 'PUT',
+    })
+  );
 
   const filteredProjects = useMemo(() => {
     return projects.filter(
@@ -229,7 +217,7 @@ export function SeerAutomationProjectList() {
     e.stopPropagation();
   };
 
-  async function updateProjectsSeerValue(value: string) {
+  async function updateProjectsSeerValue(value: (typeof SEER_THRESHOLD_MAP)[number]) {
     toast.loading('Updating projects...', {duration: 60000});
     try {
       const batchSize = 20;
@@ -244,12 +232,16 @@ export function SeerAutomationProjectList() {
               return Promise.resolve();
             }
 
-            const updateData: any = {autofixAutomationTuning: value};
-            if (value !== 'off') {
-              updateData.seerScannerAutomation = true;
-            }
-
-            return updateProject({projectSlug: project.slug, data: updateData});
+            return updateProject({
+              path: {
+                organizationIdOrSlug: organization.slug,
+                projectIdOrSlug: project.slug,
+              },
+              data: {
+                autofixAutomationTuning: value,
+                ...(value === 'off' ? {} : {seerScannerAutomation: true}),
+              },
+            });
           })
         );
       }
@@ -288,7 +280,10 @@ export function SeerAutomationProjectList() {
               return Promise.resolve();
             }
             return updateProject({
-              projectSlug: project.slug,
+              path: {
+                organizationIdOrSlug: organization.slug,
+                projectIdOrSlug: project.slug,
+              },
               data: {seerScannerAutomation: value},
             });
           })
