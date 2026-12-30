@@ -7,7 +7,6 @@ import type {ApiContracts} from './apiContracts';
 import type {ApiResponse} from './apiFetch';
 import {apiOptions, selectJsonWithHeaders} from './apiOptions';
 import {parseQueryKey} from './apiQueryKey';
-import type {InternalApiRoutes} from './internalApiRoutes.generated';
 import type {KnownGetsentryApiUrls} from './knownGetsentryApiUrls';
 import type {KnownSentryApiUrls} from './knownSentryApiUrls.generated';
 
@@ -15,7 +14,7 @@ type Promisable<T> = T | Promise<T>;
 type QueryFunctionResult<T> = Promisable<ApiResponse<T>>;
 
 describe('apiOptions', () => {
-  it('infers the response type from the published API contract', () => {
+  it('infers the response type of a published route', () => {
     const options = apiOptions.query('/organizations/$organizationIdOrSlug/teams/', {
       staleTime: 0,
       path: {organizationIdOrSlug: 'org-slug'},
@@ -26,15 +25,15 @@ describe('apiOptions', () => {
     expectTypeOf(options.queryFn).returns.toEqualTypeOf<QueryFunctionResult<Expected>>();
   });
 
-  it('infers the response type of an unpublished route from the internal contract', () => {
+  it('infers the response type of an unpublished route', () => {
     const options = apiOptions.query('/auth-v2/csrf/', {staleTime: 0});
 
-    type Expected = InternalApiRoutes['/auth-v2/csrf/']['GET']['responses'][200];
+    type Expected = ApiContracts['/auth-v2/csrf/']['GET']['responses'][200];
     expectTypeOf(options.queryFn).returns.toEqualTypeOf<QueryFunctionResult<Expected>>();
   });
 
   it('rejects routes without a GET contract', () => {
-    // @ts-expect-error `/api-tokens/` declares no schema, so it isn't in either spec
+    // @ts-expect-error `/api-tokens/` declares no schema, so it isn't in the spec
     apiOptions.query('/api-tokens/', {staleTime: 0});
   });
 

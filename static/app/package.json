@@ -44,7 +44,6 @@
     "@react-types/shared": "3.36.0",
     "@rspack/core": "2.3.4",
     "@sentry-internal/global-search": "^1.0.0",
-    "@sentry/api": "4.16.0",
     "@sentry/browser": "11.30.0",
     "@sentry/conventions": "^0.39.0",
     "@sentry/core": "11.30.0",

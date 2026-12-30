@@ -18,7 +18,7 @@ import type {DetailedProject, Environment, Project, ProjectKey} from './project'
 import type {Release} from './release';
 
 /**
- * The response type `@sentry/api` declares for `GET <route>`.
+ * The response type the backend declares for `GET <route>`.
  */
 type Get<TRoute extends ContractApiUrl> = ContractResponse<TRoute>;
 
@@ -135,12 +135,12 @@ type TeamProjects = Drift<
 >;
 
 /**
- * The published response contracts in `@sentry/api` should be assignable to the
+ * The response contracts in `apiRoutes.generated.ts` should be assignable to the
  * hand-written frontend types that consume them. Each assertion lists the keys
- * allowed to drift today, so a new disagreement fails typecheck when the app
- * moves to a newer `@sentry/api`. A fix passes, so the bump that brings it needs
- * no frontend change; remove the fixed key from the list afterwards. The goal
- * is `never` everywhere.
+ * allowed to drift today, so a backend change that adds a disagreement fails
+ * typecheck once that file is regenerated. A fix passes, so it needs no change
+ * here; remove the fixed key from the list afterwards. The goal is `never`
+ * everywhere.
  *
  * A drifting key means one of: the backend's declared response lacks a field
  * the serializer really sends, or marks it optional (declare it on the

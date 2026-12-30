@@ -20,7 +20,7 @@
   "scripts": {
     "build": "node build.mjs && tsrs -p tsconfig.json",
     "build:spec": "node build.mjs --spec-only",
-    "build:internal-routes": "node internal-routes.mjs",
+    "build:frontend-routes": "node frontend-routes.mjs",
     "lint:js": "oxlint",
     "test:vitest": "vitest run",
     "typecheck": "tsrs -p tsconfig.test.json && tsrs -p tsconfig.browser.json"
