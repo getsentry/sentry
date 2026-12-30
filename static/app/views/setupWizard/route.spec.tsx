@@ -60,6 +60,10 @@ describe('SetupWizardRoute', () => {
     render(<SetupWizardRoute />, {initialRouterConfig});
 
     expect(await screen.findByText('Select your Sentry project')).toBeInTheDocument();
+    // Every path that mints a token warns the user, not just the preselected one.
+    expect(
+      screen.getByText(/Only continue if you started this wizard yourself/)
+    ).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', {name: 'Project'}));
     await userEvent.click(await screen.findByRole('option', {name: project.slug}));
     MockApiClient.addMockResponse({
