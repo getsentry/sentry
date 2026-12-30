@@ -66,7 +66,6 @@ class ContextQueries:
             # The firing dimension itself is useful only across all rows.
             breakdowns[group_by] = row._replace(dimension=None).series(aggregate)
         elif evidence["signal"] == Signal.NEW_ISSUE:
-            # The firing query already selects the issues that contributed to the failure.
             breakdowns["issue.id"] = row.series(aggregate)
         return cls([firing, *related], breakdowns)
 

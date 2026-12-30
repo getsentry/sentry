@@ -309,7 +309,6 @@ def test_new_failure_mode_opens_only_after_crossing_the_standalone_threshold() -
 
 
 def test_new_failure_uses_the_issue_in_the_triggering_environment() -> None:
-    # The lead issue belongs to another environment.
     failure = _new_issue("42").replace(issue_ids=(73,))
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
     [opened] = evaluator.advance(

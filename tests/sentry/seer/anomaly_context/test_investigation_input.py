@@ -207,15 +207,12 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         [first_id] = first.group_ids
         [second_id] = second.group_ids
+        key = SeriesKey(
+            self.project.id, "production", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(first_id)
+        )
         start = as_minute(self.start)
         failure = Episode(
-            SeriesKey(
-                self.project.id,
-                "production",
-                Signal.NEW_ISSUE,
-                Metric.COUNT_UNIQUE_USER,
-                str(first_id),
-            ),
+            key,
             ChangeType.NEW_FAILURE_MODE,
             start,
             actual=3,
@@ -233,10 +230,8 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert firing["incident_values"][0] == 3
         issues = next(part for part in context["breakdowns"] if part["field"] == "issue.id")
         assert issues["ok"]
-        assert {row["value"]: row["incident"] for row in issues["rows"]} == {
-            first_id: 2,
-            second_id: 2,
-        }
+        counts = {row["value"]: row["incident"] for row in issues["rows"]}
+        assert counts == {first_id: 2, second_id: 2}
 
     def test_distinct_users_in_the_firing_release_or_issue(self) -> None:
         event = self._error(
