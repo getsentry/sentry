@@ -95,10 +95,14 @@ class ApnsClient:
         device: RpcPushDeviceWithToken,
         payload: Mapping[str, Any],
         collapse_id: str | None = None,
+        background: bool = False,
     ) -> ApnsResult:
         """
         Send an alert to a device. A notification replaces an earlier one with the same collapse ID
         (up to 64 bytes) on the device.
+
+        A background push has no alert: it wakes the app to update itself. Apple delivers it at low
+        priority and throttles it, so the app can't rely on receiving every one.
         """
         if not is_allowed_bundle_id(device.bundle_id):
             return ApnsFailure(reason="BundleIdNotAllowed")
@@ -114,8 +118,9 @@ class ApnsClient:
                 "host": host,
                 "authorization": f"bearer {self._get_jwt()}",
                 "apns-topic": device.bundle_id,
-                "apns-push-type": "alert",
-                "apns-priority": "10",
+                "apns-push-type": "background" if background else "alert",
+                # Apple rejects background pushes sent at high priority.
+                "apns-priority": "5" if background else "10",
                 "content-type": "application/json",
                 "content-length": str(len(body)),
             }

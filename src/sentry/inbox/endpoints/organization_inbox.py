@@ -1,7 +1,9 @@
 from datetime import datetime
+from functools import partial
 from typing import TypedDict
 
-from django.db.models import QuerySet
+from django.db import router, transaction
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -18,12 +20,16 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import require_user
 from sentry.constants import ObjectStatus
 from sentry.inbox.endpoints.base import PAGINATION_PARAMETERS, OrganizationInboxEndpoint
-from sentry.inbox.filters import InboxFilterSerializer, filter_inbox_items
+from sentry.inbox.filters import UNREAD_ITEMS, InboxFilterSerializer, filter_inbox_items
 from sentry.inbox.paginator import InboxPaginator
 from sentry.inbox.response_types import InboxItemResponse, InboxUpdateResponse
 from sentry.inbox.serializers import InboxItemSerializer
 from sentry.models.organization import Organization
 from sentry.notifications.models.inboxitem import InboxItem
+from sentry.notifications.platform.push.tasks import (
+    MAX_INBOX_ITEM_IDS_PER_PUSH,
+    queue_inbox_read_push,
+)
 from sentry.utils.auth import AuthenticatedHttpRequest
 from sentry.utils.cursors import StringCursor
 
@@ -156,4 +162,30 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
         if updates.get("is_archived") is False:
             item_filters.setdefault("is_archived", "true")
         items = filter_inbox_items(items, item_filters)
-        return Response({"updatedCount": items.update(**updates)})
+        # The items this update clears from the user's phones: newly read or newly archived.
+        cleared = Q()
+        if updates.get("last_read_at") is not None:
+            cleared |= UNREAD_ITEMS
+        if updates.get("is_archived") is True:
+            cleared |= Q(is_archived=False)
+        cleared_ids = (
+            list(
+                items.filter(cleared)
+                .order_by("-last_activity_at", "-id")
+                .values_list("id", flat=True)[:MAX_INBOX_ITEM_IDS_PER_PUSH]
+            )
+            if cleared
+            else []
+        )
+        updated_count = items.update(**updates)
+        if cleared_ids:
+            transaction.on_commit(
+                partial(
+                    queue_inbox_read_push,
+                    organization=organization,
+                    user_id=require_user(request).id,
+                    inbox_item_ids=cleared_ids,
+                ),
+                using=router.db_for_write(InboxItem),
+            )
+        return Response({"updatedCount": updated_count})
