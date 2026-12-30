@@ -6,7 +6,6 @@ import {useQueryStates} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
 
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -17,6 +16,7 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {mergeGlobalFilters} from './globalFilter/utils';
 import {useGetPrebuiltDashboard} from './utils/usePopulateLinkedDashboards';
@@ -187,7 +187,16 @@ export function OrgDashboards({children, initialDashboard}: OrgDashboardsProps) 
         selectedDashboardError.status === 404);
 
     if (notFound) {
-      return <NotFound />;
+      return (
+        <NotFoundPage
+          title={t('Unknown Dashboard')}
+          parent={t('Dashboards')}
+          returnTo={{
+            label: t('Go to dashboards'),
+            to: `/organizations/${organization.slug}/dashboards/`,
+          }}
+        />
+      );
     }
 
     return <LoadingError />;

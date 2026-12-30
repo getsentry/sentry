@@ -25,9 +25,14 @@ import {
   type DataConditionGroup,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {makeAutomationDetailsPathname} from 'sentry/utils/url/automationPathnames';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
+import {
+  makeAutomationBasePathname,
+  makeAutomationDetailsPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -116,17 +121,32 @@ function AlertBuilderNodeInner({
 const AlertBuilderNode = registerLLMContext('alert-builder', AlertBuilderNodeInner);
 
 export default function AutomationEdit() {
+  const organization = useOrganization();
   const params = useParams<{automationId: string}>();
 
   const {
     data: automation,
     isPending,
     isError,
+    error,
     refetch,
   } = useAutomationQuery(params.automationId);
 
   if (isPending) {
     return <LoadingIndicator />;
+  }
+
+  if (isNotFoundError(error)) {
+    return (
+      <NotFoundPage
+        title={t('Unknown Alert')}
+        parent={t('Alerts')}
+        returnTo={{
+          label: t('Go to alerts'),
+          to: makeAutomationBasePathname(organization.slug),
+        }}
+      />
+    );
   }
 
   if (isError || !automation) {

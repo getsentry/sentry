@@ -2,6 +2,7 @@ import {useStore} from 'zustand';
 
 import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {t} from 'sentry/locale';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -41,7 +42,14 @@ export default function AccountNotificationFineTuningController() {
       return <LoadingIndicator />;
     }
     if (!organization?.features.includes('universal-inbox')) {
-      return <NotFound />;
+      return (
+        <NotFound
+          returnTo={{
+            label: t('Go to notifications'),
+            to: '/settings/account/notifications/',
+          }}
+        />
+      );
     }
   }
 
