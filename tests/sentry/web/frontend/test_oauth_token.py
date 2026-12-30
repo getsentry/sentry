@@ -2637,11 +2637,13 @@ class OAuthTokenInternalIntegrationRefreshTest(TestCase):
         self.internal_app = self.create_internal_integration(organization=self.organization)
         application = self.internal_app.application
         assert application is not None
+        proxy_user = self.internal_app.proxy_user
+        assert proxy_user is not None
         self.application = application
         self.client_secret = application.client_secret
         self.token = ApiToken.objects.create(
             application=self.application,
-            user=self.internal_app.proxy_user,
+            user=proxy_user,
             expires_at=timezone.now(),
         )
 
