@@ -24,7 +24,7 @@ from sentry.search.events.builder.errors import (
     ErrorsTopEventsQueryBuilder,
 )
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams, SnubaRow
-from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, EventSet
+from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, PERCENTILES, EventSet
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.snuba.dataset import Dataset
@@ -38,7 +38,7 @@ _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
 # The spans that failure_count() counts.
 _FAILURES = "has:span.status !span.status:[ok,cancelled,unknown]"
-_SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
+_SAMPLED = {*PERCENTILES, AGGREGATES[Metric.FAILURE_RATE]}
 
 
 class MinuteReading(NamedTuple):

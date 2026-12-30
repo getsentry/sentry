@@ -11,6 +11,7 @@ from typing import Literal, TypedDict
 
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import AGGREGATES, FiringSeries
+from sentry.seer.anomaly_context.context_queries import COUNTS
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, IncidentWindows, Period
 from sentry.seer.anomaly_context.investigation_scope import ReadFailure
 from sentry.seer.anomaly_context.snuba_measurements import (
@@ -29,7 +30,6 @@ _BURST_SHARE = 0.8
 # High minutes this close together are one burst.
 _BURST_GAP = timedelta(minutes=5)
 _LATEST_BURSTS = 5
-_METRICS = {aggregate: metric for metric, aggregate in AGGREGATES.items()}
 
 
 class Burst(TypedDict):
@@ -151,10 +151,10 @@ class MeasuredSeries:
         """Choose how to check whether the change could be random variation."""
         if not incident.values:
             return _unknown("no complete incident buckets with usable data")
-        metric = _METRICS[self.series["aggregate"]]
-        if metric == Metric.FAILURE_RATE:
+        aggregate = self.series["aggregate"]
+        if aggregate == AGGREGATES[Metric.FAILURE_RATE]:
             return _unknown("failure_rate() does not report observed failure counts")
-        if metric.is_count:
+        if aggregate in COUNTS:
             return self._count_significance(incident, baseline)
         if self.per is not None:
             return _unknown("the rate numerator is not a count")
@@ -175,7 +175,7 @@ class MeasuredSeries:
         total = None
         if self.per is None:
             expected = events_before * len(incident.values) / len(baseline.values)
-        elif not _METRICS[self.series["per"]["aggregate"]].is_count:
+        elif self.series["per"]["aggregate"] not in COUNTS:
             return _unknown("the rate denominator is not a count")
         else:
             total = _events(self.per, incident)
@@ -215,7 +215,7 @@ class MeasuredSeries:
         """Whether Sentry stores a sample of the events and estimates the full count."""
         return (
             self.series["dataset"] == "spans"
-            and _METRICS[self.series["aggregate"]] != Metric.COUNT_SAMPLE
+            and self.series["aggregate"] != AGGREGATES[Metric.COUNT_SAMPLE]
         )
 
 

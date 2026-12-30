@@ -116,6 +116,32 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             "other": 0.5,
         }
 
+    def test_measures_other_percentiles_than_the_detector(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"is_segment": True, "sentry_tags": {"environment": "production"}},
+                    start_ts=self.start,
+                    duration=duration,
+                )
+                for duration in (100, 100, 100, 900)
+            ]
+        )
+        p50, p100 = (
+            {**_REQUESTS, "aggregate": f"{percentile}(span.duration)"}
+            for percentile in ("p50", "p100")
+        )
+
+        response = self.get_success_response(
+            self.organization.id, self.project.id, **self.window, firing=p50, compareWith=[p100]
+        )
+
+        assert [series["incident_values"] for series in response.data["series"]] == [
+            [100, None],
+            [900, None],
+        ]
+        assert [series["significance"]["samples"] for series in response.data["series"]] == [4, 4]
+
     def test_filters_on_aggregates_fail_only_their_own_series(self) -> None:
         response = self.get_success_response(
             self.organization.id,

@@ -19,7 +19,9 @@ from sentry.anomaly_detection.inputs.measurements import (
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 
+COUNTS = {aggregate for metric, aggregate in AGGREGATES.items() if metric.is_count}
 FAILURE_COUNT = "failure_count()"
+PERCENTILES = {f"p{rank}(span.duration)" for rank in (50, 75, 90, 95, 99, 100)}
 _COUNT = AGGREGATES[Metric.COUNT]
 _FAILURE_RATE = AGGREGATES[Metric.FAILURE_RATE]
 _LATENCY = AGGREGATES[Metric.P95_DURATION]

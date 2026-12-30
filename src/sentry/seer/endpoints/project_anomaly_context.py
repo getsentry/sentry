@@ -17,7 +17,7 @@ from sentry.anomaly_detection.inputs.measurements import (
     AGGREGATES,
     ERROR_METRICS,
     REQUEST_QUERY,
-    SPAN_LATENCY,
+    SPAN_COUNTS,
 )
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -29,21 +29,22 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.models.project import Project
 from sentry.notebooks.endpoints.validators.base import StrictCamelSnakeValidator
 from sentry.seer.anomaly_context.context import assemble_context
-from sentry.seer.anomaly_context.context_queries import ContextQueries
+from sentry.seer.anomaly_context.context_queries import COUNTS, PERCENTILES, ContextQueries
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 
 _AGGREGATES_BY_DATASET = {
     "errors": {AGGREGATES[metric] for metric in ERROR_METRICS},
-    "spans": {AGGREGATES[metric] for metric in (*SPAN_LATENCY, Metric.FAILURE_RATE)},
+    "spans": {AGGREGATES[metric] for metric in (*SPAN_COUNTS, Metric.FAILURE_RATE)} | PERCENTILES,
 }
-_COUNTS = {aggregate for metric, aggregate in AGGREGATES.items() if metric.is_count}
 _FIELD = r"^[\w.:-]+$"
 
 
 class AnomalyQueryValidator(StrictCamelSnakeValidator):
     dataset = serializers.ChoiceField(choices=["errors", "events", "spans", "transactions"])
-    aggregate = serializers.ChoiceField(choices=list(AGGREGATES.values()))
+    aggregate = serializers.ChoiceField(
+        choices=sorted(set().union(*_AGGREGATES_BY_DATASET.values()))
+    )
     query = serializers.CharField(allow_blank=True, max_length=4096)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -75,7 +76,7 @@ class AnomalySeriesValidator(AnomalyQueryValidator):
             if attrs["group_by"] == "issue.id" and not attrs["dimension_value"].isdecimal():
                 raise serializers.ValidationError("Expected a numeric issue ID.")
         per = attrs.get("per")
-        if per and (attrs["aggregate"] not in _COUNTS or per["aggregate"] not in _COUNTS):
+        if per and (attrs["aggregate"] not in COUNTS or per["aggregate"] not in COUNTS):
             raise serializers.ValidationError("A rate needs two counts.")
         return attrs
 
