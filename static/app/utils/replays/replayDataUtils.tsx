@@ -90,7 +90,8 @@ export function mapResponseToReplayRecord(apiResponse: any): ReplayRecord {
  * We need to figure out the real start and end timestamps based on when
  * first and last bits of data were collected. In milliseconds.
  *
- * @deprecated Once the backend returns the corrected timestamps, this is not needed.
+ * @deprecated Temporary shim until the backend returns corrected timestamps; delete
+ * this function and its usages once it does.
  */
 export function replayTimestamps(
   replayRecord: HydratedReplayRecord,

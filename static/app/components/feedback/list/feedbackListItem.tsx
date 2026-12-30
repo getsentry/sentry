@@ -97,12 +97,7 @@ export function FeedbackListItem({feedbackItem, onItemSelect}: Props) {
           <StyledTextOverflow>{feedbackItem.metadata.message}</StyledTextOverflow>
         </PreviewRow>
 
-        <Grid
-          gap="md"
-          overflow="hidden"
-          columns="auto max-content"
-          style={{gridArea: 'bottom'}}
-        >
+        <Grid gap="md" overflow="hidden" columns="auto max-content" area="bottom">
           <Row justify="start" gap="sm">
             {feedbackItem.project ? (
               <StyledProjectBadge

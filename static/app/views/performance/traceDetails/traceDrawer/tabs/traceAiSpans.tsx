@@ -4,9 +4,9 @@ import styled from '@emotion/styled';
 import {createSerializer, parseAsString, useQueryState} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 
-import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -107,7 +107,7 @@ export function TraceAiSpans({
   }
 
   if (nodes.length === 0) {
-    return <EmptyMessage>{t('No AI spans found')}</EmptyMessage>;
+    return <EmptyState title={t('No AI spans found')} padding="3xl" />;
   }
 
   return (
@@ -170,7 +170,7 @@ export function AiSpansSplitView({
   const {selectedNode, handleSelectNode, isExplicitSelection} = useAiSpanSelection(nodes);
 
   if (nodes.length === 0) {
-    return <EmptyMessage>{t('No AI spans found')}</EmptyMessage>;
+    return <EmptyState title={t('No AI spans found')} padding="3xl" />;
   }
 
   return (

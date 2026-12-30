@@ -83,6 +83,22 @@ Icons and Scraps own their lint configs and run native Oxlint and Stylelint. Roo
 
 Incubator rules show as warnings in editors but fail `pnpm run lint:js`, prek, and CI. Each workspace's `oxlint-suppressions.json` uses project-relative paths and caps existing debt per file and rule. Missing or empty files mean empty budgets. Successful fixes lower counts automatically. Run `pnpm run lint:suppressions --help` for the suppression maintenance flags (`--prune`, `--enroll`, `--backlog`).
 
+Never add an inline lint suppression (`oxlint-disable`, `eslint-disable`, `stylelint-disable`) or raise a budget yourself. If you can't satisfy a rule without one, stop and ask the user. The only exception is enrolling a new incubator rule with the **`lint-new`** skill.
+
+### Leave It Better Than You Found It
+
+When you change a file that has `@sentry/scraps/*` entries in `oxlint-suppressions.json`, pay down some of that debt.
+
+1. Finish and verify the requested work first.
+2. List the debt in files you already changed: `pnpm run lint:suppressions --backlog --file <path>`.
+3. Tell the user in one line what you'll clean up and that they can opt out. Don't wait for a reply. If they opt out, drop it and don't raise it again.
+4. Fix up to 5 violations per PR, starting with code you already touched. Follow the fix patterns in the **`lint-fix`** skill.
+5. Run `pnpm run lint:suppressions --prune` and commit the cleanup separately, so it's easy to review or revert.
+
+Skip a violation if its fix would change behavior, need edits to files outside the task, or mean rebuilding a component (such as `no-manual-table`). Rounding hardcoded spacing to the nearest token is expected, not a behavior change. If a fix fails checks, revert it and move on.
+
+Skip cleanup entirely for incidents, reverts, and bulk or mechanical changes, or when the user asked for a minimal diff. Leave existing inline suppressions alone.
+
 ## Refs
 
 **NEVER read from or write to a ref (`ref.current`) during render.** This breaks the rules of React — render must be pure, and refs are mutable state that React does not track. Reading a ref during render can return stale values across concurrent renders; writing one is a side effect that makes render impure.
@@ -120,7 +136,7 @@ Use core primitives from `@sentry/scraps` instead of hand-rolling styled compone
 - **Layout**: use `Flex`, `Grid`, `Stack`, `Container` — never styled `display: flex/grid`.
 - **Typography**: use `Text` and `Heading` — never raw `<p>`, `<span>`, `<div>`, or `<h1>`–`<h6>`.
 - Prefer component props over the `style` attribute; use `gap`/padding over `margin`.
-- Use container responsive props (e.g. `{xs: 'column', md: 'row'}`) instead of styled media queries. Do not add viewport `screen:` keys; preserve existing viewport behavior with a lint suppression when a container query would change it.
+- Use container responsive props (e.g. `{xs: 'column', md: 'row'}`) instead of styled media queries. Do not add viewport `screen:` keys. When a container query would change existing viewport behavior, leave that code as it is.
 - Do not add layout `@media` or `@container` queries to Emotion styles, including tests. Use responsive primitive props. `@media` is allowed for modal sizing in `modalCss`, viewport sizing or placement in the core drawer shell, and non-layout features such as reduced motion, hover, pointer, and color scheme.
 - Split layout from typography — compose `Flex`/`Grid` with `Text`/`Heading`; don't couple them in one styled component.
 - Product code must not render `Tooltip` from `@sentry/scraps/tooltip` directly; it is for Scraps internals. Use a component's `tooltipProps` (`Button`, `LinkButton`, `Checkbox`, `Tabs`, `FeatureBadge`, ...), `InfoTip`, or `InfoText` (e.g. `<Tag variant="danger"><InfoText variant="danger" title={reason}>Not sent</InfoText></Tag>`).

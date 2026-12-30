@@ -1543,6 +1543,13 @@ class NotificationParams:
 
 
 class IntegrationParams:
+    INTEGRATION_ID = OpenApiParameter(
+        name="integrationId",
+        location="query",
+        required=False,
+        type=str,
+        description="The ID of the integration to filter by.",
+    )
     PROVIDER_KEY = OpenApiParameter(
         name="providerKey",
         location="query",

@@ -63,9 +63,7 @@ export function CollapsibleValue({
               setIsExpanded(true);
             }
           }}
-          icon={
-            <IconChevron direction={isExpanded ? 'down' : 'right'} legacySize="10px" />
-          }
+          icon={<IconChevron direction={isExpanded ? 'down' : 'right'} size="xs" />}
           variant="transparent"
           data-base-with-toggle={baseLevelPadding}
         />

@@ -36,7 +36,7 @@ class ApiTokenReplica(Model, HasApiScopes):
             models.Index(fields=["hashed_token"]),
         )
 
-    __repr__ = sane_repr("user_id", "token", "application_id")
+    __repr__ = sane_repr("user_id", "application_id")
 
     def __str__(self) -> str:
         return f"replica_token_id={self.id}, token_id={force_str(self.apitoken_id)}"

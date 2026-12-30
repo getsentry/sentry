@@ -342,13 +342,11 @@ interface UseModalReturn {
   closeModal: () => void;
   isOpen: boolean;
   openModal: (renderer: ModalRenderer, options?: ModalOptions) => void;
-  /** @deprecated Use `isOpen` instead. */
-  visible: boolean;
 }
 
 export function useModal(): UseModalReturn {
   const isOpen = useStore(modalStore, selectIsModalOpen);
-  return {openModal, closeModal: closeModalAction, isOpen, visible: isOpen};
+  return {openModal, closeModal: closeModalAction, isOpen};
 }
 
 export {openModal, closeModal, isModalOpen, subscribeToModalOpen} from './state';
