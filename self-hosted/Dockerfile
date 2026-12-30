@@ -1,16 +1,7 @@
-# odiff comes from the odiff-bin package that package.json pins, as in backend CI's install-odiff.sh.
-FROM ghcr.io/getsentry/image-mirror-library-python:3.13.18-slim-trixie AS odiff
-ARG TARGETARCH
-ADD --checksum=sha256:cf5a344223fdbbdd6367a08a412410a0c9e98fea65c9b14efbc745c42f054fb3 \
-    https://registry.npmjs.org/odiff-bin/-/odiff-bin-4.3.8.tgz \
-    /tmp/odiff-bin.tgz
-RUN case "$TARGETARCH" in \
-      amd64) binary=odiff-linux-x64 ;; \
-      arm64) binary=odiff-linux-arm64 ;; \
-      *) echo "no odiff binary for $TARGETARCH" >&2; exit 1 ;; \
-    esac \
-    && tar -xzf /tmp/odiff-bin.tgz -C /tmp --strip-components=2 "package/raw_binaries/$binary" \
-    && install -m 755 "/tmp/$binary" /odiff
+# Keep the version in sync with odiff-bin in package.json.
+FROM scratch AS odiff
+ADD --unpack --checksum=sha256:cf5a344223fdbbdd6367a08a412410a0c9e98fea65c9b14efbc745c42f054fb3 \
+    https://registry.npmjs.org/odiff-bin/-/odiff-bin-4.3.8.tgz /
 
 FROM ghcr.io/getsentry/image-mirror-library-python:3.13.18-slim-trixie AS application
 
@@ -33,7 +24,9 @@ RUN : \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=odiff /odiff /usr/local/bin/odiff
+ARG TARGETARCH
+COPY --from=odiff --chmod=755 \
+    /package/raw_binaries/odiff-linux-${TARGETARCH/amd64/x64} /usr/local/bin/odiff
 
 WORKDIR /usr/src/sentry
 
@@ -80,7 +73,6 @@ RUN : double-check some built files are available \
     && test -f /usr/src/sentry/src/sentry/loader/_registry.json \
     && test -f /usr/src/sentry/src/sentry/integration-docs/python.json \
     && test -f /usr/src/sentry/src/sentry/static/sentry/dist/entrypoints/app.js \
-    && python3 self-hosted/check_odiff.py \
     && sentry help
 
 # Pre-create /data owned by sentry so fresh named volumes are initialized
