@@ -1043,6 +1043,124 @@ class HandleUnknownIdentityTest(AuthIdentityHandlerTest):
         assert auth_identity.user_id == session_user.id
 
     @mock.patch("sentry.auth.helper.messages")
+    @mock.patch("sentry.auth.helper.render_to_response")
+    @mock.patch("sentry.auth.helper.auth")
+    def test_signed_in_member_unconfirmed_assertion_does_not_complete_sso(
+        self,
+        mock_auth: mock.MagicMock,
+        mock_render: mock.MagicMock,
+        mock_messages: mock.MagicMock,
+    ) -> None:
+        """An unconfirmed assertion for a signed-in member renders the
+        confirmation page without completing the SSO login, so the
+        organization's SSO session is not satisfied until the member confirms."""
+        session_user = self.create_user(email="member@example.com")
+        self.request.user = session_user
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.create_member(user=session_user, organization=self.organization, role="member")
+
+        identity: _Identity = {
+            "id": "unrequested-ident",
+            "email": "not-mine@example.com",
+            "name": "Someone",
+            "data": {},
+        }
+        response = self._handler_with(identity).handle_unknown_identity(self.state)
+
+        assert response is mock_render.return_value
+        assert not mock_auth.login.called
+        assert not AuthIdentity.objects.filter(
+            auth_provider=self.auth_provider_inst, ident="unrequested-ident"
+        ).exists()
+
+    @mock.patch("sentry.auth.helper.messages")
+    def test_signed_in_member_newuser_does_not_create_second_account(
+        self, mock_messages: mock.MagicMock
+    ) -> None:
+        """A signed-in member who declines (op=newuser) must not get a second
+        account tied to the asserted identity; the pipeline is aborted instead."""
+        session_user = self.create_user(email="member@example.com")
+        self.request.user = session_user
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.create_member(user=session_user, organization=self.organization, role="member")
+
+        identity: _Identity = {
+            "id": "unrequested-ident",
+            "email": "not-mine@example.com",
+            "name": "Someone",
+            "data": {},
+        }
+        user_count = User.objects.count()
+        self.request.POST = _post_data({"op": "newuser"})
+        response = self._handler_with(identity).handle_unknown_identity(self.state)
+
+        assert isinstance(response, HttpResponseRedirect)
+        assert User.objects.count() == user_count
+        assert not AuthIdentity.objects.filter(
+            auth_provider=self.auth_provider_inst, ident="unrequested-ident"
+        ).exists()
+
+    @mock.patch("sentry.auth.helper.messages")
+    def test_signed_in_member_cancel_aborts_without_linking(
+        self, mock_messages: mock.MagicMock
+    ) -> None:
+        """op=cancel from a signed-in member aborts the pipeline and links nothing."""
+        session_user = self.create_user(email="member@example.com")
+        self.request.user = session_user
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.create_member(user=session_user, organization=self.organization, role="member")
+
+        identity: _Identity = {
+            "id": "unrequested-ident",
+            "email": "not-mine@example.com",
+            "name": "Someone",
+            "data": {},
+        }
+        self.request.POST = _post_data({"op": "cancel"})
+        response = self._handler_with(identity).handle_unknown_identity(self.state)
+
+        assert isinstance(response, HttpResponseRedirect)
+        assert not AuthIdentity.objects.filter(
+            auth_provider=self.auth_provider_inst, ident="unrequested-ident"
+        ).exists()
+
+    @mock.patch("sentry.auth.helper.messages")
+    @mock.patch("sentry.auth.helper.render_to_response")
+    def test_confirmation_hides_new_account_option_for_member(
+        self, mock_render: mock.MagicMock, mock_messages: mock.MagicMock
+    ) -> None:
+        """The link page offers a signed-in member a cancel rather than the
+        'create a new account' option that would fork a second account."""
+        session_user = self.create_user(email="member@example.com")
+        self.request.user = session_user
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.create_member(user=session_user, organization=self.organization, role="member")
+
+        identity: _Identity = {
+            "id": "unrequested-ident",
+            "email": "not-mine@example.com",
+            "name": "Someone",
+            "data": {},
+        }
+        self._handler_with(identity).handle_unknown_identity(self.state)
+
+        context = mock_render.call_args.args[1]
+        assert context["allow_new_user"] is False
+
+    @mock.patch("sentry.auth.helper.render_to_response")
+    def test_confirmation_allows_new_account_for_non_member(
+        self, mock_render: mock.MagicMock
+    ) -> None:
+        """A logged-in user who is not a member can still decline and create a
+        new account."""
+        self.set_up_user()
+
+        self.handler.handle_unknown_identity(self.state)
+
+        context = mock_render.call_args.args[1]
+        assert context["allow_new_user"] is True
+
+    @mock.patch("sentry.auth.helper.messages")
     @mock.patch("sentry.auth.helper.auth")
     def test_is_account_verified_auto_links_unauthenticated_user(
         self, mock_auth: mock.MagicMock, mock_messages: mock.MagicMock

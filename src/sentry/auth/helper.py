@@ -655,6 +655,13 @@ class AuthIdentityHandler:
 
         return response
 
+    def _cancel_identity_link(self, state: PipelineSessionStore) -> HttpResponseRedirect:
+        """Abort the identity-link pipeline without linking or creating an
+        identity, returning a signed-in member to where they would land after
+        login. Used when a member declines to link the asserted identity."""
+        state.clear()
+        return HttpResponseRedirect(auth.get_login_redirect(self.request))
+
     def has_verified_account(self, verification_value: dict[str, Any]) -> bool:
         """Whether a one-time account-confirmation key authorizes linking this IdP
         identity to ``self.user``: same user, same organization, same IdP identity."""
@@ -694,6 +701,18 @@ class AuthIdentityHandler:
     def _build_confirmation_response(self, is_new_account: bool) -> HttpResponse:
         existing_user, template = self._dispatch_to_confirmation(is_new_account)
 
+        # A member who is already signed in should not be offered "create a new
+        # account" on the link page: declining must cancel, not fork a second
+        # account onto the asserted identity.
+        allow_new_user = True
+        if self._logged_in_user and self._app_user:
+            allow_new_user = (
+                organization_service.check_membership_by_id(
+                    user_id=self._app_user.id, organization_id=self.organization.id
+                )
+                is None
+            )
+
         context = {
             "identity": self.identity,
             "provider": self.provider_name,
@@ -701,6 +720,7 @@ class AuthIdentityHandler:
             "identity_identifier": self.identity.get("email") or self.identity.get("id"),
             "existing_user": existing_user,
             "confirmation_url": reverse("sentry-auth-sso"),
+            "allow_new_user": allow_new_user,
         }
         if not self._logged_in_user:
             context["login_form"] = self._login_form
@@ -803,36 +823,51 @@ class AuthIdentityHandler:
         # email_verified trust for known-trustworthy providers (Google, GitHub)
         # or hard-code the other SAML/OAuth IdPs to always have email_verified=False.
         # (they should always be untrusted).
+        # We only allow the link flow for an existing user who already has
+        # membership; otherwise we short circuit, because it might be an attempt
+        # to hijack membership of another organization.
+        membership = None
         if self._app_user and (session_owns_target or is_account_verified):
-            # we only allow this flow to happen if the existing user has
-            # membership, otherwise we short circuit because it might be
-            # an attempt to hijack membership of another organization
             membership = organization_service.check_membership_by_id(
                 user_id=self._app_user.id, organization_id=self.organization.id
             )
+        # A member who is already signed in on this session. Declining the link
+        # must not create a second account for them, and an unconfirmed
+        # assertion must not complete their SSO session.
+        is_signed_in_member = session_owns_target and membership is not None
+
+        if self._app_user and (session_owns_target or is_account_verified):
             if membership is not None:
-                try:
-                    self._login(self.user)
-                except self._NotCompletedSecurityChecks:
-                    # adding is_account_verified to the check below in order to redirect
-                    # to 2fa when the user migrates their idp but has 2fa enabled,
-                    # otherwise it would stop them from linking their sso provider
-                    if self._has_usable_password() or is_account_verified:
-                        return self._post_login_redirect()
+                # Only complete the SSO login -- which marks the organization's
+                # SSO session as satisfied -- once the member has actually
+                # confirmed the link, or has proven ownership of the asserted
+                # email via the one-time link. Completing it on an unconfirmed
+                # assertion would satisfy the organization's SSO requirement
+                # without the member's consent.
+                if op == "confirm" or is_account_verified:
+                    try:
+                        self._login(self.user)
+                    except self._NotCompletedSecurityChecks:
+                        # adding is_account_verified to the check below in order to redirect
+                        # to 2fa when the user migrates their idp but has 2fa enabled,
+                        # otherwise it would stop them from linking their sso provider
+                        if self._has_usable_password() or is_account_verified:
+                            return self._post_login_redirect()
+                        else:
+                            is_new_account = True
                     else:
-                        is_new_account = True
-                else:
-                    if is_account_verified:
-                        # They proved ownership of the asserted email via the
-                        # one-time email link, so treat the session as
-                        # confirmation to attach the identity.
-                        op = "confirm"
-                    # Otherwise fall through to the confirmation page. An active
-                    # session is not proof that the asserted identity belongs to
-                    # the member, and the asserted email is presented by the same
-                    # IdP as the identity, so it cannot stand in for consent
-                    # either: an unsolicited assertion must not silently bind an
-                    # identity the member never requested.
+                        if is_account_verified:
+                            # They proved ownership of the asserted email via the
+                            # one-time email link, so treat the session as
+                            # confirmation to attach the identity.
+                            op = "confirm"
+                # Otherwise fall through to the confirmation page without
+                # completing SSO. An active session is not proof that the
+                # asserted identity belongs to the member, and the asserted
+                # email is presented by the same IdP as the identity, so it
+                # cannot stand in for consent either: an unsolicited assertion
+                # must not silently bind, or complete SSO for, an identity the
+                # member never requested.
             elif is_account_verified:
                 op = "confirm"
             else:
@@ -861,6 +896,11 @@ class AuthIdentityHandler:
                 messages.add_message(self.request, messages.ERROR, ERR_MERGE_FAILED)
                 return self._build_confirmation_response(is_new_account)
             elif op == "newuser":
+                if is_signed_in_member:
+                    # A signed-in member who declines the link must not get a
+                    # second account bound to the asserted identity; abort the
+                    # pipeline instead of creating one.
+                    return self._cancel_identity_link(state)
                 trusted_provider_verified = is_email_verified_by_trusted_provider(
                     self.provider.key, self.identity
                 )
@@ -918,6 +958,8 @@ class AuthIdentityHandler:
                 else:
                     auth.log_auth_failure(self.request, self.request.POST.get("username"))
                 return self._build_confirmation_response(is_new_account)
+            elif op == "cancel":
+                return self._cancel_identity_link(state)
             else:
                 return self._build_confirmation_response(is_new_account)
         except AuthIdentityUserMismatch:
