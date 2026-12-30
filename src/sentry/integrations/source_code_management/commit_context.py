@@ -28,6 +28,7 @@ from sentry.integrations.types import ExternalProviderEnum
 from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.locks import locks
 from sentry.models.commit import Commit
+from sentry.models.commitauthor import CommitAuthor
 from sentry.models.group import Group
 from sentry.models.groupowner import GroupOwner
 from sentry.models.organization import Organization
@@ -154,6 +155,17 @@ class CommitContextIntegration(ABC):
         Some unit-test mocks don't inherit IntegrationInstallation and won't have it.
         """
         return getattr(self, "organization_id", None)
+
+    def get_or_create_commit_author(
+        self, organization_id: int, email: str, name: str | None
+    ) -> CommitAuthor:
+        """
+        The author of a commit found through blame. Override this when the provider's email
+        carries more about the author than the address.
+        """
+        return CommitAuthor.objects.get_or_create(
+            organization_id=organization_id, email=email, defaults={"name": name}
+        )[0]
 
     def get_blame_for_files(
         self, files: Sequence[SourceLineInfo], extra: dict[str, Any]
