@@ -137,6 +137,10 @@ def remember_browser(response: HttpResponseBase, user: User) -> None:
         _redis_client().delete(_codes_sent_key(user))
 
 
+def can_send_code(user: User) -> bool:
+    return is_smtp_enabled() and bool(user.email)
+
+
 def is_verification_required(request: HttpRequest | Request, user: User) -> bool:
     """Whether a correct password must be followed by an emailed code."""
     if not in_rollout_group(ROLLOUT_RATE_OPTION, user.id) or is_demo_user(user):

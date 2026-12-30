@@ -219,6 +219,15 @@ register(
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE | FLAG_MODIFIABLE_RATE,
 )
+# Share of organizations whose owners must choose to continue without SSO and verify that
+# it's them. Applies only to owners who may skip SSO because no owner has linked it. At 0,
+# they skip it without being asked. Turn it on after the login page offers the choice.
+register(
+    "auth.sso-owner-fallback.rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE | FLAG_MODIFIABLE_RATE,
+)
 register(
     "auth.email-verification-at-signup.rollout-rate",
     type=Float,

@@ -764,13 +764,7 @@ class AbstractOrganizationView(BaseView, abc.ABC):
             return False
         if not self.valid_sso_required:
             return False
-        if not request.access.requires_sso:
-            return False
-        if not auth.has_completed_sso(request, organization.id):
-            return True
-        if not request.access.sso_is_valid:
-            return True
-        return False
+        return auth.must_complete_sso(request, request.access, organization.id)
 
     @abc.abstractmethod
     def _get_organization(self) -> Organization | RpcOrganization | None:

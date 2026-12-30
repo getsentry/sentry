@@ -207,13 +207,7 @@ class SentryPermission(ScopedPermission):
     def needs_sso(self, request: Request, organization: Organization | RpcOrganization) -> bool:
         # XXX(dcramer): this is very similar to the server-rendered views
         # logic for checking valid SSO
-        if not request.access.requires_sso:
-            return False
-        if not auth.has_completed_sso(request, organization.id):
-            return True
-        if not request.access.sso_is_valid:
-            return True
-        return False
+        return auth.must_complete_sso(request, request.access, organization.id)
 
     def is_member_disabled_from_limit(
         self,
