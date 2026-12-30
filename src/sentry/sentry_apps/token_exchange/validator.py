@@ -27,20 +27,7 @@ class Validator:
         self._validate_application_is_active()
         self._validate_sentry_app()
         self._validate_installation()
-        self._validate_grant_flow_allowed()
         return True
-
-    def _validate_grant_flow_allowed(self) -> None:
-        # Internal integrations are single-organization credentials whose tokens are issued
-        # through the installation-token endpoint. They are not expected to use the OAuth
-        # authorization-code/refresh flow, so the client secret must not be exchangeable for
-        # access and refresh tokens here.
-        if self.sentry_app.is_internal:
-            raise SentryAppIntegratorError(
-                "Internal integrations cannot exchange grants for tokens",
-                status_code=403,
-                webhook_context={"sentry_app_id": self.sentry_app.id},
-            )
 
     def _validate_is_sentry_app_making_request(self) -> None:
         if not self.user.is_sentry_app:

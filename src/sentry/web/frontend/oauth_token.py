@@ -26,7 +26,11 @@ from sentry.models.apigrant import ApiGrant, ExpiredGrantError, InvalidGrantErro
 from sentry.models.apisetupcode import ApiSetupCode, hash_setup_code
 from sentry.models.apitoken import ApiToken, TokenRefreshError, exchange_grant
 from sentry.ratelimits import backend as ratelimiter
-from sentry.sentry_apps.token_exchange.util import GrantTypes
+from sentry.sentry_apps.models.sentry_app import SentryApp
+from sentry.sentry_apps.token_exchange.util import (
+    GrantTypes,
+    internal_integration_token_exchange_blocked,
+)
 from sentry.service_accounts.identity import serialize_service_account_as_user
 from sentry.service_accounts.oauth import IssuedOAuthToken, issue_oauth_token, refresh_oauth_token
 from sentry.service_accounts.tokens import SERVICE_ACCOUNT_TOKEN_PREFIX
@@ -319,6 +323,19 @@ class OAuthTokenView(View):
                 reason="client_id mismatch",
                 status=401,
             )
+
+        if grant_type in (GrantTypes.AUTHORIZATION, GrantTypes.REFRESH):
+            try:
+                sentry_app: SentryApp | None = application.sentry_app
+            except SentryApp.DoesNotExist:
+                sentry_app = None
+            if internal_integration_token_exchange_blocked(sentry_app, grant_type):
+                return self.error(
+                    request=request,
+                    name="invalid_grant",
+                    reason="internal integration token exchange is disabled",
+                    status=403,
+                )
 
         if grant_type == GrantTypes.AUTHORIZATION:
             token_data = self.get_access_tokens(request=request, application=application)

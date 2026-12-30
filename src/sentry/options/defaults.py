@@ -4787,6 +4787,16 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Killswitch to reject the OAuth token-exchange flow (authorization-code, refresh, and
+# client-secret-JWT grants) for internal integrations. Off by default so the flow can be metered
+# and the affected integrations migrated before enforcement is turned on.
+register(
+    "sentry-apps.block-internal-integration-token-exchange",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Rollout rate for legacy webhook payload validation (0.0 to 1.0)
 register(
     "sentry-apps.legacy-webhook-payload-validation.rate",

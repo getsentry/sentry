@@ -2624,3 +2624,49 @@ class OAuthTokenSetupCodeTest(TestCase):
         assert resp.status_code == 400
         assert json.loads(resp.content) == {"error": "invalid_grant"}
         assert not ApiSetupCode.objects.exists()
+
+
+@control_silo_test
+class OAuthTokenInternalIntegrationRefreshTest(TestCase):
+    @cached_property
+    def path(self) -> str:
+        return "/oauth/token/"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.internal_app = self.create_internal_integration(organization=self.organization)
+        application = self.internal_app.application
+        assert application is not None
+        self.application = application
+        self.client_secret = application.client_secret
+        self.token = ApiToken.objects.create(
+            application=self.application,
+            user=self.internal_app.proxy_user,
+            expires_at=timezone.now(),
+        )
+
+    def _refresh(self) -> _MonkeyPatchedWSGIResponse:
+        return self.client.post(
+            self.path,
+            {
+                "grant_type": "refresh_token",
+                "client_id": self.application.client_id,
+                "refresh_token": self.token.refresh_token,
+                "client_secret": self.client_secret,
+            },
+        )
+
+    @override_options({"sentry-apps.block-internal-integration-token-exchange": True})
+    def test_rejects_refresh_for_internal_integration_when_enforced(self) -> None:
+        resp = self._refresh()
+
+        assert resp.status_code == 403
+        assert json.loads(resp.content) == {"error": "invalid_grant"}
+        # The original token is left untouched.
+        assert ApiToken.objects.filter(id=self.token.id).exists()
+
+    @override_options({"sentry-apps.block-internal-integration-token-exchange": False})
+    def test_allows_refresh_for_internal_integration_when_not_enforced(self) -> None:
+        resp = self._refresh()
+
+        assert resp.status_code == 200
