@@ -59,7 +59,7 @@ class ContextQueries:
                 errors["per"] = requests.series(_COUNT)
             related = [errors, requests.series(_COUNT), requests.series(_FAILURE_RATE)]
             if firing["aggregate"] != _COUNT:
-                # A user count can't show how many errors those users hit.
+                # Also count the errors, e.g. 40 affected users could be 40 errors or 4,000.
                 related.append(row.series(_COUNT))
         if group_by:
             # Also measure it ungrouped, e.g. all endpoints when only GET /checkout fired.
