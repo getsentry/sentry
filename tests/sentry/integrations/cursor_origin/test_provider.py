@@ -51,7 +51,7 @@ PRIVATE_KEY_PEM = (
 # function, and pytest then collects nothing from it.
 APP_OPTIONS = override_settings(SENTRY_CURSOR_ORIGIN_APP_ID=APP_ID)
 APP_SETTINGS = override_settings(SENTRY_CURSOR_ORIGIN_APP_PRIVATE_KEY=PRIVATE_KEY_PEM)
-SYNC_TASK = "sentry.integrations.cursor_origin.integration.sync_repos_for_org"
+SYNC_TASK = "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org"
 
 
 @control_silo_test

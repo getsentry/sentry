@@ -684,7 +684,7 @@ const BackdropDialog = styled('dialog')<{at: number}>`
 
 function StackedModalsPage() {
   return (
-    <Stack gap="md" padding="xl" style={{height: 300}}>
+    <Stack gap="md" padding="xl" height="300px">
       {['Issues', 'Traces', 'Dashboards', 'Releases'].map(page => (
         <Text key={page}>{page}</Text>
       ))}

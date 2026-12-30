@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import styled from '@emotion/styled';
 import moment from 'moment-timezone';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -68,6 +69,10 @@ const POLL_INTERVAL_MS = 90_000;
 
 const RESET_PARAMS_ON_CHANGE = [TableUrlParams.CURSOR];
 
+const DetailsList = styled(DescriptionList)`
+  margin: 0 -${p => p.theme.space.md};
+`;
+
 function OverflowValue({value}: {value: string}) {
   return (
     <InfoText title={value} mode="overflowOnly" variant="inherit">
@@ -98,7 +103,7 @@ function ClassifierDetails({classifier}: {classifier: TelemetryClassifier}) {
           {description}
         </Text>
       )}
-      <DescriptionList striped columns="min-content auto">
+      <DetailsList striped columns="min-content auto">
         <DescriptionList.Term>{t('Type')}</DescriptionList.Term>
         <DescriptionList.Details>
           <OverflowValue value={classifier.prebuiltClassifierName ?? t('Custom')} />
@@ -167,7 +172,7 @@ function ClassifierDetails({classifier}: {classifier: TelemetryClassifier}) {
         <DescriptionList.Details>
           <TimeSince date={classifier.dateUpdated} />
         </DescriptionList.Details>
-      </DescriptionList>
+      </DetailsList>
     </Stack>
   );
 }

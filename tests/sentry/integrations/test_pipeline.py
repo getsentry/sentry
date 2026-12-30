@@ -814,7 +814,7 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
         with (
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as schedule,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             response = self.pipeline.finish_pipeline()
@@ -830,7 +830,8 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
             organization_id=self.organization.id, integration=integration
         )
         sync.assert_called_once_with(
-            organization_integration_id=org_integration.id, track_status=True
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True},
+            countdown=None,
         )
 
     def test_failed_install_does_not_schedule_repo_sync_or_webhook_update(self, *args: Any) -> None:
@@ -840,7 +841,7 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
             ),
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as schedule,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             response = self.pipeline.finish_pipeline()

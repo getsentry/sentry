@@ -18,12 +18,6 @@ export interface SVGIconProps extends Omit<
   SVGAttributes<SVGSVGElement>,
   'color' | 'type'
 > {
-  /**
-   * DO NOT USE THIS! Please use the `size` prop
-   *
-   * @deprecated
-   */
-  legacySize?: string;
   ref?: Ref<SVGSVGElement>;
   size?: IconSize;
   variant?: IconVariant;
@@ -32,9 +26,9 @@ export interface SVGIconProps extends Omit<
 export function SvgIcon(props: SVGIconProps) {
   const theme = useIconTheme();
   const iconProps = useIconDefaults(props);
-  const size = iconProps.legacySize ?? ICON_SIZES[iconProps.size ?? 'md'];
+  const size = ICON_SIZES[iconProps.size ?? 'md'];
 
-  const {variant: _variant, size: _size, legacySize: _legacySize, ...rest} = iconProps;
+  const {variant: _variant, size: _size, ...rest} = iconProps;
 
   return (
     <svg

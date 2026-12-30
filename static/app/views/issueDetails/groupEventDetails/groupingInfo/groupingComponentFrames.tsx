@@ -42,9 +42,7 @@ export function GroupingComponentFrames({
           <ToggleCollapse
             size="sm"
             variant="link"
-            icon={
-              collapsed ? <IconAdd legacySize="8px" /> : <IconSubtract legacySize="8px" />
-            }
+            icon={collapsed ? <IconAdd size="xs" /> : <IconSubtract size="xs" />}
             onClick={() => setCollapsed(previous => !previous)}
             aria-expanded={!collapsed}
           >

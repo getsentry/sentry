@@ -900,6 +900,41 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
 
     @with_feature(FEATURE)
     @responses.activate
+    def test_requested_sync_retries_a_provider_outage(self, _: MagicMock) -> None:
+        responses.add(
+            responses.GET, self.base_url + "/installation/repositories?per_page=100", status=502
+        )
+        record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.INSTALL)
+
+        with (
+            patch("taskbroker_client.retry.current_task") as mock_task,
+            pytest.raises(RetryTaskError),
+        ):
+            mock_task.return_value.retries_remaining = True
+            sync_repos_for_org(self.oi.id, track_status=True)
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncOk(
+            state="syncing", trigger=RepoSyncTrigger.INSTALL
+        )
+
+        with patch("taskbroker_client.retry.current_task") as mock_task:
+            mock_task.return_value.retries_remaining = False
+            sync_repos_for_org(self.oi.id, track_status=True)
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncFailed(
+            trigger=RepoSyncTrigger.INSTALL, reason="host_unreachable"
+        )
+
+    @responses.activate
+    def test_daily_sync_does_not_retry_a_provider_outage(self, _: MagicMock) -> None:
+        responses.add(
+            responses.GET, self.base_url + "/installation/repositories?per_page=100", status=502
+        )
+
+        sync_repos_for_org(self.oi.id)
+
+    @with_feature(FEATURE)
+    @responses.activate
     def test_daily_sync_batch_does_not_finish_a_requested_sync(self, _: MagicMock) -> None:
         self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
         record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
@@ -2364,10 +2399,10 @@ class SyncReposForOrgPerforceTestCase(TestCase):
             ).exists()
 
     @patch("sentry.integrations.perforce.client.PerforceClient.get_depots")
-    def test_unreachable_server_halts_without_retry(self, mock_get_depots: MagicMock) -> None:
+    def test_unreachable_server_is_retried(self, mock_get_depots: MagicMock) -> None:
         mock_get_depots.side_effect = _perforce_connect_error(TimeoutError("timed out"))
 
-        with self.tasks():
+        with self.tasks(), pytest.raises(RetryTaskError):
             sync_repos_for_org(self.oi.id)
 
         with assume_test_silo_mode(SiloMode.CELL):
@@ -2596,42 +2631,31 @@ class SyncReposForOrgUnreachableHostTestCase(TestCase):
                 .first()
             )
 
-    def _sync(self, *, retries_remaining: bool, error: Exception) -> None:
+    def _sync(self, *, retries_remaining: bool, error: Exception, track_status: bool) -> None:
         with (
             patch.object(GitlabIntegration, "get_repositories", side_effect=error),
-            patch.object(
-                sync_repos_module,
-                "current_task",
-                return_value=MagicMock(retries_remaining=retries_remaining),
-            ),
+            patch("taskbroker_client.retry.current_task") as mock_task,
         ):
-            sync_repos_for_org(self.oi.id, track_status=True)
+            mock_task.return_value.retries_remaining = retries_remaining
+            sync_repos_for_org(self.oi.id, track_status=track_status)
 
     def test_retries_before_recording(self) -> None:
-        for error in (ApiError("Bad gateway", code=502), ApiTimeoutError("timed out")):
-            with pytest.raises(RetryTaskError):
-                self._sync(retries_remaining=True, error=error)
+        for track_status in (False, True):
+            for error in (ApiError("Bad gateway", code=502), ApiTimeoutError("timed out")):
+                with pytest.raises(RetryTaskError):
+                    self._sync(retries_remaining=True, error=error, track_status=track_status)
 
         assert self._reason() is None
 
-    @with_feature(FEATURE)
-    def test_requested_sync_shows_as_failed_while_it_retries(self) -> None:
-        record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
-
-        with pytest.raises(RetryTaskError):
-            self._sync(retries_remaining=True, error=ApiTimeoutError("timed out"))
-
-        assert get_status(self.organization.id, self.integration.id) == RepoSyncFailed(
-            trigger=RepoSyncTrigger.MANUAL, reason="host_timeout"
-        )
-
     def test_records_on_the_last_attempt(self) -> None:
-        self._sync(retries_remaining=False, error=ApiError("Bad gateway", code=502))
+        self._sync(
+            retries_remaining=False, error=ApiError("Bad gateway", code=502), track_status=False
+        )
 
         assert self._reason() == "host_unreachable"
 
     def test_does_not_retry_a_problem_that_is_not_the_host(self) -> None:
-        self._sync(retries_remaining=True, error=ApiUnauthorized("bad token"))
+        self._sync(retries_remaining=True, error=ApiUnauthorized("bad token"), track_status=False)
 
         assert self._reason() == "unauthorized"
 

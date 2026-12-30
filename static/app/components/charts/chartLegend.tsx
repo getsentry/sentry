@@ -204,7 +204,7 @@ export function ChartLegend({
       gap={OUTER_GAP}
       wrap="nowrap"
       contain="inline-size"
-      style={{height: theme.form.xs.height}}
+      height={theme.form.xs.height}
     >
       <Flex
         ref={containerRef}
@@ -212,7 +212,9 @@ export function ChartLegend({
         gap={INNER_GAP}
         wrap="nowrap"
         data-test-id="legend-items"
-        style={{overflow: 'hidden', minWidth: 0, flex: 1}}
+        overflow="hidden"
+        minWidth="0"
+        flex="1"
       >
         {items.map(item => (
           <LegendItemButton

@@ -14,6 +14,7 @@ import {
   type SubAgentCall,
 } from 'sentry/views/explore/conversations/utils/conversationMessages';
 import {AiSpanStatusIcon} from 'sentry/views/insights/pages/agents/components/aiSpanStatusIcon';
+import {ScrubbedText} from 'sentry/views/insights/pages/agents/components/scrubbedText';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 
 import {ToolTag} from './toolTag';
@@ -72,7 +73,7 @@ export function SubAgentRow({
           <ToolTag name={call.name} hasError={call.hasError} />
           {!isOpen && call.preview && (
             <Text size="xs" monospace variant="muted" ellipsis>
-              {call.preview}
+              <ScrubbedText>{call.preview}</ScrubbedText>
             </Text>
           )}
         </Flex>
