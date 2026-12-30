@@ -41,16 +41,43 @@ describe('OrgDashboards', () => {
       method: 'GET',
       body: mockDashboard,
     });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/dashboards/',
-      body: [mockDashboard],
-    });
     ProjectsStore.loadInitialData([]);
   });
 
   afterEach(() => {
     MockApiClient.clearMockResponses();
     jest.clearAllMocks();
+  });
+
+  it('renders the selected dashboard without requesting the dashboard list', async () => {
+    const dashboardList = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/dashboards/',
+      statusCode: 404,
+    });
+
+    render(
+      <OrgDashboards>{({dashboard}) => <div>{dashboard?.title}</div>}</OrgDashboards>,
+      {initialRouterConfig, organization}
+    );
+
+    expect(await screen.findByText('Test Dashboard')).toBeInTheDocument();
+    expect(dashboardList).not.toHaveBeenCalled();
+  });
+
+  it('shows Page Not Found when the selected dashboard returns 404', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/dashboards/1/',
+      statusCode: 404,
+    });
+
+    render(<OrgDashboards>{renderChildFn}</OrgDashboards>, {
+      initialRouterConfig,
+      organization,
+    });
+
+    expect(
+      await screen.findByRole('heading', {name: 'Page Not Found'})
+    ).toBeInTheDocument();
   });
 
   it('redirects to add query params for page filters if any are saved', async () => {
@@ -68,10 +95,6 @@ describe('OrgDashboards', () => {
       url: '/organizations/org-slug/dashboards/1/',
       method: 'GET',
       body: mockDashboardWithFilters,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/dashboards/',
-      body: [mockDashboardWithFilters],
     });
     const {router} = render(<OrgDashboards>{renderChildFn}</OrgDashboards>, {
       initialRouterConfig,
@@ -102,10 +125,6 @@ describe('OrgDashboards', () => {
       url: '/organizations/org-slug/dashboards/1/',
       method: 'GET',
       body: mockDashboardWithFilters,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/dashboards/',
-      body: [mockDashboardWithFilters],
     });
     const routerConfigWithSort: RouterConfig = {
       ...initialRouterConfig,
@@ -148,10 +167,6 @@ describe('OrgDashboards', () => {
       url: '/organizations/org-slug/dashboards/1/',
       method: 'GET',
       body: mockDashboardWithFilters,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/dashboards/',
-      body: [mockDashboardWithFilters],
     });
 
     const routerConfigWithProject: RouterConfig = {
@@ -199,10 +214,6 @@ describe('OrgDashboards', () => {
       url: '/organizations/org-slug/dashboards/1/',
       method: 'GET',
       body: mockDashboardWithFilters,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/dashboards/',
-      body: [mockDashboardWithFilters],
     });
 
     const {rerender, router} = render(<OrgDashboards>{renderChildFn}</OrgDashboards>, {
@@ -337,10 +348,6 @@ describe('OrgDashboards', () => {
       url: '/organizations/org-slug/dashboards/2/',
       method: 'GET',
       body: mockDashboardWithoutFilters,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/dashboards/',
-      body: [mockDashboardWithFilters, mockDashboardWithoutFilters],
     });
 
     const {router} = render(<OrgDashboards>{renderChildFn}</OrgDashboards>, {
