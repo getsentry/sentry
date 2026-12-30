@@ -762,15 +762,23 @@ function pingLines(findings: Finding[], blobUrl: string): string {
  * The comment asking Junior to fix the new findings
  * `parts` each tool's ping lines
  * `signatures` the signatures the lines list
- * Returns the body, listing only the new findings so Junior doesn't redo the old ones
+ * Returns the body, listing only the new findings so Junior doesn't redo the old ones. The list
+ * is collapsed since the findings comment already shows it, and Junior still reads it
  */
 function pingBody(parts: string[], signatures: Set<string>): string {
   const sorted = [...signatures].sort();
+  // markdown isn't rendered inside <summary>, so it's bolded with <b>. The blank lines let the
+  // list render as markdown inside <details>
   return `${PING_MARKER}
 ${PING_SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}
 @sentry-junior please fix these new API findings.
 
-${parts.join('\n')}`;
+<details>
+<summary><b>What to fix</b></summary>
+
+${parts.join('\n')}
+
+</details>`;
 }
 
 /**
