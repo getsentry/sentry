@@ -15,7 +15,6 @@ from urllib3.response import HTTPResponse
 
 from sentry.ai_monitoring.conversation_titles import (
     CONVERSATION_TITLE_ATTRIBUTE,
-    CUSTOM_TITLE_SOURCE_TIMESTAMP,
     MAX_USER_MESSAGE_CHARS,
     conversation_id_from_span,
     conversation_id_hash,
@@ -31,7 +30,7 @@ from sentry.ai_monitoring.model_deprecations import (
     LITELLM_URL,
     parse_litellm_deprecations,
 )
-from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.ai_monitoring.models import AIConversationMetadata, ConversationTitleSource
 from sentry.ai_monitoring.tasks import (
     CONVERSATION_TITLE_ROLLOUT_RATE_OPTION,
     detect_deprecated_ai_models_for_organization,
@@ -368,10 +367,23 @@ class GenerateAIConversationTitleTaskTest(TestCase):
         assert row.title == "Concurrent Earlier"
         assert row.title_source_timestamp == earlier_ts
 
-    def _store_custom_title(self, title: str) -> None:
+    def _store_custom_title(self, title: str, source_timestamp: float = TS) -> None:
         store_custom_ai_conversation_title(
-            project_id=self.project.id, conversation_id="conv-1", title=title
+            project_id=self.project.id,
+            conversation_id="conv-1",
+            title=title,
+            source_timestamp=source_timestamp,
         )
+
+    def test_latest_custom_title_wins_regardless_of_processing_order(self) -> None:
+        self._store_custom_title("First", TS)
+        self._store_custom_title("Renamed", TS + 60)
+        self._store_custom_title("Processed late", TS + 30)
+
+        row = self._row()
+        assert row.title == "Renamed"
+        assert row.title_source == ConversationTitleSource.CUSTOM
+        assert row.title_source_timestamp == _ts(60)
 
     @patch("sentry.ai_monitoring.tasks.generate_conversation_title", return_value="AI Title")
     def test_custom_title_replaces_generated_and_stops_generation(
@@ -380,8 +392,7 @@ class GenerateAIConversationTitleTaskTest(TestCase):
         generate_ai_conversation_title(**self._task_kwargs())
         assert self._row().title == "AI Title"
 
-        self._store_custom_title("Custom")
-        self._store_custom_title("Renamed")
+        self._store_custom_title("Custom", TS - 30)
         mock_generate.reset_mock()
 
         # Neither later nor earlier messages bring a generated title back.
@@ -389,14 +400,14 @@ class GenerateAIConversationTitleTaskTest(TestCase):
         generate_ai_conversation_title(**self._task_kwargs(source_timestamp=TS - 60))
 
         row = self._row()
-        assert row.title == "Renamed"
-        assert row.title_source_timestamp == CUSTOM_TITLE_SOURCE_TIMESTAMP
+        assert row.title == "Custom"
+        assert row.title_source_timestamp == _ts(-30)
         mock_generate.assert_not_called()
 
     @patch("sentry.ai_monitoring.tasks.generate_conversation_title")
     def test_custom_title_survives_generation_in_flight(self, mock_generate: MagicMock) -> None:
         def seer_side_effect(message: str, _organization: Any) -> str:
-            self._store_custom_title("Custom")
+            self._store_custom_title("Custom", TS + 60)
             return "AI Title"
 
         mock_generate.side_effect = seer_side_effect
@@ -574,7 +585,10 @@ class SpawnConversationTitleGenerationTest(TestCase):
         )
 
         mock_custom_delay.assert_called_once_with(
-            project_id=self.project.id, conversation_id="conv-1", title="Renamed"
+            project_id=self.project.id,
+            conversation_id="conv-1",
+            title="Renamed",
+            source_timestamp=TS + 60,
         )
         mock_delay.assert_called_once()
         assert mock_delay.call_args.kwargs["conversation_id"] == "untitled"

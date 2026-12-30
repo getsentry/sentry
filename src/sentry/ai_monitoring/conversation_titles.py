@@ -1,7 +1,6 @@
 import hashlib
 import logging
 from collections.abc import Collection, Mapping
-from datetime import UTC, datetime
 from typing import Any
 
 from django.db.models import F
@@ -14,7 +13,7 @@ from sentry.ai_monitoring.message_normalizer import (
     normalize_to_messages,
     stringify_message_content,
 )
-from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.ai_monitoring.models import AIConversationMetadata, ConversationTitleSource
 from sentry.models.organization import Organization
 from sentry.seer.oneshot import run_oneshot
 from sentry.spans.consumers.process_segments.types import attribute_value
@@ -33,9 +32,6 @@ TITLE_CACHE_TTL_SECONDS = 24 * 60 * 60
 CONVERSATION_ID_MAX_LENGTH = 2048
 # TODO: Use `ATTRIBUTE.GEN_AI_CONVERSATION_TITLE` once sentry-conventions releases it.
 CONVERSATION_TITLE_ATTRIBUTE = "gen_ai.conversation.title"
-# Stored as the `title_source_timestamp` of titles set by the application. The earliest source
-# wins, so no span can replace them with a generated title.
-CUSTOM_TITLE_SOURCE_TIMESTAMP = datetime.fromtimestamp(0, tz=UTC)
 
 
 def conversation_id_hash(conversation_id: str) -> str:
@@ -54,7 +50,8 @@ def fetch_conversation_titles(
     """One title per conversation_id among the given (conversation_id, project_id) pairs.
 
     Only requested pairs are considered (ids are unique per project). Among those,
-    earliest ``title_source_timestamp`` wins; ``project_id`` breaks ties.
+    the latest custom title wins. Without one, the earliest generated title does;
+    ``project_id`` breaks ties.
     """
     if not conversation_project_pairs:
         return {}
@@ -75,7 +72,7 @@ def fetch_conversation_titles(
             )
             .exclude(title="")
             .order_by(F("title_source_timestamp").asc(nulls_last=True), "project_id")
-            .values_list("conversation_id_hash", "project_id", "title")
+            .values_list("conversation_id_hash", "project_id", "title", "title_source")
         )
     except Exception:
         logger.exception(
@@ -84,14 +81,19 @@ def fetch_conversation_titles(
         )
         return {}
 
-    titles: dict[str, str] = {}
-    for row_hash, project_id, title in rows:
+    generated: dict[str, str] = {}
+    custom: dict[str, str] = {}
+    for row_hash, project_id, title, title_source in rows:
         if title is None:
             continue
         conversation_id = conversation_id_by_hash[row_hash]
-        if (conversation_id, project_id) in requested_pairs:
-            titles.setdefault(conversation_id, title)
-    return titles
+        if (conversation_id, project_id) not in requested_pairs:
+            continue
+        if title_source == ConversationTitleSource.CUSTOM:
+            custom[conversation_id] = title
+        else:
+            generated.setdefault(conversation_id, title)
+    return generated | custom
 
 
 def _extract_first_user_message(messages: Any) -> str | None:

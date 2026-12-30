@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.db import DatabaseError
 
 from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
-from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.ai_monitoring.models import AIConversationMetadata, ConversationTitleSource
 from sentry.testutils.cases import TestCase
 
 
@@ -168,3 +168,23 @@ class FetchConversationTitlesTest(TestCase):
         titles = fetch_conversation_titles([("conv-1", self.project.id)])
 
         assert titles == {"conv-1": "Requested project title"}
+
+    def test_latest_custom_title_wins_across_projects(self) -> None:
+        pairs = []
+        for day, title, title_source in [
+            (1, "Generated", ConversationTitleSource.GENERATED),
+            (2, "Custom", ConversationTitleSource.CUSTOM),
+            (3, "Latest custom", ConversationTitleSource.CUSTOM),
+            (4, "Later generated", ConversationTitleSource.GENERATED),
+        ]:
+            project = self.create_project(organization=self.organization)
+            self.create_ai_conversation_metadata(
+                project=project,
+                conversation_id="conv-1",
+                title=title,
+                title_source=title_source,
+                title_source_timestamp=datetime(2026, 1, day, tzinfo=UTC),
+            )
+            pairs.append(("conv-1", project.id))
+
+        assert fetch_conversation_titles(pairs) == {"conv-1": "Latest custom"}

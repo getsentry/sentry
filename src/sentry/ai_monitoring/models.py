@@ -4,6 +4,12 @@ from sentry.backup.scopes import RelocationScope
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_model, sane_repr
 
 
+class ConversationTitleSource(models.TextChoices):
+    GENERATED = "generated"
+    # Set by the application on a span. Never replaced by a generated title.
+    CUSTOM = "custom"
+
+
 @cell_silo_model
 class AIConversationMetadata(DefaultFieldsModel):
     """
@@ -20,8 +26,9 @@ class AIConversationMetadata(DefaultFieldsModel):
     conversation_id_hash = models.CharField(max_length=256)
 
     title = models.CharField(max_length=4096, null=True)
-    # Span start_timestamp of the first-user-message we titled from.
-    # The Unix epoch if the application set the title, see CUSTOM_TITLE_SOURCE_TIMESTAMP.
+    title_source = models.CharField(max_length=32, db_default=ConversationTitleSource.GENERATED)
+    # Span start_timestamp of the first-user-message we titled from, or of the span that
+    # carried the custom title.
     title_source_timestamp = models.DateTimeField(null=True)
 
     class Meta:
