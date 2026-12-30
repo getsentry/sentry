@@ -191,7 +191,7 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
             request.user,
             OrganizationMemberWithRolesSerializer(allowed_roles),
         )
-        label = request.GET.get("label", "")
+        label = request.GET.get("demo_label", "")
         response = Response(body)
         response["X-Demo-Label"] = label
         return response
