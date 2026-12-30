@@ -9,7 +9,11 @@ from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry.api.authentication import ServiceAccountTokenAuthentication
+from sentry.api.authentication import (
+    AgentTokenAuthentication,
+    ServiceAccountTokenAuthentication,
+    UserAuthTokenAuthentication,
+)
 from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.exceptions import UserRequired
 from sentry.issues.action_log.request import resolve_action_source
@@ -67,6 +71,28 @@ def refuse_service_account_token(request: Request) -> None:
     viewer contexts, which Seer itself uses, are still allowed.
     """
     if isinstance(request.successful_authenticator, ServiceAccountTokenAuthentication):
+        raise UserRequired()
+
+
+def refuse_user_token(request: Request) -> None:
+    """
+    Raise ``UserRequired`` for a request authenticated with a personal API token.
+
+    Mirrors ``refuse_service_account_token``: refuses a personal API token on these
+    run-starting POSTs. A browser session is still accepted.
+    """
+    if isinstance(request.successful_authenticator, UserAuthTokenAuthentication):
+        raise UserRequired()
+
+
+def refuse_agent_token(request: Request) -> None:
+    """
+    Raise ``UserRequired`` for a request authenticated with a Seer agent token.
+
+    Mirrors ``refuse_user_token``: these run-starting POSTs refuse a Seer agent token.
+    A browser session is still accepted.
+    """
+    if isinstance(request.successful_authenticator, AgentTokenAuthentication):
         raise UserRequired()
 
 
