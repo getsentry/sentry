@@ -6,7 +6,7 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, TypedDict
 
-from sentry.auth.access import ServiceAccountAccess
+from sentry.auth.access import Access
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.seer.anomaly_context.context_queries import ContextQueries
@@ -50,7 +50,7 @@ def get_anomaly_context(
     *,
     organization: Organization,
     project: Project,
-    access: ServiceAccountAccess,
+    access: Access,
     environment: str,
     evidence: AnomalyEvidence,
 ) -> AnomalyContext | None:
