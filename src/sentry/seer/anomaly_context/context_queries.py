@@ -15,13 +15,14 @@ from sentry.anomaly_detection.inputs.measurements import (
     InventoryDataset,
     SeriesQuery,
 )
+from sentry.snuba.metrics.utils import OPERATIONS_PERCENTILES
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 
 COUNTS = {aggregate for metric, aggregate in AGGREGATES.items() if metric.is_count}
 FAILURE_COUNT = "failure_count()"
-PERCENTILES = {f"p{rank}(span.duration)" for rank in (50, 75, 90, 95, 99, 100)}
+PERCENTILES = {f"{percentile}(span.duration)" for percentile in OPERATIONS_PERCENTILES}
 _COUNT = AGGREGATES[Metric.COUNT]
 _FAILURE_RATE = AGGREGATES[Metric.FAILURE_RATE]
 _LATENCY = AGGREGATES[Metric.P95_DURATION]

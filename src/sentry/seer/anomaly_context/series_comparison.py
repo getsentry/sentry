@@ -37,8 +37,10 @@ class EarlierBursts(TypedDict):
     count: int
     largest: Burst | None
     latest: Annotated[list[Burst], ApiDescription("Oldest first")]
-    typical_minute: float
-    minutes_with_data: int
+    typical_minute: Annotated[
+        float, ApiDescription("The median minute in the 24 hours before the incident")
+    ]
+    minutes_with_data: Annotated[int, ApiDescription("Out of the 1,440 before the incident")]
 
 
 class SeriesComparison(TypedDict):
