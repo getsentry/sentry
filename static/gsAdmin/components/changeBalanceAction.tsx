@@ -1,6 +1,8 @@
 import {useMutation} from '@tanstack/react-query';
+import moment from 'moment-timezone';
 import {z} from 'zod';
 
+import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
@@ -18,17 +20,46 @@ import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
 import {formatBalance} from 'getsentry/utils/billing';
 
-const schema = z.object({
-  creditAmount: z
-    .number()
-    .nullable()
-    .refine(
-      (value): value is number => value !== null && value !== 0,
-      'Enter a non-zero credit amount'
-    ),
-  ticketUrl: ticketUrlSchema,
-  notes: z.string().max(500),
-});
+const schema = z
+  .object({
+    creditAmount: z
+      .number()
+      .nullable()
+      .refine(
+        (value): value is number => value !== null && value !== 0,
+        'Enter a non-zero credit amount'
+      ),
+    expiresAt: z.string(),
+    ticketUrl: ticketUrlSchema,
+    notes: z.string().max(500),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.expiresAt) {
+      return;
+    }
+    if (value.expiresAt <= moment.utc().format('YYYY-MM-DD')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['expiresAt'],
+        message: 'Choose a date after today (UTC)',
+      });
+    }
+    if (value.creditAmount !== null && value.creditAmount < 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['expiresAt'],
+        message:
+          'Only added credit can expire. Remove expiring credit from the Credits section.',
+      });
+    }
+  });
+
+type BalanceChange = {
+  creditAmount: number;
+  notes: string;
+  ticketUrl: string;
+  expiresAt?: string;
+};
 
 interface ChangeBalanceModalProps extends ModalRenderProps {
   onSuccess: () => void;
@@ -46,7 +77,7 @@ function ChangeBalanceModal({
   Footer,
 }: ChangeBalanceModalProps) {
   const mutation = useMutation({
-    mutationFn: (data: {creditAmount: number; notes: string; ticketUrl: string}) =>
+    mutationFn: (data: BalanceChange) =>
       fetchMutation({
         method: 'POST',
         url: getApiUrl('/_admin/customers/$organizationIdOrSlug/balance-changes/', {
@@ -66,12 +97,17 @@ function ChangeBalanceModal({
       ) {
         return;
       }
-      toast.error('Unable to update customer balance.');
+      toast.error(
+        error instanceof RequestError && typeof error.responseJSON?.detail === 'string'
+          ? error.responseJSON.detail
+          : 'Unable to update customer balance.'
+      );
     },
   });
 
   const defaultValues: z.input<typeof schema> = {
     creditAmount: null,
+    expiresAt: '',
     ticketUrl: '',
     notes: '',
   };
@@ -79,7 +115,12 @@ function ChangeBalanceModal({
     ...defaultFormOptions,
     defaultValues,
     validators: {onDynamic: schema},
-    onSubmit: ({value}) => mutation.mutateAsync(schema.parse(value)).catch(() => {}),
+    onSubmit: ({value}) => {
+      const {expiresAt, ...change} = schema.parse(value);
+      return mutation
+        .mutateAsync(expiresAt ? {...change, expiresAt} : change)
+        .catch(() => {});
+    },
   });
 
   return (
@@ -106,6 +147,32 @@ function ChangeBalanceModal({
               </field.Layout.Stack>
             )}
           </form.AppField>
+          <form.AppField name="expiresAt">
+            {field => (
+              <field.Layout.Stack
+                label="Expires On"
+                hintText="The credit stops working at 00:00 UTC on this date. Leave blank for credit that never expires."
+              >
+                <field.Input
+                  type="date"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  disabled={mutation.isPending}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+          <form.Subscribe selector={state => state.values.expiresAt}>
+            {expiresAt =>
+              expiresAt && expiresAt <= subscription.onDemandPeriodEnd ? (
+                <Alert variant="warning">
+                  This credit expires before the current period is invoiced. The period
+                  ends on {moment.utc(subscription.onDemandPeriodEnd).format('ll')}, so
+                  the credit won't apply to that invoice.
+                </Alert>
+              ) : null
+            }
+          </form.Subscribe>
           <form.AppField name="ticketUrl">
             {field => (
               <field.Layout.Stack label="Ticket URL">

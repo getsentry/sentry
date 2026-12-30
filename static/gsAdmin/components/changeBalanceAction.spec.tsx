@@ -236,4 +236,64 @@ describe('BalanceChangeAction', () => {
     expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
     expect(submitMock).not.toHaveBeenCalled();
   });
+
+  describe('expiring credit', () => {
+    const periodEndingIn2099 = {...subscription, onDemandPeriodEnd: '2099-01-31'};
+
+    async function fillExpiry(amount: string, expiresAt: string) {
+      await userEvent.type(
+        await screen.findByRole('spinbutton', {name: 'Credit Amount'}),
+        amount
+      );
+      await userEvent.type(screen.getByLabelText('Expires On'), expiresAt);
+    }
+
+    it('sends the expiry date', async () => {
+      const updateMock = MockApiClient.addMockResponse({
+        url: `/_admin/customers/${organization.slug}/balance-changes/`,
+        method: 'POST',
+      });
+      triggerChangeBalanceModal({subscription: periodEndingIn2099, ...modalProps});
+      const {waitForModalToHide} = renderGlobalModal();
+
+      await fillExpiry('10', '2099-02-01');
+      expect(screen.queryByText(/won't apply to that invoice/)).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+      await waitForModalToHide();
+
+      expect(updateMock).toHaveBeenCalledWith(
+        `/_admin/customers/${organization.slug}/balance-changes/`,
+        expect.objectContaining({
+          data: {creditAmount: 1000, expiresAt: '2099-02-01', ticketUrl: '', notes: ''},
+        })
+      );
+    });
+
+    it('warns when the credit expires before the period is invoiced', async () => {
+      triggerChangeBalanceModal({subscription: periodEndingIn2099, ...modalProps});
+      renderGlobalModal();
+
+      await fillExpiry('10', '2099-01-31');
+
+      expect(await screen.findByText(/won't apply to that invoice/)).toBeInTheDocument();
+    });
+
+    it.each([
+      ['10', '2017-10-17', 'Choose a date after today (UTC)'],
+      ['-10', '2099-02-01', /Only added credit can expire/],
+    ])('rejects %s expiring %s', async (amount, expiresAt, message) => {
+      const updateMock = MockApiClient.addMockResponse({
+        url: `/_admin/customers/${organization.slug}/balance-changes/`,
+        method: 'POST',
+      });
+      triggerChangeBalanceModal({subscription: periodEndingIn2099, ...modalProps});
+      renderGlobalModal();
+
+      await fillExpiry(amount, expiresAt);
+      await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(updateMock).not.toHaveBeenCalled();
+    });
+  });
 });

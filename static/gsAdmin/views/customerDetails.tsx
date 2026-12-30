@@ -38,6 +38,10 @@ import {CloseAccountInfo} from 'admin/components/closeAccountInfo';
 import {CustomerAuditLog} from 'admin/components/customers/customerAuditLog';
 import {CustomerCharges} from 'admin/components/customers/customerCharges';
 import {CustomerContracts} from 'admin/components/customers/customerContracts';
+import {
+  CustomerCredits,
+  customerCreditsApiOptions,
+} from 'admin/components/customers/customerCredits';
 import {CustomerHistory} from 'admin/components/customers/customerHistory';
 import {CustomerIntegrationDebugDetails} from 'admin/components/customers/customerIntegrationDebugDetails';
 import {CustomerInvoices} from 'admin/components/customers/customerInvoices';
@@ -184,6 +188,7 @@ export function CustomerDetails() {
     refetchSubscription();
     refetchOrganization();
     refetchBillingConfig();
+    queryClient.invalidateQueries({queryKey: customerCreditsApiOptions(orgId).queryKey});
     if (organization) {
       queryClient.invalidateQueries({
         queryKey: seerWalletBalanceOptions(organization).queryKey,
@@ -439,6 +444,18 @@ export function CustomerDetails() {
       name: 'Charges',
       content: ({Panel}: any) => (
         <CustomerCharges inPanel={Panel} orgId={orgId} region={localityName} />
+      ),
+    },
+    {
+      key: 'credits',
+      name: 'Credits',
+      content: ({Panel}: any) => (
+        <CustomerCredits
+          inPanel={Panel}
+          orgId={orgId}
+          canRemove={isBillingAdmin}
+          onRemoved={reloadData}
+        />
       ),
     },
   ];
