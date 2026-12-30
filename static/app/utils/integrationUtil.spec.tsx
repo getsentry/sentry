@@ -1,9 +1,12 @@
 import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SentryAppFixture} from 'sentry-fixture/sentryApp';
 
 import {
   getAlertText,
   getIntegrationNoun,
   getIntegrationSourceUrl,
+  isSentryAppHiddenForOrg,
 } from './integrationUtil';
 
 describe('getIntegrationSourceUrl()', () => {
@@ -87,5 +90,37 @@ describe('getAlertText()', () => {
       provider: {...GitHubIntegrationFixture().provider, key: 'jira', name: 'Jira'},
     });
     expect(getAlertText([integration])).toBeUndefined();
+  });
+});
+
+describe('isSentryAppHiddenForOrg()', () => {
+  const organization = OrganizationFixture({slug: 'customer'});
+  const salesOnlyApp = SentryAppFixture({
+    status: 'published',
+    owner: {id: 2, slug: 'another-org'},
+    metadata: {sales_only: true},
+  });
+
+  it('hides sales-only apps from organizations without the feature', () => {
+    expect(isSentryAppHiddenForOrg(salesOnlyApp, organization, false)).toBe(true);
+  });
+
+  it('shows sales-only apps to organizations with the feature', () => {
+    const enterpriseOrg = OrganizationFixture({features: ['integrations-sales-only']});
+    expect(isSentryAppHiddenForOrg(salesOnlyApp, enterpriseOrg, false)).toBe(false);
+  });
+
+  it('shows sales-only apps that are already installed', () => {
+    expect(isSentryAppHiddenForOrg(salesOnlyApp, organization, true)).toBe(false);
+  });
+
+  it('shows sales-only apps to the organization that owns them', () => {
+    const ownerOrg = OrganizationFixture({slug: 'another-org'});
+    expect(isSentryAppHiddenForOrg(salesOnlyApp, ownerOrg, false)).toBe(false);
+  });
+
+  it('shows apps that are not sales-only', () => {
+    const app = SentryAppFixture({status: 'published'});
+    expect(isSentryAppHiddenForOrg(app, organization, false)).toBe(false);
   });
 });

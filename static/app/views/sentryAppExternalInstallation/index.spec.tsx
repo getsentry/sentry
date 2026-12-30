@@ -102,6 +102,27 @@ describe('SentryAppExternalInstallation', () => {
       expect(screen.queryByText('Select an organization')).not.toBeInTheDocument();
     });
 
+    it('blocks installing a sales-only app without the feature', async () => {
+      MockApiClient.addMockResponse({
+        url: `/sentry-apps/${sentryApp.slug}/`,
+        body: {...sentryApp, metadata: {sales_only: true}},
+      });
+
+      render(<SentryAppExternalInstallation />, {
+        initialRouterConfig: {
+          route: '/sentry-apps/:sentryAppSlug/external-install/',
+          location: {pathname: `/sentry-apps/${sentryApp.slug}/external-install/`},
+        },
+      });
+
+      expect(
+        await screen.findByText(
+          textWithMarkupMatcher('Integration Sample App is not available for org1.')
+        )
+      ).toBeInTheDocument();
+      expect(await screen.findByTestId('install')).toBeDisabled();
+    });
+
     it('installs and redirects', async () => {
       const installUrl = `/organizations/${org1.slug}/sentry-app-installations/`;
       const install = {uuid: 'fake-id', code: 'some-code'};

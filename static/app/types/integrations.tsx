@@ -275,6 +275,8 @@ export type SentryApp = {
   clientSecret?: string;
   // optional params below
   datePublished?: string;
+  // Set by Sentry staff. `sales_only` limits the integration to enterprise organizations.
+  metadata?: {sales_only?: boolean};
   owner?: {id: number; slug: string};
   // Each entry is a "Header-Name: value" line. Saved values are masked by the API
   webhookHeaders?: string[];

@@ -32,6 +32,7 @@ const schema = z.object({
     .nullable()
     .refine(value => value !== null, 'Popularity is required'),
   features: z.array(z.number()),
+  salesOnly: z.boolean(),
 });
 
 export function SentryAppUpdateModal(props: Props) {
@@ -40,7 +41,7 @@ export function SentryAppUpdateModal(props: Props) {
   const sentryAppQueryOptions = sentryAppApiOptions({appSlug: sentryAppData.slug});
 
   const mutation = useMutation({
-    mutationFn: (data: {features: number[]; popularity: number}) =>
+    mutationFn: (data: {features: number[]; popularity: number; salesOnly: boolean}) =>
       fetchMutation<SentryApp>({
         url: getApiUrl('/sentry-apps/$sentryAppIdOrSlug/', {
           path: {sentryAppIdOrSlug: sentryAppData.slug},
@@ -83,6 +84,7 @@ export function SentryAppUpdateModal(props: Props) {
     features:
       sentryAppData.featureData?.map(({featureId}: IntegrationFeature) => featureId) ??
       [],
+    salesOnly: !!sentryAppData.metadata?.sales_only,
   };
   const form = useScrapsForm({
     ...defaultFormOptions,
@@ -138,6 +140,20 @@ export function SentryAppUpdateModal(props: Props) {
                   value={field.state.value}
                   onChange={field.handleChange}
                   options={options}
+                  disabled={mutation.isPending}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+          <form.AppField name="salesOnly">
+            {field => (
+              <field.Layout.Stack
+                label="Sales-only"
+                hintText="Only organizations on a paid enterprise plan can see and install this integration. Existing installations are not affected."
+              >
+                <field.Switch
+                  checked={field.state.value}
+                  onChange={field.handleChange}
                   disabled={mutation.isPending}
                 />
               </field.Layout.Stack>
