@@ -62,7 +62,7 @@ class ContextQueries:
                 # A user count can't show how many errors those users hit.
                 related.append(row.series(_COUNT))
         if group_by:
-            # Shows whether only the firing row moved, or every row did.
+            # Also measure it ungrouped, e.g. all endpoints when only GET /checkout fired.
             related.append(row._replace(dimension=None).series(firing["aggregate"]))
 
         aggregate = FAILURE_COUNT if firing["aggregate"] == _FAILURE_RATE else _COUNT
