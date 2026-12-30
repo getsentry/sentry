@@ -48,7 +48,6 @@ class ContextQueries:
             operation = EventSet.from_series(per) if per else row
             related = [
                 operation.series(aggregate)
-                # The median shows whether most requests slowed down, not only a few.
                 for aggregate in (_COUNT, _FAILURE_RATE, _LATENCY, MEDIAN_DURATION)
                 if per or aggregate != firing["aggregate"]
             ]
