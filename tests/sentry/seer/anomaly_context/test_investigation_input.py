@@ -90,7 +90,6 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         failures, requests, latency = context["series"]
         assert failures["incident_values"][:2] == [0.5, None]
-        assert failures["significance"]["passed"] is None
         assert requests["incident_peak"] == 2
         assert latency["incident_mean"] == 50
         assert latency["last_15m_samples"] == 2
@@ -173,8 +172,6 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         context = self._context(Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)
         firing = context["series"][0]
         assert firing["incident_peak"] == 0.5
-        assert firing["significance"]["events"] == 1
-        assert firing["significance"]["total"] == 2
 
     def test_untagged_errors_and_requests_do_not_include_named_environments(self) -> None:
         self._error()
@@ -354,7 +351,9 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         firing = sent["anomalyContext"]["series"][0]
         assert firing["incident_values"] == [2, 2]
         assert firing["incident_unique_users"] == 3
-        assert firing["significance"]["passed"] is None
+        assert all(
+            "significance" not in comparison for comparison in sent["anomalyContext"]["series"]
+        )
 
     def _context(
         self,

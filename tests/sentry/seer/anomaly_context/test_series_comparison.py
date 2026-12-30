@@ -1,12 +1,9 @@
 from datetime import timedelta
 
-import pytest
-
 from sentry.anomaly_detection.inputs.measurements import FiringSeries
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.series_comparison import MeasuredSeries
-from sentry.seer.anomaly_context.snuba_measurements import MinuteReading
-from tests.sentry.seer.anomaly_context.test_helpers import START, WINDOWS, minute, readings
+from tests.sentry.seer.anomaly_context.test_helpers import START, WINDOWS, readings
 
 ERRORS = FiringSeries(dataset="errors", aggregate="count()", query="")
 SPANS = FiringSeries(dataset="spans", aggregate="count()", query="")
@@ -35,21 +32,17 @@ def test_missing_minutes_stay_unknown() -> None:
 
     assert compared["incident_values"] == [None, 5, None, 7]
     assert compared["incident_mean"] == 6
-    assert compared["significance"]["passed"] is None  # No previous hour.
 
 
-def test_rate_uses_pooled_traffic_and_only_minutes_with_usable_requests() -> None:
+def test_rate_needs_requests_in_the_same_minute() -> None:
     rate = FiringSeries(dataset="errors", aggregate="count()", query="", per=SPANS)
-    errors = readings({-2: 10, -1: 10, 0: 40, 1: 50, 2: 50})
-    requests = readings({-2: 50, -1: 150, 0: 400, 1: 0})
+    errors = readings({-1: 10, 0: 40, 1: 50, 2: 50})
+    requests = readings({-1: 50, 0: 400, 1: 0})
 
     compared = MeasuredSeries(rate, errors, requests).compare(WINDOWS)
 
     assert compared["incident_values"] == [0.1, None, None]
-    # At the previous rate of 20 errors per 200 requests, 400 requests predict 40 errors.
-    significance = compared["significance"]
-    assert significance["events"] == significance["expected"] == 40
-    assert significance["passed"] is False
+    assert compared["baseline_mean"] == 0.2
 
 
 def test_a_start_inside_a_minute_keeps_that_minute_in_the_incident() -> None:
@@ -70,56 +63,3 @@ def test_an_incident_longer_than_a_day_is_not_compared_with_itself() -> None:
     assert compared["incident_peak"] == 50
     assert compared["last_15m_mean"] == 20
     assert compared["baseline_max"] == compared["preceding_24h_peak"] == 1
-
-
-@pytest.mark.parametrize(
-    ("before", "during", "passed"),
-    [
-        (0, 9, False),  # Too few events even against a quiet baseline.
-        (16, 28, False),  # Exactly three standard deviations above baseline.
-        (16, 29, True),
-        (10, 0, True),  # A measured zero can establish a drop.
-    ],
-)
-def test_count_significance(before: int, during: int, passed: bool) -> None:
-    errors = readings({-2: before, -1: before, 0: during})
-    compared = MeasuredSeries(ERRORS, errors).compare(WINDOWS)
-    assert compared["significance"]["passed"] is passed
-
-
-def test_a_rate_per_unique_user_has_no_significance() -> None:
-    per = FiringSeries(dataset="errors", aggregate="count_unique(user)", query="")
-    rate = FiringSeries(dataset="errors", aggregate="count()", query="", per=per)
-    errors, users = readings({-1: 1, 0: 50}), readings({-1: 1, 0: 1})
-    compared = MeasuredSeries(rate, errors, users).compare(WINDOWS)
-    assert compared["significance"]["passed"] is None
-
-
-def test_other_aggregates_do_not_inherit_the_latency_check() -> None:
-    average = FiringSeries(dataset="spans", aggregate="avg(span.duration)", query="")
-    compared = MeasuredSeries(average, {minute(0): MinuteReading(50, 200)}).compare(WINDOWS)
-    assert compared["incident_mean"] == 50
-    assert compared["significance"]["passed"] is None
-
-
-@pytest.mark.parametrize(
-    ("before", "during", "passed"),
-    [
-        (MinuteReading(100, 5), MinuteReading(200, 200), False),  # Only 5% stored before.
-        (MinuteReading(0, 0), MinuteReading(1000, 5), False),  # Only five observed spans.
-        (MinuteReading(100, None), MinuteReading(200, 200), None),
-    ],
-)
-def test_extrapolated_spans_need_observed_evidence(
-    before: MinuteReading, during: MinuteReading, passed: bool | None
-) -> None:
-    spans = {minute(-1): before, minute(0): during}
-    compared = MeasuredSeries(SPANS, spans).compare(WINDOWS)
-    assert compared["significance"]["passed"] is passed
-
-
-@pytest.mark.parametrize(("samples", "passed"), [(99, False), (100, True)])
-def test_latency_significance_checks_sample_size_only(samples: int, passed: bool) -> None:
-    p95 = FiringSeries(dataset="spans", aggregate="p95(span.duration)", query="")
-    compared = MeasuredSeries(p95, {minute(0): MinuteReading(50, samples)}).compare(WINDOWS)
-    assert compared["significance"]["passed"] is passed
