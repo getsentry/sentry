@@ -29,6 +29,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import type {AutomationConfig} from 'sentry/views/seerWorkflows/automations';
 import type {AutomationFormHandle} from 'sentry/views/seerWorkflows/automations/baseForm';
 import {
@@ -117,7 +118,14 @@ export default function AutomationDetail() {
         ) : isError ? (
           <LoadingError onRetry={refetch} />
         ) : (
-          <NotFound />
+          <NotFoundPage
+            title={t('Unknown Automation')}
+            parent={t('Automations')}
+            returnTo={{
+              label: t('Go to automations'),
+              to: getAutomationsPath(organization.slug),
+            }}
+          />
         )}
       </Container>
     );

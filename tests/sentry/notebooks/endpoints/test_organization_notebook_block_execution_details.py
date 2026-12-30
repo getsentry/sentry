@@ -101,6 +101,29 @@ class NotebookBlockExecutionDetailsEndpointTest(APITestCase):
         assert response.status_code == 400
         assert "inputId" in response.data
 
+    @patch(
+        "sentry.notebooks.endpoints.organization_notebook_block_execution_details."
+        "make_agent_update_request"
+    )
+    def test_user_token_cannot_resume_execution(self, mock_update: MagicMock) -> None:
+        execution = self.awaiting_input_execution()
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[])
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+            self.client.logout()
+
+        response = self.client.patch(
+            self.execution_url(execution),
+            data={"inputId": "clarify-1", "responseData": "the checkout project"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert response.status_code == 403, response.data
+        assert response.data["detail"]["code"] == "user-required"
+        mock_update.assert_not_called()
+
     @patch("sentry.notebooks.endpoints.organization_notebook_block_execution_details.interrupt_run")
     def test_stop_reaches_a_terminal_status_even_when_the_interrupt_fails(
         self, interrupt_run: MagicMock

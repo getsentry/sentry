@@ -18,7 +18,10 @@ from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallat
 from sentry.sentry_apps.token_exchange.grant_exchanger import GrantExchanger
 from sentry.sentry_apps.token_exchange.manual_refresher import ManualTokenRefresher
 from sentry.sentry_apps.token_exchange.refresher import Refresher
-from sentry.sentry_apps.token_exchange.util import GrantTypes
+from sentry.sentry_apps.token_exchange.util import (
+    GrantTypes,
+    internal_integration_token_exchange_blocked,
+)
 from sentry.sentry_apps.utils.errors import SentryAppIntegratorError
 
 logger = logging.getLogger(__name__)
@@ -65,7 +68,17 @@ class SentryAppAuthorizationsEndpoint(SentryAppAuthorizationsBaseEndpoint):
             )
 
         try:
-            if request.data.get("grant_type") == GrantTypes.AUTHORIZATION:
+            grant_type = request.data.get("grant_type")
+            if internal_integration_token_exchange_blocked(
+                installation.sentry_app, grant_type, endpoint="authorizations"
+            ):
+                raise SentryAppIntegratorError(
+                    "Internal integrations cannot exchange grants for tokens",
+                    status_code=403,
+                    webhook_context={"sentry_app_id": installation.sentry_app.id},
+                )
+
+            if grant_type == GrantTypes.AUTHORIZATION:
                 auth_serializer: SentryAppAuthorizationSerializer = (
                     SentryAppAuthorizationSerializer(data=request.data)
                 )
@@ -79,7 +92,7 @@ class SentryAppAuthorizationsEndpoint(SentryAppAuthorizationsBaseEndpoint):
                     client_id=auth_serializer.validated_data.get("client_id"),
                     user=promote_request_api_user(request),
                 ).run()
-            elif request.data.get("grant_type") == GrantTypes.REFRESH:
+            elif grant_type == GrantTypes.REFRESH:
                 refresh_serializer = SentryAppRefreshAuthorizationSerializer(data=request.data)
 
                 if not refresh_serializer.is_valid():
@@ -91,7 +104,7 @@ class SentryAppAuthorizationsEndpoint(SentryAppAuthorizationsBaseEndpoint):
                     client_id=refresh_serializer.validated_data.get("client_id"),
                     user=promote_request_api_user(request),
                 ).run()
-            elif request.data.get("grant_type") == GrantTypes.CLIENT_SECRET_JWT:
+            elif grant_type == GrantTypes.CLIENT_SECRET_JWT:
                 client_secret_jwt_serializer = SentryAppClientSecretJWTSerializer(data=request.data)
                 if not client_secret_jwt_serializer.is_valid():
                     return Response(client_secret_jwt_serializer.errors, status=400)

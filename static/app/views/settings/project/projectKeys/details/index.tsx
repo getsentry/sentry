@@ -6,9 +6,11 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import type {ProjectKey} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {RouteError} from 'sentry/views/routeError';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {RelayDsnOverrideAlert} from 'sentry/views/settings/project/projectKeys/relayDsnOverrideAlert';
@@ -33,7 +35,7 @@ export default function ProjectKeyDetails() {
       staleTime: 0,
     }
   );
-  const {data: projKeyData, isError, isPending} = useQuery(projectKeyOptions);
+  const {data: projKeyData, error, isError, isPending} = useQuery(projectKeyOptions);
 
   function onDataChange(data: ProjectKey) {
     queryClient.setQueryData(projectKeyOptions.queryKey, previous => ({
@@ -45,6 +47,18 @@ export default function ProjectKeyDetails() {
   const handleRemove = () => {
     navigate(normalizeUrl(`/settings/${organization.slug}/projects/${projectId}/keys/`));
   };
+
+  if (isNotFoundError(error)) {
+    return (
+      <NotFoundPage
+        title={t('Unknown Client Key')}
+        returnTo={{
+          label: t('Go to client keys'),
+          to: `/settings/${organization.slug}/projects/${projectId}/keys/`,
+        }}
+      />
+    );
+  }
 
   if (isError) {
     return <RouteError />;
