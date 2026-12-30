@@ -27,7 +27,9 @@ class IntegrationHealthResponse(TypedDict):
     ]
     lastFailedAt: Annotated[
         datetime | None,
-        ApiDescription("When a check last failed, even if the problem is solved since"),
+        ApiDescription(
+            "When a check last found a problem that the customer can fix, even if it's solved since. Other failures, such as an outage at GitHub, aren't recorded"
+        ),
     ]
     lastSuccessAt: Annotated[datetime | None, ApiDescription("When a check last succeeded")]
 
