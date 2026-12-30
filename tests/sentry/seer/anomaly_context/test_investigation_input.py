@@ -366,6 +366,8 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             )
 
         sent = orjson.loads(send.call_args.kwargs["body"])["input"]
+        assert sent["detectorId"] == 3
+        assert sent["evidence"]["changeType"] == "spike"
         firing = sent["anomalyContext"]["series"][0]
         assert firing["incidentValues"] == [2, 2]
         assert firing["incidentUniqueUsers"] == 3

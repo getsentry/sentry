@@ -72,17 +72,16 @@ def start_detector_investigation_workflow(
             environment=input["environment"],
             evidence=input["evidence"],
         )
+        # Seer's investigation input is camelCase. The evidence and the context are built in
+        # snake_case, so their keys are converted here.
+        sent: dict[str, Any] = {
+            **input,
+            "evidence": convert_dict_key_case(input["evidence"], snake_to_camel_case),
+        }
+        if context is not None:
+            sent["anomalyContext"] = convert_dict_key_case(context, snake_to_camel_case)
         response = start_workflow_run(
-            {
-                "workflow": workflow,
-                "requestId": request_id,
-                "input": {
-                    **input,
-                    "anomalyContext": convert_dict_key_case(context, snake_to_camel_case),
-                }
-                if context is not None
-                else input,
-            }
+            {"workflow": workflow, "requestId": request_id, "input": sent}
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
         raise RuntimeError(f"Seer returned {response.status_code}")
