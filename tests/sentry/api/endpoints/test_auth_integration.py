@@ -97,11 +97,15 @@ class ApiAuthIntegrationTest(APITestCase):
 
         return WebAuthnTestCredential(interface, private_key, credential_id)
 
-    def sign_webauthn_challenge(self, credential: WebAuthnTestCredential) -> WebAuthnResponse:
+    def latest_webauthn_challenge(self) -> str:
+        return list(self.client.session["webauthn_authentication_states"])[-1]
+
+    def sign_webauthn_challenge(
+        self, credential: WebAuthnTestCredential, challenge: str
+    ) -> WebAuthnResponse:
         rp_id = credential.interface.rp_id
         assert rp_id is not None
 
-        challenge = self.client.session["webauthn_authentication_state"]["challenge"]
         client_data = json.dumps(
             {
                 "type": "webauthn.get",
@@ -182,11 +186,28 @@ class ApiAuthIntegrationTest(APITestCase):
         login_response = self.login()
         challenge_response = self.activate_2fa("u2f")
         verification_response = self.verify_2fa(
-            "u2f", response=self.sign_webauthn_challenge(credential)
+            "u2f",
+            response=self.sign_webauthn_challenge(credential, self.latest_webauthn_challenge()),
         )
 
         assert login_response.status_code == 202
         assert login_response.data["mfaMethods"] == [{"id": "u2f"}]
         assert challenge_response.status_code == 200, challenge_response.data
         assert verification_response.status_code == 200
+        self.assert_logged_in()
+
+    @override_options({"system.url-prefix": "https://testserver"})
+    def test_login_with_webauthn_after_challenge_in_another_tab(self) -> None:
+        credential = self.enroll_webauthn()
+
+        self.login()
+        self.activate_2fa("u2f")
+        first_challenge = self.latest_webauthn_challenge()
+        self.activate_2fa("u2f")
+
+        verification_response = self.verify_2fa(
+            "u2f", response=self.sign_webauthn_challenge(credential, first_challenge)
+        )
+
+        assert verification_response.status_code == 200, verification_response.data
         self.assert_logged_in()

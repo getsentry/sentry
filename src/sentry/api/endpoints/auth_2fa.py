@@ -203,7 +203,6 @@ class AuthTwoFactorEndpoint(Endpoint):
     def delete(self, request: Request) -> Response:
         request.session.pop("_pending_2fa", None)
         request.session.pop("_after_2fa", None)
-        request.session.pop("webauthn_authentication_state", None)
         return Response(status=204)
 
 

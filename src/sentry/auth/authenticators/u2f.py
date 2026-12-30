@@ -18,7 +18,7 @@ from fido2 import cbor
 from fido2.client import ClientData
 from fido2.ctap2 import AuthenticatorData, base
 from fido2.server import Fido2Server, U2FFido2Server
-from fido2.utils import websafe_decode
+from fido2.utils import websafe_decode, websafe_encode
 from fido2.webauthn import PublicKeyCredentialRpEntity
 from u2flib_server.model import DeviceRegistration
 
@@ -30,6 +30,12 @@ from sentry.utils.http import absolute_uri
 from .base import ActivationChallengeResult, AuthenticatorInterface
 
 logger = logging.getLogger(__name__)
+
+WEBAUTHN_AUTHENTICATION_STATES_KEY = "webauthn_authentication_states"
+# Each tab or modal that starts a WebAuthn flow gets its own challenge state, so
+# overlapping flows in one session don't overwrite each other. Unfinished flows
+# are dropped oldest first once this many are pending.
+MAX_PENDING_WEBAUTHN_AUTHENTICATIONS = 5
 
 if TYPE_CHECKING:
     from sentry.users.models.authenticator import Authenticator
@@ -223,19 +229,29 @@ class U2fInterface(AuthenticatorInterface):
         challenge, state = self.webauthn_authentication_server.authenticate_begin(
             credentials=credentials
         )
-        request.session["webauthn_authentication_state"] = state
+        states = request.session.get(WEBAUTHN_AUTHENTICATION_STATES_KEY, {})
+        states[state["challenge"]] = state
+        request.session[WEBAUTHN_AUTHENTICATION_STATES_KEY] = dict(
+            list(states.items())[-MAX_PENDING_WEBAUTHN_AUTHENTICATIONS:]
+        )
         return ActivationChallengeResult(challenge=cbor.encode(challenge["publicKey"]))
 
     def validate_response(
         self, request: HttpRequest, challenge: bytes | None, response: dict[str, Any]
     ) -> bool:
-        state = request.session.get("webauthn_authentication_state")
+        client_data = ClientData(websafe_decode(response["clientData"]))
+
+        # The signed client data echoes the challenge, which identifies the flow
+        # this response completes.
+        states = request.session.get(WEBAUTHN_AUTHENTICATION_STATES_KEY, {})
+        state = states.pop(websafe_encode(client_data.challenge), None)
         if state is None:
             logger.warning(
                 "u2f_authentication.missing_session_state",
                 extra={"user_id": getattr(request.user, "id", None)},
             )
             return False
+        request.session[WEBAUTHN_AUTHENTICATION_STATES_KEY] = states
 
         try:
             credentials = self.credentials()
@@ -243,13 +259,10 @@ class U2fInterface(AuthenticatorInterface):
                 state=state,
                 credentials=credentials,
                 credential_id=websafe_decode(response["keyHandle"]),
-                client_data=ClientData(websafe_decode(response["clientData"])),
+                client_data=client_data,
                 auth_data=AuthenticatorData(websafe_decode(response["authenticatorData"])),
                 signature=websafe_decode(response["signatureData"]),
             )
         except (InvalidSignature, InvalidKey, StopIteration):
             return False
-        finally:
-            # Cleanup the U2F state from the session
-            request.session.pop("webauthn_authentication_state", None)
         return True
