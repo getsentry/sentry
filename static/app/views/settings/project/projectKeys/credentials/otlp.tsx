@@ -164,7 +164,7 @@ export function OtlpTab({
             <field.Layout.Stack
               label={t('OTLP Endpoint')}
               hintText={tct(
-                'Only for [code:OTEL_EXPORTER_OTLP_ENDPOINT] and tools that add [code:/v1/traces] or [code:/v1/logs] themselves. If your tool asks for a traces endpoint, use the OTLP Traces Endpoint.',
+                'Only for [code:OTEL_EXPORTER_OTLP_ENDPOINT] and tools that add [code:/v1/traces] or [code:/v1/logs] themselves.',
                 {code: <InlineCode />}
               )}
             >
