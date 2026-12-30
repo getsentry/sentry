@@ -1,3 +1,5 @@
+from dataclasses import asdict
+
 import sentry_sdk
 from rest_framework import serializers, status
 from rest_framework.request import Request
@@ -61,7 +63,7 @@ class OrganizationConduitDemoEndpoint(OrganizationEndpoint):
         stream_demo_data.delay(organization.id, conduit_credentials.channel_id)
         serializer = ConduitCredentialsResponseSerializer(
             {
-                "conduit": conduit_credentials._asdict(),
+                "conduit": asdict(conduit_credentials),
             }
         )
         # Respond back to the user with the credentials needed to connect to Conduit
