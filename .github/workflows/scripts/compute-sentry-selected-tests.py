@@ -74,6 +74,9 @@ EXTRA_FILE_TO_TEST_MAPPING: dict[str, list[str]] = {
     # VERSION is set at import time, so coverage only sees startup context, and
     # the static import scan doesn't match `import sentry` to this file.
     "src/sentry/__init__.py": ["tests/sentry/test_version.py"],
+    # Looks up the REGION_PINNED_URL_NAMES routes, which register at import time, so
+    # a route renamed here never runs under this test's coverage context.
+    "src/sentry/api/urls.py": ["tests/sentry/hybridcloud/apigateway/test_apigateway.py"],
 }
 
 # Like EXTRA_FILE_TO_TEST_MAPPING but keys are directory prefixes: any changed file
@@ -138,6 +141,10 @@ ALWAYS_RUN_TESTS: set[str] = {
     # anywhere in src/ can change the output without running under this test's
     # coverage context.
     "tests/sentry/apidocs/test_generate_schema_types.py",
+    # Walks the URL conf with a worklist, which the scan doesn't flag, and reads the
+    # responses each endpoint's @extend_schema declares at import time, so an endpoint
+    # edit never runs under this test's coverage context.
+    "tests/sentry/apidocs/test_deprecated_responses.py",
     # Compares monitorAggregates.generated.json with EAP_MONITOR_FUNCTIONS, which
     # is built at import time from the EAP span and log definitions, so an
     # aggregate edit there never runs under this test's coverage context.
