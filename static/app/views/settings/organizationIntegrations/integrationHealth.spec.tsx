@@ -191,7 +191,7 @@ describe('Integration health', () => {
       'https://github.com/organizations/acme-labs/settings/security'
     );
     expect(
-      screen.getByRole('button', {name: "See Sentry's IP addresses"})
+      screen.getByRole('link', {name: "See Sentry's IP addresses"})
     ).toBeInTheDocument();
     expect(screen.getByText('The Sentry app is suspended on GitHub')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Unsuspend on GitHub'})).toHaveAttribute(

@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconRefresh} from '@sentry/icons/refresh';
@@ -6,6 +7,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -106,6 +108,14 @@ function HealthAlert({
           {canFix
             ? problem.solution
             : t('Ask an organization owner, manager, or admin in Sentry to fix this.')}
+          {canFix && problem.showIpAddresses && (
+            <Fragment>
+              {' '}
+              <ExternalLink href={SENTRY_IP_ADDRESSES_URL}>
+                {t("See Sentry's IP addresses")}
+              </ExternalLink>
+            </Fragment>
+          )}
         </div>
         {canFix && (
           <Flex gap="md" wrap="wrap">
@@ -130,11 +140,6 @@ function HealthAlert({
               organization={organization}
               provider={provider}
             />
-            {problem.showIpAddresses && (
-              <LinkButton size="xs" href={SENTRY_IP_ADDRESSES_URL} external>
-                {t("See Sentry's IP addresses")}
-              </LinkButton>
-            )}
             <Button size="xs" icon={<IconRefresh />} onClick={onCheckAgain}>
               {t('Check again')}
             </Button>
