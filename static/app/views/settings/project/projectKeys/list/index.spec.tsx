@@ -145,6 +145,13 @@ describe('ProjectKeys', () => {
       name: 'OTLP Traces Endpoint',
     });
     expect(otlpTracesEndpoint).toHaveValue(projectKeys[0].dsn.otlp_traces);
+    expect(otlpTracesEndpoint.compareDocumentPosition(otlpEndpoint)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+
+    expect(screen.getByRole('textbox', {name: 'OTLP Headers'})).toHaveValue(
+      `x-sentry-auth=sentry sentry_key=${projectKeys[0].public}`
+    );
 
     await userEvent.click(screen.getByRole('tab', {name: 'Security Header'}));
     const securityHeaderEndpoint = screen.getByRole('textbox', {

@@ -21,13 +21,11 @@ interface OtlpTabProps {
 }
 
 const otlpSchema = z.object({
-  otlpEndpoint: z.string(),
-  logsEndpoint: z.string(),
-  logsHeaders: z.string(),
-  metricsEndpoint: z.string(),
-  metricsHeaders: z.string(),
   tracesEndpoint: z.string(),
-  tracesHeaders: z.string(),
+  logsEndpoint: z.string(),
+  metricsEndpoint: z.string(),
+  headers: z.string(),
+  otlpEndpoint: z.string(),
 });
 
 export function OtlpTab({
@@ -57,13 +55,11 @@ export function OtlpTab({
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {
-      otlpEndpoint: `${integrationEndpoint}otlp`,
-      logsEndpoint,
-      logsHeaders: headers,
-      metricsEndpoint,
-      metricsHeaders: headers,
       tracesEndpoint,
-      tracesHeaders: headers,
+      logsEndpoint,
+      metricsEndpoint,
+      headers,
+      otlpEndpoint: `${integrationEndpoint}otlp`,
     },
     validators: {onChange: otlpSchema},
   });
@@ -71,11 +67,18 @@ export function OtlpTab({
   return (
     <form.AppForm form={form}>
       <FieldList>
-        <form.AppField name="otlpEndpoint">
+        <form.AppField name="tracesEndpoint">
           {field => (
             <field.Layout.Stack
-              label={t('OTLP Endpoint')}
-              hintText={t('The base OTLP endpoint for your project.')}
+              label={t('OTLP Traces Endpoint')}
+              hintText={tct(
+                "Set this URL as your OTLP exporter's trace endpoint. [link:Learn more]",
+                {
+                  link: (
+                    <ExternalLink href="https://docs.sentry.io/concepts/otlp/#opentelemetry-traces" />
+                  ),
+                }
+              )}
             >
               <field.Input
                 readOnly
@@ -112,25 +115,6 @@ export function OtlpTab({
           )}
         </form.AppField>
 
-        <form.AppField name="logsHeaders">
-          {field => (
-            <field.Layout.Stack
-              label={t('OTLP Logs Endpoint Headers')}
-              hintText={t(
-                'Set these security headers when configuring your OTLP exporter.'
-              )}
-            >
-              <field.Input
-                readOnly
-                dir="ltr"
-                value={field.state.value}
-                onClick={event => selectText(event.currentTarget)}
-                trailingItems={<InputCopyButton text={field.state.value} />}
-              />
-            </field.Layout.Stack>
-          )}
-        </form.AppField>
-
         {showMetrics && (
           <form.AppField name="metricsEndpoint">
             {field => (
@@ -150,38 +134,12 @@ export function OtlpTab({
           </form.AppField>
         )}
 
-        {showMetrics && (
-          <form.AppField name="metricsHeaders">
-            {field => (
-              <field.Layout.Stack
-                label={t('OTLP Metrics Endpoint Headers')}
-                hintText={t(
-                  'Set these security headers when configuring your OTLP exporter.'
-                )}
-              >
-                <field.Input
-                  readOnly
-                  dir="ltr"
-                  value={field.state.value}
-                  onClick={event => selectText(event.currentTarget)}
-                  trailingItems={<InputCopyButton text={field.state.value} />}
-                />
-              </field.Layout.Stack>
-            )}
-          </form.AppField>
-        )}
-
-        <form.AppField name="tracesEndpoint">
+        <form.AppField name="headers">
           {field => (
             <field.Layout.Stack
-              label={t('OTLP Traces Endpoint')}
-              hintText={tct(
-                "Set this URL as your OTLP exporter's trace endpoint. [link:Learn more]",
-                {
-                  link: (
-                    <ExternalLink href="https://docs.sentry.io/concepts/otlp/#opentelemetry-traces" />
-                  ),
-                }
+              label={t('OTLP Headers')}
+              hintText={t(
+                'Set these security headers when configuring your OTLP exporter.'
               )}
             >
               <field.Input
@@ -195,12 +153,12 @@ export function OtlpTab({
           )}
         </form.AppField>
 
-        <form.AppField name="tracesHeaders">
+        <form.AppField name="otlpEndpoint">
           {field => (
             <field.Layout.Stack
-              label={t('OTLP Traces Endpoint Headers')}
+              label={t('OTLP Endpoint')}
               hintText={t(
-                'Set these security headers when configuring your OTLP exporter.'
+                'Only for tools that add /v1/traces or /v1/logs themselves. If your tool asks for a traces endpoint, use the OTLP Traces Endpoint.'
               )}
             >
               <field.Input
