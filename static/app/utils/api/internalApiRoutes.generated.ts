@@ -10535,22 +10535,6 @@ type Monitor = {
      */
     config: {
         /**
-         * Timezone the schedule is evaluated in, as a tz database name
-         */
-        timezone?: string | null;
-        /**
-         * Number of consecutive missed or failed check-ins before an issue is created
-         */
-        failure_issue_threshold?: number | null;
-        /**
-         * Number of consecutive successful check-ins before the issue is resolved
-         */
-        recovery_threshold?: number | null;
-        /**
-         * ID of the alert rule linked to the monitor
-         */
-        alert_rule_id?: number | null;
-        /**
          * Type of schedule: crontab or interval
          */
         schedule_type: 'crontab' | 'interval';
@@ -10566,6 +10550,22 @@ type Monitor = {
          * How long in minutes a check-in can stay in progress before it counts as failed
          */
         max_runtime: number | null;
+        /**
+         * Timezone the schedule is evaluated in, as a tz database name
+         */
+        timezone?: string | null;
+        /**
+         * Number of consecutive missed or failed check-ins before an issue is created
+         */
+        failure_issue_threshold?: number | null;
+        /**
+         * Number of consecutive successful check-ins before the issue is resolved
+         */
+        recovery_threshold?: number | null;
+        /**
+         * ID of the alert rule linked to the monitor
+         */
+        alert_rule_id?: number | null;
     };
     /**
      * When the monitor was created (ISO 8601)
@@ -10880,22 +10880,6 @@ type MonitorBulkEditResponse = {
          */
         config: {
             /**
-             * Timezone the schedule is evaluated in, as a tz database name
-             */
-            timezone?: string | null;
-            /**
-             * Number of consecutive missed or failed check-ins before an issue is created
-             */
-            failure_issue_threshold?: number | null;
-            /**
-             * Number of consecutive successful check-ins before the issue is resolved
-             */
-            recovery_threshold?: number | null;
-            /**
-             * ID of the alert rule linked to the monitor
-             */
-            alert_rule_id?: number | null;
-            /**
              * Type of schedule: crontab or interval
              */
             schedule_type: 'crontab' | 'interval';
@@ -10911,6 +10895,22 @@ type MonitorBulkEditResponse = {
              * How long in minutes a check-in can stay in progress before it counts as failed
              */
             max_runtime: number | null;
+            /**
+             * Timezone the schedule is evaluated in, as a tz database name
+             */
+            timezone?: string | null;
+            /**
+             * Number of consecutive missed or failed check-ins before an issue is created
+             */
+            failure_issue_threshold?: number | null;
+            /**
+             * Number of consecutive successful check-ins before the issue is resolved
+             */
+            recovery_threshold?: number | null;
+            /**
+             * ID of the alert rule linked to the monitor
+             */
+            alert_rule_id?: number | null;
         };
         /**
          * When the monitor was created (ISO 8601)
@@ -11224,22 +11224,6 @@ type MonitorBulkEditResponse = {
          */
         config: {
             /**
-             * Timezone the schedule is evaluated in, as a tz database name
-             */
-            timezone?: string | null;
-            /**
-             * Number of consecutive missed or failed check-ins before an issue is created
-             */
-            failure_issue_threshold?: number | null;
-            /**
-             * Number of consecutive successful check-ins before the issue is resolved
-             */
-            recovery_threshold?: number | null;
-            /**
-             * ID of the alert rule linked to the monitor
-             */
-            alert_rule_id?: number | null;
-            /**
              * Type of schedule: crontab or interval
              */
             schedule_type: 'crontab' | 'interval';
@@ -11255,6 +11239,22 @@ type MonitorBulkEditResponse = {
              * How long in minutes a check-in can stay in progress before it counts as failed
              */
             max_runtime: number | null;
+            /**
+             * Timezone the schedule is evaluated in, as a tz database name
+             */
+            timezone?: string | null;
+            /**
+             * Number of consecutive missed or failed check-ins before an issue is created
+             */
+            failure_issue_threshold?: number | null;
+            /**
+             * Number of consecutive successful check-ins before the issue is resolved
+             */
+            recovery_threshold?: number | null;
+            /**
+             * ID of the alert rule linked to the monitor
+             */
+            alert_rule_id?: number | null;
         };
         /**
          * When the monitor was created (ISO 8601)
