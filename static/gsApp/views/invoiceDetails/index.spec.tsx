@@ -489,10 +489,21 @@ describe('InvoiceDetails', () => {
           periodStart: '2021-08-21',
           periodEnd: '2021-09-20',
           categories: [
-            {category: 'errors', label: 'Errors', usage: 62_000},
-            {category: 'attachments', label: 'Attachments', usage: 620_000_000},
-            {category: 'logBytes', label: 'Logs', usage: 500_000_000},
-            {category: 'profileDuration', label: 'Profile Hours', usage: 7_200_000},
+            {category: 'errors', label: 'Errors', usage: 62_000, free: 2_000},
+            {
+              category: 'attachments',
+              label: 'Attachments',
+              usage: 620_000_000,
+              free: 120_000_000,
+            },
+            {category: 'logBytes', label: 'Logs', usage: 500_000_000, free: 0},
+            {
+              category: 'profileDuration',
+              label: 'Profile Hours',
+              usage: 7_200_000,
+              free: 3_600_000,
+            },
+            // An API from before free units.
             {category: '6a1e2b5c-seer-credits', label: 'Seer Credits', usage: 1_234},
           ],
         },
@@ -512,12 +523,12 @@ describe('InvoiceDetails', () => {
           .getAllByRole('row')
           .map(row => row.textContent)
       ).toEqual([
-        'CategoryAccepted',
-        'Errors62,000',
-        'Attachments620 MB',
-        'Logs0.5 GB',
-        'Profile Hours2',
-        'Seer Credits1,234',
+        'CategoryAcceptedFree',
+        'Errors62,0002,000',
+        'Attachments620 MB120 MB',
+        'Logs0.5 GB0 GB',
+        'Profile Hours21',
+        'Seer Credits1,234\u2014',
       ]);
     });
 
