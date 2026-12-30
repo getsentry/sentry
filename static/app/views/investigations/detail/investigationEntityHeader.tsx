@@ -149,6 +149,7 @@ export function InvestigationEntityHeader({
             type: 'date',
             label: t('Last update'),
             date: investigation.dateUpdated,
+            format: 'relative',
             mode: 'full',
           },
           participants.length > 0
