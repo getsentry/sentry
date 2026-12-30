@@ -6,11 +6,10 @@ import statistics
 from dataclasses import dataclass
 from datetime import timedelta
 from operator import itemgetter
-from typing import Annotated, Literal, NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import AGGREGATES, FiringSeries
-from sentry.apidocs.descriptions import ApiDescription
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, IncidentWindows, Period
 from sentry.seer.anomaly_context.investigation_scope import ReadFailure
 from sentry.seer.anomaly_context.snuba_measurements import (
@@ -36,44 +35,28 @@ class Burst(TypedDict):
 class EarlierBursts(TypedDict):
     count: int
     largest: Burst | None
-    latest: Annotated[list[Burst], ApiDescription("Oldest first")]
-    typical_minute: Annotated[
-        float, ApiDescription("The median minute in the 24 hours before the incident")
-    ]
-    minutes_with_data: Annotated[int, ApiDescription("Out of the 1,440 before the incident")]
+    latest: list[Burst]  # Oldest first.
+    typical_minute: float
+    minutes_with_data: int
 
 
 class SeriesComparison(TypedDict):
     series: FiringSeries
     ok: Literal[True]
     error: None
-    incident_values: Annotated[list[float | None], ApiDescription("One value per complete minute")]
-    incident_unique_users: NotRequired[
-        Annotated[
-            int,
-            ApiDescription(
-                "For count_unique(user) on errors, counts each user once over the whole incident"
-            ),
-        ]
-    ]
+    incident_values: list[float | None]
+    incident_unique_users: NotRequired[int]  # Distinct across the complete minutes of this series.
     incident_mean: float | None
     incident_peak: float | None
-    incident_samples: Annotated[
-        float | None, ApiDescription("Stored spans behind the values. Null for error counts")
-    ]
+    incident_samples: float | None  # Stored spans behind the values. None for error counts.
     last_15m_mean: float | None
-    last_15m_samples: Annotated[float | None, ApiDescription("Stored events behind the mean")]
-    baseline_mean: Annotated[
-        float | None, ApiDescription("The baseline is the hour before the incident")
-    ]
+    last_15m_samples: float | None  # Stored events behind the mean.
+    baseline_mean: float | None
     baseline_p95: float | None
     baseline_max: float | None
     preceding_24h_mean: float | None
     preceding_24h_peak: float | None
-    earlier_bursts: Annotated[
-        EarlierBursts | None,
-        ApiDescription("Times in the 24 hours before the incident that came close to its peak"),
-    ]
+    earlier_bursts: EarlierBursts | None
     ratio_to_baseline_mean: float | None
 
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -15,16 +14,11 @@ from sentry.anomaly_detection.inputs.measurements import (
     InventoryDataset,
     SeriesQuery,
 )
-from sentry.snuba.metrics.utils import OPERATIONS_PERCENTILES
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 
-COUNTS = {aggregate for metric, aggregate in AGGREGATES.items() if metric.is_count}
 FAILURE_COUNT = "failure_count()"
-SPAN_DURATION_PERCENTILES = {
-    f"{percentile}(span.duration)" for percentile in OPERATIONS_PERCENTILES
-}
 _COUNT = AGGREGATES[Metric.COUNT]
 _FAILURE_RATE = AGGREGATES[Metric.FAILURE_RATE]
 _LATENCY = AGGREGATES[Metric.P95_DURATION]
@@ -64,19 +58,14 @@ class ContextQueries:
                 errors["per"] = requests.series(_COUNT)
             related = [errors, requests.series(_COUNT), requests.series(_FAILURE_RATE)]
 
-        return cls.for_series(firing, related, ["release", "transaction", "user.id"])
-
-    @classmethod
-    def for_series(
-        cls, firing: FiringSeries, compare_with: list[FiringSeries], fields: Sequence[str]
-    ) -> ContextQueries:
-        row = EventSet.from_series(firing)
         aggregate = FAILURE_COUNT if firing["aggregate"] == _FAILURE_RATE else _COUNT
-        breakdowns = {field: row.series(aggregate) for field in fields}
-        if group_by := firing.get("group_by"):
+        breakdowns = {
+            field: row.series(aggregate) for field in ("release", "transaction", "user.id")
+        }
+        if group_by:
             # The firing dimension itself is useful only across all rows.
             breakdowns[group_by] = row._replace(dimension=None).series(aggregate)
-        return cls([firing, *compare_with], breakdowns)
+        return cls([firing, *related], breakdowns)
 
     def aggregates_by_event_set(self) -> dict[EventSet, set[str]]:
         """Group the aggregates that can share a Snuba query."""

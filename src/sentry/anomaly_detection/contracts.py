@@ -25,9 +25,6 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NewType, TypeGuard, overload
 
-INGEST_DELAY = timedelta(minutes=2)
-"""How long after a minute ends to wait for its last events before reading it."""
-
 Minute = NewType("Minute", datetime)
 """The start of a one-minute bucket, UTC.
 

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
 from snuba_sdk import Condition, Function, Op
 
+from sentry import features
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import (
     AGGREGATES,
@@ -18,17 +20,15 @@ from sentry.anomaly_detection.inputs.measurements import (
 )
 from sentry.anomaly_detection.inputs.query import ScopedSpans, number, utc
 from sentry.api.bases.organization import OrganizationTelemetryPermission
+from sentry.api.endpoints.timeseries import INGESTION_DELAY, BucketBoundaries
+from sentry.api.helpers.ingestion_delay import get_ingestion_delay_status
 from sentry.search.events.builder.errors import (
     ErrorsQueryBuilder,
     ErrorsTimeseriesQueryBuilder,
     ErrorsTopEventsQueryBuilder,
 )
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams, SnubaRow
-from sentry.seer.anomaly_context.context_queries import (
-    FAILURE_COUNT,
-    SPAN_DURATION_PERCENTILES,
-    EventSet,
-)
+from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, EventSet
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.snuba.dataset import Dataset
@@ -42,7 +42,7 @@ _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
 # The spans that failure_count() counts.
 _FAILURES = "has:span.status !span.status:[ok,cancelled,unknown]"
-_SAMPLED = {*SPAN_DURATION_PERCENTILES, AGGREGATES[Metric.FAILURE_RATE]}
+_SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 
 
 class MinuteReading(NamedTuple):
@@ -52,7 +52,7 @@ class MinuteReading(NamedTuple):
 
 # Leaves out minutes that haven't ended, or whose last events may still arrive.
 type MinuteReadings = dict[Minute, MinuteReading]
-FieldValue = str | int | float | None
+type FieldValue = str | int | float | None
 
 
 @dataclass
@@ -103,9 +103,12 @@ class SnubaMeasurements:
         aggregate = query["aggregate"]
         self.scope.require(OrganizationTelemetryPermission)
         # Rank over complete minutes, so an unfinished one can't change the top values.
-        ranking = Period(self.scope.windows.incident.start, self.scope.windows.complete_through)
-        if ranking.end <= ranking.start:
+        incident = self.scope.windows.incident
+        complete_through = datetime.fromtimestamp(self._complete_through(events.dataset), UTC)
+        end = min(incident.end, complete_through).replace(second=0, microsecond=0)
+        if end <= incident.start:
             return {}
+        ranking = Period(incident.start, end)
         match events.dataset:
             case "errors":
                 rows = self._top_error_minutes(events, field, aggregate, limit, ranking)
@@ -124,18 +127,12 @@ class SnubaMeasurements:
             case "errors":
                 rows = self._error_minutes(events, axes)
             case "spans":
-                config = replace(self._span_filters(events), stable_timestamp_quantization=True)
-                # Timeseries queries silently ignore filters like count():>100.
-                resolver = Spans.get_resolver(self._spans_params, config)
-                _, having, _ = resolver.resolve_query(events.query)
-                if having:
-                    raise ValueError("Anomaly filters must select individual events")
                 result = Spans.run_timeseries_query(
                     params=self._spans_params,
                     query_string=events.query,
                     y_axes=sorted(axes | {_SAMPLES}),
                     referrer=_REFERRER,
-                    config=config,
+                    config=replace(self._span_filters(events), stable_timestamp_quantization=True),
                     sampling_mode="HIGHEST_ACCURACY",
                 )
                 rows = result.data["data"]
@@ -147,6 +144,13 @@ class SnubaMeasurements:
         self, dataset: InventoryDataset, axes: set[str], rows: list[SnubaRow]
     ) -> dict[str, MinuteReadings]:
         window = self._window
+        period = self.scope.windows.timeseries
+        boundaries = BucketBoundaries(
+            now=period.end.timestamp(),
+            query_start=period.start.timestamp(),
+            query_end=period.end.timestamp(),
+            complete_through=self._complete_through(dataset),
+        )
         points = {}
         for row in rows:
             if window.contains(utc(row["time"])):
@@ -158,7 +162,7 @@ class SnubaMeasurements:
         series: dict[str, MinuteReadings] = {axis: {} for axis in axes}
         selected = axes | {_SAMPLES} if dataset == "spans" else axes
         for at in window.buckets():
-            if at >= self.scope.windows.complete_through:
+            if boundaries.incomplete_reason(at.timestamp(), window.granularity_secs) is not None:
                 continue
             row = points.get(at, {})
             # Only a fully empty bucket means zero traffic. A missing metric stays unknown.
@@ -189,6 +193,19 @@ class SnubaMeasurements:
     @cached_property
     def _spans_params(self) -> SnubaParams:
         return replace(self._window.timeseries_params(), end=self.scope.windows.timeseries.end)
+
+    @cached_property
+    def _spans_complete_through(self) -> float:
+        if features.has("organizations:measured-ingestion-delay-metadata", self.scope.organization):
+            status = get_ingestion_delay_status(Spans, self._window.timeseries_params())
+            if status and status.complete_through:
+                return status.complete_through.timestamp()
+        return self.scope.windows.incident.end.timestamp() - INGESTION_DELAY
+
+    def _complete_through(self, dataset: InventoryDataset) -> float:
+        if dataset == "spans":
+            return self._spans_complete_through
+        return self.scope.windows.incident.end.timestamp() - INGESTION_DELAY
 
     def _span_filters(self, events: EventSet) -> ScopedSpans:
         filters = [("environment", (self.scope.environment,))]
@@ -301,8 +318,6 @@ class SnubaMeasurements:
         events: EventSet,
         builder: ErrorsQueryBuilder | ErrorsTimeseriesQueryBuilder | ErrorsTopEventsQueryBuilder,
     ) -> list[SnubaRow]:
-        if builder.having:
-            raise ValueError("Anomaly filters must select individual events")
         if events.dimension:
             # Match the value literally. A search query would read "*" in it as a wildcard.
             field, value = events.dimension
@@ -313,12 +328,7 @@ class SnubaMeasurements:
             builder.where.append(
                 Condition(column, Op.EQ, int(value) if field == "issue.id" else value)
             )
-        rows = builder.process_results(builder.run_query(_REFERRER))["data"]
-        for row in rows:
-            # A filter on issue status joins another table, which prefixes the time column.
-            if "events.time" in row:
-                row["time"] = row.pop("events.time")
-        return rows
+        return builder.process_results(builder.run_query(_REFERRER))["data"]
 
     def _error_params(self, period: Period) -> SnubaParams:
         environment = self.scope.environment_object if self.scope.environment else None
@@ -336,5 +346,4 @@ def _errors_config() -> QueryBuilderConfig:
         parser_config_overrides=PARSER_CONFIG_OVERRIDES,
         transform_alias_to_input_format=True,
         skip_tag_resolution=True,
-        use_aggregate_conditions=True,
     )

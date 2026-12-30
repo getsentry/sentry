@@ -1,4 +1,4 @@
-"""Build the anomaly context for detector investigations and Seer's follow-up queries."""
+"""Build the anomaly context Sentry sends to Seer when a detector fires."""
 
 from __future__ import annotations
 
@@ -69,24 +69,20 @@ def get_anomaly_context(
                 access=access,
                 windows=windows,
             )
-            return assemble_context(scope, ContextQueries.from_evidence(evidence))
+            queries = ContextQueries.from_evidence(evidence)
+            measurements = SnubaMeasurements(scope, queries.aggregates_by_event_set())
+            return AnomalyContext(
+                organization_id_or_slug=str(organization.id),
+                incident_start=windows.incident.start,
+                incident_end=windows.incident.end,
+                baseline_start=windows.hour_before.start,
+                series=[compare_series(measurements, series) for series in queries.series],
+                breakdowns=[
+                    read_event_breakdown(measurements, field, query)
+                    for field, query in queries.breakdowns.items()
+                ],
+                nearby_changes=NearbyChanges(scope).read_all(),
+            )
     except Exception:
         logger.exception("seer.anomaly_context.failed", extra=log_extra)
         return None
-
-
-def assemble_context(scope: InvestigationScope, queries: ContextQueries) -> AnomalyContext:
-    windows = scope.windows
-    measurements = SnubaMeasurements(scope, queries.aggregates_by_event_set())
-    return AnomalyContext(
-        organization_id_or_slug=str(scope.organization.id),
-        incident_start=windows.incident.start,
-        incident_end=windows.incident.end,
-        baseline_start=windows.hour_before.start,
-        series=[compare_series(measurements, series) for series in queries.series],
-        breakdowns=[
-            read_event_breakdown(measurements, field, query)
-            for field, query in queries.breakdowns.items()
-        ],
-        nearby_changes=NearbyChanges(scope).read_all(),
-    )

@@ -1,17 +1,16 @@
-"""Limit the context to what the caller can read."""
+"""Limit the context to what the investigation's service account can read."""
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Annotated, Literal, TypedDict
+from typing import Literal, TypedDict
 
 from rest_framework.exceptions import PermissionDenied
 
 from sentry.api.bases.organization import OrganizationPermission
-from sentry.apidocs.descriptions import ApiDescription
-from sentry.auth.access import Access
+from sentry.auth.access import ServiceAccountAccess
 from sentry.models.environment import Environment
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -23,16 +22,14 @@ logger = logging.getLogger(__name__)
 
 class ReadFailure(TypedDict):
     ok: Literal[False]
-    error: Annotated[
-        str, ApiDescription("The type of error that stopped this part from being read")
-    ]
+    error: str
 
 
 @dataclass(frozen=True)
 class InvestigationScope:
     project: Project
     environment: str
-    access: Access
+    access: ServiceAccountAccess
     windows: IncidentWindows
 
     def __post_init__(self) -> None:

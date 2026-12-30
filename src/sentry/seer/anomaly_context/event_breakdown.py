@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, TypedDict
+from typing import Literal, TypedDict
 
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
-from sentry.apidocs.descriptions import ApiDescription
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import ReadFailure
 from sentry.seer.anomaly_context.series_comparison import EarlierBursts, WindowStats
@@ -20,18 +19,12 @@ _TOP_VALUES = 5
 
 class BreakdownRow(TypedDict):
     value: FieldValue
-    incident: Annotated[
-        int | None, ApiDescription("Events during the incident. Null without complete minutes")
-    ]
-    incident_samples: Annotated[
-        float | None, ApiDescription("Stored events behind the count. Null for errors")
-    ]
-    incident_share: Annotated[
-        float | None, ApiDescription("This value's share of all events during the incident")
-    ]
-    incident_mean: Annotated[float | None, ApiDescription("Events per minute")]
-    incident_peak: Annotated[float | None, ApiDescription("Events in the highest minute")]
-    baseline: Annotated[int | None, ApiDescription("Events in the hour before the incident")]
+    incident: int | None  # Events. None without complete minutes.
+    incident_samples: float | None  # Stored events behind the count. None for errors.
+    incident_share: float | None
+    incident_mean: float | None  # Means and peaks are per minute.
+    incident_peak: float | None
+    baseline: int | None
     baseline_share: float | None
     preceding_24h_share: float | None
     preceding_24h_mean: float | None
@@ -41,7 +34,7 @@ class BreakdownRow(TypedDict):
 
 class Breakdown(TypedDict):
     field: str
-    aggregate: Annotated[str, ApiDescription("What the rows count: all events, or only failures")]
+    aggregate: str  # What the rows count: all events, or only failures.
     ok: Literal[True]
     error: None
     rows: list[BreakdownRow]

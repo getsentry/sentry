@@ -6,7 +6,7 @@ storing state: a cold start with the warmup before `start`, then one run per min
 trace lookup, so the capture also holds every footprint it asked for.
 
 A capture reads once ingestion settled, under the options current at capture time. The worker
-reads each minute `INGEST_DELAY` after it closes, so gaps from late ingestion don't show up.
+reads each minute `_INGEST_DELAY` after it closes, so gaps from late ingestion don't show up.
 
 `encode` and `decode` store a capture as versioned, compressed msgpack.
 """
