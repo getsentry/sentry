@@ -490,6 +490,14 @@ export interface InternalApiRoutes {
             errors: CreateOrganizationIntegrationServerlessFunctionErrors;
         };
     };
+    "/organizations/{organization_id_or_slug}/integrations/health/": {
+        GET: {
+            operation: "listOrganizationIntegrationHealth";
+            data: ListOrganizationIntegrationHealthData;
+            responses: ListOrganizationIntegrationHealthResponses;
+            errors: ListOrganizationIntegrationHealthErrors;
+        };
+    };
     "/organizations/{organization_id_or_slug}/investigation-workflows/runs/": {
         POST: {
             operation: "organizationsInvestigationWorkflowsRunsCreate";
@@ -6459,6 +6467,32 @@ type IncidentGroupOpenPeriod = {
     groupId: string;
     openPeriodId: string;
 };
+type IntegrationHealthList = Array<{
+    /**
+     * ID of the integration
+     */
+    integrationId: string;
+    /**
+     * What the integration needs to work. `access` means that Sentry can reach the provider and log in to it. More may be added
+     */
+    requirement: string;
+    /**
+     * Why the integration doesn't meet the requirement, such as `ip_allow_list` or `installation_suspended`. Null when it does. More may be added, so treat an unknown reason as a problem too
+     */
+    reason: string | null;
+    /**
+     * When the current problem started. Null when there is none
+     */
+    firstFailedAt: string | null;
+    /**
+     * When a check last found a problem that the customer can fix, even if it's solved since. Other failures, such as an outage at GitHub, aren't recorded
+     */
+    lastFailedAt: string | null;
+    /**
+     * When a check last succeeded
+     */
+    lastSuccessAt: string | null;
+}>;
 type InvestigationActionRequestApplyResponse = {
     /**
      * A step Seer suggests. `primary` marks the recommended next step after a run, and `anchor`
@@ -25948,6 +25982,47 @@ type CreateOrganizationIntegrationServerlessFunctionErrors = {
 };
 type CreateOrganizationIntegrationServerlessFunctionResponses = {
     200: ServerlessFunction;
+};
+type ListOrganizationIntegrationHealthData = {
+    body?: never;
+    path: {
+        /**
+         * The ID or slug of the organization the resource belongs to.
+         */
+        organization_id_or_slug: string;
+    };
+    query?: {
+        /**
+         * The ID of the integration to filter by.
+         */
+        integrationId?: string;
+        /**
+         * A pointer to the last object fetched and its sort order; used to retrieve the next or previous results.
+         */
+        cursor?: string;
+    };
+    url: '/organizations/{organization_id_or_slug}/integrations/health/';
+};
+type ListOrganizationIntegrationHealthErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+};
+type ListOrganizationIntegrationHealthResponses = {
+    200: IntegrationHealthList;
 };
 type OrganizationsInvestigationWorkflowsRunsCreateData = {
     body: StartWorkflowRequest;
