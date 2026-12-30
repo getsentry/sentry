@@ -10,6 +10,7 @@ from snuba_sdk import (
     Direction,
     Entity,
     Flags,
+    Function,
     Join,
     Op,
     OrderBy,
@@ -86,6 +87,28 @@ class ErrorsQueryBuilderMixin(BaseQueryBuilder):
     ) -> None:
         super().resolve_query(query, selected_columns, groupby_columns, equations, orderby)
         self.resolve_match()
+
+    def resolve_orderby(self, orderby: list[str] | str | None) -> list[OrderBy]:
+        validated = super().resolve_orderby(orderby)
+        if len(self.entities) < 2 or not self.aggregates:
+            return validated
+        # Sorting by project orders by an unaliased transform(project_id, ...)
+        # slug expression (see _project_slug_orderby_converter). In a joined
+        # query (e.g. an is: status filter pulls in group_attributes) Snuba
+        # computes that expression inside the events subquery under a
+        # generated alias that is not a GROUP BY key, so ClickHouse rejects
+        # the outer ORDER BY and the request 500s. This is an aggregate
+        # query, so the expression is derived from GROUP BY keys and any()
+        # returns the same value while keeping it in the outer query.
+        # Ungrouped queries are left alone: any() would collapse their rows.
+        return [
+            (
+                OrderBy(Function("any", [order.exp]), order.direction)
+                if isinstance(order.exp, Function) and order.exp.alias is None
+                else order
+            )
+            for order in validated
+        ]
 
     def aliased_column(self, name: str) -> SelectType:
         aliased_col: SelectType = super().aliased_column(name)
