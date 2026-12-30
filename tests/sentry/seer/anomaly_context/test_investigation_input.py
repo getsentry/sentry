@@ -367,8 +367,9 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         sent = orjson.loads(send.call_args.kwargs["body"])["input"]
         firing = sent["anomalyContext"]["series"][0]
-        assert firing["incident_values"] == [2, 2]
-        assert firing["incident_unique_users"] == 3
+        assert firing["incidentValues"] == [2, 2]
+        assert firing["incidentUniqueUsers"] == 3
+        assert "nearbyChanges" in sent["anomalyContext"]
         assert all(
             "significance" not in comparison for comparison in sent["anomalyContext"]["series"]
         )

@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ValidationError
 
 from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
+from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.investigations.services.actor_access import resolve_investigation_service_account
 from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.models.organization import Organization
@@ -75,7 +76,12 @@ def start_detector_investigation_workflow(
             {
                 "workflow": workflow,
                 "requestId": request_id,
-                "input": {**input, "anomalyContext": context} if context is not None else input,
+                "input": {
+                    **input,
+                    "anomalyContext": convert_dict_key_case(context, snake_to_camel_case),
+                }
+                if context is not None
+                else input,
             }
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
