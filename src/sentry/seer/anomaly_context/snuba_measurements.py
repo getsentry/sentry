@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
@@ -25,7 +24,7 @@ from sentry.search.events.builder.errors import (
     ErrorsTopEventsQueryBuilder,
 )
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams, SnubaRow
-from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, EventSet, failed_spans
+from sentry.seer.anomaly_context.context_queries import FAILURE_COUNT, EventSet
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.snuba.dataset import Dataset
@@ -37,6 +36,8 @@ from sentry.snuba.spans_rpc import Spans
 _MAX_ROWS = 10_000
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
+# The spans that failure_count() counts.
+FAILED_SPANS = "has:span.status !span.status:[ok,cancelled,unknown]"
 _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 
 
@@ -80,11 +81,9 @@ class SnubaMeasurements:
         aggregate = query["aggregate"]
         self.scope.require(OrganizationTelemetryPermission)
         # Rank over complete minutes, so an unfinished one can't change the top values.
-        incident = self.scope.windows.incident
-        end = self._readable_until.replace(second=0, microsecond=0)
-        if end <= incident.start:
+        ranking = Period(self.scope.windows.incident.start, self.scope.windows.complete_through)
+        if ranking.end <= ranking.start:
             return {}
-        ranking = Period(incident.start, end)
         match events.dataset:
             case "errors":
                 rows = self._top_error_minutes(events, field, aggregate, limit, ranking)
@@ -104,10 +103,10 @@ class SnubaMeasurements:
                 rows = self._error_minutes(events, axes)
             case "spans":
                 config = replace(self._span_filters(events), stable_timestamp_quantization=True)
-                resolver = Spans.get_resolver(self._spans_params, config)
                 # Timeseries queries silently ignore filters like count():>100.
+                resolver = Spans.get_resolver(self._spans_params, config)
                 _, having, _ = resolver.resolve_query(events.query)
-                if having is not None:
+                if having:
                     raise ValueError("Anomaly filters must select individual events")
                 result = Spans.run_timeseries_query(
                     params=self._spans_params,
@@ -115,7 +114,6 @@ class SnubaMeasurements:
                     y_axes=sorted(axes | {_SAMPLES}),
                     referrer=_REFERRER,
                     config=config,
-                    search_resolver=resolver,
                     sampling_mode="HIGHEST_ACCURACY",
                 )
                 rows = result.data["data"]
@@ -138,7 +136,7 @@ class SnubaMeasurements:
         series: dict[str, MinuteReadings] = {axis: {} for axis in axes}
         selected = axes | {_SAMPLES} if dataset == "spans" else axes
         for at in window.buckets():
-            if at + ONE_MINUTE > self._readable_until:
+            if at >= self.scope.windows.complete_through:
                 continue
             row = points.get(at, {})
             # Only a fully empty bucket means zero traffic. A missing metric stays unknown.
@@ -170,10 +168,6 @@ class SnubaMeasurements:
     def _spans_params(self) -> SnubaParams:
         return replace(self._window.timeseries_params(), end=self.scope.windows.timeseries.end)
 
-    @property
-    def _readable_until(self) -> datetime:
-        return min(self.scope.windows.incident.end, self.scope.windows.complete_through)
-
     def _span_filters(self, events: EventSet) -> ScopedSpans:
         filters = [("environment", (self.scope.environment,))]
         if events.dimension:
@@ -184,7 +178,10 @@ class SnubaMeasurements:
     def _top_span_minutes(
         self, events: EventSet, field: str, aggregate: str, limit: int, ranking: Period
     ) -> dict[FieldValue, list[SnubaRow]]:
-        query = failed_spans(events.query) if aggregate == FAILURE_COUNT else events.query
+        query = events.query
+        if aggregate == FAILURE_COUNT:
+            # Without this, the samples would include successful requests.
+            query = f"({query}) {FAILED_SPANS}" if query else FAILED_SPANS
         top = Spans.run_table_query(
             params=replace(
                 self._spans_params, start=ranking.start, end=ranking.end, granularity_secs=None

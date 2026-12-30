@@ -20,8 +20,6 @@ if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 
 FAILURE_COUNT = "failure_count()"
-# The spans that failure_count() counts.
-_FAILURES = "has:span.status !span.status:[ok,cancelled,unknown]"
 _COUNT = AGGREGATES[Metric.COUNT]
 _FAILURE_RATE = AGGREGATES[Metric.FAILURE_RATE]
 _LATENCY = AGGREGATES[Metric.P95_DURATION]
@@ -70,6 +68,7 @@ class ContextQueries:
         aggregate = FAILURE_COUNT if firing["aggregate"] == _FAILURE_RATE else _COUNT
         breakdowns = {field: row.series(aggregate) for field in fields}
         if group_by := firing.get("group_by"):
+            # The firing dimension itself is useful only across all rows.
             breakdowns[group_by] = row._replace(dimension=None).series(aggregate)
         return cls(series, breakdowns)
 
@@ -83,11 +82,6 @@ class ContextQueries:
         for query in self.breakdowns.values():
             axes[EventSet.from_series(query)].add(query["aggregate"])
         return axes
-
-
-def failed_spans(query: str) -> str:
-    """Select what failure_count() counts, so the samples leave out successful requests."""
-    return f"({query}) {_FAILURES}" if query else _FAILURES
 
 
 class EventSet(NamedTuple):

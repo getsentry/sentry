@@ -41,7 +41,7 @@ class IncidentWindows:
     changes: Period
     deploys: Period
     new_issues: Period
-    complete_through: datetime  # Later minutes may still be missing events.
+    complete_through: datetime  # The end of the last minute with all its events.
 
     @property
     def timeseries(self) -> Period:
@@ -71,5 +71,5 @@ class IncidentWindows:
             changes=Period(start - _CHANGE_LOOKBACK, end),
             deploys=Period(start - _CHANGE_LOOKBACK, min(end, start + _DEPLOY_LOOKAHEAD)),
             new_issues=Period(start - _NEW_ISSUE_LOOKBACK, end),
-            complete_through=now - INGEST_DELAY,
+            complete_through=min(end, now - INGEST_DELAY).replace(second=0, microsecond=0),
         )
