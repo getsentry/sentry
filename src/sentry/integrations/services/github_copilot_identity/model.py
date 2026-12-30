@@ -5,6 +5,8 @@
 
 from typing import Any, TypedDict
 
+from pydantic import Field
+
 from sentry.hybridcloud.rpc import RpcModel
 
 
@@ -12,7 +14,7 @@ class RpcGitHubCopilotIdentity(RpcModel):
     id: int
     user_id: int
     github_id: str
-    data: dict[str, Any]
+    data: dict[str, Any] = Field(repr=False)
     date_added: str | None = None
 
 

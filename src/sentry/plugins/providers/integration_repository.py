@@ -295,7 +295,7 @@ class IntegrationRepositoryProvider(Generic[InstT]):
                 if transferred_repo is not None:
                     return result, transferred_repo
 
-            # Concurrent writer (e.g. link_all_repos) already created the row.
+            # Concurrent writer (e.g. the repo sync) already created the row.
             # Surface the active match on the exception so callers that want to
             # treat the race as success (dispatch) can, while callers that
             # prefer the historical "skip and try again" behavior (the GitHub

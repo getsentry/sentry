@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -13,8 +14,9 @@ from django.utils import timezone
 
 from sentry.analytics.events.oauth_setup_code import OAuthSetupCodeRedeemedEvent
 from sentry.api.authentication import ServiceAccountTokenAuthentication
+from sentry.api.helpers.oauth_consent import revoke_authorization
 from sentry.hybridcloud.models import ApiTokenReplica
-from sentry.hybridcloud.models.outbox import ControlOutbox
+from sentry.hybridcloud.models.outbox import ControlOutbox, outbox_context
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.locks import locks
 from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
@@ -370,6 +372,31 @@ class OAuthTokenCodeTest(TestCase):
         )
         assert resp.status_code == 400
         assert resp.json() == {"error": "invalid_grant"}
+
+    def test_grant_revoked_during_exchange(self) -> None:
+        def revoke(*args: object) -> tuple[bool, str | None]:
+            with outbox_context(transaction.atomic(router.db_for_write(ApiToken)), flush=False):
+                revoke_authorization(
+                    self.user.id, self.application.id, scoping_organization_id=None
+                )
+            return True, None
+
+        # The last check before the token is issued.
+        with patch("sentry.models.apitoken.validate_pkce_challenge", side_effect=revoke):
+            resp = self.client.post(
+                self.path,
+                {
+                    "grant_type": "authorization_code",
+                    "redirect_uri": self.application.get_default_redirect_uri(),
+                    "code": self.grant.code,
+                    "client_id": self.application.client_id,
+                    "client_secret": self.client_secret,
+                },
+            )
+
+        assert resp.status_code == 400
+        assert resp.json() == {"error": "invalid_grant"}
+        assert not ApiToken.objects.filter(application=self.application).exists()
 
     def test_inactive_application_rejects_token_creation(self) -> None:
         """Test that tokens cannot be created for inactive applications.
@@ -1734,6 +1761,33 @@ class OAuthTokenDeviceCodeTest(TestCase):
         token = ApiToken.objects.get(token=data["access_token"])
         assert token.user == self.user
         assert token.application == self.application
+
+    def test_device_code_revoked_during_exchange(self) -> None:
+        self.device_code.update(status=DeviceCodeStatus.APPROVED, user=self.user)
+
+        def revoke_before_second_result() -> Iterator[bool]:
+            yield False
+            with outbox_context(transaction.atomic(router.db_for_write(ApiToken)), flush=False):
+                revoke_authorization(
+                    self.user.id, self.application.id, scoping_organization_id=None
+                )
+            yield False
+
+        # The second expiry check is the last one before the token is issued.
+        with patch.object(ApiDeviceCode, "is_expired", side_effect=revoke_before_second_result()):
+            resp = self.client.post(
+                self.path,
+                {
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                    "device_code": self.device_code.device_code,
+                    "client_id": self.application.client_id,
+                    "client_secret": self.client_secret,
+                },
+            )
+
+        assert resp.status_code == 400
+        assert resp.json() == {"error": "invalid_grant"}
+        assert not ApiToken.objects.filter(application=self.application).exists()
 
     def test_outbox_flush_failure_returns_token(self) -> None:
         """A failed replication flush still returns the committed token."""

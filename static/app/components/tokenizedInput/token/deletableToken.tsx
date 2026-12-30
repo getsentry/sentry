@@ -80,7 +80,7 @@ export function DeletableToken<T>({
           onClick={onDelete}
         >
           <InteractionStateLayer />
-          <IconClose legacySize="10px" />
+          <IconClose size="xs" />
         </FloatingCloseButton>
       </HoverFocusBorder>
     </Wrapper>

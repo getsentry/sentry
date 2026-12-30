@@ -126,10 +126,7 @@ class BaseAuthIndexEndpoint(Endpoint):
             except LookupError:
                 logger.warning(
                     "u2f_authentication.interface_not_enrolled",
-                    extra={
-                        "validated_data": validator.validated_data,
-                        "user": acting_user_id(request.user),
-                    },
+                    extra={"user": acting_user_id(request.user)},
                 )
         # attempt password authentication
         elif "password" in validator.validated_data:

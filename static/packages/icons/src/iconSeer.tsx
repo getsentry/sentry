@@ -131,7 +131,7 @@ function SeerLoadingSpinner(props: SVGIconProps) {
   const clipId = useId();
   const theme = useIconTheme();
   const iconProps = useIconDefaults(props);
-  const size = iconProps.legacySize ?? SvgIcon.ICON_SIZES[iconProps.size ?? 'md'];
+  const size = SvgIcon.ICON_SIZES[iconProps.size ?? 'md'];
   const fill =
     iconProps.variant === 'warning'
       ? theme.tokens.graphics.warning.vibrant

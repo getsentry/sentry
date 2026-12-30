@@ -32,7 +32,7 @@ class LostPasswordHash(Model):
         app_label = "sentry"
         db_table = "sentry_lostpasswordhash"
 
-    __repr__ = sane_repr("user_id", "hash")
+    __repr__ = sane_repr("user_id")
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.hash:

@@ -887,8 +887,7 @@ class GitHubBaseClient(
         more pages available.
 
         When ``parallel`` is True, pages after the first are fetched concurrently
-        (see ``_get_with_pagination``). Only interactive callers opt in; the
-        background ``link_all_repos`` task keeps the serial default.
+        (see ``_get_with_pagination``).
         """
         parent_interaction_type = get_current_scm_interaction_type()
         metric_tags = {
