@@ -136,6 +136,14 @@ describe('MetricPanel', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-dropped/',
+      body: {
+        meta: {dataset: 'tracemetrics', start: 0, end: 0, interval: 0},
+        droppedEvents: [],
+        acceptedEvents: [],
+      },
+    });
     setupPageFilters();
 
     const metricFixtures = createTraceMetricFixtures(organization, project, new Date());
@@ -319,7 +327,7 @@ describe('MetricPanel', () => {
       });
     }
 
-    it('requests dropped metrics with the feature flag', async () => {
+    it('requests dropped metrics', async () => {
       const droppedDataMock = mockDroppedData();
       setupEventsMock(
         createTraceMetricFixtures(organization, project, new Date()).detailedFixtures,
@@ -327,28 +335,11 @@ describe('MetricPanel', () => {
       );
 
       render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
-        organization: {
-          ...organization,
-          features: [...organization.features, 'explore-data-fidelity-annotations'],
-        },
-        additionalWrapper: createWrapper({queryParams, traceMetric}),
-      });
-
-      await waitFor(() => expect(droppedDataMock).toHaveBeenCalled());
-    });
-
-    it('requests no dropped data without the feature flag', async () => {
-      const droppedDataMock = mockDroppedData();
-
-      render(<MetricPanel traceMetric={traceMetric} queryIndex={0} queryLabel="A" />, {
         organization,
         additionalWrapper: createWrapper({queryParams, traceMetric}),
       });
 
-      expect(
-        await screen.findByTestId('metric-panel-chart-type-select')
-      ).toBeInTheDocument();
-      expect(droppedDataMock).not.toHaveBeenCalled();
+      await waitFor(() => expect(droppedDataMock).toHaveBeenCalled());
     });
   });
 

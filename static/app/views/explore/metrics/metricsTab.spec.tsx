@@ -117,6 +117,14 @@ describe('MetricsTabContent', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-dropped/',
+      body: {
+        meta: {dataset: 'tracemetrics', start: 0, end: 0, interval: 0},
+        droppedEvents: [],
+        acceptedEvents: [],
+      },
+    });
     trackAnalyticsMock.mockClear();
     Element.prototype.scrollIntoView = scrollIntoView;
     resetMockDate();
@@ -1010,6 +1018,15 @@ describe('MetricsTabContent', () => {
 
     MockApiClient.clearMockResponses();
     setupPageFilters();
+
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-dropped/',
+      body: {
+        meta: {dataset: 'tracemetrics', start: 0, end: 0, interval: 0},
+        droppedEvents: [],
+        acceptedEvents: [],
+      },
+    });
 
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/validate/`,

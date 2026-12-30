@@ -27,9 +27,7 @@ const sampledValues: TimeSeriesItem[] = [
   {timestamp: 3, value: 3, sampleRate: 0.5},
 ];
 
-const organization = OrganizationFixture({
-  features: ['explore-data-fidelity-annotations'],
-});
+const organization = OrganizationFixture();
 
 describe('useChartLayers', () => {
   let droppedDataRequest: jest.Mock;
@@ -83,7 +81,6 @@ describe('useChartLayers', () => {
   describe('annotations', () => {
     const annotationsOrganization = OrganizationFixture({
       features: [
-        'explore-data-fidelity-annotations',
         'timeseries-annotations',
         'timeseries-annotations-usecase-filter-change',
         'timeseries-annotations-usecase-feature-flag-change',
@@ -234,9 +231,7 @@ describe('useChartLayers', () => {
     it('counts only releases when no annotation type flag is on', async () => {
       renderAnnotationsHook({
         countRows: [],
-        organization: OrganizationFixture({
-          features: ['explore-data-fidelity-annotations', 'timeseries-annotations'],
-        }),
+        organization: OrganizationFixture({features: ['timeseries-annotations']}),
       });
 
       await waitFor(() =>
@@ -349,10 +344,7 @@ describe('useChartLayers', () => {
 
   describe('confidence', () => {
     const confidenceOrganization = OrganizationFixture({
-      features: [
-        'explore-data-fidelity-annotations',
-        'data-browsing-time-series-confidence',
-      ],
+      features: ['data-browsing-time-series-confidence'],
     });
     const lowConfidencePlottables = [
       new Line(markLowConfidence(TimeSeriesFixture({values: sampledValues}), [2])),
@@ -434,6 +426,14 @@ describe('useChartLayers anomalies', () => {
   const anomaliesOrganization = OrganizationFixture({features: []});
 
   beforeEach(() => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-dropped/',
+      body: {
+        meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
+        droppedEvents: [],
+        acceptedEvents: [],
+      },
+    });
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
   });
 

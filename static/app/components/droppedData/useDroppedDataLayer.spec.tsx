@@ -10,9 +10,7 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {OutcomeRow} from './types';
 import {useDroppedDataLayer} from './useDroppedDataLayer';
 
-const organization = OrganizationFixture({
-  features: ['explore-data-fidelity-annotations'],
-});
+const organization = OrganizationFixture();
 
 const droppedEvents = [OutcomeRowFixture({count: 10})];
 const acceptedEvents = [OutcomeRowFixture({outcome: 'accepted', count: 90})];

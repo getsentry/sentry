@@ -92,6 +92,14 @@ function timeseriesResultFixture(overrides: Partial<SortedTimeSeries> = {}) {
 
 describe('ExploreCharts', () => {
   beforeEach(() => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-dropped/',
+      body: {
+        meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
+        droppedEvents: [],
+        acceptedEvents: [],
+      },
+    });
     PageFiltersStore.reset();
   });
 
@@ -920,8 +928,6 @@ describe('ExploreCharts', () => {
   });
 
   describe('dropped data', () => {
-    const features = ['explore-data-fidelity-annotations'];
-
     beforeEach(() => {
       PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
     });
@@ -930,7 +936,6 @@ describe('ExploreCharts', () => {
       acceptedEvents = [],
       asyncDelay,
       droppedEvents = [],
-      organizationFeatures = features,
       query = '',
       timeseriesResult = timeseriesResultFixture({
         data: {
@@ -941,7 +946,6 @@ describe('ExploreCharts', () => {
       acceptedEvents?: OutcomeRow[];
       asyncDelay?: Promise<void>;
       droppedEvents?: OutcomeRow[];
-      organizationFeatures?: string[];
       query?: string;
       timeseriesResult?: SortedTimeSeries;
     }) {
@@ -971,7 +975,7 @@ describe('ExploreCharts', () => {
             />
           </ChartSelectionProvider>
         </SpansQueryParamsProvider>,
-        {organization: OrganizationFixture({features: organizationFeatures})}
+        {organization: OrganizationFixture()}
       );
 
       return request;
@@ -1022,16 +1026,6 @@ describe('ExploreCharts', () => {
 
       expect(await screen.findByLabelText('Chart values')).toBeInTheDocument();
       expect(screen.queryByText(/^Dropped spans ignore/)).not.toBeInTheDocument();
-    });
-
-    it('requests no dropped data without the feature flag', async () => {
-      const request = renderCharts({
-        organizationFeatures: [],
-        droppedEvents: [OutcomeRowFixture()],
-      });
-
-      expect(await screen.findByLabelText('Collapse chart')).toBeInTheDocument();
-      expect(request).not.toHaveBeenCalled();
     });
 
     it('omits the filter note when every drop is intentional', async () => {

@@ -1164,7 +1164,7 @@ describe('Dashboards > WidgetCard', () => {
           widgetLegendState={widgetLegendState}
           widgetInterval="5m"
         />,
-        ['explore-data-fidelity-annotations', 'dashboards-data-fidelity-annotations']
+        ['dashboards-data-fidelity-annotations']
       );
 
       await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());

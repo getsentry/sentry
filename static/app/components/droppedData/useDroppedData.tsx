@@ -39,9 +39,6 @@ export function useDroppedData(
   {enabled = true}: UseDroppedDataQueryOptions = {}
 ) {
   const organization = useOrganization();
-  const droppedDataEnabled = organization.features.includes(
-    'explore-data-fidelity-annotations'
-  );
   const {isReady: arePageFiltersReady, selection} = usePageFilters();
 
   const {data, isPending, isLoading, isError, refetch} = useQuery({
@@ -63,7 +60,7 @@ export function useDroppedData(
     retry: shouldRetryHandler,
     retryDelay: getRetryDelay,
     refetchOnWindowFocus: false,
-    enabled: enabled && droppedDataEnabled && arePageFiltersReady,
+    enabled: enabled && arePageFiltersReady,
   });
 
   return {

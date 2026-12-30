@@ -855,10 +855,7 @@ describe('Dashboards > Dashboard', () => {
     });
 
     it('adds one node per timeseries dataset under the dashboard', async () => {
-      const getChildren = renderWithSnapshot([
-        'explore-data-fidelity-annotations',
-        'dashboards-data-fidelity-annotations',
-      ]);
+      const getChildren = renderWithSnapshot(['dashboards-data-fidelity-annotations']);
 
       await waitFor(() =>
         expect(
@@ -872,7 +869,7 @@ describe('Dashboards > Dashboard', () => {
     });
 
     it('adds no nodes without the dashboards flag', async () => {
-      const getChildren = renderWithSnapshot(['explore-data-fidelity-annotations']);
+      const getChildren = renderWithSnapshot([]);
 
       await waitFor(() =>
         expect(getChildren().some(node => node.nodeType === 'widget')).toBe(true)

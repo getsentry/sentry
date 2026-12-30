@@ -12,9 +12,7 @@ import type {LLMContextSnapshot} from 'sentry/views/seerExplorer/contexts/llmCon
 
 import {DroppedDataLLMContext} from './droppedDataLLMContext';
 
-const organization = OrganizationFixture({
-  features: ['explore-data-fidelity-annotations'],
-});
+const organization = OrganizationFixture();
 
 function WithDroppedDataLLMContext({children}: {children: ReactNode}) {
   return (
@@ -32,15 +30,6 @@ function findDroppedDataNode(snapshot: LLMContextSnapshot) {
 describe('DroppedDataLLMContext', () => {
   beforeEach(() => {
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
-  });
-
-  it('registers nothing without the feature flag', () => {
-    const {result} = renderHookWithProviders(() => useLLMContext(), {
-      organization: OrganizationFixture({features: []}),
-      additionalWrapper: WithDroppedDataLLMContext,
-    });
-
-    expect(findDroppedDataNode(result.current.getLLMContext())).toBeUndefined();
   });
 
   it('publishes the drops grouped by outcome once they load', async () => {
