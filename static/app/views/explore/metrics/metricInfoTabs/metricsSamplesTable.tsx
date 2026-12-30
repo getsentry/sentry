@@ -12,6 +12,7 @@ import {
   TraceSamplesTableColumns,
   TraceSamplesTableEmbeddedColumns,
 } from 'sentry/views/explore/metrics/constants';
+import {useExemplarMetrics} from 'sentry/views/explore/metrics/hooks/useExemplarMetrics';
 import {useMetricSamplesTable} from 'sentry/views/explore/metrics/hooks/useMetricSamplesTable';
 import {TRACE_METRICS_INGESTION_DELAY_SECONDS} from 'sentry/views/explore/metrics/ingestionDelay';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
@@ -78,6 +79,10 @@ export function MetricsSamplesTable({
     requiredQuery,
   });
 
+  const exemplarMetrics = useExemplarMetrics(
+    isEmbedded ? (overrideTableData ?? data) : undefined
+  );
+
   const metaWithValueUnit = useMemo<EventsMetaType>(() => {
     const {fieldType, unit} = mapMetricUnitToFieldType(traceMetric?.unit);
     return {
@@ -117,6 +122,7 @@ export function MetricsSamplesTable({
             meta={metaWithValueUnit}
             routingHint={overrideTableData ? overrideTableRoutingHint : meta.routingHint}
             source={source}
+            exemplarMetrics={exemplarMetrics}
             valueFilterKey={valueFilterKey}
           />
         ))

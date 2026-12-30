@@ -33,6 +33,7 @@ import {
   defaultAggregateSortBys,
   defaultMetricQuery,
   stripMetricParamsFromLocation,
+  type TraceMetric,
 } from 'sentry/views/explore/metrics/metricQuery';
 import {MetricTypeBadge} from 'sentry/views/explore/metrics/metricToolbar/metricOptionLabel';
 import {
@@ -79,6 +80,7 @@ const ISSUE_DETAILS_CELL_ACTIONS = ALLOWED_CELL_ACTIONS.filter(
 );
 
 const getExtraMenuItems = ({
+  exemplarMetrics,
   field,
   organization,
   row,
@@ -90,6 +92,7 @@ const getExtraMenuItems = ({
   row: TraceMetricEventsResponseItem;
   selection: PageFilters;
   source: MetricsSamplesTableSource;
+  exemplarMetrics?: Map<string, TraceMetric>;
 }): MenuItemProps[] | undefined => {
   if (
     !isEmbeddedMetricsSamplesTableSource(source) ||
@@ -105,12 +108,18 @@ const getExtraMenuItems = ({
   }
 
   const metricUnit = row[TraceMetricKnownFieldKey.METRIC_UNIT];
-  const metric = {
-    name: metricName,
-    // Samples of an OTLP metric are exemplar rows, which the row type doesn't model
-    type: (metricType as string) === EXEMPLAR_METRIC_TYPE ? 'histogram' : metricType,
-    unit: metricUnit?.length > 0 ? metricUnit : undefined,
-  };
+  // Samples of an OTLP metric are exemplar rows, which the row type doesn't model
+  const metric =
+    (metricType as string) === EXEMPLAR_METRIC_TYPE
+      ? exemplarMetrics?.get(metricName)
+      : {
+          name: metricName,
+          type: metricType,
+          unit: metricUnit?.length > 0 ? metricUnit : undefined,
+        };
+  if (!metric) {
+    return undefined;
+  }
   const aggregateFields = [
     new VisualizeFunction(
       makeMetricsAggregate({
@@ -160,6 +169,7 @@ interface SampleTableRowProps {
   columns: SampleTableColumnKey[];
   meta: EventsMetaType;
   row: TraceMetricEventsResponseItem;
+  exemplarMetrics?: Map<string, TraceMetric>;
   ref?: RefObject<HTMLTableRowElement | null>;
   routingHint?: string;
   source?: MetricsSamplesTableSource;
@@ -214,6 +224,7 @@ function MetricTimestampCell({
 }
 
 function MetricDefaultCell({
+  exemplarMetrics,
   field,
   meta,
   organization,
@@ -228,6 +239,7 @@ function MetricDefaultCell({
   row: TraceMetricEventsResponseItem;
   selection: PageFilters;
   source: MetricsSamplesTableSource;
+  exemplarMetrics?: Map<string, TraceMetric>;
   valueFilterKey?: string;
 }) {
   // For the metric value column, keep column.type as 'number' so that
@@ -255,7 +267,14 @@ function MetricDefaultCell({
       tooltipTitle={
         isMetricValue ? String(row[TraceMetricKnownFieldKey.METRIC_VALUE]) : undefined
       }
-      extraMenuItems={getExtraMenuItems({field, organization, row, selection, source})}
+      extraMenuItems={getExtraMenuItems({
+        exemplarMetrics,
+        field,
+        organization,
+        row,
+        selection,
+        source,
+      })}
       allowActions={shouldRemoveAddFilter ? ISSUE_DETAILS_CELL_ACTIONS : undefined}
     />
   );
@@ -298,6 +317,7 @@ function TraceLinkCell({
 }
 
 export const SampleTableRow = memo(function SampleTableRow({
+  exemplarMetrics,
   routingHint,
   row,
   columns,
@@ -373,6 +393,7 @@ export const SampleTableRow = memo(function SampleTableRow({
         row={row}
         selection={selection}
         source={source}
+        exemplarMetrics={exemplarMetrics}
         valueFilterKey={valueFilterKey}
       />
     );

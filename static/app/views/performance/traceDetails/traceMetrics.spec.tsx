@@ -164,6 +164,56 @@ describe('TraceViewMetricsSection', () => {
     expect(router.location.query.query).toBe('unrelated:value');
   });
 
+  it('opens the counter of an exemplar in Explore', async () => {
+    mockTraceMetricAttributes();
+    const metric = {'metric.name': 'http.requests', 'metric.unit': 'none'};
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {
+        data: [
+          {
+            ...metric,
+            id: '01a2c7723d4f7e808d32310ab789c969',
+            'project.id': 1,
+            trace: traceId,
+            'sentry.span_id': '79163aeb51911588',
+            'metric.type': 'exemplar',
+            timestamp: '2026-12-30T14:54:42+00:00',
+            value: 1,
+          },
+        ],
+        meta: {fields: {}, units: {}},
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: [{...metric, 'metric.type': 'counter'}]},
+      match: [
+        MockApiClient.matchQuery({
+          query: '!metric.type:exemplar metric.name:[http.requests]',
+        }),
+      ],
+    });
+
+    render(
+      <TraceViewMetricsProviderWrapper traceSlug={traceId}>
+        <TraceViewMetricsSection />
+      </TraceViewMetricsProviderWrapper>,
+      {organization}
+    );
+
+    const nameCell = await screen.findByRole('cell', {name: 'http.requests'});
+    await userEvent.click(within(nameCell).getByRole('button', {name: 'Actions'}));
+
+    const link = await screen.findByRole('menuitemradio', {name: 'Open in Explore'});
+    const url = new URL(link.getAttribute('href')!, 'https://sentry.io');
+    expect(JSON.parse(url.searchParams.get('metric')!)).toEqual(
+      expect.objectContaining({
+        metric: {name: 'http.requests', type: 'counter', unit: 'none'},
+      })
+    );
+  });
+
   it('removes the metrics query parameter when the search is cleared', async () => {
     mockTraceMetricAttributes();
     const {router} = render(
