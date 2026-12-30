@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC
 from typing import Any
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -87,6 +88,7 @@ class ProjectAnomalyContextEndpoint(ProjectEndpoint):
     permission_classes = (AnomalyContextPermission,)
     read_only_methods = READ_ONLY_METHODS | {"POST"}
 
+    @extend_schema(request=AnomalyContextValidator)
     def post(self, request: Request, project: Project) -> Response:
         """
         Return the `anomalyContext` a detector investigation would start with for this
