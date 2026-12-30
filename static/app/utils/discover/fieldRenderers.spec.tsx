@@ -472,6 +472,21 @@ describe('getFieldRenderer', () => {
       );
       expect(screen.getByText('<0.01%')).toBeInTheDocument();
     });
+
+    it.each([
+      [12.5, 'percent'],
+      [0.125, 'ratio'],
+    ])('renders %s with the unit %s as 12.5%%', (value, unit) => {
+      const renderer = getFieldRenderer('value', {value: 'percentage'}, false);
+
+      render(
+        renderer(
+          {value},
+          {location, navigate: jest.fn(), organization, theme, unit}
+        ) as React.ReactElement<any, any>
+      );
+      expect(screen.getByText('12.5%')).toBeInTheDocument();
+    });
   });
 
   describe('date', () => {
