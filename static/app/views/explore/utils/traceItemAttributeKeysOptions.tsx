@@ -76,7 +76,7 @@ export function traceItemAttributeKeysOptions({
     ...(substringMatch === undefined ? {} : {substringMatch}),
   };
 
-  const baseOptions = apiOptions.as<TraceItemAttribute[]>()(
+  const baseOptions = apiOptions.query(
     '/organizations/$organizationIdOrSlug/trace-items/attributes/',
     {path: {organizationIdOrSlug: organization.slug}, staleTime, query: options}
   );

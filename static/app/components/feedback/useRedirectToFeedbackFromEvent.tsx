@@ -2,7 +2,6 @@ import {useEffect} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryState} from 'nuqs';
 
-import type {Event} from 'sentry/types/event';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -16,7 +15,7 @@ export function useRedirectToFeedbackFromEvent() {
   const [projectSlug] = useQueryState('projectSlug', parseAsString);
 
   const {data: event} = useQuery({
-    ...apiOptions.as<Event>()(
+    ...apiOptions.query(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/events/$eventId/',
       {
         path: {

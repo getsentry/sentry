@@ -10,7 +10,6 @@ import {SCM_MESSAGING_PROVIDER_KEYS} from 'sentry/components/onboarding/scm/mess
 import {useScmMessagingProviderConfigs} from 'sentry/components/onboarding/scm/useScmMessagingProviders';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
-import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getIntegrationFeatureGate} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -40,14 +39,11 @@ export function SetupMessagingIntegrationButton({analyticsView, variant}: Props)
   };
 
   const messagingIntegrationsQuery = useQuery(
-    apiOptions.as<OrganizationIntegration[]>()(
-      '/organizations/$organizationIdOrSlug/integrations/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {integrationType: 'messaging'},
-        staleTime: Infinity,
-      }
-    )
+    apiOptions.query('/organizations/$organizationIdOrSlug/integrations/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {integrationType: 'messaging'},
+      staleTime: Infinity,
+    })
   );
 
   const providerConfigs = useScmMessagingProviderConfigs();

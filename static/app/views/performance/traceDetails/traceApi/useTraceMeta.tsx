@@ -61,7 +61,7 @@ async function fetchTraceMetaInBatches(
       batch.map(trace =>
         queryClient
           .fetchQuery({
-            ...apiOptions.as<ResponseEAPTraceMeta>()(
+            ...apiOptions.query(
               '/organizations/$organizationIdOrSlug/trace-meta/$traceId/',
               {
                 path: {organizationIdOrSlug: organizationSlug, traceId: trace.traceSlug},

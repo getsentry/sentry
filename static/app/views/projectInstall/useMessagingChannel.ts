@@ -94,7 +94,7 @@ export function useMessagingChannel({
     isPending,
     isLoadingError: isChannelsError,
   } = useQuery({
-    ...apiOptions.as<ChannelListResponse>()(
+    ...apiOptions.query(
       '/organizations/$organizationIdOrSlug/integrations/$integrationId/channels/',
       {
         path:

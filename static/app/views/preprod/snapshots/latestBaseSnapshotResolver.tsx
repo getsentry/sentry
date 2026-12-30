@@ -14,8 +14,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {BuildError} from 'sentry/views/preprod/components/buildError';
 
-type LatestBaseSnapshotResponse = {head_artifact_id: string};
-
 export default function LatestBaseSnapshotResolver() {
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -23,7 +21,7 @@ export default function LatestBaseSnapshotResolver() {
   const {projectId, appId} = useParams<{appId: string; projectId: string}>();
 
   const {data, isError} = useQuery({
-    ...apiOptions.as<LatestBaseSnapshotResponse>()(
+    ...apiOptions.query(
       '/organizations/$organizationIdOrSlug/preprodartifacts/snapshots/latest-base/',
       {
         path: {organizationIdOrSlug: organization.slug},

@@ -189,22 +189,19 @@ export function useConversations({
     error,
     refetch,
   } = useQuery({
-    ...apiOptions.as<Conversation[]>()(
-      '/organizations/$organizationIdOrSlug/agents/conversations/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {
-          cursor,
-          query: combinedQuery,
-          project: selection.projects,
-          environment: selection.environments,
-          per_page: perPage,
-          sort: [sort],
-          ...normalizeDateTimeParams(selection.datetime),
-        },
-        staleTime: 60_000,
-      }
-    ),
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/agents/conversations/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {
+        cursor,
+        query: combinedQuery,
+        project: selection.projects,
+        environment: selection.environments,
+        per_page: perPage,
+        sort: [sort],
+        ...normalizeDateTimeParams(selection.datetime),
+      },
+      staleTime: 60_000,
+    }),
     enabled,
     select: selectJsonWithHeaders,
   });

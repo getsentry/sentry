@@ -51,16 +51,13 @@ export function inboxUnreadCountApiOptions(
   filters: InboxFilters
 ) {
   return {
-    ...apiOptions.as<{count: number}>()(
-      '/organizations/$organizationIdOrSlug/inbox/count/',
-      {
-        path: shouldFetchInboxItems(filters)
-          ? {organizationIdOrSlug: organization.slug}
-          : skipToken,
-        query: getInboxFilterQuery({...filters, status: 'unread'}),
-        staleTime: 0,
-      }
-    ),
+    ...apiOptions.query('/organizations/$organizationIdOrSlug/inbox/count/', {
+      path: shouldFetchInboxItems(filters)
+        ? {organizationIdOrSlug: organization.slug}
+        : skipToken,
+      query: getInboxFilterQuery({...filters, status: 'unread'}),
+      staleTime: 0,
+    }),
     refetchOnWindowFocus: 'always' as const,
   };
 }

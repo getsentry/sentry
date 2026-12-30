@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useMutation, useQuery} from '@tanstack/react-query';
 
 import {t} from 'sentry/locale';
-import type {Member, Organization} from 'sentry/types/organization';
+import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -73,7 +73,7 @@ export function useInviteModal({
   useLogInviteModalOpened({organization, sessionId: sessionId.current, source});
 
   const memberResult = useQuery(
-    apiOptions.as<Member>()('/organizations/$organizationIdOrSlug/members/$memberId/', {
+    apiOptions.query('/organizations/$organizationIdOrSlug/members/$memberId/', {
       path: {organizationIdOrSlug: organization.slug, memberId: 'me'},
       staleTime: 0,
     })

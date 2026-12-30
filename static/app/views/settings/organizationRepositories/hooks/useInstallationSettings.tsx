@@ -43,7 +43,7 @@ export function useInstallationSettings(
       return;
     }
 
-    const integrationQueryOptions = apiOptions.as<OrganizationIntegration>()(
+    const integrationQueryOptions = apiOptions.query(
       '/organizations/$organizationIdOrSlug/integrations/$integrationId/',
       {
         path: {organizationIdOrSlug: organization.slug, integrationId: integration.id},
