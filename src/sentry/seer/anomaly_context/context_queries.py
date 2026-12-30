@@ -22,6 +22,7 @@ FAILURE_COUNT = "failure_count()"
 _COUNT = AGGREGATES[Metric.COUNT]
 _FAILURE_RATE = AGGREGATES[Metric.FAILURE_RATE]
 _LATENCY = AGGREGATES[Metric.P95_DURATION]
+MEDIAN_DURATION = "p50(span.duration)"
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,7 @@ class ContextQueries:
             operation = EventSet.from_series(per) if per else row
             related = [
                 operation.series(aggregate)
-                for aggregate in (_COUNT, _FAILURE_RATE, _LATENCY)
+                for aggregate in (_COUNT, _FAILURE_RATE, _LATENCY, MEDIAN_DURATION)
                 if per or aggregate != firing["aggregate"]
             ]
         else:
@@ -57,6 +58,12 @@ class ContextQueries:
             if not per:
                 errors["per"] = requests.series(_COUNT)
             related = [errors, requests.series(_COUNT), requests.series(_FAILURE_RATE)]
+            if firing["aggregate"] != _COUNT:
+                # Also count the errors, e.g. 40 affected users could be 40 errors or 4,000.
+                related.append(row.series(_COUNT))
+        if group_by:
+            # Also measure it ungrouped, e.g. all endpoints when only GET /checkout fired.
+            related.append(row._replace(dimension=None).series(firing["aggregate"]))
 
         aggregate = FAILURE_COUNT if firing["aggregate"] == _FAILURE_RATE else _COUNT
         breakdowns = {
