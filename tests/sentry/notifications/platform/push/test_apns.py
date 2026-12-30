@@ -103,6 +103,15 @@ def test_sends(mock_request: mock.MagicMock, environment: str, host: str) -> Non
     assert claims["iss"] == "TEAM123456"
 
 
+def test_sends_background_pushes(mock_request: mock.MagicMock) -> None:
+    assert _send(background=True) == ApnsSuccess(apns_id="apns-id-1")
+
+    headers = mock_request.call_args.kwargs["headers"]
+    assert headers["apns-push-type"] == "background"
+    assert headers["apns-priority"] == "5"
+    assert "apns-collapse-id" not in headers
+
+
 def test_reuses_jwt_for_40_minutes(mock_request: mock.MagicMock) -> None:
     client = _client()
     with freeze_time("2025-01-01") as frozen_time:

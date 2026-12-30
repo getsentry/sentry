@@ -965,6 +965,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.monitors.tasks.detect_broken_monitor_envs",
     "sentry.notebooks.tasks",
     "sentry.notifications.platform.inbox",
+    "sentry.notifications.platform.push.tasks",
     "sentry.notifications.platform.service",
     "sentry.notifications.utils.tasks",
     "sentry.preprod.size_analysis.tasks",

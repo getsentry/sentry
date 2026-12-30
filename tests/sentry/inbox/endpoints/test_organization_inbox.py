@@ -1,6 +1,6 @@
 import os
 from dataclasses import asdict
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -931,3 +931,59 @@ class OrganizationInboxUpdateTest(APITestCase):
     def test_feature_disabled(self) -> None:
         with self.feature({"organizations:universal-inbox": False}):
             self.get_error_response(self.organization.slug, isRead=True, status_code=404)
+
+    @with_feature("organizations:inbox-push-notifications")
+    @patch("sentry.notifications.platform.push.tasks.send_inbox_read_pushes.delay")
+    def test_read_clears_newly_read_items_from_phones(self, mock_delay: MagicMock) -> None:
+        older = self.create_inbox_item(subject_id="1", last_activity_at=before_now(minutes=2))
+        newer = self.create_inbox_item(subject_id="2", last_activity_at=before_now(minutes=1))
+        self.create_inbox_item(
+            subject_id="3", last_activity_at=before_now(minutes=3), last_read_at=timezone.now()
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(self.organization.slug, isRead=True)
+
+        mock_delay.assert_called_once_with(
+            user_id=self.user.id,
+            organization_slug=self.organization.slug,
+            inbox_item_ids=[newer.id, older.id],
+        )
+
+    @with_feature("organizations:inbox-push-notifications")
+    @patch("sentry.notifications.platform.push.tasks.send_inbox_read_pushes.delay")
+    def test_archive_clears_items_from_phones(self, mock_delay: MagicMock) -> None:
+        item = self.create_inbox_item(last_read_at=timezone.now())
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(
+                self.organization.slug, qs_params={"id": [item.id]}, isArchived=True
+            )
+
+        assert mock_delay.call_args.kwargs["inbox_item_ids"] == [item.id]
+
+    @with_feature("organizations:inbox-push-notifications")
+    @patch("sentry.notifications.platform.push.tasks.send_inbox_read_pushes.delay")
+    def test_marking_unread_or_unarchiving_sends_nothing(self, mock_delay: MagicMock) -> None:
+        item = self.create_inbox_item(last_read_at=timezone.now())
+        archived = self.create_inbox_item(subject_id="archived", is_archived=True)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(self.organization.slug, isRead=False)
+            self.get_success_response(
+                self.organization.slug, qs_params={"id": [archived.id]}, isArchived=False
+            )
+
+        item.refresh_from_db()
+        assert item.last_read_at is None
+        assert not mock_delay.called
+
+    @with_feature("organizations:inbox-push-notifications")
+    @patch("sentry.notifications.platform.push.tasks.send_inbox_read_pushes.delay")
+    def test_already_read_items_send_nothing(self, mock_delay: MagicMock) -> None:
+        self.create_inbox_item(last_activity_at=before_now(minutes=1), last_read_at=timezone.now())
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(self.organization.slug, isRead=True)
+
+        assert not mock_delay.called
