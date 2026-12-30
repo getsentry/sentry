@@ -257,6 +257,14 @@ export type ProductTrial = {
   startDate?: string;
 };
 
+export type AccountCredit = {
+  amountCents: number;
+  /**
+   * First UTC day the credit is unavailable. Null for credit that never expires.
+   */
+  expiresAt: string | null;
+};
+
 export type Subscription = {
   accountBalance: number;
   billingInterval: 'monthly' | 'annual';
@@ -342,6 +350,7 @@ export type Subscription = {
   type: BillingType;
   // Seats
   usedLicenses: number;
+  accountCredits?: AccountCredit[];
   acv?: number;
   addOns?: AddOns;
   // Billing information
