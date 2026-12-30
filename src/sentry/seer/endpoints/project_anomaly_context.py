@@ -51,15 +51,22 @@ class EvidenceValidator(CamelSnakeSerializer[None]):
     series = FiringSeriesValidator()
 
     def validate(self, attrs: dict[str, Any]) -> AnomalyEvidence:
-        return AnomalyEvidence(
-            **{
-                **attrs,
-                "signal": Signal(attrs["signal"]),
-                "change_type": ChangeType(attrs["change_type"]),
-                "metric": Metric(attrs["metric"]),
-                "started_at": attrs["started_at"].isoformat(),
-            }
+        evidence = AnomalyEvidence(
+            signal=Signal(attrs["signal"]),
+            change_type=ChangeType(attrs["change_type"]),
+            started_at=attrs["started_at"].isoformat(),
+            metric=Metric(attrs["metric"]),
+            series=attrs["series"],
         )
+        if "actual" in attrs:
+            evidence["actual"] = attrs["actual"]
+        if "expected" in attrs:
+            evidence["expected"] = attrs["expected"]
+        if "confidence" in attrs:
+            evidence["confidence"] = attrs["confidence"]
+        if "dimension_value" in attrs:
+            evidence["dimension_value"] = attrs["dimension_value"]
+        return evidence
 
 
 class AnomalyContextValidator(CamelSnakeSerializer[None]):
