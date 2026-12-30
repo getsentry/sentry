@@ -144,7 +144,7 @@ class SCIMExamples:
                 "name": {"familyName": "N/A", "givenName": "N/A"},
                 "meta": {"resourceType": "User"},
             },
-            status_codes=["201"],
+            status_codes=["200"],
         ),
     ]
 
