@@ -70,7 +70,6 @@ function CreditsTable({orgId, onRemove}: CreditsTableProps) {
     )
   );
 
-  // Organizations on legacy billing have a balance, but no credits to list.
   if (data?.balances.length === 0) {
     return null;
   }
