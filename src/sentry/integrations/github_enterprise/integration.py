@@ -19,6 +19,7 @@ from sentry.integrations.base import (
     IntegrationFeatures,
     IntegrationMetadata,
 )
+from sentry.integrations.github.client import is_rate_limit_error
 from sentry.integrations.github.constants import (
     GITHUB_API_ACCEPT_HEADER,
     ISSUE_LOCKED_ERROR_MESSAGE,
@@ -230,11 +231,7 @@ class GitHubEnterpriseIntegration(
     # IntegrationInstallation methods
 
     def is_rate_limited_error(self, exc: ApiError) -> bool:
-        if (
-            exc.json
-            and isinstance(exc.json, dict)
-            and RATE_LIMITED_MESSAGE in exc.json.get("message", "")
-        ):
+        if is_rate_limit_error(exc):
             metrics.incr("github_enterprise.link_all_repos.rate_limited_error")
             return True
         return False

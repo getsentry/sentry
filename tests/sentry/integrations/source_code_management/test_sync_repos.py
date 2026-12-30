@@ -63,6 +63,7 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of, control_silo_test
 from sentry.users.models.identity import Identity
+from sentry.utils import json
 
 RENAME_FEATURE = "organizations:scm-repo-sync-renames"
 
@@ -2067,8 +2068,12 @@ class GitHubIsBrokenIntegrationErrorTestCase(IntegrationTestCase):
         assert self.installation.is_broken_integration_error(exc) == "unauthorized"
 
     def test_rate_limited_forbidden_returns_rate_limited(self, _: MagicMock) -> None:
-        exc = ApiForbiddenError('{"message":"API rate limit exceeded"}')
-        assert self.installation.is_broken_integration_error(exc) == "rate_limited"
+        for message in [
+            "API rate limit exceeded",
+            "You have exceeded a secondary rate limit. Please wait a few minutes.",
+        ]:
+            exc = ApiForbiddenError(json.dumps({"message": message}))
+            assert self.installation.is_broken_integration_error(exc) == "rate_limited"
 
     def test_access_token_not_found_returns_installation_not_found(self, _: MagicMock) -> None:
         exc = ApiError(
@@ -2142,8 +2147,12 @@ class GHEIsBrokenIntegrationErrorTestCase(TestCase):
         assert self.installation.is_broken_integration_error(exc) == "installation_suspended"
 
     def test_rate_limited_forbidden_returns_rate_limited(self) -> None:
-        exc = ApiForbiddenError('{"message":"API rate limit exceeded"}')
-        assert self.installation.is_broken_integration_error(exc) == "rate_limited"
+        for message in [
+            "API rate limit exceeded",
+            "You have exceeded a secondary rate limit. Please wait a few minutes.",
+        ]:
+            exc = ApiForbiddenError(json.dumps({"message": message}))
+            assert self.installation.is_broken_integration_error(exc) == "rate_limited"
 
     def test_access_token_not_found_returns_installation_not_found(self) -> None:
         exc = ApiError(
@@ -2390,10 +2399,10 @@ class SyncReposForOrgPerforceTestCase(TestCase):
             ).exists()
 
     @patch("sentry.integrations.perforce.client.PerforceClient.get_depots")
-    def test_unreachable_server_halts_without_retry(self, mock_get_depots: MagicMock) -> None:
+    def test_unreachable_server_is_retried(self, mock_get_depots: MagicMock) -> None:
         mock_get_depots.side_effect = _perforce_connect_error(TimeoutError("timed out"))
 
-        with self.tasks():
+        with self.tasks(), pytest.raises(RetryTaskError):
             sync_repos_for_org(self.oi.id)
 
         with assume_test_silo_mode(SiloMode.CELL):
@@ -2598,7 +2607,61 @@ class PerforceIsBrokenIntegrationErrorTestCase(TestCase):
 
 
 @control_silo_test
+class SyncReposForOrgUnreachableHostTestCase(TestCase):
+    """Tests that a customer's server gets more than one chance before it counts as down."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(override_options({"integrations.repo-sync.record-health": True}))
+        self.integration = self.create_integration(
+            organization=self.organization,
+            provider="gitlab",
+            external_id="gitlab.example.com:1",
+            metadata={"instance": "gitlab.example.com", "base_url": "https://gitlab.example.com"},
+        )
+        self.oi = OrganizationIntegration.objects.get(
+            organization_id=self.organization.id, integration=self.integration
+        )
+
+    def _reason(self) -> str | None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return (
+                IntegrationHealth.objects.filter(integration_id=self.integration.id)
+                .values_list("reason", flat=True)
+                .first()
+            )
+
+    def _sync(self, *, retries_remaining: bool, error: Exception, track_status: bool) -> None:
+        with (
+            patch.object(GitlabIntegration, "get_repositories", side_effect=error),
+            patch("taskbroker_client.retry.current_task") as mock_task,
+        ):
+            mock_task.return_value.retries_remaining = retries_remaining
+            sync_repos_for_org(self.oi.id, track_status=track_status)
+
+    def test_retries_before_recording(self) -> None:
+        for track_status in (False, True):
+            for error in (ApiError("Bad gateway", code=502), ApiTimeoutError("timed out")):
+                with pytest.raises(RetryTaskError):
+                    self._sync(retries_remaining=True, error=error, track_status=track_status)
+
+        assert self._reason() is None
+
+    def test_records_on_the_last_attempt(self) -> None:
+        self._sync(
+            retries_remaining=False, error=ApiError("Bad gateway", code=502), track_status=False
+        )
+
+        assert self._reason() == "host_unreachable"
+
+    def test_does_not_retry_a_problem_that_is_not_the_host(self) -> None:
+        self._sync(retries_remaining=True, error=ApiUnauthorized("bad token"), track_status=False)
+
+        assert self._reason() == "unauthorized"
+
+
 @patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
+@control_silo_test
 class SyncReposForOrgRecordsHealthTestCase(IntegrationTestCase):
     """Tests that sync_repos_for_org records whether it could reach the provider."""
 
