@@ -9,11 +9,12 @@ from typing import TYPE_CHECKING, TypedDict
 from sentry.auth.access import ServiceAccountAccess
 from sentry.models.organization import Organization
 from sentry.models.project import Project
-from sentry.seer.anomaly_context.context_queries import ContextQueries
+from sentry.seer.anomaly_context.context_queries import ContextQueries, own_events
 from sentry.seer.anomaly_context.event_breakdown import (
     Breakdown,
     FailedBreakdown,
     read_event_breakdown,
+    top_sources,
 )
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
@@ -71,16 +72,24 @@ def get_anomaly_context(
             )
             queries = ContextQueries.from_evidence(evidence)
             measurements = SnubaMeasurements(scope, queries.aggregates_by_event_set())
+            series = [compare_series(measurements, series) for series in queries.series]
+            breakdowns = [
+                read_event_breakdown(measurements, field, query)
+                for field, query in queries.breakdowns.items()
+            ]
+            # One transaction or user can cause a whole spike. Show what is left without it.
+            firing = queries.series[0]
+            series.extend(
+                compare_series(measurements, own_events(firing), source)
+                for source in top_sources(breakdowns, firing)
+            )
             return AnomalyContext(
                 organization_id_or_slug=str(organization.id),
                 incident_start=windows.incident.start,
                 incident_end=windows.incident.end,
                 baseline_start=windows.hour_before.start,
-                series=[compare_series(measurements, series) for series in queries.series],
-                breakdowns=[
-                    read_event_breakdown(measurements, field, query)
-                    for field, query in queries.breakdowns.items()
-                ],
+                series=series,
+                breakdowns=breakdowns,
                 nearby_changes=NearbyChanges(scope).read_all(),
             )
     except Exception:

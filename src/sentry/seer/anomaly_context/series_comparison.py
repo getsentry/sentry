@@ -10,6 +10,7 @@ from typing import Literal, NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import AGGREGATES, FiringSeries
+from sentry.seer.anomaly_context.context_queries import ExcludedValue
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, IncidentWindows, Period
 from sentry.seer.anomaly_context.investigation_scope import ReadFailure
 from sentry.seer.anomaly_context.snuba_measurements import (
@@ -42,6 +43,7 @@ class EarlierBursts(TypedDict):
 
 class SeriesComparison(TypedDict):
     series: FiringSeries
+    without: NotRequired[ExcludedValue]  # The series leaves out this value's events.
     ok: Literal[True]
     error: None
     incident_values: list[float | None]
@@ -62,21 +64,28 @@ class SeriesComparison(TypedDict):
 
 class FailedComparison(ReadFailure):
     series: FiringSeries
+    without: NotRequired[ExcludedValue]
 
 
 def compare_series(
-    measurements: SnubaMeasurements, series: FiringSeries
+    measurements: SnubaMeasurements, series: FiringSeries, without: ExcludedValue | None = None
 ) -> SeriesComparison | FailedComparison:
     try:
-        numerator = measurements.minute_readings(series)
+        numerator = measurements.minute_readings(series, without)
         per = series.get("per")
         denominator = measurements.minute_readings(per) if per else None
         result = MeasuredSeries(series, numerator, denominator).compare(measurements.scope.windows)
     except Exception as error:
-        return FailedComparison(
+        failed = FailedComparison(
             series=series, ok=False, error=measurements.scope.report_failure("series", error)
         )
+        if without:
+            failed["without"] = without
+        return failed
 
+    if without:
+        result["without"] = without
+        return result
     minutes = len(result["incident_values"])
     if (
         minutes
