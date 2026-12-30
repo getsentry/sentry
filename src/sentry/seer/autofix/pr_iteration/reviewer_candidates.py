@@ -43,7 +43,7 @@ from scm.manager import SourceCodeManager
 from scm.types import GetCommitsByPathProtocol, GetPullRequestFilesProtocol, PullRequestFile
 
 from sentry.integrations.models.external_actor import ExternalActor
-from sentry.integrations.types import ExternalProviders
+from sentry.integrations.types import ExternalProviders, IntegrationProviderSlug
 from sentry.issues.ownership.grammar import get_codeowners_path_and_owners
 from sentry.models.commit import Commit
 from sentry.models.groupowner import GroupOwner, GroupOwnerType
@@ -64,6 +64,12 @@ SOURCE_TRIGGERING_USER = "triggering_user"
 SOURCE_SUSPECT_COMMIT_AUTHOR = "suspect_commit_author"
 SOURCE_CODE_OWNER = "code_owner"
 SOURCE_RECENT_COMMITTER = "recent_committer"
+
+# A CommitAuthor's username is a GitHub login only when it came from one of these.
+GITHUB_PROVIDER_SLUGS = (
+    IntegrationProviderSlug.GITHUB.value,
+    IntegrationProviderSlug.GITHUB_ENTERPRISE.value,
+)
 
 # Bounds on provider work per computation: how many of the PR's changed files
 # we fetch and match against CODEOWNERS, and for how many of those (the most
@@ -224,7 +230,11 @@ def _suspect_commit_author_logins(organization: Organization, group_id: int) -> 
         .select_related("author")
         .get_or_none()
     )
-    if commit is not None and commit.author is not None:
+    if (
+        commit is not None
+        and commit.author is not None
+        and commit.author.get_provider_from_external_id() in GITHUB_PROVIDER_SLUGS
+    ):
         login = commit.author.get_username_from_external_id()
         if login:
             return [login]

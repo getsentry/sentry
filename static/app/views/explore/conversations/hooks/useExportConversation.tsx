@@ -18,6 +18,7 @@ import type {ParsedHeader} from 'sentry/utils/parseLinkHeader';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
+  attachSubConversations,
   extractMessagesFromNodes,
   messagesToMarkdown,
 } from 'sentry/views/explore/conversations/utils/conversationMessages';
@@ -32,6 +33,7 @@ import {
   getConversationQueryOptions,
   type UseConversationsOptions,
 } from './useConversation';
+import type {Conversation} from './useConversations';
 
 const MAX_EXPORT_SPANS = 50_000;
 
@@ -52,7 +54,8 @@ export interface UseExportConversationResult {
 }
 
 export function useExportConversation(
-  conversation: UseConversationsOptions
+  conversation: UseConversationsOptions,
+  subConversations: Conversation[]
 ): UseExportConversationResult {
   const queryClient = useQueryClient();
   const organization = useOrganization();
@@ -68,8 +71,13 @@ export function useExportConversation(
       ): ConversationExport => {
         const spans = data.pages.flatMap(page => page.json.spans ?? []);
         const nodes = buildConversationNodes(spans, {organization}).nodes;
+        const messages = attachSubConversations(
+          extractMessagesFromNodes(nodes),
+          subConversations,
+          nodes
+        );
         return {
-          markdown: messagesToMarkdown(extractMessagesFromNodes(nodes)),
+          markdown: messagesToMarkdown(messages),
           title: data.pages[0]?.json.title ?? null,
         };
       };
@@ -136,7 +144,7 @@ export function useExportConversation(
         toast.error(t('Failed to export transcript'));
       }
     },
-    [queryClient, organization, conversation, selection]
+    [queryClient, organization, conversation, subConversations, selection]
   );
 
   const copyConversation = useCallback(

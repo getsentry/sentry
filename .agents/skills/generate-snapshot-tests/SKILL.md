@@ -17,6 +17,7 @@ If `$ARGUMENTS` is provided, treat it as a path or component name. Otherwise ask
 Search strategies:
 
 ```
+static/packages/scraps/src/<name>/<name>.tsx
 static/app/components/core/<name>/<name>.tsx
 static/app/components/core/<name>/index.tsx
 static/app/components/<name>.tsx
@@ -34,13 +35,13 @@ Read the component source file to understand:
 
 ## Step 2: Determine the Import Path
 
-| Condition                                                                                       | Import style                                                                                                                                                                                                                          |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Component lives under `static/app/components/core/` AND is published as `@sentry/scraps/<name>` | `import {ComponentName, type ComponentNameProps} from '@sentry/scraps/<name>';`                                                                                                                                                       |
-| Component lives under `static/app/components/core/` but is NOT in `@sentry/scraps`              | `// eslint-disable-next-line @sentry/scraps/no-core-import -- SSR snapshot needs direct import to avoid barrel re-exports with heavy deps`<br>`import {ComponentName, type ComponentNameProps} from 'sentry/components/core/<path>';` |
-| All other components                                                                            | `import {ComponentName, type ComponentNameProps} from 'sentry/components/<path>';`                                                                                                                                                    |
+| Condition                                                                            | Import style                                                                       |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Component lives under `static/packages/scraps/src/` or `static/app/components/core/` | `import {ComponentName, type ComponentNameProps} from '@sentry/scraps/<name>';`    |
+| `AlertBadge`, `DeployBadge`, or `ProjectsBadge`                                      | `import {DeployBadge} from 'sentry/components/core/badge/deployBadge';`            |
+| All other components                                                                 | `import {ComponentName, type ComponentNameProps} from 'sentry/components/<path>';` |
 
-To check if a component is in `@sentry/scraps`, look for an existing import using `@sentry/scraps/<name>` in neighboring files, or check if other snapshot files in the same directory use `@sentry/scraps`.
+`@sentry/scraps/<name>` falls back to `static/app/components/core/<name>` for components that haven't moved into the package.
 
 ## Step 3: Identify Props to Snapshot
 
@@ -57,32 +58,9 @@ Prioritize props that change the component's visual appearance substantially. Fo
 
 ## Step 4: Write the Snapshot File
 
-Name the output file `<component-name>.snapshots.tsx`, colocated with the component source file.
+Name the output file `<component-name>.snapshots.tsx` and colocate it with the component source file. For a component in `static/packages/scraps/src/<name>/`, put it in `static/app/components/core/<name>/`, where the other Scraps snapshots are.
 
-### Required imports (always include)
-
-```tsx
-import {ThemeProvider} from '@emotion/react';
-
-import {ComponentName, type ComponentNameProps} from '@sentry/scraps/<name>'; // or appropriate path
-
-// eslint-disable-next-line no-restricted-imports -- SSR snapshot rendering needs direct theme access
-import {darkTheme, lightTheme} from 'sentry/utils/theme/theme';
-
-const themes = {light: lightTheme, dark: darkTheme};
-```
-
-### Core structure
-
-Always wrap in light/dark theme loop:
-
-```tsx
-describe('ComponentName', () => {
-  describe.each(['light', 'dark'] as const)('%s', themeName => {
-    // ... snapshot cases here
-  });
-});
-```
+The snapshot framework renders every case in light and dark mode. Don't add a `ThemeProvider`, a theme loop, or a `theme` tag: a `theme` tag throws an error.
 
 ### `it.snapshot.each` — for union prop variants
 
@@ -92,45 +70,29 @@ Use when iterating over multiple values of a single prop:
 it.snapshot.each<ComponentProps['variant']>(['info', 'warning', 'success', 'danger'])(
   '%s',
   variant => (
-    <ThemeProvider theme={themes[themeName]}>
-      <div style={{padding: 8}}>
-        <Component variant={variant}>Label</Component>
-      </div>
-    </ThemeProvider>
+    <div style={{padding: 8}}>
+      <Component variant={variant}>Label</Component>
+    </div>
   ),
-  variant => ({theme: themeName, variant: String(variant)})
+  variant => ({tags: {variant: String(variant), area: 'core'}})
 );
 ```
 
-The third argument to `it.snapshot.each` is the metadata function — include all props that vary in the snapshot. This metadata is used for snapshot naming and diffing.
+The third argument to `it.snapshot.each` is the metadata function. Put every prop that varies in `tags`. `tags` requires an `area`; `SnapshotArea` in `tests/js/sentry-test/snapshots/snapshot-image-metadata.ts` lists the values.
 
 ### `it.snapshot` — for single named snapshots
 
-Use for one-off states (disabled, checked combinations, etc.):
-
-```tsx
-it.snapshot('disabled-unchecked', () => (
-  <ThemeProvider theme={themes[themeName]}>
-    <div style={{padding: 8}}>
-      <Component disabled onChange={() => {}} />
-    </div>
-  </ThemeProvider>
-));
-```
-
-Pass metadata as a third argument when it adds useful snapshot context:
+Use for one-off states (disabled, checked combinations, etc.). Pass metadata as the third argument when it adds useful context:
 
 ```tsx
 it.snapshot(
-  'bold',
+  'disabled-unchecked',
   () => (
-    <ThemeProvider theme={themes[themeName]}>
-      <div style={{padding: 8}}>
-        <Component bold>Bold text</Component>
-      </div>
-    </ThemeProvider>
+    <div style={{padding: 8}}>
+      <Component disabled onChange={() => {}} />
+    </div>
   ),
-  {theme: themeName}
+  {tags: {disabled: 'true', area: 'core'}}
 );
 ```
 
@@ -164,7 +126,7 @@ For components that require event handlers (inputs, checkboxes, radios, switches
 <Component checked onChange={() => {}} />
 ```
 
-## Step 5: Ordering snapshots within the theme loop
+## Step 5: Order the Snapshots
 
 Order cases from most impactful to least:
 
@@ -177,150 +139,12 @@ Order cases from most impactful to least:
 
 ## Examples
 
-### Simple variant component (Button-style)
+Follow an existing file:
 
-```tsx
-import {ThemeProvider} from '@emotion/react';
-
-import {Button, type ButtonProps} from '@sentry/scraps/button';
-
-// eslint-disable-next-line no-restricted-imports -- SSR snapshot rendering needs direct theme access
-import {darkTheme, lightTheme} from 'sentry/utils/theme/theme';
-
-const themes = {light: lightTheme, dark: darkTheme};
-
-describe('Button', () => {
-  describe.each(['light', 'dark'] as const)('%s', themeName => {
-    it.snapshot.each<ButtonProps['priority']>([
-      'default',
-      'primary',
-      'danger',
-      'warning',
-      'link',
-      'transparent',
-    ])(
-      '%s',
-      priority => (
-        <ThemeProvider theme={themes[themeName]}>
-          <div style={{padding: 8}}>
-            <Button priority={priority}>{priority}</Button>
-          </div>
-        </ThemeProvider>
-      ),
-      priority => ({theme: themeName, priority: String(priority)})
-    );
-  });
-});
-```
-
-### Interactive component with state combinations (Switch-style)
-
-```tsx
-import {ThemeProvider} from '@emotion/react';
-
-import {Switch, type SwitchProps} from '@sentry/scraps/switch';
-
-// eslint-disable-next-line no-restricted-imports -- SSR snapshot rendering needs direct theme access
-import {darkTheme, lightTheme} from 'sentry/utils/theme/theme';
-
-const themes = {light: lightTheme, dark: darkTheme};
-
-describe('Switch', () => {
-  describe.each(['light', 'dark'] as const)('theme-%s', themeName => {
-    it.snapshot.each<SwitchProps['size']>(['sm', 'lg'])('size-%s-unchecked', size => (
-      <ThemeProvider theme={themes[themeName]}>
-        <div style={{padding: 8}}>
-          <Switch size={size} onChange={() => {}} />
-        </div>
-      </ThemeProvider>
-    ));
-
-    it.snapshot.each<SwitchProps['size']>(['sm', 'lg'])('size-%s-checked', size => (
-      <ThemeProvider theme={themes[themeName]}>
-        <div style={{padding: 8}}>
-          <Switch checked size={size} onChange={() => {}} />
-        </div>
-      </ThemeProvider>
-    ));
-
-    it.snapshot('disabled-unchecked', () => (
-      <ThemeProvider theme={themes[themeName]}>
-        <div style={{padding: 8}}>
-          <Switch disabled onChange={() => {}} />
-        </div>
-      </ThemeProvider>
-    ));
-
-    it.snapshot('disabled-checked', () => (
-      <ThemeProvider theme={themes[themeName]}>
-        <div style={{padding: 8}}>
-          <Switch checked disabled onChange={() => {}} />
-        </div>
-      </ThemeProvider>
-    ));
-  });
-});
-```
-
-### Component with multiple independent variant props (Alert-style)
-
-When a component has multiple meaningful boolean or variant props that combine independently, add separate `it.snapshot.each` blocks per combination:
-
-```tsx
-describe('Alert', () => {
-  describe.each(['light', 'dark'] as const)('%s', themeName => {
-    // Primary variants
-    it.snapshot.each<AlertProps['variant']>([
-      'info',
-      'warning',
-      'success',
-      'danger',
-      'muted',
-    ])(
-      '%s',
-      variant => (
-        <ThemeProvider theme={themes[themeName]}>
-          <div style={{padding: 8, width: 400}}>
-            <Alert variant={variant}>This is a {variant} alert</Alert>
-          </div>
-        </ThemeProvider>
-      ),
-      variant => ({theme: themeName, variant: String(variant)})
-    );
-
-    // Modifier combination: same variants but with showIcon={false}
-    it.snapshot.each<AlertProps['variant']>([
-      'info',
-      'warning',
-      'success',
-      'danger',
-      'muted',
-    ])(
-      '%s-no-icon',
-      variant => (
-        <ThemeProvider theme={themes[themeName]}>
-          <div style={{padding: 8, width: 400}}>
-            <Alert variant={variant} showIcon={false}>
-              This is a {variant} alert without icon
-            </Alert>
-          </div>
-        </ThemeProvider>
-      ),
-      variant => ({theme: themeName, variant: String(variant), showIcon: 'false'})
-    );
-  });
-});
-```
+- Variants and boolean modifiers: `static/app/components/core/alert/alert.snapshots.tsx`
+- Interactive states: `static/app/components/core/switch/switch.snapshots.tsx`
 
 ## Anti-Patterns
-
-```tsx
-// ❌ Don't import theme from the barrel re-export
-import {theme} from 'sentry/utils/theme';
-// ✅ Import directly and suppress the lint warning
-// eslint-disable-next-line no-restricted-imports -- SSR snapshot rendering needs direct theme access
-import {darkTheme, lightTheme} from 'sentry/utils/theme/theme';
-```
 
 ```tsx
 // ❌ Don't omit the metadata argument — snapshot names become ambiguous
@@ -332,7 +156,7 @@ it.snapshot.each<Props['variant']>(['a', 'b'])('%s', variant => (
 it.snapshot.each<Props['variant']>(['a', 'b'])(
   '%s',
   variant => <Component variant={variant} />,
-  variant => ({theme: themeName, variant: String(variant)})
+  variant => ({tags: {variant: String(variant), area: 'core'}})
 );
 ```
 
@@ -341,24 +165,15 @@ it.snapshot.each<Props['variant']>(['a', 'b'])(
 it.snapshot('custom-class', () => <Component className="foo" />);
 ```
 
-```tsx
-// ❌ Don't use @sentry/scraps barrel import for components not in the scraps package
-import {Badge} from '@sentry/scraps/badge'; // if Badge isn't published there
-
-// ✅ Use the direct path with the no-core-import suppression comment
-// eslint-disable-next-line @sentry/scraps/no-core-import -- SSR snapshot needs direct import to avoid barrel re-exports with heavy deps
-import {Badge} from 'sentry/components/core/badge/badge';
-```
-
 ## Checklist
 
 Before finishing:
 
-- [ ] File is named `<component-name>.snapshots.tsx` and colocated with the component
-- [ ] Both `light` and `dark` themes are covered via `describe.each`
+- [ ] File is named `<component-name>.snapshots.tsx` and is in the location from Step 4
+- [ ] No `ThemeProvider`, theme loop, or `theme` tag
 - [ ] All primary variant/priority props are snapshotted
 - [ ] Interactive components include disabled and checked/unchecked states
-- [ ] `no-restricted-imports` ESLint suppression comment is present on the theme import
+- [ ] No lint suppressions were added
 - [ ] Metadata argument is provided to `it.snapshot.each` calls
 - [ ] No-op handlers (`onChange={() => {}}`) provided for required event props
-- [ ] Import path uses `@sentry/scraps/<name>` if available, otherwise the direct `sentry/components/...` path with the `no-core-import` suppression
+- [ ] Import path follows the table in Step 2

@@ -43,6 +43,7 @@ from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
+from sentry.integrations.source_code_management.sync_repos import queue_sync_after_install
 from sentry.integrations.types import HaltReason
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
@@ -248,6 +249,10 @@ class PerforceIntegration(RepositoryIntegration[PerforceClient], CommitContextIn
                 isinstance(cause, OSError) and cause.errno in _UNREACHABLE_ERRNOS
             ):
                 return "host_unreachable"
+            # The server hung up, which can happen during login. It says nothing about whether the
+            # login is valid.
+            if isinstance(cause, P4Exception) and "closed the connection" in str(cause):
+                return "connection_reset"
             # The server rejects every command once the login ticket expires.
             if isinstance(cause, P4Exception) and any(
                 message in str(cause) for message in _EXPIRED_LOGIN_MESSAGES
@@ -783,13 +788,7 @@ class PerforceIntegrationProvider(IntegrationProvider):
         *,
         extra: dict[str, Any],
     ) -> None:
-        """
-        Actions after installation.
-
-        Configuration is now stored in Integration.metadata (set by build_integration),
-        so no additional setup is needed per organization.
-        """
-        pass
+        queue_sync_after_install(organization_id=organization.id, integration_id=integration.id)
 
     def setup(self) -> None:
         """Setup integration provider."""

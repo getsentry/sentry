@@ -47,18 +47,15 @@ export function getModelPlatform(modelId: string | null) {
 
   const lowerCaseModelId = modelId.toLowerCase();
 
+  // Too short to match anywhere in the ID: `solar-pro4` contains `o4`.
+  if (/\bo[134]/.test(lowerCaseModelId)) {
+    return 'openai';
+  }
+
   const providerMap = [
     {keywords: ['text-embedding-00'], platform: 'google'},
     {
-      keywords: [
-        'openai',
-        'gpt',
-        'o1',
-        'o3',
-        'o4',
-        'text-embedding-3',
-        'text-embedding-ada',
-      ],
+      keywords: ['openai', 'gpt', 'text-embedding-3', 'text-embedding-ada'],
       platform: 'openai',
     },
     {keywords: ['gemma', 'gemini'], platform: 'gemini'},
@@ -68,10 +65,35 @@ export function getModelPlatform(modelId: string | null) {
     {keywords: ['grok'], platform: 'grok'},
     {keywords: ['groq'], platform: 'groq'},
     {keywords: ['huggingface'], platform: 'huggingface'},
-    {keywords: ['mistral'], platform: 'mistral'},
+    {
+      keywords: [
+        'mistral',
+        'ministral',
+        'magistral',
+        'mixtral',
+        'codestral',
+        'devstral',
+        'pixtral',
+        'voxtral',
+      ],
+      platform: 'mistral',
+    },
     {keywords: ['nemotron', 'nvidia'], platform: 'nvidia'},
-    {keywords: ['perplexity'], platform: 'perplexity'},
-    {keywords: ['amazon.titan', 'amazon/titan'], platform: 'amazon'},
+    {keywords: ['perplexity', 'sonar'], platform: 'perplexity'},
+    {
+      // Not a bare `nova`, which is also Deepgram's `nova-3` and SenseTime's `sensenova`.
+      keywords: [
+        'amazon.',
+        'amazon/',
+        'nova-lite',
+        'nova-micro',
+        'nova-pro',
+        'nova-premier',
+        'nova-2-lite',
+        'nova-2-pro',
+      ],
+      platform: 'amazon',
+    },
     {keywords: ['typesafe', 'jev-'], platform: 'typesafe-ai'},
     {keywords: ['cloudflare', 'clef', 'clairic'], platform: 'cloudflare'},
   ];

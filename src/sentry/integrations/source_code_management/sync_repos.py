@@ -15,14 +15,15 @@ from datetime import timedelta
 from typing import Any
 
 from django.utils import timezone
-from taskbroker_client.retry import Retry
+from taskbroker_client.retry import Retry, retry_task
 
-from sentry import features
+from sentry import features, options
 from sentry.constants import ObjectStatus
 from sentry.integrations.github.repository import GitHubRepositoryProvider
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.integration.model import RpcIntegration
+from sentry.integrations.services.integration_health import integration_health_service
 from sentry.integrations.services.repository.model import RpcRepository, RpcRepositoryRename
 from sentry.integrations.services.repository.service import repository_service
 from sentry.integrations.source_code_management.constants import SYNC_DEADLINE_SECONDS
@@ -33,8 +34,10 @@ from sentry.integrations.source_code_management.metrics import (
 from sentry.integrations.source_code_management.repo_audit import log_repo_change
 from sentry.integrations.source_code_management.repo_rename import get_repo_rename
 from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
     record_batch_finished,
     record_sync_failed,
+    record_sync_requested,
     record_synced,
 )
 from sentry.integrations.source_code_management.repository import (
@@ -91,6 +94,17 @@ SYNC_BATCH_SIZE = 100
 DISABLE_ACTIVITY_CUTOFF_DAYS = 30
 
 
+# Halts that can clear up within minutes. The daily sync leaves them to the next run, but a sync
+# someone is waiting for (`track_status`), such as after an install, retries them first.
+TRANSIENT_HALT_REASONS: frozenset[HaltReason] = frozenset(
+    {"connection_reset", "host_timeout", "host_unreachable"}
+)
+
+# `migrate_repo` and the sync can both link a repository and create its webhook. When an install
+# queues migrations, this gives them a head start.
+MIGRATION_HEAD_START_SECONDS = 60
+
+
 def bump_org_integration_last_sync(
     organization_integration_id: int, *, repos_changed: bool = False
 ) -> None:
@@ -108,6 +122,25 @@ def bump_org_integration_last_sync(
     if repos_changed:
         oi.config["last_repos_change"] = now
     oi.save(update_fields=["config"])
+
+
+def _record_access(organization_id: int, integration_id: int, reason: str | None) -> None:
+    """
+    Record whether the sync could reach and log in to the provider, so the customer can be told
+    what to fix. Pass `reason=None` after a success. A failure here is logged, never raised, so
+    it can't fail the sync.
+    """
+    if not options.get("integrations.repo-sync.record-health"):
+        return
+    try:
+        integration_health_service.record_access(
+            organization_id=organization_id, integration_id=integration_id, reason=reason
+        )
+    except Exception:
+        logger.exception(
+            "sync_repos_for_org.record_access_failed",
+            extra={"organization_id": organization_id, "integration_id": integration_id},
+        )
 
 
 def _halt_broken_integration(
@@ -220,7 +253,11 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
+                if installation.is_customer_fixable(halt_reason):
+                    _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
+                    if halt_reason in TRANSIENT_HALT_REASONS:
+                        retry_task(raise_on_no_retries=False)
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
             raise
@@ -230,10 +267,16 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
+                if installation.is_customer_fixable(halt_reason):
+                    _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
+                    if halt_reason in TRANSIENT_HALT_REASONS:
+                        retry_task(raise_on_no_retries=False)
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
             raise
+
+        _record_access(rpc_org.id, integration.id, None)
 
         provider_external_ids = {repo["external_id"] for repo in provider_repos}
 
@@ -688,6 +731,31 @@ def rename_repos_batch(
         amount=len(renamed_ids),
         tags={"provider": provider_key},
         sample_rate=1.0,
+    )
+
+
+def queue_sync_after_install(
+    *, organization_id: int, integration_id: int, migrating_repos: bool = False
+) -> None:
+    """
+    Sync after an install or reinstall, instead of waiting for the daily sync. Every SCM provider
+    calls this from `post_install`. Pass `migrating_repos=True` if the install also queued
+    `migrate_repo` tasks that create webhooks.
+    """
+    org_integration = integration_service.get_organization_integration(
+        integration_id=integration_id, organization_id=organization_id
+    )
+    if org_integration is None:
+        logger.warning(
+            "sync_repos.after_install.no_org_integration",
+            extra={"integration_id": integration_id, "organization_id": organization_id},
+        )
+        return
+
+    record_sync_requested(organization_id, integration_id, RepoSyncTrigger.INSTALL)
+    sync_repos_for_org.apply_async(
+        kwargs={"organization_integration_id": org_integration.id, "track_status": True},
+        countdown=MIGRATION_HEAD_START_SECONDS if migrating_repos else None,
     )
 
 

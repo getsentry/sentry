@@ -82,6 +82,7 @@ import {
   getCategoryInfoFromPlural,
   getPlanCategoryName,
 } from 'getsentry/utils/dataCategory';
+import {seerWalletBalanceOptions} from 'getsentry/views/subscriptionPage/seerWallet/seerWalletOptions';
 
 const DEFAULT_ERROR_MESSAGE = 'Unable to update the customer account';
 
@@ -183,6 +184,11 @@ export function CustomerDetails() {
     refetchSubscription();
     refetchOrganization();
     refetchBillingConfig();
+    if (organization) {
+      queryClient.invalidateQueries({
+        queryKey: seerWalletBalanceOptions(organization).queryKey,
+      });
+    }
   };
 
   const onSetTestFlagMutation = useMutation({

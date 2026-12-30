@@ -10,18 +10,16 @@ import {FeedbackUrl} from './feedbackUrl';
 describe('FeedbackUrl', () => {
   const feedbackItem = FeedbackIssueFixture({});
 
-  function renderWithUrl(url: string) {
+  it('opens the external link modal for an http(s) URL', async () => {
+    const openModal = jest.spyOn(modal, 'openNavigateToExternalLinkModal');
     render(
       <FeedbackUrl
         feedbackItem={feedbackItem}
-        eventData={EventFixture({contexts: {feedback: {url}}})}
+        eventData={EventFixture({
+          contexts: {feedback: {url: 'https://example.com/page'}},
+        })}
       />
     );
-  }
-
-  it('opens the external link modal for an http(s) URL', async () => {
-    const openModal = jest.spyOn(modal, 'openNavigateToExternalLinkModal');
-    renderWithUrl('https://example.com/page');
 
     await userEvent.click(screen.getByDisplayValue('https://example.com/page'));
 
@@ -33,7 +31,12 @@ describe('FeedbackUrl', () => {
     'renders %s as plain text without offering navigation',
     async url => {
       const openModal = jest.spyOn(modal, 'openNavigateToExternalLinkModal');
-      renderWithUrl(url);
+      render(
+        <FeedbackUrl
+          feedbackItem={feedbackItem}
+          eventData={EventFixture({contexts: {feedback: {url}}})}
+        />
+      );
 
       await userEvent.click(screen.getByDisplayValue(url));
 

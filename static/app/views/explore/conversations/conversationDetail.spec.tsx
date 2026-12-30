@@ -1035,4 +1035,30 @@ describe('ConversationDetailPage sub-conversations', () => {
       )
     );
   });
+
+  it('offers a retry when they fail to load', async () => {
+    mockApis(null, CONVERSATION_BODY, {}, {conversationTree: TREE});
+    MockApiClient.addMockResponse({url: LIST_URL, statusCode: 500, body: {}});
+    renderPage();
+
+    expect(
+      await screen.findByText('Failed to load sub-conversations.')
+    ).toBeInTheDocument();
+    expect(trackAnalytics).not.toHaveBeenCalledWith(
+      'conversations.detail.tree-view',
+      expect.anything()
+    );
+
+    mockSubConversations();
+    await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+    expect(await screen.findByText('researcher')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Failed to load sub-conversations.')
+    ).not.toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.detail.tree-view',
+      expect.objectContaining({child_count: 1})
+    );
+  });
 });

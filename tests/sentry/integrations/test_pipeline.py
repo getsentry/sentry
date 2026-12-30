@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -75,6 +76,28 @@ class FinishPipelineTestCase(IntegrationTestCase):
         assert OrganizationIntegration.objects.filter(
             organization_id=self.organization.id, integration_id=integration.id
         ).exists()
+
+    def test_does_not_log_the_config(self, *args: Any) -> None:
+        integration = self.create_provider_integration(
+            provider=self.provider.key, external_id=self.external_id, name="Name"
+        )
+        self.create_organization_integration(
+            organization_id=self.organization.id,
+            integration=integration,
+            config={"integration_key": "secret-key"},
+        )
+        self.pipeline.state.data = {
+            "external_id": self.external_id,
+            "name": "Name",
+            "metadata": {"url": "https://example.com"},
+        }
+
+        with self.assertLogs(f"sentry.integration.{self.provider.key}", logging.INFO) as logs:
+            resp = self.pipeline.finish_pipeline()
+
+        self.assertDialogSuccess(resp)
+        assert "dialog_response" in [record.getMessage() for record in logs.records]
+        assert "secret-key" not in repr([record.__dict__ for record in logs.records])
 
     def test_with_customer_domain(self, *args: Any) -> None:
         with self.feature({"system:multi-region": True}):
@@ -791,7 +814,7 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
         with (
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as schedule,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             response = self.pipeline.finish_pipeline()
@@ -807,7 +830,8 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
             organization_id=self.organization.id, integration=integration
         )
         sync.assert_called_once_with(
-            organization_integration_id=org_integration.id, track_status=True
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True},
+            countdown=None,
         )
 
     def test_failed_install_does_not_schedule_repo_sync_or_webhook_update(self, *args: Any) -> None:
@@ -817,7 +841,7 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
             ),
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as schedule,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             response = self.pipeline.finish_pipeline()
