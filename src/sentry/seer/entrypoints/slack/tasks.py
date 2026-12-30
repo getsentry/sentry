@@ -222,7 +222,7 @@ def process_mention_for_slack(
             )
 
         parts = [p for p in (investigation_context, linked_result.block, thread_context) if p]
-        on_page_context = "\n\n".join(parts) if parts else None
+        slack_context = "\n\n".join(parts) if parts else None
 
         if linked_result.unresolved_channel_ids or linked_result.private_channel_ids:
             _send_inaccessible_links_prompt(
@@ -237,7 +237,7 @@ def process_mention_for_slack(
             organization=organization,
             user=user,
             prompt=prompt,
-            on_page_context=on_page_context,
+            slack_context=slack_context,
             slack_thread=SlackThread(
                 integration_id=integration_id,
                 channel_id=channel_id,

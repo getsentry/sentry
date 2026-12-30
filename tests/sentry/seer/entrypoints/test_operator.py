@@ -1712,6 +1712,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
                 organization=self.organization,
                 user=self.user,
                 prompt="hi",
+                slack_context="<@U1>: checkout is down",
                 slack_thread=slack_thread,
                 category_key="slack_thread",
                 category_value="C1:1700000000.1",
@@ -1719,6 +1720,8 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
         assert mock_client.start_run.call_args.kwargs["slack_thread"] == slack_thread
         assert mock_client.continue_run.call_args.kwargs["slack_thread"] == slack_thread
+        for call in (mock_client.start_run, mock_client.continue_run):
+            assert call.call_args.kwargs["slack_context"] == "<@U1>: checkout is down"
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_slack_create_pr_turns_on_pull_requests(self, mock_client_cls: MagicMock) -> None:

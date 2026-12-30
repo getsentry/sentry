@@ -22,6 +22,7 @@ from sentry.ai_monitoring.model_deprecation_detection import (
     MAX_MODEL_CALL_ROWS,
     find_ai_model_calls,
     find_deprecated_model_usages,
+    keep_usages_after_resolution,
     send_deprecated_model_occurrence,
 )
 from sentry.ai_monitoring.model_deprecations import get_deprecations, refresh_deprecations
@@ -245,6 +246,7 @@ def detect_deprecated_ai_models_for_organization(organization_id: int) -> None:
 
     rows = find_ai_model_calls(projects, now)
     usages = find_deprecated_model_usages(rows, projects, deprecations)
+    usages = keep_usages_after_resolution(usages, now)
     for usage in usages:
         send_deprecated_model_occurrence(usage, now)
     if usages:

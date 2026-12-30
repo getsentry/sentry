@@ -2,11 +2,11 @@ import {Fragment, useCallback, useMemo, useState} from 'react';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
+import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Tabs} from '@sentry/scraps/tabs';
 
-import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
@@ -344,14 +344,15 @@ function TraceConversationTranscript({
   }
 
   if (error) {
-    return <EmptyMessage>{t('Failed to load conversation')}</EmptyMessage>;
+    return <EmptyState title={t('Failed to load conversation')} padding="3xl" />;
   }
 
   if (nodes.length === 0) {
     return (
-      <EmptyMessage>
-        {t('No chat messages in this portion of the conversation')}
-      </EmptyMessage>
+      <EmptyState
+        title={t('No chat messages in this portion of the conversation')}
+        padding="3xl"
+      />
     );
   }
 
@@ -381,7 +382,7 @@ function TraceConversationTranscript({
               embedded
             />
           ) : (
-            <EmptyMessage>{t('Select a span to see its details')}</EmptyMessage>
+            <EmptyState title={t('Select a span to see its details')} padding="3xl" />
           )
         }
       />

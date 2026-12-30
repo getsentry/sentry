@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.db import IntegrityError
 from django.urls import reverse
@@ -74,6 +74,16 @@ class ApiTokensCreateTest(APITestCase):
         assert not token.expires_at
         assert not token.refresh_token
         assert token.get_scopes() == ["event:read"]
+
+    @patch("sentry.testutils.middleware.SudoMiddleware.has_sudo_privileges", return_value=False)
+    def test_requires_sudo(self, has_sudo_privileges: MagicMock) -> None:
+        self.login_as(self.user)
+        url = reverse("sentry-api-0-api-tokens")
+        response = self.client.post(url, data={"scopes": ["event:read"]})
+
+        assert response.status_code == 401
+        assert response.data["detail"]["code"] == "sudo-required"
+        assert not ApiToken.objects.filter(user=self.user).exists()
 
     def test_token_only_scopes_are_stripped(self) -> None:
         self.login_as(self.user)

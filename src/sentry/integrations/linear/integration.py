@@ -16,7 +16,8 @@ metadata = IntegrationMetadata(
     description=(
         "Connect your Linear workspace so Seer can work with your issues, projects, and "
         "comments while investigating issues — shared across everyone in your organization. "
-        "Sentry requests read and write access to your Linear workspace."
+        "Sentry requests read and write access to your Linear workspace.\n\n"
+        "See the [installation docs](https://docs.sentry.io/integrations/debugging/linear-seer/) for setup steps."
     ),
     features=[
         FeatureDescription(

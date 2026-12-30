@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.constants import ObjectStatus
 from sentry.silo.base import SiloMode
@@ -50,7 +51,7 @@ def record_investigation_skipped(detector_type: str, reason: SkipReason) -> None
     name="sentry.workflow_engine.tasks.seer_investigation.create_detector_investigation",
     namespace=workflow_engine_tasks,
     processing_deadline_duration=60,
-    retry=Retry(times=3, delay=30, on=(Exception,)),
+    retry=Retry(times=3, delay=30, on=(Exception, ProcessingDeadlineExceeded)),
     silo_mode=SiloMode.CELL,
 )
 def create_detector_investigation(
@@ -89,7 +90,7 @@ def create_detector_investigation(
         started = start_detector_investigation_workflow(
             organization=project.organization,
             service_account_id=service_account_id,
-            project_ids=[project.id],
+            project=project,
             workflow=investigation_workflow,
             input=source,
             request_id=occurrence_id,

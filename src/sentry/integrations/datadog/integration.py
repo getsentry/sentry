@@ -42,6 +42,8 @@ logger = logging.getLogger(__name__)
 DESCRIPTION = """
 Connect your Datadog organization so Seer can pull in infrastructure telemetry
 while investigating issues — shared across everyone in your organization.
+
+See the [installation docs](https://docs.sentry.io/integrations/debugging/datadog-seer/) for setup steps.
 """
 
 FEATURES = [
