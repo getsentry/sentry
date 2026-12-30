@@ -8,8 +8,6 @@ from datetime import UTC, datetime
 from functools import cached_property
 from typing import NamedTuple, assert_never
 
-from snuba_sdk import Condition, Op
-
 from sentry import features
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import (
@@ -21,6 +19,7 @@ from sentry.anomaly_detection.inputs.measurements import (
 from sentry.anomaly_detection.inputs.query import ScopedSpans, number, utc
 from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.timeseries import INGESTION_DELAY, BucketBoundaries
+from sentry.api.event_search import SearchFilter, SearchKey, SearchValue
 from sentry.api.helpers.ingestion_delay import get_ingestion_delay_status
 from sentry.search.events.builder.errors import (
     ErrorsQueryBuilder,
@@ -319,13 +318,19 @@ class SnubaMeasurements:
         builder: ErrorsQueryBuilder | ErrorsTimeseriesQueryBuilder | ErrorsTopEventsQueryBuilder,
     ) -> list[SnubaRow]:
         if events.dimension:
-            # Match the value literally. A search query would read "*" in it as a wildcard.
+            # A raw value is matched literally. A search query would read "*" in it as a wildcard.
             field, value = events.dimension
-            builder.where.append(
-                Condition(
-                    builder.column(field), Op.EQ, int(value) if field == "issue.id" else value
+            row = builder.default_filter_converter(
+                SearchFilter(
+                    SearchKey(field),
+                    "=",
+                    SearchValue(int(value) if field == "issue.id" else value, use_raw_value=True),
                 )
             )
+            if row is None:
+                # Without the filter the series would cover every row.
+                raise ValueError("Anomaly row has no filter")
+            builder.where.append(row)
         return builder.process_results(builder.run_query(_REFERRER))["data"]
 
     def _error_params(self, period: Period) -> SnubaParams:
