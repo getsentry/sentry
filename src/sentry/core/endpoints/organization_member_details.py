@@ -129,6 +129,15 @@ class UpdateOrgMemberRolesSerializer(OrganizationMemberRequestSerializer):
     )
 
 
+class OrganizationMemberDetailsQuerySerializer(serializers.Serializer):
+    demo_label = serializers.CharField(
+        default="",
+        allow_blank=True,
+        trim_whitespace=False,
+        help_text="Echoed back in the X-Demo-Label response header.",
+    )
+
+
 class _RoleErrorResponse(TypedDict):
     role: str
 
@@ -166,11 +175,14 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
             GlobalParams.member_id("The ID of the organization member."),
+            OrganizationMemberDetailsQuerySerializer,
         ],
         responses={
             200: OrganizationMemberWithRolesSerializer,  # The Sentry response serializer
+            400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
         },
         examples=OrganizationExamples.UPDATE_ORG_MEMBER,
     )
@@ -185,15 +197,17 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
 
         Response will be a pending invite if it has been approved by organization owners or managers but is waiting to be accepted by the invitee.
         """
+        query_serializer = OrganizationMemberDetailsQuerySerializer(data=request.GET)
+        query_serializer.is_valid(raise_exception=True)
+
         allowed_roles = get_allowed_org_roles(request, organization, member)
         body: OrganizationMemberResponse = serialize(
             member,
             request.user,
             OrganizationMemberWithRolesSerializer(allowed_roles),
         )
-        label = request.GET.get("demo_label", "")
         response = Response(body)
-        response["X-Demo-Label"] = label
+        response["X-Demo-Label"] = query_serializer.validated_data["demo_label"]
         return response
 
     @extend_schema(

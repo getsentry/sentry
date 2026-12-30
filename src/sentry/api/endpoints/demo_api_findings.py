@@ -31,11 +31,11 @@ class DemoApiFindingsEndpoint(OrganizationEndpoint):
     def get(self, request: Request, organization: Organization) -> Response[None]:
         serializer = DemoPaginationSerializer(data=request.GET)
         serializer.is_valid(raise_exception=True)
-        cursor = request.GET.get("cursor", "")
-        return Response(status=204, headers={"X-Demo-Cursor": cursor})
+        return Response(status=204, headers={"X-Demo-Cursor": serializer.validated_data["cursor"]})
 
     @extend_schema(
         operation_id="Create a Demo API Finding",
+        request=DemoApiFindingsSerializer,
         responses={204: RESPONSE_NO_CONTENT},
     )
     def post(self, request: Request, organization: Organization) -> Response[None]:
