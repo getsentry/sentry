@@ -134,6 +134,21 @@ class GitHubEnterpriseApiClientTest(TestCase):
         assert self.gh_client.integration_id == self.integration.id
 
     @responses.activate
+    def test_source_context_with_query_in_repository_name(self) -> None:
+        repo_api_url = f"{self.base_url}/repos/{self.repo.name}"
+        self.repo.name += "?tab=readme"
+        self.repo.url = f"https://github.example.org/{self.repo.name}"
+        file_url = f"{repo_api_url}/contents/src/main.py?ref=main"
+        responses.add(responses.GET, repo_api_url, json={"full_name": "Test-Organization/foo"})
+        responses.add(responses.GET, file_url, json={"content": "aGVsbG8K"})
+        responses.add(responses.HEAD, file_url)
+
+        assert self.gh_client.get_file(self.repo, "src/main.py", ref="main") == "hello\n"
+        assert self.install.get_stacktrace_link(self.repo, "src/main.py", "main", None) == (
+            "https://github.example.org/Test-Organization/foo/blob/main/src/main.py"
+        )
+
+    @responses.activate
     def test_check_file(self) -> None:
         path = "src/sentry/integrations/github/client.py"
         version = "master"

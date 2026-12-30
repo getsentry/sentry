@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 from sentry import options
 from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationInstallation
+from sentry.integrations.github.utils import strip_repo_url_suffix
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
@@ -73,7 +74,13 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
         installation = self.get_installation(config.get("installation"), organization.id)
         client = installation.get_client()
 
-        repo = self._validate_repo(client, installation, config["identifier"])
+        identifier = config.get("identifier")
+        name = strip_repo_url_suffix(identifier) if isinstance(identifier, str) else ""
+        if not name:
+            raise IntegrationError("A GitHub repository name is required.")
+
+        repo = self._validate_repo(client, installation, name)
+        config["identifier"] = name
         config["external_id"] = installation.get_repo_external_id(repo)
         config["integration_id"] = installation.model.id
 

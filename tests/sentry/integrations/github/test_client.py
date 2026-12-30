@@ -877,6 +877,30 @@ class GitHubApiClientTest(TestCase):
 
     @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
     @responses.activate
+    def test_get_file_repository_metadata(self, mock_jwt: MagicMock) -> None:
+        responses.add(
+            method=responses.GET,
+            url=f"https://api.github.com/repos/{self.repo.name}/contents/src/main.py?ref=main",
+            json={"name": "foo", "full_name": self.repo.name},
+        )
+
+        with pytest.raises(ApiError) as exc:
+            self.github_client.get_file(self.repo, "src/main.py", ref="main")
+        assert exc.value.code == 404
+
+    @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
+    @responses.activate
+    def test_get_empty_file(self, mock_jwt: MagicMock) -> None:
+        responses.add(
+            responses.GET,
+            f"https://api.github.com/repos/{self.repo.name}/contents/empty.py",
+            json={"content": ""},
+        )
+
+        assert self.github_client.get_file(self.repo, "empty.py", ref=None) == ""
+
+    @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
+    @responses.activate
     def test_get_file_codeowners_raises_on_json_error_response(self, mock_jwt: MagicMock) -> None:
         responses.add(
             method=responses.GET,

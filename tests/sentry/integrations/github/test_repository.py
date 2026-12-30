@@ -136,6 +136,28 @@ class GitHubAppsProviderTest(TestCase):
             )
         return commits
 
+    @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
+    @responses.activate
+    def test_validate_repo_with_query(self, mock_jwt: mock.MagicMock) -> None:
+        repo_url = "https://api.github.com/repos/org/example"
+        responses.add(responses.GET, repo_url, json={"id": 123, "full_name": "org/example"})
+        hooks = responses.add(responses.GET, f"{repo_url}/hooks", json=[])
+
+        data = self.provider.get_repository_data(
+            self.organization,
+            {"installation": self.integration.id, "identifier": "org/example?tab=readme"},
+        )
+
+        assert hooks.call_count == 1
+        assert data["identifier"] == "org/example"
+
+    def test_get_repository_data_missing_name(self) -> None:
+        with pytest.raises(IntegrationError, match="repository name is required"):
+            self.provider.get_repository_data(
+                self.organization,
+                {"installation": self.integration.id, "identifier": "?tab=readme"},
+            )
+
     @responses.activate
     def test_build_repository_config(self) -> None:
         organization = self.create_organization()
