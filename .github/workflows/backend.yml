@@ -187,7 +187,7 @@ jobs:
       - name: Check the packed package on Bun
         run: bun static/packages/api/test/consumers/check.mjs "$SENTRY_API_TARBALL"
 
-  # Checks that the committed internal API types match the ones the internal spec generates.
+  # Checks that the committed frontend API types match the ones the internal spec generates.
   api-contracts:
     if: needs.files-changed.outputs.api_contracts == 'true'
     needs: files-changed
@@ -211,15 +211,15 @@ jobs:
       - name: Configure sentry
         run: sentry init
 
-      - name: Check the frontend's internal API types are up to date
+      - name: Check the frontend's API types are up to date
         run: make check-internal-api-contracts
 
       - name: Upload the regenerated types
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: internal-api-routes-${{ github.run_id }}
-          path: static/app/utils/api/internalApiRoutes.generated.ts
+          name: api-routes-${{ github.run_id }}
+          path: static/app/utils/api/apiRoutes.generated.ts
           if-no-files-found: ignore
 
   # Selective testing - only on PRs, determine which tests to run based on coverage data.

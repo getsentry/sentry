@@ -175,13 +175,11 @@ api_client: &api_client
   - 'static/packages/api/**'
   - 'static/app/router/apiWebPages.json'
 
-# The frontend's types for the routes @sentry/api doesn't have
-# (static/app/utils/api/internalApiRoutes.generated.ts) come from the internal
-# spec, and from the version of @sentry/api the app depends on.
+# The frontend's API types (static/app/utils/api/apiRoutes.generated.ts) come
+# from the internal spec, and from the generator in static/packages/api.
 api_contracts:
   - *api_client
-  - 'static/app/package.json'
-  - 'static/app/utils/api/internalApiRoutes.generated.ts'
+  - 'static/app/utils/api/apiRoutes.generated.ts'
 
 # This is the ultimate controller for backend.yml
 backend_any_type: &backend_any_type

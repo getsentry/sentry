@@ -88,14 +88,14 @@ build-internal-api-docs: build-deprecated-docs
 	@mkdir -p .artifacts/internal-api-docs
 	@PYTHONHASHSEED=0 SENTRY_OPENAPI_INTERNAL=1 OPENAPIGENERATE=1 sentry django spectacular --file .artifacts/internal-api-docs/openapi.json --format openapi-json --validate
 
-# The frontend's types for the API routes @sentry/api doesn't have yet, from the internal spec.
+# The frontend's types for every API route in the internal spec.
 build-internal-api-contracts: build-internal-api-docs
-	pnpm --filter @sentry/api run build:internal-routes
+	pnpm --filter @sentry/api run build:frontend-routes
 
 # Fails when the committed types differ from the ones the code generates. CI runs it.
 check-internal-api-contracts: build-internal-api-contracts
-	@git diff --exit-code --stat -- static/app/utils/api/internalApiRoutes.generated.ts || \
-		(echo "--> Run 'make build-internal-api-contracts' and commit static/app/utils/api/internalApiRoutes.generated.ts"; exit 1)
+	@git diff --exit-code --stat -- static/app/utils/api/apiRoutes.generated.ts || \
+		(echo "--> Run 'make build-internal-api-contracts' and commit static/app/utils/api/apiRoutes.generated.ts"; exit 1)
 
 # Opt-in private schema for local review; never included in the public docs build.
 build-investigation-api-docs: build-deprecated-docs

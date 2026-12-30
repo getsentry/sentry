@@ -1,6 +1,4 @@
-import type {ApiRoutes} from '@sentry/api';
-
-import type {InternalApiRoutes} from './internalApiRoutes.generated';
+import type {ApiRoutes} from './apiRoutes.generated';
 
 /**
  * `organization_id_or_slug` → `organizationIdOrSlug`.
@@ -20,30 +18,12 @@ type FrontendRoute<TPath extends string> =
     : TPath;
 
 /**
- * `ApiRoutes` from `@sentry/api`, with the methods it doesn't have taken from
- * `InternalApiRoutes`. The generated file only has those, but it can fall behind a
- * newer `@sentry/api`, so `ApiRoutes` wins where both have a method.
- */
-type Routes = {
-  [TPath in keyof ApiRoutes | keyof InternalApiRoutes]: (TPath extends keyof ApiRoutes
-    ? ApiRoutes[TPath]
-    : unknown) &
-    (TPath extends keyof InternalApiRoutes
-      ? Omit<
-          InternalApiRoutes[TPath],
-          TPath extends keyof ApiRoutes ? keyof ApiRoutes[TPath] : never
-        >
-      : unknown);
-};
-
-/**
- * Sentry's API operations, keyed by frontend route: those in Sentry's published
- * OpenAPI spec, as of the `@sentry/api` version the app depends on, and the
- * unpublished ones that declare a schema, from the internal spec
- * (`internalApiRoutes.generated.ts`). Endpoints without a schema aren't in it.
+ * Sentry's API operations, keyed by frontend route: the published ones, and the
+ * unpublished ones that declare a schema. They come from this commit's backend
+ * code. Endpoints without a schema aren't in it.
  */
 export type ApiContracts = {
-  [TPath in keyof Routes as FrontendRoute<TPath>]: Routes[TPath];
+  [TPath in keyof ApiRoutes as FrontendRoute<TPath>]: ApiRoutes[TPath];
 };
 
 type SuccessStatus = 200 | 201 | 202 | 203 | 204 | 206;

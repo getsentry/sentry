@@ -191,12 +191,11 @@ such as a method drf-spectacular couldn't read, is left out.
 
 Two things read it:
 
-- The frontend's API types. `make build-internal-api-contracts` writes the
-  operations that the app's `@sentry/api` version doesn't have to
-  `static/app/utils/api/internalApiRoutes.generated.ts`, so `apiOptions.query()` can
-  infer their responses. CI fails when that file is out of date. When you change
-  the response of an unpublished endpoint that declares a schema, run the target
-  and commit the file.
+- The frontend's API types. `make build-internal-api-contracts` writes every
+  operation in the spec to `static/app/utils/api/apiRoutes.generated.ts`, so
+  `apiOptions.query()` can infer their responses. CI fails when that file is out
+  of date. When you change the request or response schema of an endpoint,
+  published or not, run the target and commit the file.
 - The test response check (`SENTRY_OPENAPI_RESPONSE_CHECK`), which checks test
   responses against every operation in it. For an unpublished operation it only
   checks successful responses, since those are what the frontend's types describe.

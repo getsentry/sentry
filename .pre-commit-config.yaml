@@ -187,6 +187,8 @@ repos:
         args: [--pytest-test-first]
       - id: check-added-large-files
         args: ['--maxkb=1024']
+        # Every API route's types, generated from the backend's schemas.
+        exclude: ^static/app/utils/api/apiRoutes\.generated\.ts$
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.10.0.1

@@ -100,7 +100,7 @@ function _apiOptions<
   TManualData = never,
   TApiPath extends KnownApiUrl = KnownApiUrl,
   // `apiOptions.as<T>()` passes T. `apiOptions.query()` passes the
-  // response type that `@sentry/api` declares for the route.
+  // response type that the API contract declares for the route.
   TActualData = TManualData,
 >(
   path: TApiPath,
@@ -201,10 +201,8 @@ function _apiOptionsInfinite<
  * Type-safe factory for TanStack Query options that hit Sentry API endpoints.
  *
  * `apiOptions.query(path, options)` takes its response type from Sentry's API
- * contract: the 2xx response that `@sentry/api` declares for `GET <path>`, or
- * for an unpublished endpoint that declares a schema, the one in
- * `internalApiRoutes.generated.ts`. Routes without a schema don't typecheck;
- * use `apiOptions.as<T>()` for them.
+ * contract: the 2xx response that `apiRoutes.generated.ts` has for `GET <path>`.
+ * Routes without a schema don't typecheck; use `apiOptions.as<T>()` for them.
  *
  * By default, `select` extracts the JSON body. To also access response headers
  * (e.g. `Link` for pagination), override with `selectJsonWithHeaders`.
@@ -217,7 +215,7 @@ function _apiOptionsInfinite<
  *     staleTime: 30_000,
  *   })
  * );
- * // query.data is the response @sentry/api declares for this GET
+ * // query.data is the response the backend declares for this GET
  * ```
  *
  * @example A route without a schema
