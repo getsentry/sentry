@@ -7,7 +7,7 @@ import statistics
 from dataclasses import dataclass
 from datetime import timedelta
 from operator import itemgetter
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import AGGREGATES, FiringSeries
@@ -17,7 +17,6 @@ from sentry.seer.anomaly_context.snuba_measurements import (
     MinuteReading,
     MinuteReadings,
     SnubaMeasurements,
-    UniqueUsers,
 )
 
 # Fewer events or samples than this can't show a change either way.
@@ -30,9 +29,9 @@ _BURST_SHARE = 0.8
 # High minutes this close together are one burst.
 _BURST_GAP = timedelta(minutes=5)
 _LATEST_BURSTS = 5
-_METRICS = {aggregate: metric for metric, aggregate in AGGREGATES.items()}
-# Unique users aren't here, because adding up minutes counts the same user again.
-_EVENT_COUNTS = (Metric.COUNT, Metric.COUNT_SAMPLE)
+# Only these counts can be summed across minutes.
+_EVENT_COUNTS = {AGGREGATES[Metric.COUNT], AGGREGATES[Metric.COUNT_SAMPLE]}
+_UNIQUE_USERS = AGGREGATES[Metric.COUNT_UNIQUE_USER]
 
 
 class Burst(TypedDict):
@@ -51,7 +50,7 @@ class EarlierBursts(TypedDict):
 
 class CountSignificance(TypedDict):
     passed: bool
-    events: float  # Or unique users, when the series counts those.
+    events: float
     total: float | None  # A rate's denominator.
     expected: float
     samples: float | None  # Stored events, when the count may be extrapolated.
@@ -84,6 +83,7 @@ class SeriesComparison(TypedDict):
     ok: Literal[True]
     error: None
     incident_values: list[float | None]
+    incident_unique_users: NotRequired[int]  # Distinct across the complete minutes of this series.
     incident_mean: float | None
     incident_peak: float | None
     last_15m_mean: float | None
@@ -109,25 +109,27 @@ def compare_series(
         numerator = measurements.minute_readings(series)
         per = series.get("per")
         denominator = measurements.minute_readings(per) if per else None
-        users = None
-        if per is None and series["aggregate"] == AGGREGATES[Metric.COUNT_UNIQUE_USER]:
-            users = _unique_users(measurements, series)
-        return MeasuredSeries(series, numerator, denominator, users).compare(
-            measurements.scope.windows
-        )
+        result = MeasuredSeries(series, numerator, denominator).compare(measurements.scope.windows)
     except Exception as error:
         return FailedComparison(
             series=series, ok=False, error=measurements.scope.report_failure("series", error)
         )
 
-
-def _unique_users(measurements: SnubaMeasurements, series: FiringSeries) -> UniqueUsers | None:
-    """Without these totals, the series is still worth sending."""
-    try:
-        return measurements.unique_users(series)
-    except Exception as error:
-        measurements.scope.report_failure("unique_users", error)
-        return None
+    minutes = len(result["incident_values"])
+    if (
+        minutes
+        and per is None
+        and series["dataset"] == "errors"
+        and series["aggregate"] == _UNIQUE_USERS
+    ):
+        start = measurements.scope.windows.incident.start
+        try:
+            result["incident_unique_users"] = measurements.error_count(
+                series, Period(start, start + minutes * ONE_MINUTE)
+            )
+        except Exception as error:
+            measurements.scope.report_failure("unique_users", error)
+    return result
 
 
 @dataclass(frozen=True)
@@ -135,7 +137,6 @@ class MeasuredSeries:
     series: FiringSeries
     readings: MinuteReadings
     per: MinuteReadings | None = None
-    users: UniqueUsers | None = None
 
     def compare(self, windows: IncidentWindows) -> SeriesComparison:
         readings = self.readings if self.per is None else _divide(self.readings, self.per)
@@ -169,36 +170,16 @@ class MeasuredSeries:
         """Choose how to check whether the change could be random variation."""
         if not incident.values:
             return _unknown("no complete incident buckets with usable data")
-        metric = _METRICS[self.series["aggregate"]]
-        if metric == Metric.FAILURE_RATE:
-            return _unknown("failure_rate() does not report observed failure counts")
-        if metric == Metric.COUNT_UNIQUE_USER:
-            return self._user_significance()
-        if metric in _EVENT_COUNTS:
+        aggregate = self.series["aggregate"]
+        if aggregate in _EVENT_COUNTS:
             return self._count_significance(incident, baseline)
-        if self.per is not None:
-            return _unknown("the rate numerator is not a count")
-        return _latency_significance(incident)
-
-    def _user_significance(self) -> CountSignificance | UnknownSignificance:
-        """Compare the incident's unique users with the same length of time before it.
-
-        The lengths have to match: 60 users in an hour doesn't mean 10 in ten minutes.
-        """
-        if self.users is None:
-            return _unknown("the total number of unique users is not known")
-        users, before = self.users
-        # Both counts are single measurements, so both vary.
-        outcome, passed = _judge_change(users, before, variance=users + before, unit="users")
-        return CountSignificance(
-            passed=passed,
-            events=users,
-            total=None,
-            expected=before,
-            samples=None,
-            reason=f"{users:g} unique users, {before:g} in the same length of time before the "
-            f"incident: {outcome}",
-        )
+        if aggregate == AGGREGATES[Metric.P95_DURATION] and self.per is None:
+            return _latency_significance(incident)
+        if aggregate == _UNIQUE_USERS:
+            return _unknown("the same user can appear in multiple minutes")
+        if aggregate == AGGREGATES[Metric.FAILURE_RATE]:
+            return _unknown("failure_rate() does not report observed failure counts")
+        return _unknown("no significance check for this series")
 
     def _count_significance(
         self, incident: WindowStats, baseline: WindowStats
@@ -215,7 +196,7 @@ class MeasuredSeries:
         total = None
         if self.per is None:
             expected = events_before * len(incident.values) / len(baseline.values)
-        elif _METRICS[self.series["per"]["aggregate"]] not in _EVENT_COUNTS:
+        elif self.series["per"]["aggregate"] not in _EVENT_COUNTS:
             return _unknown("the rate denominator is not a count of events")
         else:
             total = _events(self.per, incident)
@@ -255,7 +236,7 @@ class MeasuredSeries:
         """Whether Sentry stores a sample of the events and estimates the full count."""
         return (
             self.series["dataset"] == "spans"
-            and _METRICS[self.series["aggregate"]] != Metric.COUNT_SAMPLE
+            and self.series["aggregate"] != AGGREGATES[Metric.COUNT_SAMPLE]
         )
 
 
@@ -289,17 +270,15 @@ def _samples(readings: MinuteReadings, window: WindowStats) -> float | None:
     return total
 
 
-def _judge_change(
-    events: float, expected: float, *, variance: float | None = None, unit: str = "stored events"
-) -> tuple[str, bool]:
+def _judge_change(events: float, expected: float) -> tuple[str, bool]:
     """Counts vary by about the square root of what's expected, even when nothing changed.
 
     With 25 expected, that's 5. A real change is more than three times that away: over 40 or
     under 10.
     """
     if max(events, expected) < _MIN_EVENTS:
-        return f"fewer than {_MIN_EVENTS} {unit}, too few to tell", False
-    if abs(events - expected) <= _SIGMAS * math.sqrt(expected if variance is None else variance):
+        return f"fewer than {_MIN_EVENTS} stored events, too few to tell", False
+    if abs(events - expected) <= _SIGMAS * math.sqrt(expected):
         return "within normal variation", False
     return ("a real increase" if events > expected else "a real drop"), True
 
