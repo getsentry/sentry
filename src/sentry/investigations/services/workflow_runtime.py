@@ -296,6 +296,15 @@ def run_owner(actor: ActorId) -> dict[str, int | None]:
     raise PermissionDenied
 
 
+def _request_identity(checkpoint: dict[str, Any]) -> dict[str, Any]:
+    """What a repeated request must match to get the run it already started."""
+    return {
+        **{key: checkpoint[key] for key in ("workflow_id", "max_attempts", "execution_identity")},
+        # Sentry measures the anomaly context again on every try, so a retry sends a different one.
+        "input": {k: v for k, v in checkpoint["input"].items() if k != "anomaly_context"},
+    }
+
+
 def create_run(
     organization: Organization,
     checkpoint: dict[str, Any],
@@ -422,10 +431,7 @@ def create_run(
                 run.checkpoint = {**checkpoint, "notebook_id": notebook.id}
                 run.save(update_fields=["checkpoint"])
             save_nodes(run, nodes)
-        elif any(
-            run.checkpoint[key] != checkpoint[key]
-            for key in ("workflow_id", "input", "max_attempts", "execution_identity")
-        ):
+        elif _request_identity(run.checkpoint) != _request_identity(checkpoint):
             raise StaleWorkflow("Request ID already used for another workflow.")
         return run, created
 
