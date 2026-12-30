@@ -289,6 +289,9 @@ from sentry.integrations.api.endpoints.organization_integration_details import (
 from sentry.integrations.api.endpoints.organization_integration_direct_enable import (
     OrganizationIntegrationDirectEnableEndpoint,
 )
+from sentry.integrations.api.endpoints.organization_integration_health import (
+    OrganizationIntegrationHealthEndpoint,
+)
 from sentry.integrations.api.endpoints.organization_integration_issues import (
     OrganizationIntegrationIssuesEndpoint,
 )
@@ -2136,6 +2139,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/github/install-sessions/(?P<session_id>[^/]+)/$",
         OrganizationGithubInstallSessionDetailsEndpoint.as_view(),
         name="sentry-api-0-organization-github-install-session-details",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/integrations/health/$",
+        OrganizationIntegrationHealthEndpoint.as_view(),
+        name="sentry-api-0-organization-integration-health",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/(?P<integration_id>[^/]+)/$",

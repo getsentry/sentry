@@ -45,7 +45,7 @@ export function useSubConversations({
       : undefined;
   const isEnabled = Boolean(query && projectId !== undefined && timeWindow);
 
-  const {data, isPending, isError} = useQuery({
+  const {data, isPending, isError, refetch} = useQuery({
     ...apiOptions.as<Conversation[]>()(
       '/organizations/$organizationIdOrSlug/agents/conversations/',
       {
@@ -76,6 +76,7 @@ export function useSubConversations({
     hasMore,
     isError,
     isLoading: isEnabled && isPending,
+    refetch,
     /** The search and window that found them, to show them all in the list. */
     search: isEnabled && query && timeWindow ? {query, ...timeWindow} : null,
   };

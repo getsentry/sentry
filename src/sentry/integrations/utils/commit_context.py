@@ -14,7 +14,6 @@ from sentry.analytics.events.integration_commit_context_all_frames import (
     IntegrationsSuccessfullyFetchedCommitContextAllFrames,
 )
 from sentry.constants import ObjectStatus
-from sentry.integrations.base import IntegrationInstallation
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.source_code_management.commit_context import (
@@ -26,7 +25,6 @@ from sentry.issues.auto_source_code_config.code_mapping import (
     convert_stacktrace_frame_path_to_source_path,
 )
 from sentry.models.commit import Commit
-from sentry.models.commitauthor import CommitAuthor
 from sentry.models.organization import Organization
 from sentry.shared_integrations.exceptions import ApiError
 from sentry.utils import metrics
@@ -48,7 +46,7 @@ def find_commit_context_for_event_all_frames(
     sdk_name: str | None,
     commit_date_max: datetime,
     extra: dict[str, Any],
-) -> tuple[FileBlameInfo | None, IntegrationInstallation | None]:
+) -> tuple[FileBlameInfo | None, CommitContextIntegration | None]:
     """
     Given a list of event frames and code mappings, finds the most recent commit.
     Will also emit analytics events for success or failure.
@@ -131,7 +129,10 @@ def find_commit_context_for_event_all_frames(
 
 
 def get_or_create_commit_from_blame(
-    blame: FileBlameInfo, organization_id: int, extra: Mapping[str, str | int]
+    blame: FileBlameInfo,
+    installation: CommitContextIntegration,
+    organization_id: int,
+    extra: Mapping[str, str | int],
 ) -> Commit:
     """
     From a blame object, see if a matching commit already exists in sentry_commit.
@@ -158,10 +159,13 @@ def get_or_create_commit_from_blame(
         )
 
         # If a commit does not exist in sentry_commit, we will add it
-        commit_author, _ = CommitAuthor.objects.get_or_create(
-            organization_id=organization_id,
-            email=blame.commit.commitAuthorEmail,
-            defaults={"name": blame.commit.commitAuthorName},
+        author_email = blame.commit.commitAuthorEmail
+        commit_author = (
+            installation.get_or_create_commit_author(
+                organization_id, email=author_email, name=blame.commit.commitAuthorName
+            )
+            if author_email is not None
+            else None
         )
         commit = Commit.objects.create(
             organization_id=organization_id,
@@ -271,14 +275,14 @@ def _get_blames_from_all_integrations(
     organization_id: int,
     project_id: int,
     extra: dict[str, Any],
-) -> tuple[list[FileBlameInfo], dict[int, tuple[IntegrationInstallation, str]]]:
+) -> tuple[list[FileBlameInfo], dict[int, tuple[CommitContextIntegration, str]]]:
     """
     Calls get_commit_context_all_frames for each integration, using the file
     list provided for the integration ID, and returns a combined list of
     file blames.
     """
     file_blames: list[FileBlameInfo] = []
-    integration_to_install_mapping: dict[int, tuple[IntegrationInstallation, str]] = {}
+    integration_to_install_mapping: dict[int, tuple[CommitContextIntegration, str]] = {}
 
     for integration_organization_id, files in integration_to_files_mapping.items():
         # find active integrations, otherwise integration proxy will not send request

@@ -73,6 +73,24 @@ class SnubaMeasurements:
             raise series
         return series[query["aggregate"]]
 
+    def error_count(self, query: SeriesQuery, period: Period) -> int:
+        """Run the series' count once over the whole period, without grouping by minute."""
+        self.scope.require(OrganizationTelemetryPermission)
+        events = EventSet.from_series(query)
+        aggregate = query["aggregate"]
+        [row] = self._run_errors(
+            events,
+            ErrorsQueryBuilder(
+                Dataset.Events,
+                {},
+                snuba_params=self._error_params(period),
+                query=events.query,
+                selected_columns=[aggregate],
+                config=_errors_config(),
+            ),
+        )
+        return int(row[aggregate])
+
     def top_value_minutes(
         self, field: str, query: SeriesQuery, limit: int
     ) -> dict[FieldValue, MinuteReadings]:

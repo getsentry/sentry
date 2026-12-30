@@ -140,7 +140,7 @@ class ProjectAnomalyContextTest(APITestCase, SnubaTestCase, SpanTestCase):
             [100, None],
             [900, None],
         ]
-        assert [series["significance"]["samples"] for series in response.data["series"]] == [4, 4]
+        assert [series["incident_samples"] for series in response.data["series"]] == [4, 4]
 
     def test_filters_on_aggregates_fail_only_their_own_series(self) -> None:
         response = self.get_success_response(

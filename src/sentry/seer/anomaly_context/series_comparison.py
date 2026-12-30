@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-import math
 import statistics
 from dataclasses import dataclass
 from datetime import timedelta
 from operator import itemgetter
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
 from sentry.anomaly_detection.inputs.measurements import AGGREGATES, FiringSeries
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.seer.anomaly_context.context_queries import COUNTS
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, IncidentWindows, Period
 from sentry.seer.anomaly_context.investigation_scope import ReadFailure
 from sentry.seer.anomaly_context.snuba_measurements import (
@@ -21,16 +19,12 @@ from sentry.seer.anomaly_context.snuba_measurements import (
     SnubaMeasurements,
 )
 
-# Fewer events or samples than this can't show a change either way.
-_MIN_EVENTS = 10
-_MIN_SAMPLES = 100
-# How many standard deviations away from the expected count is a real change.
-_SIGMAS = 3
 # A minute belongs to a burst at 80% of the incident's peak. Seer's prompts quote this share.
 _BURST_SHARE = 0.8
 # High minutes this close together are one burst.
 _BURST_GAP = timedelta(minutes=5)
 _LATEST_BURSTS = 5
+_UNIQUE_USERS = AGGREGATES[Metric.COUNT_UNIQUE_USER]
 
 
 class Burst(TypedDict):
@@ -47,45 +41,24 @@ class EarlierBursts(TypedDict):
     minutes_with_data: int
 
 
-class CountSignificance(TypedDict):
-    passed: bool
-    events: float
-    total: Annotated[float | None, ApiDescription("A rate's denominator")]
-    expected: float
-    samples: Annotated[
-        float | None, ApiDescription("Stored events, when the count may be extrapolated")
-    ]
-    reason: str
-
-
-class LatencySignificance(TypedDict):
-    passed: bool
-    events: None
-    total: None
-    expected: None
-    samples: float
-    reason: str
-
-
-class UnknownSignificance(TypedDict):
-    passed: None
-    events: None
-    total: None
-    expected: None
-    samples: None
-    reason: str
-
-
-Significance = CountSignificance | LatencySignificance | UnknownSignificance
-
-
 class SeriesComparison(TypedDict):
     series: FiringSeries
     ok: Literal[True]
     error: None
     incident_values: Annotated[list[float | None], ApiDescription("One value per complete minute")]
+    incident_unique_users: NotRequired[
+        Annotated[
+            int,
+            ApiDescription(
+                "For count_unique(user) on errors, counts each user once over the whole incident"
+            ),
+        ]
+    ]
     incident_mean: float | None
     incident_peak: float | None
+    incident_samples: Annotated[
+        float | None, ApiDescription("Stored spans behind the values. Null for error counts")
+    ]
     last_15m_mean: float | None
     last_15m_samples: Annotated[float | None, ApiDescription("Stored events behind the mean")]
     baseline_mean: Annotated[
@@ -100,12 +73,6 @@ class SeriesComparison(TypedDict):
         ApiDescription("Times in the 24 hours before the incident that came close to its peak"),
     ]
     ratio_to_baseline_mean: float | None
-    significance: Annotated[
-        Significance,
-        ApiDescription(
-            "Whether the change is more than chance. For latency, only whether there are enough samples"
-        ),
-    ]
 
 
 class FailedComparison(ReadFailure):
@@ -119,11 +86,27 @@ def compare_series(
         numerator = measurements.minute_readings(series)
         per = series.get("per")
         denominator = measurements.minute_readings(per) if per else None
-        return MeasuredSeries(series, numerator, denominator).compare(measurements.scope.windows)
+        result = MeasuredSeries(series, numerator, denominator).compare(measurements.scope.windows)
     except Exception as error:
         return FailedComparison(
             series=series, ok=False, error=measurements.scope.report_failure("series", error)
         )
+
+    minutes = len(result["incident_values"])
+    if (
+        minutes
+        and per is None
+        and series["dataset"] == "errors"
+        and series["aggregate"] == _UNIQUE_USERS
+    ):
+        start = measurements.scope.windows.incident.start
+        try:
+            result["incident_unique_users"] = measurements.error_count(
+                series, Period(start, start + minutes * ONE_MINUTE)
+            )
+        except Exception as error:
+            measurements.scope.report_failure("unique_users", error)
+    return result
 
 
 @dataclass(frozen=True)
@@ -148,6 +131,7 @@ class MeasuredSeries:
             incident_values=incident.timeline(),
             incident_mean=incident.mean,
             incident_peak=incident.peak,
+            incident_samples=incident.samples,
             last_15m_mean=recent.mean,
             last_15m_samples=recent.samples,
             baseline_mean=baseline.mean,
@@ -157,78 +141,6 @@ class MeasuredSeries:
             preceding_24h_peak=history.peak,
             earlier_bursts=history.bursts(incident.peak),
             ratio_to_baseline_mean=ratio,
-            significance=self._significance(incident, baseline),
-        )
-
-    def _significance(self, incident: WindowStats, baseline: WindowStats) -> Significance:
-        """Choose how to check whether the change could be random variation."""
-        if not incident.values:
-            return _unknown("no complete incident buckets with usable data")
-        aggregate = self.series["aggregate"]
-        if aggregate == AGGREGATES[Metric.FAILURE_RATE]:
-            return _unknown("failure_rate() does not report observed failure counts")
-        if aggregate in COUNTS:
-            return self._count_significance(incident, baseline)
-        if self.per is not None:
-            return _unknown("the rate numerator is not a count")
-        return _latency_significance(incident)
-
-    def _count_significance(
-        self, incident: WindowStats, baseline: WindowStats
-    ) -> CountSignificance | UnknownSignificance:
-        """Compare the incident's events with the number the previous hour predicts.
-
-        60 errors in the previous hour predict 10 for a ten-minute incident. A rate goes by
-        traffic instead: 60 errors in 600 requests predict 10 for an incident with 100 requests.
-        """
-        if not baseline.values:
-            return _unknown("no complete previous-hour buckets to compare with")
-        events = _events(self.readings, incident)
-        events_before = _events(self.readings, baseline)
-        total = None
-        if self.per is None:
-            expected = events_before * len(incident.values) / len(baseline.values)
-        elif self.series["per"]["aggregate"] not in COUNTS:
-            return _unknown("the rate denominator is not a count")
-        else:
-            total = _events(self.per, incident)
-            expected = events_before * total / _events(self.per, baseline)
-
-        samples = None
-        stored_share = 1.0
-        if self._is_extrapolated:
-            samples = _samples(self.readings, incident)
-            samples_before = _samples(self.readings, baseline)
-            if samples is None or samples_before is None:
-                return _unknown(
-                    "the span count may be extrapolated and its sample count was not reported"
-                )
-            # Use the lower share for both, so a sampling change can't look like a spike.
-            stored_share = min(
-                1.0,
-                samples / events if events else 1.0,
-                samples_before / events_before if events_before else 1.0,
-            )
-
-        outcome, passed = _judge_change(events * stored_share, expected * stored_share)
-        of_total = "" if total is None else f" out of {total:g}"
-        stored = "" if samples is None else f" (estimated from {samples:g} stored spans)"
-        return CountSignificance(
-            passed=passed,
-            events=events,
-            total=total,
-            expected=expected,
-            samples=samples,
-            reason=f"{events:g} events{of_total}{stored}, {expected:.1f} expected from the "
-            f"previous hour: {outcome}",
-        )
-
-    @property
-    def _is_extrapolated(self) -> bool:
-        """Whether Sentry stores a sample of the events and estimates the full count."""
-        return (
-            self.series["dataset"] == "spans"
-            and self.series["aggregate"] != AGGREGATES[Metric.COUNT_SAMPLE]
         )
 
 
@@ -245,56 +157,6 @@ def _divide(readings: MinuteReadings, per: MinuteReadings) -> MinuteReadings:
         else:
             rates[at] = MinuteReading(reading.value / requests.value, requests.samples)
     return rates
-
-
-def _events(readings: MinuteReadings, window: WindowStats) -> float:
-    """Count events only in the minutes the window has a value for."""
-    return sum(readings[at].value or 0 for at in window.values)
-
-
-def _samples(readings: MinuteReadings, window: WindowStats) -> float | None:
-    total = 0.0
-    for at in window.values:
-        value, samples = readings[at]
-        if value and samples is None:
-            return None
-        total += samples or 0
-    return total
-
-
-def _judge_change(events: float, expected: float) -> tuple[str, bool]:
-    """Counts vary by about the square root of what's expected, even when nothing changed.
-
-    With 25 expected, that's 5. A real change is more than three times that away: over 40 or
-    under 10.
-    """
-    if max(events, expected) < _MIN_EVENTS:
-        return f"fewer than {_MIN_EVENTS} stored events, too few to tell", False
-    if abs(events - expected) <= _SIGMAS * math.sqrt(expected):
-        return "within normal variation", False
-    return ("a real increase" if events > expected else "a real drop"), True
-
-
-def _latency_significance(incident: WindowStats) -> LatencySignificance | UnknownSignificance:
-    """Only check that there are enough samples to trust the percentile."""
-    if incident.samples is None:
-        return _unknown("the sample count was not reported")
-    passed = incident.samples >= _MIN_SAMPLES
-    too_few = "" if passed else f", under {_MIN_SAMPLES}: too few to tell"
-    return LatencySignificance(
-        passed=passed,
-        events=None,
-        total=None,
-        expected=None,
-        samples=incident.samples,
-        reason=f"{incident.samples:g} samples in the incident{too_few}",
-    )
-
-
-def _unknown(reason: str) -> UnknownSignificance:
-    return UnknownSignificance(
-        passed=None, events=None, total=None, expected=None, samples=None, reason=reason
-    )
 
 
 class WindowStats:

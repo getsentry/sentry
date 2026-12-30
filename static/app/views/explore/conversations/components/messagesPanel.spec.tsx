@@ -828,6 +828,42 @@ describe('MessagesPanel', () => {
     expect(mockOnSelectNode).toHaveBeenCalledTimes(4);
   });
 
+  it('does not select a message when a control inside it is used', async () => {
+    const node = createMockNode({
+      id: 'span-1',
+      attributes: {
+        [SpanFields.GEN_AI_REQUEST_MESSAGES]: JSON.stringify([
+          {
+            role: 'user',
+            content:
+              'See the [docs](https://docs.sentry.io/)\n\n```json\n{"city": "Vienna"}\n```',
+          },
+        ]),
+      },
+    });
+
+    render(
+      <MessagesPanel
+        nodes={[node] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Collapse'}));
+    expect(screen.queryByText(/Vienna/)).not.toBeInTheDocument();
+
+    screen.getByRole('button', {name: 'Expand'}).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByText(/Vienna/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', {name: 'docs'}));
+    expect(mockOnSelectNode).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByText(/Vienna/));
+    expect(mockOnSelectNode).toHaveBeenCalledWith(node, 'user');
+  });
+
   it.each([
     {spanId: 'both', selectedMessage: 'user', highlighted: 'First question'},
     {spanId: 'both', selectedMessage: 'assistant', highlighted: 'First answer'},

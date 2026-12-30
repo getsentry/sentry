@@ -15,7 +15,7 @@ from datetime import timedelta
 from typing import Any
 
 from django.utils import timezone
-from taskbroker_client.retry import Retry
+from taskbroker_client.retry import Retry, retry_task
 
 from sentry import features, options
 from sentry.constants import ObjectStatus
@@ -34,8 +34,10 @@ from sentry.integrations.source_code_management.metrics import (
 from sentry.integrations.source_code_management.repo_audit import log_repo_change
 from sentry.integrations.source_code_management.repo_rename import get_repo_rename
 from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
     record_batch_finished,
     record_sync_failed,
+    record_sync_requested,
     record_synced,
 )
 from sentry.integrations.source_code_management.repository import (
@@ -90,6 +92,17 @@ SYNC_BATCH_SIZE = 100
 # or code review event row in the last DISABLE_ACTIVITY_CUTOFF_DAYS days, we
 # skip the disable even if the provider isn't returning the repo right now.
 DISABLE_ACTIVITY_CUTOFF_DAYS = 30
+
+
+# Halts that can clear up within minutes. The daily sync leaves them to the next run, but a sync
+# someone is waiting for (`track_status`), such as after an install, retries them first.
+TRANSIENT_HALT_REASONS: frozenset[HaltReason] = frozenset(
+    {"connection_reset", "host_timeout", "host_unreachable"}
+)
+
+# `migrate_repo` and the sync can both link a repository and create its webhook. When an install
+# queues migrations, this gives them a head start.
+MIGRATION_HEAD_START_SECONDS = 60
 
 
 def bump_org_integration_last_sync(
@@ -243,6 +256,8 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 if installation.is_customer_fixable(halt_reason):
                     _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
+                    if halt_reason in TRANSIENT_HALT_REASONS:
+                        retry_task(raise_on_no_retries=False)
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
             raise
@@ -255,6 +270,8 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 if installation.is_customer_fixable(halt_reason):
                     _record_access(rpc_org.id, integration.id, halt_reason)
                 if track_status:
+                    if halt_reason in TRANSIENT_HALT_REASONS:
+                        retry_task(raise_on_no_retries=False)
                     record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
             raise
@@ -714,6 +731,31 @@ def rename_repos_batch(
         amount=len(renamed_ids),
         tags={"provider": provider_key},
         sample_rate=1.0,
+    )
+
+
+def queue_sync_after_install(
+    *, organization_id: int, integration_id: int, migrating_repos: bool = False
+) -> None:
+    """
+    Sync after an install or reinstall, instead of waiting for the daily sync. Every SCM provider
+    calls this from `post_install`. Pass `migrating_repos=True` if the install also queued
+    `migrate_repo` tasks that create webhooks.
+    """
+    org_integration = integration_service.get_organization_integration(
+        integration_id=integration_id, organization_id=organization_id
+    )
+    if org_integration is None:
+        logger.warning(
+            "sync_repos.after_install.no_org_integration",
+            extra={"integration_id": integration_id, "organization_id": organization_id},
+        )
+        return
+
+    record_sync_requested(organization_id, integration_id, RepoSyncTrigger.INSTALL)
+    sync_repos_for_org.apply_async(
+        kwargs={"organization_integration_id": org_integration.id, "track_status": True},
+        countdown=MIGRATION_HEAD_START_SECONDS if migrating_repos else None,
     )
 
 
