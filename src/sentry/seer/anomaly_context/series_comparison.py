@@ -30,6 +30,8 @@ _BURST_SHARE = 0.8
 _BURST_GAP = timedelta(minutes=5)
 _LATEST_BURSTS = 5
 _METRICS = {aggregate: metric for metric, aggregate in AGGREGATES.items()}
+# Minutes of these add up to the window's total. Unique users don't.
+_EVENT_COUNTS = (Metric.COUNT, Metric.COUNT_SAMPLE)
 
 
 class Burst(TypedDict):
@@ -154,7 +156,9 @@ class MeasuredSeries:
         metric = _METRICS[self.series["aggregate"]]
         if metric == Metric.FAILURE_RATE:
             return _unknown("failure_rate() does not report observed failure counts")
-        if metric.is_count:
+        if metric == Metric.COUNT_UNIQUE_USER:
+            return _unknown("a user active in several minutes would be counted more than once")
+        if metric in _EVENT_COUNTS:
             return self._count_significance(incident, baseline)
         if self.per is not None:
             return _unknown("the rate numerator is not a count")
@@ -175,8 +179,8 @@ class MeasuredSeries:
         total = None
         if self.per is None:
             expected = events_before * len(incident.values) / len(baseline.values)
-        elif not _METRICS[self.series["per"]["aggregate"]].is_count:
-            return _unknown("the rate denominator is not a count")
+        elif _METRICS[self.series["per"]["aggregate"]] not in _EVENT_COUNTS:
+            return _unknown("the rate denominator is not a count of events")
         else:
             total = _events(self.per, incident)
             expected = events_before * total / _events(self.per, baseline)
