@@ -228,12 +228,12 @@ class OrganizationAuthLoginTest(AuthProviderTestCase):
 
     def test_flow_duplicate_users_without_verified(self) -> None:
         """
-        Given an existing authenticated user, and an updated identity (e.g.
-        the ident changed from the SSO provider), we should be re-linking
-        the identity automatically (without prompt) assuming the user is
-        a member of the org.
-
-        Session ownership is sufficient — no IdP email_verified claim needed.
+        Given an existing authenticated member whose IdP asserts a new identity
+        for an email that is not verified on their account, we show the
+        confirmation page rather than silently linking the asserted identity.
+        An active session proves who is driving the browser, not that the
+        asserted identity belongs to them, so an unsolicited assertion must not
+        bind an identity the member never requested.
         """
         auth_provider = AuthProvider.objects.create(
             organization_id=self.organization.id, provider="dummy"
@@ -244,7 +244,6 @@ class OrganizationAuthLoginTest(AuthProviderTestCase):
         user = self.create_user("bar@example.com", is_managed=True)
         AuthIdentity.objects.create(auth_provider=auth_provider, user=user, ident="bar@example.com")
 
-        # they must be a member for the auto merge to happen
         self.create_member(organization=self.organization, user_id=user.id)
 
         # user needs to be logged in
@@ -257,12 +256,12 @@ class OrganizationAuthLoginTest(AuthProviderTestCase):
 
         path = reverse("sentry-auth-sso")
 
-        # we're suggesting the identity changed (as if the Google ident was
-        # updated to be something else)
+        # the asserted email is not verified on the account, so the new
+        # identity is not auto-linked: the confirmation page is shown instead
         resp = self.client.post(path, {"email": "adfadsf@example.com"})
 
-        # authenticated member auto-links without prompt
-        assert resp.status_code == 302
+        assert resp.status_code == 200
+        self.assertTemplateUsed(resp, "sentry/auth-confirm-link.html")
 
     def test_flow_authenticated_without_verified_without_password(self) -> None:
         """

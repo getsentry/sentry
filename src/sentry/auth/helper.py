@@ -822,8 +822,17 @@ class AuthIdentityHandler:
                     else:
                         is_new_account = True
                 else:
-                    # assume they've confirmed they want to attach the identity
-                    op = "confirm"
+                    if is_account_verified:
+                        # They proved ownership of the asserted email via the
+                        # one-time email link, so treat the session as
+                        # confirmation to attach the identity.
+                        op = "confirm"
+                    # Otherwise fall through to the confirmation page. An active
+                    # session is not proof that the asserted identity belongs to
+                    # the member, and the asserted email is presented by the same
+                    # IdP as the identity, so it cannot stand in for consent
+                    # either: an unsolicited assertion must not silently bind an
+                    # identity the member never requested.
             elif is_account_verified:
                 op = "confirm"
             else:
