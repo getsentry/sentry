@@ -36,8 +36,16 @@ const manager = {
   text_measurer: {measure: jest.fn((text: string) => text.length * 7)},
 } as unknown as VirtualizedViewManager;
 
-function renderIcons(node: BaseNode, nodeSpace: [number, number] = [0, 10_000]) {
-  return render(
+interface ExampleTraceIssueIconsProps {
+  node: BaseNode;
+  nodeSpace?: [number, number];
+}
+
+function ExampleTraceIssueIcons({
+  node,
+  nodeSpace = [0, 10_000],
+}: ExampleTraceIssueIconsProps) {
+  return (
     <TraceIssueIcons
       node={node}
       node_space={nodeSpace}
@@ -66,7 +74,7 @@ describe('TraceIssueIcons', () => {
       occurrences: new Set([childOccurrence]),
     } as unknown as BaseNode;
 
-    renderIcons(node);
+    render(<ExampleTraceIssueIcons node={node} />);
 
     expect(screen.getAllByTestId('trace-issue-icon')).toHaveLength(1);
     expect(screen.getByTestId('trace-issue-count')).toHaveTextContent('2');
@@ -83,7 +91,7 @@ describe('TraceIssueIcons', () => {
       occurrences: new Set(),
     } as unknown as BaseNode;
 
-    renderIcons(node);
+    render(<ExampleTraceIssueIcons node={node} />);
 
     expect(screen.getAllByTestId('trace-issue-icon')).toHaveLength(3);
     expect(screen.getByTestId('trace-issue-count')).toHaveTextContent('1');
@@ -97,7 +105,7 @@ describe('TraceIssueIcons', () => {
       occurrences: new Set(),
     } as unknown as BaseNode;
 
-    renderIcons(node);
+    render(<ExampleTraceIssueIcons node={node} />);
 
     const issueIcon = screen.getByTestId('trace-issue-icon');
     expect(issueIcon).toHaveClass('TraceIcon');
@@ -117,7 +125,7 @@ describe('TraceIssueIcons', () => {
       occurrences: new Set(),
     } as unknown as BaseNode;
 
-    renderIcons(node, [1000, 1]);
+    render(<ExampleTraceIssueIcons node={node} nodeSpace={[1000, 1]} />);
 
     const issueIcon = screen.getByTestId('trace-issue-icon');
     expect(issueIcon).toHaveClass('TraceIcon');
@@ -137,7 +145,7 @@ describe('TraceIssueIcons', () => {
       occurrences: new Set(),
     } as unknown as BaseNode;
 
-    renderIcons(node, [1000, 100]);
+    render(<ExampleTraceIssueIcons node={node} nodeSpace={[1000, 100]} />);
 
     const issueIcon = screen.getByTestId('trace-issue-icon');
     expect(issueIcon).not.toHaveClass('TraceIconStart');
@@ -162,7 +170,7 @@ describe('TraceIssueIcons', () => {
       occurrences: new Set(),
     } as unknown as BaseNode;
 
-    renderIcons(node, [1000, 1]);
+    render(<ExampleTraceIssueIcons node={node} nodeSpace={[1000, 1]} />);
 
     const issueIcon = screen.getByTestId('trace-issue-icon');
     expect(issueIcon).toHaveClass('TraceIconGroup');
@@ -231,7 +239,7 @@ describe('TraceIssueIcons', () => {
       occurrences: new Set(),
     } as unknown as BaseNode;
 
-    renderIcons(node, [1000, 100]);
+    render(<ExampleTraceIssueIcons node={node} nodeSpace={[1000, 100]} />);
 
     const issueIcon = screen.getByTestId('trace-issue-icon');
     expect(issueIcon).not.toHaveClass('TraceIconGroupStart');
