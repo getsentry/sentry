@@ -25,15 +25,10 @@ describe('NewServiceAccount', () => {
     ProjectsStore.loadInitialData([ProjectFixture({id: '1', slug: 'frontend'})]);
   });
 
-  function renderNew(org = organization) {
-    return render(<NewServiceAccount />, {
-      organization: org,
-      initialRouterConfig: {
-        location: {pathname: `/settings/${org.slug}/service-accounts/new/`},
-        route: '/settings/:orgId/service-accounts/new/',
-      },
-    });
-  }
+  const initialRouterConfig = {
+    location: {pathname: `/settings/${organization.slug}/service-accounts/new/`},
+    route: '/settings/:orgId/service-accounts/new/',
+  };
 
   it('creates an account with the Seer automation default permissions', async () => {
     const request = MockApiClient.addMockResponse({
@@ -42,7 +37,7 @@ describe('NewServiceAccount', () => {
       body: {id: '10'},
     });
 
-    const {router} = renderNew();
+    const {router} = render(<NewServiceAccount />, {organization, initialRouterConfig});
 
     await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'deploy');
     await userEvent.click(screen.getByRole('button', {name: 'Create Service Account'}));
@@ -70,7 +65,10 @@ describe('NewServiceAccount', () => {
       body: {id: '10'},
     });
 
-    renderNew({...organization, orgRole: 'admin'});
+    render(<NewServiceAccount />, {
+      organization: {...organization, orgRole: 'admin'},
+      initialRouterConfig,
+    });
 
     expect(screen.getByRole('radio', {name: 'Specific projects'})).toBeChecked();
     await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'deploy');
@@ -88,7 +86,7 @@ describe('NewServiceAccount', () => {
       body: {detail: {name: ['A service account with this name already exists.']}},
     });
 
-    renderNew();
+    render(<NewServiceAccount />, {organization, initialRouterConfig});
 
     await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'deploy');
     await userEvent.click(screen.getByRole('button', {name: 'Create Service Account'}));
