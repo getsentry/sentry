@@ -407,6 +407,7 @@ export function MetricPanel({
                                 fields={fields}
                                 isError={Boolean(metricSamplesTableResult.isError)}
                                 isLoading={Boolean(metricSamplesTableResult.isPending)}
+                                onlyTraced={metricSamplesTableResult.onlyTraced}
                                 tableData={metricSamplesTableResult.result.data ?? []}
                                 traceMetric={traceMetric}
                               />

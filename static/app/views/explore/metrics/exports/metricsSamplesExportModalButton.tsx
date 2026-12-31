@@ -24,6 +24,7 @@ type MetricsSamplesExportModalButtonProps = {
   fields: string[];
   isError: boolean;
   isLoading: boolean;
+  onlyTraced: boolean;
   tableData: ExportableRow[];
   traceMetric: TraceMetric;
 };
@@ -32,12 +33,13 @@ export function MetricsSamplesExportModalButton({
   fields,
   isError,
   isLoading,
+  onlyTraced,
   tableData,
   traceMetric,
 }: MetricsSamplesExportModalButtonProps) {
   const {selection} = usePageFilters();
   const sortBys = useQueryParamsSortBys();
-  const query = useMetricSamplesQueryString(traceMetric);
+  const query = useMetricSamplesQueryString(traceMetric, {onlyTraced});
 
   const statsPeriodRange = ingestionDelayedRelativePeriod(
     selection.datetime,

@@ -87,6 +87,7 @@ describe('MetricsSamplesExportModalButton', () => {
           fields={fields}
           isError={isError}
           isLoading={isLoading}
+          onlyTraced={false}
           tableData={rows}
           traceMetric={traceMetric}
         />
