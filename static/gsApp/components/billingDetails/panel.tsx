@@ -14,6 +14,7 @@ import type {Organization} from 'sentry/types/organization';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 
 import {BillingDetailsForm} from 'getsentry/components/billingDetails/form';
+import {ExpiringAccountCredits} from 'getsentry/components/expiringAccountCredits';
 import {useBillingDetails} from 'getsentry/hooks/useBillingDetails';
 import type {Subscription} from 'getsentry/types';
 import {hasSomeBillingDetails} from 'getsentry/utils/billing';
@@ -97,13 +98,16 @@ export function BillingDetailsPanel({
           {t('Business address')}
         </Heading>
         {!isEditing && !!accountBalance && (
-          <Text>
-            {isCredit
-              ? tct('Account credits: [amount]', {
-                  amount: formatCurrency(0 - accountBalance),
-                })
-              : tct('Balance due: [amount]', {amount: formatCurrency(accountBalance)})}
-          </Text>
+          <Stack gap="xs">
+            <Text>
+              {isCredit
+                ? tct('Account credits: [amount]', {
+                    amount: formatCurrency(0 - accountBalance),
+                  })
+                : tct('Balance due: [amount]', {amount: formatCurrency(accountBalance)})}
+            </Text>
+            <ExpiringAccountCredits subscription={subscription} />
+          </Stack>
         )}
         {isEditing ? (
           <BillingDetailsForm
