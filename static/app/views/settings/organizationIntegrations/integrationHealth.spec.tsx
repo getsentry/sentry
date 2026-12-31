@@ -439,6 +439,40 @@ describe('Integration health', () => {
       expect(screen.queryByText(/We couldn't get a result/)).not.toBeInTheDocument();
     });
 
+    it('keeps the page when the integrations fail to reload', async () => {
+      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+      mockProvider(GitHubIntegrationProviderFixture(), [GitHubFixture()]);
+      MockApiClient.addMockResponse({url: HEALTH_URL, body: [HealthFixture()]});
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/integrations/1/repo-sync/',
+        method: 'POST',
+      });
+
+      render(<IntegrationDetailedView />, {
+        organization,
+        initialRouterConfig: routerConfig('github', 'configurations'),
+      });
+      const checkAgain = await screen.findByRole('button', {name: 'Check again'});
+
+      const reload = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/integrations/',
+        statusCode: 500,
+      });
+      await user.click(checkAgain);
+      await waitFor(() => expect(reload).toHaveBeenCalled());
+
+      MockApiClient.addMockResponse({
+        url: HEALTH_URL,
+        body: [HealthFixture({reason: null, lastSuccessAt: '2026-12-16T12:00:00Z'})],
+      });
+      await act(() => jest.advanceTimersByTimeAsync(5_000));
+
+      expect(await screen.findByText('acme-labs is working again')).toBeInTheDocument();
+      expect(
+        screen.queryByText('There was an error loading this integration.')
+      ).not.toBeInTheDocument();
+    });
+
     it('goes through the install flow to replace a login that stopped working', async () => {
       const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
       const integration = GitHubFixture({

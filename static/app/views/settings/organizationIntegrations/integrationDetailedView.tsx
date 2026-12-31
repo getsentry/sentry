@@ -212,7 +212,8 @@ export default function IntegrationDetailedView() {
     data: configurations = [],
     isPending: isConfigurationsPending,
     isFetching: isConfigurationsFetching,
-    isError: isConfigurationsError,
+    // A failed refetch keeps the list that's already on the page.
+    isLoadingError: isConfigurationsError,
   } = useQuery({
     ...makeIntegrationApiOptions({orgSlug: organization.slug, integrationSlug}),
     retry: false,
