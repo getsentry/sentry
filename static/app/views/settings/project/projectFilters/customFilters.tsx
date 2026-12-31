@@ -16,7 +16,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Switch} from '@sentry/scraps/switch';
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {type SortDirection, Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {toast} from '@sentry/scraps/toast';
@@ -480,6 +480,71 @@ function matchesQuery(filter: CustomInboundFilter, query: string) {
   return haystack.some(field => field.toLowerCase().includes(needle));
 }
 
+// Columns the table can sort by. Conditions and Trend have no single value
+// to order rows by (Trend shows the same volume Filtered totals), and the
+// list endpoint returns every filter, so sorting happens on the client.
+export type CustomFilterSortField =
+  | 'active'
+  | 'name'
+  | 'dataType'
+  | 'filtered'
+  | 'created'
+  | 'edited';
+
+export type CustomFilterSort = {direction: SortDirection; field: CustomFilterSortField};
+
+// The direction a column sorts in on its first click: names read A to Z,
+// while the columns people scan for "most" or "newest" start descending.
+const DEFAULT_SORT_DIRECTION: Record<CustomFilterSortField, SortDirection> = {
+  active: 'desc',
+  name: 'asc',
+  dataType: 'asc',
+  filtered: 'desc',
+  created: 'desc',
+  edited: 'desc',
+};
+
+export function getNextCustomFilterSort(
+  field: CustomFilterSortField,
+  sort: CustomFilterSort | null
+): CustomFilterSort {
+  if (sort?.field !== field) {
+    return {field, direction: DEFAULT_SORT_DIRECTION[field]};
+  }
+  return {field, direction: sort.direction === 'asc' ? 'desc' : 'asc'};
+}
+
+export function sortCustomFilters(
+  filters: CustomInboundFilter[],
+  sort: CustomFilterSort | null,
+  filteredTotal: (filter: CustomInboundFilter) => number
+): CustomInboundFilter[] {
+  if (!sort) {
+    return filters;
+  }
+  const compare = (a: CustomInboundFilter, b: CustomInboundFilter): number => {
+    switch (sort.field) {
+      case 'active':
+        return Number(a.active) - Number(b.active);
+      case 'name':
+        return (a.name ?? '').localeCompare(b.name ?? '');
+      case 'dataType':
+        return getDataTypeLabel(a).localeCompare(getDataTypeLabel(b));
+      case 'filtered':
+        return filteredTotal(a) - filteredTotal(b);
+      case 'created':
+        return a.dateCreated.localeCompare(b.dateCreated);
+      case 'edited':
+        return a.dateUpdated.localeCompare(b.dateUpdated);
+      default:
+        return 0;
+    }
+  };
+  const sign = sort.direction === 'asc' ? 1 : -1;
+  // toSorted is stable, so ties keep creation order.
+  return filters.toSorted((a, b) => sign * compare(a, b));
+}
+
 // Says why the filters are not applied. On SaaS the getsentry override names the
 // plan that includes them and offers an upgrade; elsewhere the generic alert shows.
 // Renders nothing while the project has the plan feature.
@@ -517,10 +582,33 @@ function PlanAlert({project}: {project: Project}) {
   );
 }
 
+function SortableHeader({
+  field,
+  label,
+  sort,
+  onSort,
+}: {
+  field: CustomFilterSortField;
+  label: string;
+  onSort: (field: CustomFilterSortField) => void;
+  sort: CustomFilterSort | null;
+}) {
+  return (
+    <Table.HeaderCell
+      divider={false}
+      sort={sort?.field === field ? sort.direction : undefined}
+      handleSortClick={() => onSort(field)}
+    >
+      {label}
+    </Table.HeaderCell>
+  );
+}
+
 export function CustomFilters({project}: {project: Project}) {
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<CustomFilterSort | null>(null);
 
   // Relay applies the filters only with the plan feature, and the API refuses
   // writes without it. The table still lists the filters, marked as not applied,
@@ -602,7 +690,16 @@ export function CustomFilters({project}: {project: Project}) {
 
   const handleDelete = (id: string) => deleteMutation.mutate(id);
 
-  const visibleFilters = filters.filter(filter => matchesQuery(filter, query));
+  const filteredTotal = (filter: CustomInboundFilter) =>
+    getCategorySeries(stats?.seriesByReason.get(getOutcomesReason(filter))).reduce(
+      (sum, {total}) => sum + total,
+      0
+    );
+  const visibleFilters = sortCustomFilters(
+    filters.filter(filter => matchesQuery(filter, query)),
+    sort,
+    filteredTotal
+  );
 
   return (
     <Stack gap="lg">
@@ -650,14 +747,56 @@ export function CustomFilters({project}: {project: Project}) {
           >
             <Table.Head sticky>
               <Table.HeaderRow>
-                <Table.HeaderCell divider={false}>{t('Active')}</Table.HeaderCell>
-                <Table.HeaderCell divider={false}>{t('Name')}</Table.HeaderCell>
-                <Table.HeaderCell divider={false}>{t('Data Type')}</Table.HeaderCell>
+                <SortableHeader
+                  field="active"
+                  label={t('Active')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
+                <SortableHeader
+                  field="name"
+                  label={t('Name')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
+                <SortableHeader
+                  field="dataType"
+                  label={t('Data Type')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
                 <Table.HeaderCell divider={false}>{t('Conditions')}</Table.HeaderCell>
                 <Table.HeaderCell divider={false}>{t('Trend')}</Table.HeaderCell>
-                <Table.HeaderCell divider={false}>{t('Filtered')}</Table.HeaderCell>
-                <Table.HeaderCell divider={false}>{t('Created')}</Table.HeaderCell>
-                <Table.HeaderCell divider={false}>{t('Edited')}</Table.HeaderCell>
+                <SortableHeader
+                  field="filtered"
+                  label={t('Filtered')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
+                <SortableHeader
+                  field="created"
+                  label={t('Created')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
+                <SortableHeader
+                  field="edited"
+                  label={t('Edited')}
+                  sort={sort}
+                  onSort={field =>
+                    setSort(current => getNextCustomFilterSort(field, current))
+                  }
+                />
                 <Table.HeaderCell divider={false}>{t('Action')}</Table.HeaderCell>
               </Table.HeaderRow>
             </Table.Head>
