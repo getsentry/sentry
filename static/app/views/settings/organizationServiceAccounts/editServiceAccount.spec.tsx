@@ -21,15 +21,10 @@ describe('EditServiceAccount', () => {
     dateCreated: '2026-11-01T00:00:00Z',
   };
 
-  function renderEdit() {
-    return render(<EditServiceAccount />, {
-      organization,
-      initialRouterConfig: {
-        location: {pathname: `/settings/${organization.slug}/service-accounts/10/edit/`},
-        route: '/settings/:orgId/service-accounts/:serviceAccountId/edit/',
-      },
-    });
-  }
+  const initialRouterConfig = {
+    location: {pathname: `/settings/${organization.slug}/service-accounts/10/edit/`},
+    route: '/settings/:orgId/service-accounts/:serviceAccountId/edit/',
+  };
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -47,7 +42,7 @@ describe('EditServiceAccount', () => {
       body: {...account, name: 'deploy-prod'},
     });
 
-    const {router} = renderEdit();
+    const {router} = render(<EditServiceAccount />, {organization, initialRouterConfig});
 
     const name = await screen.findByRole('textbox', {name: 'Name'});
     await userEvent.clear(name);
@@ -78,7 +73,7 @@ describe('EditServiceAccount', () => {
       body: {...account, ownerKind: 'seer_workflow_config'},
     });
 
-    renderEdit();
+    render(<EditServiceAccount />, {organization, initialRouterConfig});
 
     expect(
       await screen.findByText(
