@@ -1,3 +1,4 @@
+import {useQueryStates} from 'nuqs';
 import {PlatformIcon} from 'platformicons';
 
 import {Flex} from '@sentry/scraps/layout';
@@ -5,9 +6,7 @@ import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 
 import {t} from 'sentry/locale';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
-import {decodeScalar} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {
   DEFAULT_PLATFORM,
   PLATFORM_LOCAL_STORAGE_KEY,
@@ -16,10 +15,12 @@ import {
 import {MobileCursors} from 'sentry/views/insights/mobile/screenload/constants';
 
 export function PlatformSelector() {
-  const navigate = useNavigate();
-  const {query, pathname} = useLocation();
+  const [params, setParams] = useQueryStates(
+    {[PLATFORM_QUERY_PARAM]: parseAsScalar, [MobileCursors.SCREENS_TABLE]: parseAsScalar},
+    {history: 'push'}
+  );
   const platform =
-    decodeScalar(query[PLATFORM_QUERY_PARAM]) ??
+    params[PLATFORM_QUERY_PARAM] ??
     localStorageWrapper.getItem(PLATFORM_LOCAL_STORAGE_KEY) ??
     DEFAULT_PLATFORM;
 
@@ -30,14 +31,7 @@ export function PlatformSelector() {
         aria-label={t('Filter platform')}
         onChange={val => {
           localStorageWrapper.setItem(PLATFORM_LOCAL_STORAGE_KEY, val);
-          navigate({
-            pathname,
-            query: {
-              ...query,
-              [MobileCursors.SCREENS_TABLE]: undefined,
-              [PLATFORM_QUERY_PARAM]: val,
-            },
-          });
+          setParams({[PLATFORM_QUERY_PARAM]: val, [MobileCursors.SCREENS_TABLE]: null});
         }}
       >
         <SegmentedControl.Item
