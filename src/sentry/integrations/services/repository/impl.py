@@ -254,9 +254,20 @@ class DatabaseBackedRepositoryService(RepositoryService):
             provider=provider,
             external_id__in=external_ids,
         )
-        # The UPDATE locks only the disabled rows it changes, so a writer that holds
-        # a lock on an already-active repo doesn't block the restore.
-        repositories.filter(status=ObjectStatus.DISABLED).update(status=ObjectStatus.ACTIVE)
+        with transaction.atomic(using=using):
+            # Lock only the disabled rows it changes, so a writer that holds a lock on an
+            # already-active repo doesn't block the restore. Lock them in id order, like
+            # rename_repositories, so concurrent batches can't deadlock.
+            disabled_ids = list(
+                repositories.filter(status=ObjectStatus.DISABLED)
+                .select_for_update()
+                .order_by("id")
+                .values_list("id", flat=True)
+            )
+            if disabled_ids:
+                Repository.objects.using(using).filter(id__in=disabled_ids).update(
+                    status=ObjectStatus.ACTIVE
+                )
         return [
             serialize_repository(repository)
             for repository in repositories.filter(status=ObjectStatus.ACTIVE).order_by("id")
@@ -383,7 +394,10 @@ class DatabaseBackedRepositoryService(RepositoryService):
                     provider=provider,
                     external_id__in=external_ids,
                     status=ObjectStatus.ACTIVE,
-                ).values_list("id", flat=True)
+                )
+                .select_for_update()
+                .order_by("id")
+                .values_list("id", flat=True)
             )
 
             if repo_ids:
