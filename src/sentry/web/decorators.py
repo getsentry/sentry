@@ -26,7 +26,10 @@ def login_required(func: EndpointFunc) -> EndpointFunc:
     @wraps(func)
     def wrapped(request: Request, *args: Any, **kwargs: Any) -> HttpResponse:
         if not request.user.is_authenticated:
-            auth.initiate_login(request, next_url=request.get_full_path())
+            # Preserve a pending 2FA step, as in BaseView.handle_auth_required:
+            # an incidental request must not delete _pending_2fa mid-login.
+            if not auth.has_pending_2fa(request):
+                auth.initiate_login(request, next_url=request.get_full_path())
             if "organization_slug" in kwargs:
                 redirect_uri = reverse(
                     "sentry-auth-organization", args=[kwargs["organization_slug"]]

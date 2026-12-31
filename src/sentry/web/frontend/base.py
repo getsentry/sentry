@@ -547,7 +547,14 @@ class BaseView(View, OrganizationMixin):
         return self.auth_required and not (request.user.is_authenticated and request.user.is_active)
 
     def handle_auth_required(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        auth.initiate_login(request, next_url=request.get_full_path())
+        # A request that merely lands on an auth-required page (a background
+        # tab, a password manager probing /.well-known/webauthn, ...) must not
+        # restart the login flow: initiate_login() deletes _pending_2fa, which
+        # would strand a user who already passed the password step and is
+        # sitting at the passkey/2FA prompt. Send them back to the login page
+        # with the pending state (and its post-login destination) intact.
+        if not auth.has_pending_2fa(request):
+            auth.initiate_login(request, next_url=request.get_full_path())
         if "organization_slug" in kwargs:
             redirect_to = reverse("sentry-auth-organization", args=[kwargs["organization_slug"]])
         else:

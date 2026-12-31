@@ -1,5 +1,8 @@
 import pytest
-from django.http import HttpRequest
+from django.contrib.auth.models import AnonymousUser
+from django.contrib.sessions.backends.base import SessionBase
+from django.http import HttpRequest, QueryDict
+from django.urls import reverse
 from rest_framework.response import Response
 
 from sentry.silo.base import SiloMode
@@ -66,3 +69,39 @@ class ViewSiloLimitTest(APITestCase):
         assert len(view_func.silo_limit.modes) == 1
         assert SiloMode.CELL in view_func.silo_limit.modes
         assert view_func.silo_limit.internal, "Should be marked as internal"
+
+
+class HandleAuthRequiredTest(APITestCase):
+    def _make_request(self, path: str) -> HttpRequest:
+        request = HttpRequest()
+        request.method = "GET"
+        request.path = path
+        request.META["QUERY_STRING"] = ""
+        request.GET = QueryDict("")
+        request.session = SessionBase()
+        request.user = AnonymousUser()
+        return request
+
+    def test_pending_2fa_survives_incidental_auth_required_request(self) -> None:
+        # Regression test for #136208: while the passkey prompt is open, a
+        # client probing /.well-known/webauthn lands on an auth-required
+        # catch-all page. That must not delete the pending 2FA state (or
+        # replace the post-login destination with the probed path).
+        request = self._make_request("/.well-known/webauthn/")
+        request.session["_pending_2fa"] = [1234, 1234, 1234]
+        request.session["_next"] = "/acme/issues/"
+
+        response = BaseView().handle_auth_required(request, organization_slug=".well-known")
+
+        assert response.status_code == 302
+        assert request.session["_pending_2fa"] == [1234, 1234, 1234]
+        assert request.session["_next"] == "/acme/issues/"
+
+    def test_without_pending_2fa_login_is_initiated(self) -> None:
+        request = self._make_request("/acme/issues/")
+
+        response = BaseView().handle_auth_required(request, organization_slug="acme")
+
+        assert response.status_code == 302
+        assert response.url == reverse("sentry-auth-organization", args=["acme"])
+        assert request.session["_next"] == "/acme/issues/"
