@@ -1,12 +1,21 @@
 import type {CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams} from 'echarts';
+import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import {AnomalyDetectionBucketFixture} from 'sentry-fixture/anomalyDetectionBucket';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
+import {render} from 'sentry-test/reactTestingLibrary';
+
 import {Anomalies, type Bucket} from './anomalies';
+import type {PlottableTooltipContext} from './plottable';
 
 const theme = ThemeFixture();
 const HOUR_MS = 60 * 60_000;
-const config = {name: 'anomalies', dataType: 'number' as const, interval: HOUR_MS};
+const config = {
+  name: 'anomalies',
+  seriesName: 'count()',
+  dataType: 'number' as const,
+  interval: HOUR_MS,
+};
 
 function bucket(hour: number, isAnomaly = false): Bucket {
   return AnomalyDetectionBucketFixture({
@@ -135,6 +144,73 @@ describe('Anomalies', () => {
     it('has no anomaly outside the anomalous ranges', () => {
       expect(anomalies.getAnomalyAt(0)).toBeNull();
       expect(anomalies.getAnomalyAt(3 * HOUR_MS)).toBeNull();
+    });
+  });
+
+  describe('tooltip', () => {
+    // The anomaly runs from the second bucket to the third
+    const anomalies = new Anomalies(
+      [bucket(0), bucket(1, true), bucket(2, true), bucket(3)],
+      config
+    );
+
+    function getContext(timestamp: number): PlottableTooltipContext {
+      return {
+        baggage: {},
+        formatValue: value => `${value}M`,
+        showConfidence: false,
+        timestamp,
+        utc: true,
+      };
+    }
+
+    // Visible text, with Intl's narrow no-break spaces (before AM/PM) normalized
+    function renderContent(content: React.ReactNode): string {
+      const {container} = render(<div>{content}</div>);
+      return (container.textContent ?? '').replace(/\s/g, ' ');
+    }
+
+    it('shares the threshold with the series the anomalies were detected on', () => {
+      expect(anomalies.getBaggage(HOUR_MS)).toEqual({thresholds: {'count()': 11}});
+    });
+
+    it('shares nothing where there is no threshold', () => {
+      expect(anomalies.getBaggage(HOUR_MS / 2)).toEqual({});
+    });
+
+    it('has a row only for the threshold series', () => {
+      const param = (seriesName: string) =>
+        ({seriesName, color: 'red', value: [HOUR_MS, 11.1234]}) as CallbackDataParams;
+
+      expect(
+        renderContent(
+          anomalies.renderTooltipRow(param('anomalies-upper'), getContext(HOUR_MS))
+        ).trim()
+      ).toBe('threshold 11.1M');
+      expect(
+        anomalies.renderTooltipRow(param('anomalies-above'), getContext(HOUR_MS))
+      ).toBeNull();
+      expect(
+        anomalies.renderTooltipRow(param('anomalies-areas'), getContext(HOUR_MS))
+      ).toBeNull();
+    });
+
+    it('shows when the anomaly started and ended', () => {
+      expect(renderContent(anomalies.renderTooltipExtra(getContext(HOUR_MS)))).toBe(
+        'StartedJan 1, 1970 1:00 AMEndedJan 1, 1970 3:00 AM'
+      );
+    });
+
+    it('marks an anomaly that runs to the last bucket as ongoing', () => {
+      const ongoing = new Anomalies([bucket(0), bucket(1, true)], config);
+
+      expect(renderContent(ongoing.renderTooltipExtra(getContext(HOUR_MS)))).toContain(
+        'EndedOngoing'
+      );
+    });
+
+    it('shows nothing outside anomalies', () => {
+      expect(anomalies.renderTooltipExtra(getContext(0))).toBeNull();
     });
   });
 });

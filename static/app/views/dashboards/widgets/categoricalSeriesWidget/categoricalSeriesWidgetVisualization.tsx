@@ -1,5 +1,4 @@
 import {Fragment, useCallback, useMemo, useRef} from 'react';
-import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 import type {SeriesOption, YAXisComponentOption} from 'echarts';
 import type {
@@ -25,6 +24,7 @@ import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {trimCommonAffixes} from 'sentry/utils/string/trimCommonAffixes';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
 import {NO_PLOTTABLE_VALUES} from 'sentry/views/dashboards/widgets/common/settings';
+import {TooltipSeriesMarker} from 'sentry/views/dashboards/widgets/common/tooltipSeriesMarker';
 import type {LegendSelection} from 'sentry/views/dashboards/widgets/common/types';
 import {WidgetLoadingPanel} from 'sentry/views/dashboards/widgets/common/widgetLoadingPanel';
 import {WidgetNoDataPanel} from 'sentry/views/dashboards/widgets/common/widgetNoDataPanel';
@@ -265,7 +265,7 @@ export function CategoricalSeriesWidgetVisualization(
             return (
               <div key={param.seriesIndex}>
                 <span className="tooltip-label">
-                  <SeriesMarker
+                  <TooltipSeriesMarker
                     markerColor={
                       typeof param.color === 'string' ? param.color : 'transparent'
                     }
@@ -387,16 +387,3 @@ export function CategoricalSeriesWidgetVisualization(
 
 CategoricalSeriesWidgetVisualization.LoadingPlaceholder = WidgetLoadingPanel;
 CategoricalSeriesWidgetVisualization.NoData = WidgetNoDataPanel;
-
-/**
- * Mirrors the marker ECharts generates for tooltips, which we would otherwise
- * receive as an HTML string in `param.marker`.
- */
-const SeriesMarker = styled('span')<{markerColor: string}>`
-  display: inline-block;
-  margin-right: ${p => p.theme.space.xs};
-  width: 10px;
-  height: 10px;
-  border-radius: 10px;
-  background-color: ${p => p.markerColor};
-`;
