@@ -1162,6 +1162,90 @@ class HandleUnknownIdentityTest(AuthIdentityHandlerTest):
 
     @mock.patch("sentry.auth.helper.messages")
     @mock.patch("sentry.auth.helper.auth")
+    def test_member_confirm_through_mfa_completes_with_single_confirmation(
+        self, mock_auth: mock.MagicMock, mock_messages: mock.MagicMock
+    ) -> None:
+        """A member who confirms the link but is routed through MFA has that
+        confirmation remembered, so returning from MFA attaches the identity
+        without a second confirmation click."""
+        session_user = self.create_user(email=self.email)
+        self.request.user = session_user
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.create_member(user=session_user, organization=self.organization, role="member")
+
+        mock_auth.get_login_redirect.return_value = "/organizations/test-org/issues/"
+        # The pipeline initializes its state before handle_unknown_identity runs;
+        # do the same here so the confirmation marker can be stored.
+        self.state.regenerate({"flow": FLOW_LOGIN})
+
+        # First submit: op=confirm, but auth.login reports MFA pending (False),
+        # so the member is routed through MFA before the link completes.
+        mock_auth.login.return_value = False
+        self.request.POST = _post_data({"op": "confirm"})
+        response = self.handler.handle_unknown_identity(self.state)
+
+        assert isinstance(response, HttpResponseRedirect)
+        assert self.state.sso_confirmed
+        assert not AuthIdentity.objects.filter(
+            auth_provider=self.auth_provider_inst, ident=self.identity["id"]
+        ).exists()
+
+        # Return from MFA: a plain GET (no op) with MFA now satisfied (True).
+        mock_auth.login.return_value = True
+        self.request.POST = _post_data({})
+        self.handler.handle_unknown_identity(self.state)
+
+        auth_identity = AuthIdentity.objects.get(
+            auth_provider=self.auth_provider_inst, ident=self.identity["id"]
+        )
+        assert auth_identity.user_id == session_user.id
+
+    @mock.patch("sentry.auth.helper.messages")
+    @mock.patch("sentry.auth.helper.render_to_response")
+    @mock.patch("sentry.auth.helper.auth")
+    def test_mfa_confirmation_marker_does_not_confirm_a_different_identity(
+        self,
+        mock_auth: mock.MagicMock,
+        mock_render: mock.MagicMock,
+        mock_messages: mock.MagicMock,
+    ) -> None:
+        """The MFA-deferred confirmation marker is bound to the asserted identity:
+        a marker left behind by an abandoned MFA must not auto-confirm a different
+        assertion that later lands in the same pipeline."""
+        session_user = self.create_user(email=self.email)
+        self.request.user = session_user
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.create_member(user=session_user, organization=self.organization, role="member")
+
+        mock_auth.get_login_redirect.return_value = "/organizations/test-org/issues/"
+        # The pipeline initializes its state before handle_unknown_identity runs;
+        # do the same here so the confirmation marker can be stored.
+        self.state.regenerate({"flow": FLOW_LOGIN})
+        # auth.login reports MFA pending, so the confirmation is deferred and the
+        # marker (bound to this identity) is left in the pipeline state.
+        mock_auth.login.return_value = False
+        self.request.POST = _post_data({"op": "confirm"})
+        self.handler.handle_unknown_identity(self.state)
+        assert self.state.sso_confirmed
+
+        # A different, unrequested identity now lands with no op. The leftover
+        # marker must not confirm it.
+        other_identity: _Identity = {
+            "id": "different-ident",
+            "email": "someone-else@example.com",
+            "name": "Someone Else",
+            "data": {},
+        }
+        self.request.POST = _post_data({})
+        self._handler_with(other_identity).handle_unknown_identity(self.state)
+
+        assert mock_auth.login.call_count == 1
+        assert not AuthIdentity.objects.filter(
+            auth_provider=self.auth_provider_inst, ident="different-ident"
+        ).exists()
+
+    @mock.patch("sentry.auth.helper.messages")
+    @mock.patch("sentry.auth.helper.auth")
     def test_is_account_verified_auto_links_unauthenticated_user(
         self, mock_auth: mock.MagicMock, mock_messages: mock.MagicMock
     ) -> None:

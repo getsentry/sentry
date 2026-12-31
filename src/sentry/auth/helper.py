@@ -655,6 +655,15 @@ class AuthIdentityHandler:
 
         return response
 
+    def _matches_sso_confirmation(self, confirmed: Mapping[str, Any]) -> bool:
+        """Whether a confirmation deferred through MFA authorizes attaching the
+        current assertion: same identity, same user, same organization."""
+        return (
+            confirmed.get("identity_id") == str(self.identity["id"])
+            and confirmed.get("user_id") == (self.user.id if self.user.is_authenticated else None)
+            and confirmed.get("organization_id") == self.organization.id
+        )
+
     def _cancel_identity_link(self, state: PipelineSessionStore) -> HttpResponseRedirect:
         """Abort the identity-link pipeline without linking or creating an
         identity, returning a signed-in member to where they would land after
@@ -788,6 +797,23 @@ class AuthIdentityHandler:
         """
         op = self.request.POST.get("op")
 
+        # A member who confirmed the link but was routed through MFA returns here
+        # as a plain GET (no op). Honor that confirmation once, so they do not
+        # have to confirm again after completing MFA. The marker lives in the
+        # pipeline's server-side state, so no op=confirm is ever accepted from a
+        # GET (which would bypass the CSRF-protected confirmation form). It is
+        # bound to the exact identity/user/org that was confirmed, so a marker
+        # left behind by an abandoned MFA can never confirm a different assertion
+        # that later lands in the same pipeline.
+        if op is None and isinstance(state, AuthHelperSessionStore):
+            # Read defensively: the redis-backed descriptor raises AttributeError
+            # when the pipeline state exists but this key was never set (the common
+            # case), so getattr with a default keeps an unset marker as None.
+            confirmed = getattr(state, "sso_confirmed", None)
+            if isinstance(confirmed, Mapping) and self._matches_sso_confirmation(confirmed):
+                state.sso_confirmed = None
+                op = "confirm"
+
         # we don't trust all IDP email verification, so users can also confirm via one time email link
         is_account_verified = False
         if verification_key := self.request.session.get(SSO_VERIFICATION_KEY):
@@ -852,6 +878,17 @@ class AuthIdentityHandler:
                         # to 2fa when the user migrates their idp but has 2fa enabled,
                         # otherwise it would stop them from linking their sso provider
                         if self._has_usable_password() or is_account_verified:
+                            if op == "confirm" and isinstance(state, AuthHelperSessionStore):
+                                # Remember the member's confirmation, bound to this
+                                # exact identity/user/org, so returning from MFA
+                                # attaches it without prompting again -- and a
+                                # leftover marker can never confirm a different
+                                # assertion.
+                                state.sso_confirmed = {
+                                    "identity_id": str(self.identity["id"]),
+                                    "user_id": self.user.id,
+                                    "organization_id": self.organization.id,
+                                }
                             return self._post_login_redirect()
                         else:
                             is_new_account = True
