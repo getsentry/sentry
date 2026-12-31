@@ -33,6 +33,8 @@ export const inputStyles = ({
     ...(readOnly ? {cursor: 'default'} : {}),
 
     fontSize: theme.form[size].fontSize,
+    // iOS Safari zooms the page when a field with text under 16px gets focus.
+    '@media (hover: none) and (pointer: coarse)': {fontSize: theme.font.size.lg},
     height: theme.form[size].height,
     lineHeight: theme.form[size].lineHeight,
     minHeight: theme.form[size].minHeight,
