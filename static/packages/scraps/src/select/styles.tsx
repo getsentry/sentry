@@ -77,6 +77,8 @@ export function getSelectStyles(
       ...(focused && theme.focusRing(insetShadow)),
       minHeight: form.minHeight,
       fontSize: form.fontSize,
+      // iOS Safari zooms the page when a field with text under 16px gets focus.
+      '@media (hover: none) and (pointer: coarse)': {fontSize: theme.font.size.lg},
       lineHeight: form.lineHeight,
       cursor: disabled ? 'not-allowed' : 'pointer',
       opacity: disabled ? 0.6 : undefined,
