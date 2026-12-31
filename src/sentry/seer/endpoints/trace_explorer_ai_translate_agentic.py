@@ -134,7 +134,6 @@ class SearchAgentTranslateEndpoint(OrganizationEndpoint):
         options = validated_data.get("options") or {}
         model_name = options.get("model_name")
         metric_context = options.get("metric_context")
-        code_mode_toggle = bool(options.get("code_mode"))
 
         projects = self.get_projects(
             request, organization, project_ids=set(validated_data["project_ids"])
@@ -172,16 +171,11 @@ class SearchAgentTranslateEndpoint(OrganizationEndpoint):
             organization,
             actor=request.user,
         )
-        options["code_mode"] = code_mode_toggle and features.has(
-            "organizations:seer-assisted-query-codemode",
-            organization,
-            actor=request.user,
-        )
+        options["code_mode"] = True
         options["source"] = resolve_referrer(request, validated_data.get("referrer")).value
-        if options["code_mode"]:
-            options["transformation_capabilities"] = get_transformation_capabilities(
-                organization, actor=request.user
-            )
+        options["transformation_capabilities"] = get_transformation_capabilities(
+            organization, actor=request.user
+        )
         data = send_translate_agentic_request(
             organization.id,
             organization.slug,

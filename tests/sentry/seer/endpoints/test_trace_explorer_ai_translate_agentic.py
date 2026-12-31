@@ -67,8 +67,9 @@ class SearchAgentTranslateEndpointTest(APITestCase):
             },
             options={
                 "cross_event": False,
-                "code_mode": False,
+                "code_mode": True,
                 "source": "frontend",
+                "transformation_capabilities": {"datasets": []},
             },
         )
 
@@ -128,7 +129,6 @@ class SearchAgentTranslateEndpointTest(APITestCase):
         assert kwargs["metric_context"] == metric_context
 
     @override_settings(SEER_AUTOFIX_URL="https://seer.example.com")
-    @with_feature("organizations:seer-assisted-query-codemode")
     @patch(
         "sentry.seer.endpoints.trace_explorer_ai_translate_agentic.make_translate_agentic_request"
     )
@@ -157,7 +157,6 @@ class SearchAgentTranslateEndpointTest(APITestCase):
                 "project_ids": [self.project.id],
                 "natural_language_query": "Show smoothed p95 request duration",
                 "strategy": "Metrics",
-                "options": {"code_mode": True},
             },
             format="json",
         )
