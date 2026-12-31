@@ -11,7 +11,6 @@ import {OrganizationContext} from 'sentry/utils/organizationContext';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import {UsageCharts} from 'getsentry/views/subscriptionPage/usageOverview/components/charts';
-import type {BreakdownPanelProps} from 'getsentry/views/subscriptionPage/usageOverview/types';
 
 describe('UsageCharts', () => {
   const organization = OrganizationFixture();
@@ -28,14 +27,6 @@ describe('UsageCharts', () => {
     organization.features = [];
   });
 
-  function renderComponent(props: Omit<BreakdownPanelProps, 'organization'>) {
-    return render(
-      <OrganizationContext value={organization}>
-        <UsageCharts {...props} organization={organization} />
-      </OrganizationContext>
-    );
-  }
-
   it('renders', async () => {
     const subscription = SubscriptionFixture({organization});
     subscription.categories.errors = {...subscription.categories.errors!, usage: 50};
@@ -45,7 +36,16 @@ describe('UsageCharts', () => {
       stats: {[DataCategory.ERRORS]: stats},
     });
     await act(async () => {
-      renderComponent({subscription, usageData, selectedProduct: DataCategory.ERRORS});
+      render(
+        <OrganizationContext value={organization}>
+          <UsageCharts
+            subscription={subscription}
+            usageData={usageData}
+            selectedProduct={DataCategory.ERRORS}
+            organization={organization}
+          />
+        </OrganizationContext>
+      );
 
       // filter values are asynchronously persisted
       await tick();
