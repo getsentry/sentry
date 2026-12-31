@@ -21,6 +21,7 @@ from sentry.sentry_apps.models.sentry_app_installation_token import SentryAppIns
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
@@ -181,6 +182,18 @@ class ProjectsListTest(APITestCase):
             extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"}
         )
         assert {p["id"] for p in response.data} == {str(p.id) for p in projects.values()}
+
+    def test_hides_projects_until_owner_continues_without_sso(self) -> None:
+        user = self.create_user()
+        organization = self.create_organization(owner=user)
+        team = self.create_team(organization=organization, members=[user])
+        self.create_project(organization=organization, teams=[team])
+        self.create_auth_provider(organization_id=organization.id, provider="dummy")
+        self.login_as(user)
+
+        assert len(self.get_success_response().data) == 1
+        with override_options({"auth.sso-owner-fallback.rollout-rate": 1.0}):
+            assert self.get_success_response().data == []
 
     def test_status_filter(self) -> None:
         with unguarded_write(using=router.db_for_write(Project)):

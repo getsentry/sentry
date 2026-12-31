@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.conf import settings
+from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -252,6 +253,22 @@ class OAuthDevicePostTest(APITestCase):
                 outcome="denied",
             ),
         )
+
+    def test_approval_emails_user(self) -> None:
+        self.prepare()
+        with self.tasks():
+            self.get_success_response(userCode=self.device.user_code, op="approve")
+
+        [message] = mail.outbox
+        assert message.to == [self.user.email]
+        assert self.application.name in message.body
+        assert "IP: 127.0.0.1" in message.body
+
+    def test_denial_sends_no_email(self) -> None:
+        self.prepare()
+        with self.tasks():
+            self.get_success_response(userCode=self.device.user_code, op="deny")
+        assert not mail.outbox
 
     def test_requires_prepared_consent(self) -> None:
         self.get_error_response(userCode=self.device.user_code, op="approve", status_code=400)

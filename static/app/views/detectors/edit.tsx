@@ -1,18 +1,22 @@
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {EditExistingDetectorForm} from './components/forms';
 import {DetectorFormProvider} from './components/forms/context';
 import {useDetectorQuery} from './hooks';
+import {makeMonitorBasePathname} from './pathnames';
 
 export default function DetectorEdit() {
   const params = useParams<{detectorId: string}>();
   const {projects, fetching: isFetchingProjects} = useProjects();
 
+  const organization = useOrganization();
   const {
     data: detector,
     isPending,
@@ -25,17 +29,21 @@ export default function DetectorEdit() {
     return <LoadingIndicator />;
   }
 
-  if (isError) {
+  if (isNotFoundError(error)) {
     return (
-      <LoadingError
-        message={
-          error instanceof RequestError && error.status === 404
-            ? t('The monitor could not be found.')
-            : undefined
-        }
-        onRetry={refetch}
+      <NotFoundPage
+        title={t('Unknown Monitor')}
+        parent={t('Monitors')}
+        returnTo={{
+          label: t('Go to monitors'),
+          to: makeMonitorBasePathname(organization.slug),
+        }}
       />
     );
+  }
+
+  if (isError) {
+    return <LoadingError onRetry={refetch} />;
   }
 
   const project = projects.find(p => p.id === detector.projectId);

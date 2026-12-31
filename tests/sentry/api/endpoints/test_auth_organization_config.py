@@ -25,6 +25,7 @@ class AuthOrganizationConfigEndpointTest(APITestCase):
         assert response.data == {
             "authenticated": False,
             "memberAuthenticated": False,
+            "canSkipSso": False,
             "canRegister": False,
             "joinRequestUrl": "/join-request/acme/",
             "loginMethod": "password",

@@ -500,7 +500,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     ]
   );
 
-  const {visible: isModalOpen} = useModal();
+  const {isOpen: isModalOpen} = useModal();
 
   // Deep link effect while Seer isn't already showing (the drawer content
   // handles deep links itself when open or popped out).

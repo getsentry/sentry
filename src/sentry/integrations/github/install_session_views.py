@@ -229,9 +229,7 @@ def find_approver_problem(
         return ApproverProblem.DISABLED_MEMBER
 
     member_access = access.from_rpc_member(org_context)
-    if member_access.requires_sso and not (
-        member_access.sso_is_valid and auth.has_completed_sso(request, organization.id)
-    ):
+    if auth.must_complete_sso(request, member_access, organization.id):
         return ApproverProblem.NEEDS_SSO
 
     if organization.flags.require_2fa and not request.user.has_2fa():

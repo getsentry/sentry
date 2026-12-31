@@ -213,6 +213,8 @@ export type InvestigationDetail = InvestigationListItem & {
     revision: number | null;
     type: string;
     highlightQuery?: InvestigationHighlightQuery;
+    /** The question a manual investigation started with. */
+    prompt?: string;
     snapshot?: Record<string, unknown>;
   };
   workflowLaunch?: {detail: string; status: 'starting' | 'unconfirmed' | 'failed'};

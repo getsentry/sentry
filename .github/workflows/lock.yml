@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
 permissions: {}
 
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
 jobs:
   lock:
     permissions:
@@ -21,10 +25,6 @@ jobs:
           sparse-checkout: .github/workflows/scripts
 
       - name: Lock closed threads without recent activity
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const {lockThreads} = await import(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/lock-threads.ts`
-            );
-            await lockThreads({github, context, core});
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/workflows/scripts/lock-threads.sh

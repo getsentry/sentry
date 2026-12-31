@@ -1,6 +1,5 @@
 import {createContext, useEffect, useMemo} from 'react';
 
-import {Alert} from '@sentry/scraps/alert';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {redirectToProject} from 'sentry/actionCreators/redirectToProject';
@@ -15,19 +14,16 @@ import {
   buildSentryFeaturesHandler,
 } from 'sentry/utils/featureFlags';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
-import type {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 export const ProjectRouteContext = createContext<DetailedProject | null>(null);
 
 interface ProjectRouteProviderProps {
   children: React.ReactNode;
   projectSlug: string;
-}
-
-function isNotFoundError(error: Error | null) {
-  return (error as RequestError | null)?.status === 404;
 }
 
 export function ProjectRouteProvider({children, projectSlug}: ProjectRouteProviderProps) {
@@ -116,11 +112,7 @@ export function ProjectRouteProvider({children, projectSlug}: ProjectRouteProvid
     return (
       <SentryDocumentTitle noSuffix title={title}>
         <Stack flex={1} padding="2xl 3xl">
-          <Alert.Container>
-            <Alert variant="warning" showIcon={false}>
-              {t('The project you were looking for was not found.')}
-            </Alert>
-          </Alert.Container>
+          <NotFoundPage title={t('Unknown Project')} />
         </Stack>
       </SentryDocumentTitle>
     );

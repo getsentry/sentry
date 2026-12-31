@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.core import mail
 from django.db import models
+from django.test import override_settings
 from django.urls import reverse
 
 from bitfield.types import Bit
@@ -37,6 +38,7 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of, control_silo_test
 from sentry.users.models.user import User
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from sentry.web.frontend.organization_auth_settings import (
     auth_provider_settings_form,
     get_scim_url,
@@ -211,6 +213,40 @@ class OrganizationAuthSettingsTest(AuthProviderTestCase):
             setattr(om.flags, "sso:linked", True)
             om.save()
         return om
+
+    def test_rejects_token(self) -> None:
+        organization, _ = self.create_org_and_auth_provider()
+        token = self.create_user_auth_token(self.user, scope_list=["org:write"])
+
+        resp = self.client.get(
+            reverse("sentry-organization-auth-provider-settings", args=[organization.slug]),
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert resp.status_code == 403
+        assert b"signed-in browser session" in resp.content
+
+    @override_settings(SEER_API_SHARED_SECRET="secret")
+    def test_rejects_viewer_context(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        auth_provider = self.create_auth_provider(organization_id=organization.id, provider="dummy")
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+                organization_id=self.create_organization(owner=self.user).id,
+            ),
+            key="secret",
+        )
+
+        resp = self.client.post(
+            reverse("sentry-organization-auth-provider-settings", args=[organization.slug]),
+            {"op": "disable"},
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert resp.status_code == 403
+        assert b"signed-in browser session" in resp.content
+        assert AuthProvider.objects.filter(id=auth_provider.id).exists()
 
     def test_can_start_auth_flow(self) -> None:
         organization = self.create_organization(name="foo", owner=self.user)
