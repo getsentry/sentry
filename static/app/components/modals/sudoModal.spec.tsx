@@ -152,6 +152,68 @@ describe('Sudo Modal', () => {
     expect(testableWindowLocation.reload).toHaveBeenCalled();
   });
 
+  it('retries a write interrupted by staff auth instead of reloading', async () => {
+    ConfigStore.set('disableU2FForSUForm', true);
+    MockApiClient.addMockResponse({
+      url: '/_admin/test-orgs/',
+      method: 'POST',
+      statusCode: 403,
+      body: {detail: {code: 'staff-required'}},
+    });
+    // Holds staff auth until the write's mock is swapped for a successful one.
+    const {promise: staffAuthDelay, resolve: finishStaffAuth} =
+      Promise.withResolvers<void>();
+    MockApiClient.addMockResponse({
+      url: '/staff-auth/',
+      method: 'PUT',
+      asyncDelay: staffAuthDelay,
+    });
+    const successCb = jest.fn();
+
+    new MockApiClient().request('/_admin/test-orgs/', {
+      method: 'POST',
+      success: successCb,
+    });
+
+    render(<App />);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+    const createRequest = MockApiClient.addMockResponse({
+      url: '/_admin/test-orgs/',
+      method: 'POST',
+      body: {slug: 'test-org'},
+    });
+    act(() => finishStaffAuth());
+
+    await waitFor(() =>
+      expect(successCb).toHaveBeenCalledWith(
+        {slug: 'test-org'},
+        expect.anything(),
+        expect.anything()
+      )
+    );
+    expect(createRequest).toHaveBeenCalledTimes(1);
+    expect(testableWindowLocation.reload).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('reloads instead of retrying a read interrupted by staff auth', async () => {
+    ConfigStore.set('disableU2FForSUForm', true);
+    MockApiClient.addMockResponse({
+      url: '/_admin/test-orgs/',
+      statusCode: 403,
+      body: {detail: {code: 'staff-required'}},
+    });
+
+    MockApiClient.addMockResponse({url: '/staff-auth/', method: 'PUT'});
+
+    new MockApiClient().request('/_admin/test-orgs/');
+
+    render(<App />);
+
+    await waitFor(() => expect(testableWindowLocation.reload).toHaveBeenCalled());
+  });
+
   it('waits for bootstrap requests before authenticating staff', async () => {
     ConfigStore.set('disableU2FForSUForm', true);
     const {promise, resolve} = Promise.withResolvers<void>();
@@ -223,6 +285,41 @@ describe('Sudo Modal', () => {
         />
       );
     }
+
+    it('retries a write interrupted by org authorization instead of reloading', async () => {
+      const authRequest = MockApiClient.addMockResponse({url: '/auth/', method: 'PUT'});
+      const retryRequest = jest.fn().mockResolvedValue(undefined);
+      const closeModal = jest.fn();
+
+      render(
+        <SudoModal
+          Header={makeClosableHeader(jest.fn())}
+          Body={ModalBody}
+          Footer={ModalFooter}
+          closeModal={closeModal}
+          accessMode="superuser"
+          orgSlug="org-slug"
+          retryRequest={retryRequest}
+        />
+      );
+
+      await userEvent.click(await screen.findByRole('radio', {name: 'Development'}));
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Reason for Access'}),
+        'Investigating an issue'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+      await waitFor(() => expect(closeModal).toHaveBeenCalled());
+      expect(authRequest).toHaveBeenCalledWith(
+        '/auth/',
+        expect.objectContaining({
+          data: expect.objectContaining({isSuperuserOrgAuth: true, orgSlug: 'org-slug'}),
+        })
+      );
+      expect(retryRequest).toHaveBeenCalledTimes(1);
+      expect(testableWindowLocation.reload).not.toHaveBeenCalled();
+    });
 
     it('captures access details before starting WebAuthn', async () => {
       MockApiClient.addMockResponse({
