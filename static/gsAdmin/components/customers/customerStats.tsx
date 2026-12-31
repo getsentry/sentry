@@ -15,7 +15,8 @@ import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {getInterval, type DateTimeObject} from 'sentry/components/charts/utils';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {Outcome, type DataCategoryExact} from 'sentry/types/core';
+import {DATA_CATEGORY_INFO} from 'sentry/constants';
+import {Outcome, type DataCategory, type DataCategoryExact} from 'sentry/types/core';
 import type {DataPoint, ECharts} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -23,6 +24,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {getReasonGroupName} from 'sentry/views/organizationStats/getReasonGroupName';
+import {formatUsageWithUnits} from 'sentry/views/organizationStats/utils';
 
 import {useCustomerStatsDates} from 'admin/components/customers/customerStatsQuery';
 
@@ -56,7 +58,7 @@ export type StatsGroup = {
 
 type Stats = {groups: StatsGroup[]; intervals: Array<string | number>};
 
-type LegendProps = {points: Stats};
+type LegendProps = {dataCategory: DataCategory; points: Stats};
 
 export const useSeries = (): ChartSeries => {
   const theme = useTheme();
@@ -346,7 +348,9 @@ export function populateChartData(
   return [accepted, totalFiltered, overQuota, totalDiscarded, totalDropped];
 }
 
-function FooterLegend({points}: LegendProps) {
+function FooterLegend({points, dataCategory}: LegendProps) {
+  const format = (value: number) =>
+    formatUsageWithUnits(value, dataCategory, {useUnitScaling: true});
   let accepted = 0;
   let filtered = 0;
   let total = 0;
@@ -375,23 +379,23 @@ function FooterLegend({points}: LegendProps) {
     <LegendContainer>
       <div>
         <strong>Total</strong>
-        {total.toLocaleString()}
+        {format(total)}
       </div>
       <div>
         <strong>{SeriesName.ACCEPTED}</strong>
-        {accepted.toLocaleString()}
+        {format(accepted)}
       </div>
       <div>
         <strong>{SeriesName.FILTERED}</strong>
-        {filtered.toLocaleString()}
+        {format(filtered)}
       </div>
       <div>
         <strong>{SeriesName.DISCARDED}</strong>
-        {discarded.toLocaleString()}
+        {format(discarded)}
       </div>
       <div>
         <strong>{SeriesName.DROPPED}</strong>
-        {dropped.toLocaleString()}
+        {format(dropped)}
       </div>
     </LegendContainer>
   );
@@ -413,6 +417,7 @@ export const CustomerStats = memo(function CustomerStatsComponent({
   onDemandPeriodEnd,
 }: Props) {
   const [dates] = useCustomerStatsDates();
+  const dataCategory = DATA_CATEGORY_INFO[dataType].plural;
 
   const dataDatetime = useMemo((): DateTimeObject => {
     const {start, end, utc: utcString, statsPeriod} = dates;
@@ -663,7 +668,20 @@ export const CustomerStats = memo(function CustomerStatsComponent({
           colors={Object.values(series)
             .map(serie => serie.color)
             .filter(defined)}
-          tooltip={{subLabels}}
+          tooltip={{
+            subLabels,
+            valueFormatter: (value: number) =>
+              formatUsageWithUnits(value, dataCategory, {useUnitScaling: true}),
+          }}
+          yAxis={{
+            axisLabel: {
+              formatter: (value: number) =>
+                formatUsageWithUnits(value, dataCategory, {
+                  isAbbreviated: true,
+                  useUnitScaling: true,
+                }),
+            },
+          }}
           legend={makeLegend({right: 10, top: 0, data: legend, theme})}
           grid={{top: 30, bottom: 0, left: 0, right: 0}}
           {...chartZoomProps}
@@ -681,7 +699,7 @@ export const CustomerStats = memo(function CustomerStatsComponent({
         </AbuseTooltip>
       </Container>
       <Footer>
-        <FooterLegend points={stats} />
+        <FooterLegend points={stats} dataCategory={dataCategory} />
       </Footer>
     </Fragment>
   );

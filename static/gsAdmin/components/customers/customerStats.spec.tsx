@@ -102,6 +102,31 @@ describe('CustomerStats', () => {
     return statsMock;
   }
 
+  it.each([
+    [DataCategoryExact.PROFILE_DURATION_UI, 900_000_000, '250'],
+    [DataCategoryExact.ATTACHMENT, 1_500_000_000, '1.5 GB'],
+  ])('shows %s totals in display units', async (dataType, quantity, expected) => {
+    MockApiClient.addMockResponse({
+      url: statsUrl,
+      body: {
+        intervals: ['2021-04-21T00:00:00Z'],
+        groups: [
+          {
+            by: {outcome: 'accepted', reason: 'none'},
+            series: {'sum(quantity)': [quantity]},
+            totals: {'sum(quantity)': quantity},
+          },
+        ],
+      },
+    });
+
+    render(<CustomerStats orgSlug={organization.slug} dataType={dataType} />);
+
+    expect((await screen.findByText('Total')).parentElement).toHaveTextContent(
+      `Total${expected}`
+    );
+  });
+
   it('treats URL start and end as UTC when the utc flag is not set', async () => {
     const statsMock = renderWithDateRange({
       start: '2021-04-21T10:00:00',
