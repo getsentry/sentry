@@ -6,6 +6,7 @@ import {IconCircleDashed} from '@sentry/icons/circleDashed';
 import {IconFatal} from '@sentry/icons/fatal';
 import {IconNot} from '@sentry/icons/not';
 import {IconTerminal} from '@sentry/icons/terminal';
+import {IconWarning} from '@sentry/icons/warning';
 import {AnimatePresence, motion, type MotionProps} from 'motion/react';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -417,7 +418,14 @@ function AgenticProgressLastUpdate({
   );
 }
 
-function AgenticProgressSummary({projectSlugs}: {projectSlugs: string[]}) {
+function AgenticProgressSummary({
+  projectSlugs,
+  remainingStep,
+}: {
+  projectSlugs: string[];
+  /** What the user still has to do after the agent finished, from its final note. */
+  remainingStep: string | null;
+}) {
   const {projects} = useProjects({slugs: projectSlugs});
   const soleProjectSlug = projectSlugs.length === 1 ? projectSlugs[0] : undefined;
   const soleProject = soleProjectSlug
@@ -427,26 +435,31 @@ function AgenticProgressSummary({projectSlugs}: {projectSlugs: string[]}) {
     : undefined;
 
   return (
-    <Flex
+    <Stack
       width="100%"
       background="primary"
       borderColor="primary"
       radius="xl"
       padding="xl"
       gap="md"
-      align="center"
-      justify="between"
     >
-      <Flex align="center" gap="md">
-        <IconCircleCheckmark size="md" variant="success" />
-        <Text bold>{t('Setup complete')}</Text>
+      <Flex gap="md" align="center" justify="between">
+        <Flex align="center" gap="md">
+          {remainingStep ? (
+            <IconWarning size="md" variant="warning" />
+          ) : (
+            <IconCircleCheckmark size="md" variant="success" />
+          )}
+          <Text bold>{remainingStep ? t('One step left') : t('Setup complete')}</Text>
+        </Flex>
+        {soleProject ? (
+          <ProjectBadge project={soleProject} avatarSize={16} disableLink />
+        ) : projectSlugs.length ? (
+          <CreatedProjects projectSlugs={projectSlugs} />
+        ) : null}
       </Flex>
-      {soleProject ? (
-        <ProjectBadge project={soleProject} avatarSize={16} disableLink />
-      ) : projectSlugs.length ? (
-        <CreatedProjects projectSlugs={projectSlugs} />
-      ) : null}
-    </Flex>
+      {remainingStep ? <Text variant="muted">{remainingStep}</Text> : null}
+    </Stack>
   );
 }
 
@@ -495,6 +508,13 @@ export function AgenticProgress({
   );
   const firstIssueId = verificationStage?.extra?.issueIds?.[0];
   const isComplete = run.runStatus === 'completed';
+  // A run can complete with its final stage waiting when the agent left the user a
+  // step, such as adding an auth token to CI. Its note says what the step is.
+  const stackTraceStage = run.stages.find(
+    stage => stage.stage === 'check_stack_trace_quality'
+  );
+  const remainingStep =
+    stackTraceStage?.status === 'waiting' ? stackTraceStage.eventNote : null;
 
   return (
     <Stack width="100%" gap="md">
@@ -507,7 +527,10 @@ export function AgenticProgress({
             animate={{opacity: 1}}
             exit={{opacity: 0}}
           >
-            <AgenticProgressSummary projectSlugs={projectSlugs} />
+            <AgenticProgressSummary
+              projectSlugs={projectSlugs}
+              remainingStep={remainingStep}
+            />
           </MotionContainer>
         ) : (
           <MotionContainer
