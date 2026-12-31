@@ -1,4 +1,5 @@
-import {useQuery} from '@tanstack/react-query';
+import {useQueries} from '@tanstack/react-query';
+import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -41,10 +42,27 @@ interface HeatMapYBounds {
   yMin: number;
 }
 
-interface UseSpansHeatMapOutlierBoundOptions {
+export interface SpansHeatMapOutlierBound {
+  bounds: Partial<Record<OutlierCutoff, HeatMapYBounds>>;
+  isPending: boolean;
+}
+
+interface UseSpansHeatMapOutlierBoundsOptions {
   enabled: boolean;
   query: string;
-  yAxis: SpansHeatMapYAxis;
+  yAxes: readonly SpansHeatMapYAxis[];
+}
+
+const outlierCutoffParser = parseAsStringLiteral([
+  ...OUTLIER_CUTOFFS,
+  OUTLIERS_OFF,
+]).withDefault(OUTLIER_CUTOFFS[0]);
+
+/**
+ * The outlier cutoff selected for every heat map on the page.
+ */
+export function useSpansHeatMapOutlierCutoff() {
+  return useQueryState('outlierCutoff', outlierCutoffParser);
 }
 
 /**
@@ -58,66 +76,73 @@ interface UseSpansHeatMapOutlierBoundOptions {
  *
  * A cutoff is skipped when it would fall below one span in the sample, or when
  * the slowest span isn't far enough past it for clipping to buy much resolution.
+ *
+ * Returns one result per Y axis, in the same order.
  */
-export function useSpansHeatMapOutlierBound({
+export function useSpansHeatMapOutlierBounds({
   enabled,
   query,
-  yAxis,
-}: UseSpansHeatMapOutlierBoundOptions): {
-  bounds: Partial<Record<OutlierCutoff, HeatMapYBounds>>;
-  isPending: boolean;
-} {
+  yAxes,
+}: UseSpansHeatMapOutlierBoundsOptions): SpansHeatMapOutlierBound[] {
   const organization = useOrganization();
   const {selection, isReady} = usePageFilters();
 
   const isActive = enabled && isReady;
 
-  const fields = {
+  const results = useQueries({
+    queries: yAxes.map(yAxis => ({
+      ...apiOptions.as<OutlierBoundResponse>()(
+        '/organizations/$organizationIdOrSlug/events/',
+        {
+          path: {organizationIdOrSlug: organization.slug},
+          query: {
+            dataset: DiscoverDatasets.SPANS,
+            field: Object.values(getFields(yAxis)),
+            query,
+            per_page: 1,
+            project: selection.projects,
+            environment: selection.environments,
+            sampling: SAMPLING_MODE.HIGH_ACCURACY,
+            referrer: 'api.explore.spans-heatmap-outlier-bound',
+            ...normalizeDateTimeParams(sampleWindow(selection.datetime)),
+          },
+          staleTime: Infinity,
+        }
+      ),
+      enabled: isActive,
+    })),
+  });
+
+  return yAxes.map((yAxis, i) => {
+    if (!isActive) {
+      return {isPending: false, bounds: {}};
+    }
+
+    const {data, isPending} = results[i]!;
+    const row = data?.data[0];
+    const fields = getFields(yAxis);
+    return {
+      isPending,
+      bounds: row
+        ? estimateBounds({
+            p0: row[fields.p0] ?? null,
+            p95: row[fields.p95] ?? null,
+            p99: row[fields.p99] ?? null,
+            max: row[fields.max] ?? null,
+            count: row[fields.count] ?? null,
+          })
+        : {},
+    };
+  });
+}
+
+function getFields(yAxis: SpansHeatMapYAxis) {
+  return {
     p0: `min(${yAxis})`,
     p95: `p95(${yAxis})`,
     p99: `p99(${yAxis})`,
     max: `max(${yAxis})`,
     count: 'count()',
-  };
-
-  const {data, isPending} = useQuery({
-    ...apiOptions.as<OutlierBoundResponse>()(
-      '/organizations/$organizationIdOrSlug/events/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {
-          dataset: DiscoverDatasets.SPANS,
-          field: Object.values(fields),
-          query,
-          per_page: 1,
-          project: selection.projects,
-          environment: selection.environments,
-          sampling: SAMPLING_MODE.HIGH_ACCURACY,
-          referrer: 'api.explore.spans-heatmap-outlier-bound',
-          ...normalizeDateTimeParams(sampleWindow(selection.datetime)),
-        },
-        staleTime: Infinity,
-      }
-    ),
-    enabled: isActive,
-  });
-
-  if (!isActive) {
-    return {isPending: false, bounds: {}};
-  }
-
-  const row = data?.data[0];
-  return {
-    isPending,
-    bounds: row
-      ? estimateBounds({
-          p0: row[fields.p0] ?? null,
-          p95: row[fields.p95] ?? null,
-          p99: row[fields.p99] ?? null,
-          max: row[fields.max] ?? null,
-          count: row[fields.count] ?? null,
-        })
-      : {},
   };
 }
 

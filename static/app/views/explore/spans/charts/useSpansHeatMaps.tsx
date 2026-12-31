@@ -1,5 +1,4 @@
-import {useMemo, useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
+import {useQueries} from '@tanstack/react-query';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
@@ -10,9 +9,10 @@ import {useFetchSpanTimeSeries} from 'sentry/utils/timeSeries/useFetchEventsTime
 import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
-import type {HeatMapOverlayLine} from 'sentry/views/dashboards/widgets/heatMapWidget/heatMapWidgetVisualization';
-import {HeatMap} from 'sentry/views/dashboards/widgets/heatMapWidget/plottables/heatMap';
+import type {
+  HeatMapSeries,
+  TimeSeries,
+} from 'sentry/views/dashboards/widgets/common/types';
 import {calculateHeatMapBucketDimensions} from 'sentry/views/dashboards/widgets/heatMapWidget/utils/calculateHeatMapBucketDimensions';
 import {mergeMetricUnit} from 'sentry/views/dashboards/widgets/heatMapWidget/utils/mergeMetricUnit';
 import {heatMapApiOptions} from 'sentry/views/explore/hooks/heatMapApiOptions';
@@ -21,18 +21,20 @@ import type {SamplingMode} from 'sentry/views/explore/hooks/useProgressiveQuery'
 import {dateTimeAsHeatMapWindow} from 'sentry/views/explore/metrics/hooks/partitionHeatMapWindows';
 import type {Visualize} from 'sentry/views/explore/queryParams/visualize';
 import {setExploreAttributeBounds} from 'sentry/views/explore/utils/setExploreAttributeBounds';
-import {SpanFields} from 'sentry/views/insights/types';
 
 import {
   getSpansHeatMapYAxis,
   isSpansHeatMap,
+  SPANS_HEAT_MAP_PERCENTILES,
+  SPANS_HEAT_MAP_Y_AXES,
   type SpansHeatMapYAxis,
 } from './spansHeatMap';
 import {
-  OUTLIER_CUTOFFS,
   OUTLIERS_OFF,
-  useSpansHeatMapOutlierBound,
+  useSpansHeatMapOutlierBounds,
+  useSpansHeatMapOutlierCutoff,
   type OutlierCutoffOption,
+  type SpansHeatMapOutlierBound,
 } from './useSpansHeatMapOutlierBound';
 
 /**
@@ -48,8 +50,6 @@ const PLOT_HEIGHT = 309;
  */
 const PLOT_HORIZONTAL_INSET = 34;
 
-const PERCENTILES = ['p99', 'p75', 'p50'] as const;
-
 interface UseSpansHeatMapsOptions {
   enabled: boolean;
   query: string;
@@ -62,12 +62,25 @@ interface UseSpansHeatMapsOptions {
   samplingMode?: SamplingMode;
 }
 
-export type SpansHeatMapResult = ReturnType<typeof useSpansHeatMap>;
+export interface SpansHeatMapResult {
+  data: HeatMapSeries | undefined;
+  error: Error | null;
+  isPending: boolean;
+  outliers: SpansHeatMapOutlierBound & {
+    /**
+     * The cutoff that applies to this heat map. Off if the selected one has no
+     * bounds here.
+     */
+    cutoff: OutlierCutoffOption;
+  };
+  percentiles: TimeSeries[] | undefined;
+}
+
 export type SpansHeatMapResults = Partial<Record<SpansHeatMapYAxis, SpansHeatMapResult>>;
 
 /**
  * Fetches the heat maps of every visible heat map chart, by Y axis. Charts with
- * the same Y axis share a heat map and its outlier cutoff.
+ * the same Y axis share a heat map.
  */
 export function useSpansHeatMaps({
   enabled,
@@ -77,57 +90,18 @@ export function useSpansHeatMaps({
   width,
 }: UseSpansHeatMapsOptions): SpansHeatMapResults {
   const organization = useOrganization();
+  const {selection} = usePageFilters();
   const {isReady: isQuerySpeedReady} = useExploreQuerySpeed();
-
-  const visibleYAxes = visualizes
-    .filter(visualize => visualize.visible && isSpansHeatMap(visualize, organization))
-    .map(getSpansHeatMapYAxis);
-
-  const sharedOptions = {query, samplingMode, width};
+  const [, , intervalOptions] = useChartInterval();
+  const [selectedCutoff] = useSpansHeatMapOutlierCutoff();
   const canFetch = enabled && isQuerySpeedReady;
 
-  const duration = useSpansHeatMap({
-    ...sharedOptions,
-    enabled: canFetch && visibleYAxes.includes(SpanFields.SPAN_DURATION),
-    yAxis: SpanFields.SPAN_DURATION,
-  });
-  const selfTime = useSpansHeatMap({
-    ...sharedOptions,
-    enabled: canFetch && visibleYAxes.includes(SpanFields.SPAN_SELF_TIME),
-    yAxis: SpanFields.SPAN_SELF_TIME,
-  });
-
-  return {[SpanFields.SPAN_DURATION]: duration, [SpanFields.SPAN_SELF_TIME]: selfTime};
-}
-
-interface UseSpansHeatMapOptions {
-  enabled: boolean;
-  query: string;
-  width: number;
-  yAxis: SpansHeatMapYAxis;
-  samplingMode?: SamplingMode;
-}
-
-function useSpansHeatMap({
-  enabled,
-  query,
-  samplingMode,
-  width,
-  yAxis,
-}: UseSpansHeatMapOptions) {
-  const organization = useOrganization();
-  const {selection} = usePageFilters();
-  const [, , intervalOptions] = useChartInterval();
-
-  const outlierBound = useSpansHeatMapOutlierBound({enabled, query, yAxis});
-  const [selectedCutoff, setCutoff] = useState<OutlierCutoffOption>(OUTLIER_CUTOFFS[0]);
-  const cutoff =
-    selectedCutoff === OUTLIERS_OFF ||
-    outlierBound.isPending ||
-    defined(outlierBound.bounds[selectedCutoff])
-      ? selectedCutoff
-      : OUTLIERS_OFF;
-  const yBounds = cutoff === OUTLIERS_OFF ? undefined : outlierBound.bounds[cutoff];
+  const visibleHeatMaps = visualizes.filter(
+    visualize => visualize.visible && isSpansHeatMap(visualize, organization)
+  );
+  const yAxes = SPANS_HEAT_MAP_Y_AXES.filter(yAxis =>
+    visibleHeatMaps.some(visualize => getSpansHeatMapYAxis(visualize) === yAxis)
+  );
 
   const bucketDimensions = calculateHeatMapBucketDimensions(
     selection,
@@ -135,76 +109,78 @@ function useSpansHeatMap({
     intervalOptions.map(option => option.value)
   );
 
-  const {data, error, isPending} = useQuery({
-    ...heatMapApiOptions({
-      dataset: DiscoverDatasets.SPANS,
-      organization,
-      selection,
-      timeWindow: dateTimeAsHeatMapWindow(selection.datetime),
-      yAxis,
-      // The endpoint clamps values outside the bounds into the edge rows, so
-      // filter them out instead or they pile up into a solid band.
-      query: yBounds
-        ? setExploreAttributeBounds(query, yAxis, yBounds.yMin, yBounds.yMax)
-        : query,
-      referrer: 'api.explore.spans-heatmap',
-      interval: bucketDimensions?.interval,
-      sampling: samplingMode,
-      yBuckets: bucketDimensions?.yBuckets,
-      yMin: yBounds?.yMin,
-      yMax: yBounds?.yMax,
-    }),
-    select: selectWithMillisecondUnit,
-    // Wait for the bounds, so the heat map isn't fetched twice
-    enabled: enabled && !(cutoff !== OUTLIERS_OFF && outlierBound.isPending),
-  });
+  const outlierBounds = useSpansHeatMapOutlierBounds({enabled: canFetch, query, yAxes});
+  const outliers = outlierBounds.map(({bounds, isPending}) => ({
+    bounds,
+    isPending,
+    cutoff:
+      selectedCutoff === OUTLIERS_OFF || isPending || defined(bounds[selectedCutoff])
+        ? selectedCutoff
+        : OUTLIERS_OFF,
+  }));
 
-  const plottables = useMemo<[HeatMap] | null>(
-    () => (data ? [new HeatMap(data)] : null),
-    [data]
-  );
+  // The endpoint takes one Y axis per request
+  const heatMaps = useQueries({
+    queries: yAxes.map((yAxis, i) => {
+      const {bounds, cutoff, isPending} = outliers[i]!;
+      const yBounds = cutoff === OUTLIERS_OFF ? undefined : bounds[cutoff];
+
+      return {
+        ...heatMapApiOptions({
+          dataset: DiscoverDatasets.SPANS,
+          organization,
+          selection,
+          timeWindow: dateTimeAsHeatMapWindow(selection.datetime),
+          yAxis,
+          // The endpoint clamps values outside the bounds into the edge rows, so
+          // filter them out instead or they pile up into a solid band.
+          query: yBounds
+            ? setExploreAttributeBounds(query, yAxis, yBounds.yMin, yBounds.yMax)
+            : query,
+          referrer: 'api.explore.spans-heatmap',
+          interval: bucketDimensions?.interval,
+          sampling: samplingMode,
+          yBuckets: bucketDimensions?.yBuckets,
+          yMin: yBounds?.yMin,
+          yMax: yBounds?.yMax,
+        }),
+        select: selectWithMillisecondUnit,
+        // Wait for the bounds, so the heat map isn't fetched twice
+        enabled: canFetch && !(cutoff !== OUTLIERS_OFF && isPending),
+      };
+    }),
+  });
 
   const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.SPANS);
   const percentiles = useFetchSpanTimeSeries(
     {
       skipCache,
-      yAxis: PERCENTILES.map(aggregate => `${aggregate}(${yAxis})` as const),
+      yAxis: yAxes.flatMap(yAxis =>
+        SPANS_HEAT_MAP_PERCENTILES.map(aggregate => `${aggregate}(${yAxis})` as const)
+      ),
       query,
       interval: bucketDimensions?.interval,
       sampling: samplingMode,
-      enabled: enabled && defined(bucketDimensions),
+      enabled: canFetch && yAxes.length > 0 && defined(bucketDimensions),
     },
     'api.explore.spans-heatmap-percentiles'
   );
 
-  const overlayLines = useMemo<HeatMapOverlayLine[]>(
-    () =>
-      PERCENTILES.flatMap(aggregate => {
-        const timeSeries = percentiles.data?.timeSeries.find(
-          series => series.yAxis === `${aggregate}(${yAxis})`
-        );
-        return timeSeries
-          ? [
-              {
-                name: aggregate,
-                values: timeSeries.values.map(({timestamp, value}) => ({
-                  timestamp,
-                  value,
-                })),
-              },
-            ]
-          : [];
-      }),
-    [percentiles.data, yAxis]
+  return Object.fromEntries(
+    yAxes.map((yAxis, i) => {
+      const {data, error, isPending} = heatMaps[i]!;
+      return [
+        yAxis,
+        {
+          data,
+          error,
+          isPending,
+          outliers: outliers[i]!,
+          percentiles: percentiles.data?.timeSeries,
+        },
+      ];
+    })
   );
-
-  return {
-    error,
-    isPending,
-    outliers: {...outlierBound, cutoff, setCutoff},
-    overlayLines,
-    plottables,
-  };
 }
 
 // We don't return a unit right now, the only selectable columns are currently in millis.

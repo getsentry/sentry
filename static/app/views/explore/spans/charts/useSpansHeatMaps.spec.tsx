@@ -1,7 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
-import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
@@ -30,16 +30,18 @@ describe('useSpansHeatMaps', () => {
   const organization = OrganizationFixture({features: ['explore-dev-features']});
   const duration = new VisualizeFunction('heatmap(span.duration)');
   const initialProps = {enabled: true, query: '', visualizes: [duration], width: 1000};
+  let boundsRequest: jest.Mock;
   let heatMapRequest: jest.Mock;
+  let percentilesRequest: jest.Mock;
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
-    MockApiClient.addMockResponse({
+    percentilesRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events-timeseries/',
       body: {timeSeries: []},
     });
-    MockApiClient.addMockResponse({
+    boundsRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
       body: {
         data: [
@@ -68,9 +70,7 @@ describe('useSpansHeatMaps', () => {
       },
     });
 
-    await waitFor(() =>
-      expect(result.current['span.duration']?.plottables).toHaveLength(1)
-    );
+    await waitFor(() => expect(result.current['span.duration']?.data).toBeDefined());
     expect(heatMapRequest).toHaveBeenCalledTimes(1);
     expect(heatMapRequest).toHaveBeenCalledWith(
       expect.anything(),
@@ -84,17 +84,57 @@ describe('useSpansHeatMaps', () => {
     );
   });
 
-  it('refetches without bounds when outliers are shown', async () => {
-    const {result} = renderHookWithProviders(useSpansHeatMaps, {
+  it('requests only the Y axes that are charted', async () => {
+    renderHookWithProviders(useSpansHeatMaps, {
+      organization,
+      initialProps: {
+        ...initialProps,
+        visualizes: [new VisualizeFunction('heatmap(span.self_time)')],
+      },
+    });
+
+    await waitFor(() => expect(heatMapRequest).toHaveBeenCalledTimes(1));
+    expect(heatMapRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({query: expect.objectContaining({yAxis: 'span.self_time'})})
+    );
+    expect(boundsRequest).toHaveBeenCalledTimes(1);
+    expect(percentilesRequest).toHaveBeenCalledTimes(1);
+    expect(percentilesRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          yAxis: ['p99(span.self_time)', 'p75(span.self_time)', 'p50(span.self_time)'],
+        }),
+      })
+    );
+  });
+
+  it('requests nothing without a heat map', () => {
+    renderHookWithProviders(useSpansHeatMaps, {
+      organization,
+      initialProps: {
+        ...initialProps,
+        visualizes: [new VisualizeFunction('count(span.duration)')],
+      },
+    });
+
+    expect(heatMapRequest).not.toHaveBeenCalled();
+    expect(boundsRequest).not.toHaveBeenCalled();
+    expect(percentilesRequest).not.toHaveBeenCalled();
+  });
+
+  it('loads without bounds when the URL turns the outlier cutoff off', async () => {
+    renderHookWithProviders(useSpansHeatMaps, {
       organization,
       initialProps,
+      initialRouterConfig: {
+        location: {pathname: '/explore/traces/', query: {outlierCutoff: 'off'}},
+      },
     });
+
     await waitFor(() => expect(heatMapRequest).toHaveBeenCalledTimes(1));
-
-    act(() => result.current['span.duration']?.outliers.setCutoff('off'));
-
-    await waitFor(() => expect(heatMapRequest).toHaveBeenCalledTimes(2));
-    expect(heatMapRequest).toHaveBeenLastCalledWith(
+    expect(heatMapRequest).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({query: expect.objectContaining({query: ''})})
     );
@@ -105,16 +145,12 @@ describe('useSpansHeatMaps', () => {
       organization,
       initialProps,
     });
-    await waitFor(() =>
-      expect(result.current['span.duration']?.plottables).toHaveLength(1)
-    );
+    await waitFor(() => expect(result.current['span.duration']?.data).toBeDefined());
 
     rerender({...initialProps, visualizes: [duration.replace({visible: false})]});
     rerender(initialProps);
 
-    await waitFor(() =>
-      expect(result.current['span.duration']?.plottables).toHaveLength(1)
-    );
+    await waitFor(() => expect(result.current['span.duration']?.data).toBeDefined());
     expect(heatMapRequest).toHaveBeenCalledTimes(1);
   });
 

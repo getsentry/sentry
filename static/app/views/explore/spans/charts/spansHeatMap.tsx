@@ -1,4 +1,4 @@
-import {useCallback} from 'react';
+import {useCallback, useMemo} from 'react';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import type {Organization} from 'sentry/types/organization';
@@ -8,9 +8,11 @@ import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   HeatMapWidgetVisualization,
+  type HeatMapOverlayLine,
   type HeatMapSelectionMenuParams,
   type HeatMapZoomContext,
 } from 'sentry/views/dashboards/widgets/heatMapWidget/heatMapWidgetVisualization';
+import {HeatMap} from 'sentry/views/dashboards/widgets/heatMapWidget/plottables/heatMap';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
@@ -35,6 +37,8 @@ export const SPANS_HEAT_MAP_Y_AXES = [
   SpanFields.SPAN_DURATION,
   SpanFields.SPAN_SELF_TIME,
 ] as const;
+
+export const SPANS_HEAT_MAP_PERCENTILES = ['p99', 'p75', 'p50'] as const;
 
 export type SpansHeatMapYAxis = (typeof SPANS_HEAT_MAP_Y_AXES)[number];
 
@@ -71,7 +75,31 @@ interface SpansHeatMapProps {
 
 export function SpansHeatMap({chartIndex, heatMap, yAxis}: SpansHeatMapProps) {
   const organization = useOrganization();
-  const {plottables, overlayLines, error, isPending} = heatMap;
+  const {data, percentiles, error, isPending} = heatMap;
+  const plottables = useMemo<[HeatMap] | null>(
+    () => (data ? [new HeatMap(data)] : null),
+    [data]
+  );
+  const overlayLines = useMemo<HeatMapOverlayLine[]>(
+    () =>
+      SPANS_HEAT_MAP_PERCENTILES.flatMap(aggregate => {
+        const timeSeries = percentiles?.find(
+          series => series.yAxis === `${aggregate}(${yAxis})`
+        );
+        return timeSeries
+          ? [
+              {
+                name: aggregate,
+                values: timeSeries.values.map(({timestamp, value}) => ({
+                  timestamp,
+                  value,
+                })),
+              },
+            ]
+          : [];
+      }),
+    [percentiles, yAxis]
+  );
   const userQuery = useQueryParamsQuery();
   const {chartSelection, setChartSelection} = useChartSelection();
   const [, setSelectionParams] = useQueryStates(

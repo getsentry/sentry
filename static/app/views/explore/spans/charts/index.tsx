@@ -93,6 +93,7 @@ import {getSpansHeatMapYAxis, isSpansHeatMap, SpansHeatMap} from './spansHeatMap
 import {
   OUTLIER_CUTOFFS,
   OUTLIERS_OFF,
+  useSpansHeatMapOutlierCutoff,
   type OutlierCutoffOption,
 } from './useSpansHeatMapOutlierBound';
 import type {SpansHeatMapResults} from './useSpansHeatMaps';
@@ -331,6 +332,7 @@ function Chart({
   const groupBys = useQueryParamsGroupBys();
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval();
   const dataset = useSpansDataset();
+  const [, setOutlierCutoff] = useSpansHeatMapOutlierCutoff();
 
   const {
     dismiss: dismissChartSelectionAlert,
@@ -472,7 +474,7 @@ function Chart({
       <CompactSelect
         value={heatMap.outliers.cutoff}
         options={outlierCutoffOptions}
-        onChange={option => heatMap.outliers.setCutoff(option.value)}
+        onChange={option => setOutlierCutoff(option.value)}
         trigger={triggerProps => (
           <OverlayTrigger.Button
             {...triggerProps}
