@@ -13,19 +13,13 @@ describe('useScmRepos', () => {
     MockApiClient.clearMockResponses();
   });
 
-  function renderHook(selectedRepo?: Parameters<typeof useScmRepos>[1]) {
-    return renderHookWithProviders(() => useScmRepos(integrationId, selectedRepo), {
-      organization,
-    });
-  }
-
   it('fetches repos on mount', async () => {
     const request = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/integrations/${integrationId}/repos/`,
       body: {repos: []},
     });
 
-    renderHook();
+    renderHookWithProviders(() => useScmRepos(integrationId), {organization});
 
     await waitFor(() => expect(request).toHaveBeenCalled());
   });
@@ -41,7 +35,9 @@ describe('useScmRepos', () => {
       },
     });
 
-    const {result} = renderHook();
+    const {result} = renderHookWithProviders(() => useScmRepos(integrationId), {
+      organization,
+    });
 
     await waitFor(() => expect(result.current.reposByIdentifier.size).toBe(2));
 
@@ -69,7 +65,10 @@ describe('useScmRepos', () => {
     });
 
     const selectedRepo = RepositoryFixture({externalSlug: 'getsentry/sentry'});
-    const {result} = renderHook(selectedRepo);
+    const {result} = renderHookWithProviders(
+      () => useScmRepos(integrationId, selectedRepo),
+      {organization}
+    );
 
     await waitFor(() => expect(result.current.dropdownItems).toHaveLength(2));
 
@@ -88,7 +87,9 @@ describe('useScmRepos', () => {
       body: {detail: 'Internal Error'},
     });
 
-    const {result} = renderHook();
+    const {result} = renderHookWithProviders(() => useScmRepos(integrationId), {
+      organization,
+    });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
   });
