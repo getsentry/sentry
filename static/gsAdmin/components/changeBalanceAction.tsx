@@ -23,31 +23,25 @@ import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
 import {displayPriceWithCents, formatBalance} from 'getsentry/utils/billing';
 
-const schema = z
-  .object({
-    creditAmount: z
-      .number()
-      .nullable()
-      .refine(
-        (value): value is number => value !== null && value !== 0,
-        'Enter a non-zero credit amount'
-      ),
-    expiresAt: z.string(),
-    ticketUrl: ticketUrlSchema,
-    notes: z.string().max(500),
-  })
-  .superRefine((value, ctx) => {
-    if (!value.expiresAt) {
-      return;
-    }
-    if (value.expiresAt <= moment.utc().format('YYYY-MM-DD')) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['expiresAt'],
-        message: 'Choose a date after today (UTC)',
-      });
-    }
-  });
+export const expiresAtSchema = z
+  .string()
+  .refine(
+    value => !value || value > moment.utc().format('YYYY-MM-DD'),
+    'Choose a date after today (UTC)'
+  );
+
+const schema = z.object({
+  creditAmount: z
+    .number()
+    .nullable()
+    .refine(
+      (value): value is number => value !== null && value !== 0,
+      'Enter a non-zero credit amount'
+    ),
+  expiresAt: expiresAtSchema,
+  ticketUrl: ticketUrlSchema,
+  notes: z.string().max(500),
+});
 
 type Credit = {amountCents: number; expiresAt: string | null};
 
