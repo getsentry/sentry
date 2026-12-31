@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Iterable
 
+from django.db.models import Prefetch
 from django.utils import timezone
 
 from sentry.api.serializers import serialize
@@ -160,7 +161,12 @@ def resolve_breached_metric_sources(
             detector__status=ObjectStatus.ACTIVE,
         )
         .select_related("detector", "detector__workflow_condition_group")
-        .prefetch_related("detector__workflow_condition_group__conditions")
+        .prefetch_related(
+            Prefetch(
+                "detector__workflow_condition_group__conditions",
+                queryset=DataCondition.objects.order_by("id"),
+            )
+        )
     }
     data_source_links = {
         link.detector_id: link
