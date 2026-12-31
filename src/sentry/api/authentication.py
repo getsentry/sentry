@@ -1153,6 +1153,12 @@ class ViewerContextAuthentication(BaseAuthentication):
         # session-like for permission derivation, but mark it so org access can
         # avoid requiring browser-session SSO state on service callbacks.
         setattr(request, "user_from_viewer_context", True)
+        # On the Django request, so that serializers can read it from `env.request`.
+        setattr(
+            getattr(request, "_request", request),
+            "viewer_context_organization_id",
+            vc.organization_id,
+        )
 
         if superuser is not None:
             org_context = (
