@@ -10,10 +10,7 @@ describe('ExpiringAccountCredits', () => {
     ...SubscriptionFixture({organization: OrganizationFixture()}),
     onDemandPeriodEnd: '2027-01-29',
   };
-  const laterCredits = [
-    {amountCents: 37950, expiresAt: '2027-03-01'},
-    {amountCents: 2000, expiresAt: null},
-  ];
+  const laterCredits = [{amountCents: 37950, expiresAt: '2027-03-01'}];
 
   it.each([
     ['2027-01-15', 'Jan 15, 2027'],
@@ -24,7 +21,7 @@ describe('ExpiringAccountCredits', () => {
       <ExpiringAccountCredits
         subscription={{
           ...subscription,
-          accountCredits: [{amountCents: 5000, expiresAt}, ...laterCredits],
+          expiringAccountCredits: [{amountCents: 5000, expiresAt}, ...laterCredits],
         }}
       />
     );
@@ -41,9 +38,9 @@ describe('ExpiringAccountCredits', () => {
       [{amountCents: 5000, expiresAt: '2027-01-31'}],
     ],
     ['there are no credits', undefined],
-  ])('renders nothing when %s', (_, accountCredits) => {
+  ])('renders nothing when %s', (_, expiringAccountCredits) => {
     const {container} = render(
-      <ExpiringAccountCredits subscription={{...subscription, accountCredits}} />
+      <ExpiringAccountCredits subscription={{...subscription, expiringAccountCredits}} />
     );
     expect(container).toBeEmptyDOMElement();
   });

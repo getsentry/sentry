@@ -257,12 +257,12 @@ export type ProductTrial = {
   startDate?: string;
 };
 
-export type AccountCredit = {
+type ExpiringAccountCredit = {
   amountCents: number;
   /**
-   * First UTC day the credit is unavailable. Null for credit that never expires.
+   * First UTC day the credit is unavailable.
    */
-  expiresAt: string | null;
+  expiresAt: string;
 };
 
 export type Subscription = {
@@ -350,7 +350,6 @@ export type Subscription = {
   type: BillingType;
   // Seats
   usedLicenses: number;
-  accountCredits?: AccountCredit[];
   acv?: number;
   addOns?: AddOns;
   // Billing information
@@ -361,6 +360,10 @@ export type Subscription = {
    */
   companyName?: string | null;
   countryCode?: string | null;
+  /**
+   * The part of accountBalance that has an expiry date, earliest first.
+   */
+  expiringAccountCredits?: ExpiringAccountCredit[];
 
   // Refetch usage data if Subscription is updated
   isDeleted?: boolean;
