@@ -1,33 +1,26 @@
 import type {
   ContentBlock,
-  DocsParams,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {t, tct} from 'sentry/locale';
 
-export const metricsVerify = (params: DocsParams): ContentBlock => ({
-  type: 'conditional',
-  condition: params.isMetricsSelected,
-  content: [
-    {
-      type: 'text',
-      text: t(
-        'Send test metrics from your app to verify metrics are arriving in Sentry.'
-      ),
-    },
-    {
-      type: 'code',
-      language: 'go',
-      code: `meter := sentry.NewMeter(context.Background())
+export const metricsVerify: ContentBlock[] = [
+  {
+    type: 'text',
+    text: t('Send test metrics from your app to verify metrics are arriving in Sentry.'),
+  },
+  {
+    type: 'code',
+    language: 'go',
+    code: `meter := sentry.NewMeter(context.Background())
 
 // Emit metrics
 meter.Count("checkout.failed", 1)
 meter.Gauge("queue.depth", 42)
 meter.Distribution("cart.amount_usd", 187.5)`,
-    },
-  ],
-});
+  },
+];
 
 export const metrics: OnboardingConfig = {
   install: () => [
