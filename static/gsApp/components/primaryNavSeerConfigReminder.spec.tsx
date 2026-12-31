@@ -18,13 +18,12 @@ function OnboardingCheckLoaded() {
   return isSuccess ? <div>onboarding check loaded</div> : null;
 }
 
-function renderReminder(organization: Organization) {
-  return render(
+function ExampleSeerConfigReminder() {
+  return (
     <Fragment>
       <PrimaryNavSeerConfigReminder />
       <OnboardingCheckLoaded />
-    </Fragment>,
-    {organization}
+    </Fragment>
   );
 }
 
@@ -44,7 +43,7 @@ describe('PrimaryNavSeerConfigReminder', () => {
     const organization = OrganizationFixture({features: ['seat-based-seer-enabled']});
     mockOnboardingCheck(organization, false);
 
-    renderReminder(organization);
+    render(<ExampleSeerConfigReminder />, {organization});
 
     await userEvent.click(await screen.findByRole('button', {name: 'Configure Seer'}));
     expect(await screen.findByText('Start using Autofix')).toBeInTheDocument();
@@ -54,7 +53,7 @@ describe('PrimaryNavSeerConfigReminder', () => {
     const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
     mockOnboardingCheck(organization, false);
 
-    renderReminder(organization);
+    render(<ExampleSeerConfigReminder />, {organization});
 
     await userEvent.click(await screen.findByRole('button', {name: 'Configure Seer'}));
     expect(await screen.findByText('Start using Autofix')).toBeInTheDocument();
@@ -64,7 +63,7 @@ describe('PrimaryNavSeerConfigReminder', () => {
     const organization = OrganizationFixture({features: []});
     mockOnboardingCheck(organization, false);
 
-    renderReminder(organization);
+    render(<ExampleSeerConfigReminder />, {organization});
 
     expect(await screen.findByText('onboarding check loaded')).toBeInTheDocument();
     expect(
@@ -76,7 +75,7 @@ describe('PrimaryNavSeerConfigReminder', () => {
     const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
     mockOnboardingCheck(organization, true);
 
-    renderReminder(organization);
+    render(<ExampleSeerConfigReminder />, {organization});
 
     expect(await screen.findByText('onboarding check loaded')).toBeInTheDocument();
     expect(
