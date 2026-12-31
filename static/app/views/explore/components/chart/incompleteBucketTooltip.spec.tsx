@@ -1,5 +1,3 @@
-import {OrganizationFixture} from 'sentry-fixture/organization';
-
 import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
@@ -40,14 +38,10 @@ function makeSeries(): TimeSeries {
   };
 }
 
-function renderTooltipDetails(
-  completeThrough: number | undefined,
-  features: string[] = ['measured-ingestion-delay-ui']
-) {
+function renderTooltipDetails(completeThrough: number | undefined) {
   const series = [makeSeries()];
-  return renderHookWithProviders(
-    () => useIncompleteBucketTooltipDetails(series, completeThrough),
-    {organization: OrganizationFixture({features})}
+  return renderHookWithProviders(() =>
+    useIncompleteBucketTooltipDetails(series, completeThrough)
   );
 }
 
