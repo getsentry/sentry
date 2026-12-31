@@ -1,3 +1,4 @@
+import type {ComponentProps} from 'react';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
@@ -7,13 +8,43 @@ import {DiscoverDatasets, DisplayModes} from 'sentry/utils/discover/types';
 
 import {ChartFooter} from './chartFooter';
 
+const yAxisOptions = [
+  {label: 'count()', value: 'count()'},
+  {label: 'failure_count()', value: 'failure_count()'},
+];
+const project = ProjectFixture();
+const queryEventView = EventView.fromSavedQuery({
+  id: '',
+  name: 'test query',
+  version: 2,
+  fields: ['title', 'count()'],
+  query: 'level:error',
+  projects: [parseInt(project.id, 10)],
+});
+
+function ExampleChartFooter({
+  droppedDataFilterNote,
+}: Pick<ComponentProps<typeof ChartFooter>, 'droppedDataFilterNote'>) {
+  return (
+    <ChartFooter
+      total={100}
+      yAxisValue={['count()']}
+      yAxisOptions={yAxisOptions}
+      onAxisChange={() => {}}
+      displayMode={DisplayModes.DEFAULT}
+      displayOptions={[{label: DisplayModes.DEFAULT, value: DisplayModes.DEFAULT}]}
+      onDisplayChange={() => {}}
+      onTopEventsChange={() => {}}
+      onIntervalChange={() => {}}
+      topEvents="5"
+      eventView={queryEventView}
+      droppedDataFilterNote={droppedDataFilterNote}
+    />
+  );
+}
+
 describe('Discover > ChartFooter', () => {
   const yAxisValue = ['count()', 'failure_count()'];
-  const yAxisOptions = [
-    {label: 'count()', value: 'count()'},
-    {label: 'failure_count()', value: 'failure_count()'},
-  ];
-  const project = ProjectFixture();
   const eventView = EventView.fromSavedQuery({
     id: '',
     name: 'test query',
@@ -105,44 +136,16 @@ describe('Discover > ChartFooter', () => {
   });
 
   describe('dropped data filter note', () => {
-    const queryEventView = EventView.fromSavedQuery({
-      id: '',
-      name: 'test query',
-      version: 2,
-      fields: ['title', 'count()'],
-      query: 'level:error',
-      projects: [parseInt(project.id, 10)],
-    });
-
-    function renderFooter(hasFilterNote: boolean) {
-      render(
-        <ChartFooter
-          total={100}
-          yAxisValue={['count()']}
-          yAxisOptions={yAxisOptions}
-          onAxisChange={() => {}}
-          displayMode={DisplayModes.DEFAULT}
-          displayOptions={[{label: DisplayModes.DEFAULT, value: DisplayModes.DEFAULT}]}
-          onDisplayChange={() => {}}
-          onTopEventsChange={() => {}}
-          onIntervalChange={() => {}}
-          topEvents="5"
-          eventView={queryEventView}
-          droppedDataFilterNote={
-            hasFilterNote ? {dataset: DiscoverDatasets.ERRORS} : undefined
-          }
-        />
-      );
-    }
-
     it('notes that dropped errors ignore the search', () => {
-      renderFooter(true);
+      render(
+        <ExampleChartFooter droppedDataFilterNote={{dataset: DiscoverDatasets.ERRORS}} />
+      );
 
       expect(screen.getByText('Dropped errors ignore filters')).toBeInTheDocument();
     });
 
     it('omits the note without a filter note', () => {
-      renderFooter(false);
+      render(<ExampleChartFooter />);
 
       expect(screen.queryByText(/^Dropped errors ignore/)).not.toBeInTheDocument();
     });
