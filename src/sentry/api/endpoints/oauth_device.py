@@ -32,7 +32,6 @@ from sentry.api.helpers.oauth_organizations import (
     TokenOrganizationsResponse,
     check_application_organizations,
     get_token_organizations,
-    notify_organizations_added,
 )
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
@@ -221,9 +220,13 @@ class OAuthDeviceEndpoint(Endpoint):
                 )
             except InvalidOrganizationSelection as exc:
                 raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
-        status = complete_device_request(device.id, user.id, decision["op"], organizations)
-        if organizations is not None:
-            notify_organizations_added(request, device.application, organizations.selection)
+        status = complete_device_request(
+            device.id,
+            user.id,
+            decision["op"],
+            organizations,
+            ip_address=request.META["REMOTE_ADDR"],
+        )
 
         analytics.record(
             OAuthConsentEvent(

@@ -1,7 +1,7 @@
 import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconClose} from '@sentry/icons/close';
-import {IconExclamation} from '@sentry/icons/exclamation';
+import {IconWarning} from '@sentry/icons/warning';
 
 import {Button} from '@sentry/scraps/button';
 import {InputGroup} from '@sentry/scraps/input';
@@ -112,7 +112,7 @@ export function OrganizationSlugInput({onCancel, onSelect}: OrganizationSlugInpu
         <InputGroup.TrailingItems>
           {errorMessage ? (
             <Tooltip forceVisible skipWrapper title={errorMessage}>
-              <IconExclamation aria-hidden size="sm" variant="danger" />
+              <IconWarning aria-hidden size="sm" variant="danger" />
             </Tooltip>
           ) : null}
           {!organizationNotFound && normalizedSlug ? (

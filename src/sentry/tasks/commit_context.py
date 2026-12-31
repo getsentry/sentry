@@ -156,7 +156,10 @@ def process_commit_context(
                 return
 
             commit = get_or_create_commit_from_blame(
-                blame, organization_id=project.organization_id, extra=basic_logging_details
+                blame,
+                installation,
+                organization_id=project.organization_id,
+                extra=basic_logging_details,
             )
 
             assert isinstance(commit, Commit)

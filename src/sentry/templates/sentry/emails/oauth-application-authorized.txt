@@ -1,0 +1,22 @@
+{% extends "sentry/emails/security_base.txt" %}
+
+{% load sentry_helpers %}
+
+{% block security_body %}
+{{ application.name|sanitize_periods }} has new access to your Sentry account.
+{% if organizations %}
+It can now access these organizations:
+
+{% for organization in organizations %}- {{ organization|sanitize_periods }}
+{% endfor %}{% endif %}{% endblock %}
+
+{% block security_help %}{% security_contact as security_email %}Don't recognize this application?
+---------------------------------
+
+1. Revoke its access:
+{% absolute_uri "/settings/account/authorizations/" %}
+
+2. Change your password:
+{% absolute_uri "/settings/account/security/" %}
+{% if security_email %}
+Questions? Contact {{ security_email }}.{% endif %}{% endblock %}

@@ -240,6 +240,9 @@ it('opens on the next focus when the trigger was disabled during dismissal', asy
 
   rerender(<Select {...props} isOpen={false} disabled />);
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  // React Aria restores focus one frame after the sheet unmounts. Let that happen
+  // while the trigger is disabled, or it takes focus and the next Tab leaves it.
+  await act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
   rerender(<Select {...props} isOpen={false} />);
   await userEvent.tab();
   expect(onFocus).toHaveBeenCalledTimes(2);

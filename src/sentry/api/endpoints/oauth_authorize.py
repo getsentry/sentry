@@ -46,7 +46,6 @@ from sentry.api.helpers.oauth_organizations import (
     TokenOrganizationsResponse,
     check_application_organizations,
     get_token_organizations,
-    notify_organizations_added,
 )
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
@@ -256,6 +255,11 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 client_id=authorization.application.client_id,
             )
 
-        redirect_url = approve_authorization(authorization, request.user.id, organizations)
-        notify_organizations_added(request, authorization.application, organizations.selection)
-        return self.redirect_response(redirect_url)
+        return self.redirect_response(
+            approve_authorization(
+                authorization,
+                request.user.id,
+                organizations,
+                ip_address=request.META["REMOTE_ADDR"],
+            )
+        )

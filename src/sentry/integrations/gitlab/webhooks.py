@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import inspect
 import logging
 from abc import ABC
@@ -21,6 +22,10 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, cell_silo_endpoint
 from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationDomain
+from sentry.integrations.gitlab.commit_authors import (
+    get_or_create_commit_author,
+    has_multiple_gitlab_hosts,
+)
 from sentry.integrations.gitlab.types import GitLabIssueAction
 from sentry.integrations.mixins.issues import IssueSyncIntegration
 from sentry.integrations.models.external_issue import ExternalIssue
@@ -36,7 +41,7 @@ from sentry.integrations.utils.webhook_viewer_context import webhook_viewer_cont
 from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.action_log.request import resolve_action_actor
 from sentry.models.commit import Commit
-from sentry.models.commitauthor import COMMIT_AUTHOR_EMAIL_LENGTH, CommitAuthor
+from sentry.models.commitauthor import COMMIT_AUTHOR_EMAIL_LENGTH
 from sentry.models.commitfilechange import CommitFileChange, post_bulk_create
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization import organization_service
@@ -538,11 +543,9 @@ class MergeEventWebhook(GitlabWebhook):
 
         author = None
         if author_email:
-            author = CommitAuthor.objects.get_or_create(
-                organization_id=organization.id,
-                email=author_email,
-                defaults={"name": author_name},
-            )[0]
+            author = get_or_create_commit_author(
+                integration, organization.id, email=author_email, name=author_name
+            )
         else:
             logger.info(
                 "gitlab.merge_request.missing_author_email",
@@ -692,6 +695,8 @@ class PushEventWebhook(GitlabWebhook):
         self.update_repo_data(repo, event)
 
         authors = {}
+        # Looked up at most once per push, and only for private commit emails.
+        has_multiple_hosts = functools.cache(has_multiple_gitlab_hosts)
 
         # TODO: gitlab only sends a max of 20 commits. If a push contains
         # more commits they provide a total count and require additional API
@@ -707,11 +712,13 @@ class PushEventWebhook(GitlabWebhook):
             if author_email is None or len(author_email) > COMMIT_AUTHOR_EMAIL_LENGTH:
                 author = None
             elif author_email not in authors:
-                authors[author_email] = author = CommitAuthor.objects.get_or_create(
-                    organization_id=organization.id,
+                authors[author_email] = author = get_or_create_commit_author(
+                    integration,
+                    organization.id,
                     email=author_email,
-                    defaults={"name": commit["author"]["name"]},
-                )[0]
+                    name=commit["author"]["name"],
+                    has_multiple_hosts=has_multiple_hosts,
+                )
                 # Only look up users once per unique author, not once per commit.
                 author.preload_users()
             else:

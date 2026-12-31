@@ -289,6 +289,9 @@ from sentry.integrations.api.endpoints.organization_integration_details import (
 from sentry.integrations.api.endpoints.organization_integration_direct_enable import (
     OrganizationIntegrationDirectEnableEndpoint,
 )
+from sentry.integrations.api.endpoints.organization_integration_health import (
+    OrganizationIntegrationHealthEndpoint,
+)
 from sentry.integrations.api.endpoints.organization_integration_issues import (
     OrganizationIntegrationIssuesEndpoint,
 )
@@ -840,6 +843,7 @@ from .endpoints.auth_index import AuthIndexEndpoint
 from .endpoints.auth_login import AuthLoginEndpoint, AuthLoginVerifyEndpoint
 from .endpoints.auth_organization_config import AuthOrganizationConfigEndpoint
 from .endpoints.auth_organization_demo_login import AuthDemoLoginEndpoint
+from .endpoints.auth_organization_sso_fallback import AuthOrganizationSsoFallbackEndpoint
 from .endpoints.auth_recovery import AuthRecoveryConfirmEndpoint, AuthRecoveryEndpoint
 from .endpoints.auth_register import AuthRegisterEndpoint
 from .endpoints.auth_validate import AuthValidateEndpoint
@@ -1210,6 +1214,11 @@ AUTH_URLS = [
         r"^organizations/(?P<organization_id_or_slug>[^/]+)/config/$",
         AuthOrganizationConfigEndpoint.as_view(),
         name="sentry-api-0-auth-organization-config",
+    ),
+    re_path(
+        r"^organizations/(?P<organization_id_or_slug>[^/]+)/sso-fallback/$",
+        AuthOrganizationSsoFallbackEndpoint.as_view(),
+        name="sentry-api-0-auth-organization-sso-fallback",
     ),
     re_path(
         r"^recovery/$",
@@ -2135,6 +2144,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/github/install-sessions/(?P<session_id>[^/]+)/$",
         OrganizationGithubInstallSessionDetailsEndpoint.as_view(),
         name="sentry-api-0-organization-github-install-session-details",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/integrations/health/$",
+        OrganizationIntegrationHealthEndpoint.as_view(),
+        name="sentry-api-0-organization-integration-health",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/(?P<integration_id>[^/]+)/$",

@@ -48,7 +48,12 @@ export default function SeerProjectFlyout() {
             ) : project ? (
               <SeerProjectDetails project={project} />
             ) : (
-              <NotFound />
+              <NotFound
+                returnTo={{
+                  label: t('Go to projects'),
+                  to: `/settings/${organization.slug}/seer/projects/`,
+                }}
+              />
             )}
           </DrawerBody>
         </AnalyticsArea>
@@ -62,7 +67,7 @@ export default function SeerProjectFlyout() {
           !nextLocation.pathname.endsWith(`/seer/projects/${projectSlug}/`),
       }
     );
-  }, [fetching, openDrawer, project, projectSlug]);
+  }, [fetching, openDrawer, organization.slug, project, projectSlug]);
 
   return null;
 }

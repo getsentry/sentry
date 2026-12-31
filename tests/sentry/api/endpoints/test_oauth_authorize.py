@@ -5,6 +5,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.conf import settings
+from django.core import mail
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -514,6 +515,35 @@ class OAuthAuthorizePostTest(APITestCase):
         self.get_success_response(transactionId=second, op="approve")
         authorization = ApiAuthorization.objects.get(application=self.application, user=self.user)
         assert set(authorization.scope_list) == {"project:read", "org:read"}
+
+    def test_emails_user_when_application_gains_access(self) -> None:
+        self.application.update(name="evil.example.com")
+        with self.tasks():
+            self.get_success_response(transactionId=self.prepare(), op="approve")
+
+        [message] = mail.outbox
+        assert message.to == [self.user.email]
+        assert message.subject == "An application has new access to your Sentry account"
+        assert "IP: 127.0.0.1" in message.body
+        assert "/settings/account/authorizations/" in message.body
+        # The name is broken up so that mail clients don't turn it into a link.
+        assert "evil\u2060.example\u2060.com" in message.body
+        assert "evil.example.com" not in message.body
+
+        with self.tasks():
+            self.get_success_response(transactionId=self.prepare(), op="approve")
+        assert len(mail.outbox) == 1
+
+        with self.tasks():
+            self.get_success_response(
+                transactionId=self.prepare(scope="project:read org:read"), op="approve"
+            )
+        assert len(mail.outbox) == 2
+
+    def test_deny_sends_no_email(self) -> None:
+        with self.tasks():
+            self.get_success_response(transactionId=self.prepare(), op="deny")
+        assert not mail.outbox
 
     def test_missing_organization_selection(self) -> None:
         self.create_organization(owner=self.user)

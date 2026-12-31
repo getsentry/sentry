@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -8,9 +9,10 @@ import {
 } from 'react';
 import {parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
-import {LinkButton} from '@sentry/scraps/button';
+import {Button, LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
+import {Text} from '@sentry/scraps/text';
 
 import type {CollapsibleExpandAll} from 'sentry/components/ai/chat/collapsibleContent';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -165,7 +167,8 @@ export default function ConversationDetailPage() {
 
   // Once per conversation in a tree, when its sub-conversations are known: how many
   // conversations use trees, and how deep and wide they get.
-  const isTreeLoaded = tree !== null && !subConversations.isLoading;
+  const isTreeLoaded =
+    tree !== null && !subConversations.isLoading && !subConversations.isError;
   const trackTreeView = useEffectEvent(() => {
     if (tree) {
       trackAnalytics('conversations.detail.tree-view', {
@@ -251,9 +254,19 @@ export default function ConversationDetailPage() {
           )}
           {activeTab === 'transcript' && messages.length > 0 && (
             <Flex align="center" gap="sm">
+              {subConversations.isError && (
+                <Fragment>
+                  <Text size="sm" variant="muted">
+                    {t('Failed to load sub-conversations.')}
+                  </Text>
+                  <Button size="xs" onClick={() => subConversations.refetch()}>
+                    {t('Retry')}
+                  </Button>
+                </Fragment>
+              )}
               {subConversations.hasMore && subConversations.search && (
                 <LinkButton
-                  size="sm"
+                  size="xs"
                   to={getConversationsListUrl(organization.slug, {
                     ...subConversations.search,
                     projects: projectId === undefined ? undefined : [projectId],
@@ -267,7 +280,10 @@ export default function ConversationDetailPage() {
                 isExpanded={expandAll?.open ?? false}
                 onToggle={toggleExpandAll}
               />
-              <ExportTranscriptButton conversation={conversation} />
+              <ExportTranscriptButton
+                conversation={conversation}
+                subConversations={subConversations.subConversations}
+              />
             </Flex>
           )}
         </Flex>

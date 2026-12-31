@@ -3,9 +3,9 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconArrow} from '@sentry/icons/arrow';
-import {IconExclamation} from '@sentry/icons/exclamation';
 import {IconHide} from '@sentry/icons/hide';
 import {IconShow} from '@sentry/icons/show';
+import {IconWarning} from '@sentry/icons/warning';
 import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -144,7 +144,7 @@ export function EmailAuth({
             {authError && (
               <InputGroup.TrailingItems>
                 <Tooltip forceVisible skipWrapper title={authError}>
-                  <IconExclamation aria-hidden size="sm" variant="danger" />
+                  <IconWarning aria-hidden size="sm" variant="danger" />
                 </Tooltip>
               </InputGroup.TrailingItems>
             )}

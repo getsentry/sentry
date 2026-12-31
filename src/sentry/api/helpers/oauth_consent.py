@@ -9,6 +9,7 @@ from django.db import IntegrityError, router, transaction
 from sentry.api.helpers.token_organization_selection import (
     OrganizationSelection,
     are_token_organizations_enabled,
+    get_organization_names,
     lock_added_memberships,
     save_authorization_organizations,
 )
@@ -20,6 +21,8 @@ from sentry.models.apidevicecode import ApiDeviceCode
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apisetupcode import ApiSetupCode
 from sentry.models.apitoken import ApiToken
+from sentry.security.utils import capture_security_activity
+from sentry.users.models.user import User
 from sentry.users.services.user.service import user_service
 
 OAuthDecision = Literal["approve", "deny"]
@@ -484,7 +487,11 @@ def persist_authorization(
     scopes: Sequence[str],
     organization_id: int | None,
     selection: OrganizationSelection | None = None,
-) -> None:
+) -> bool:
+    """
+    Save the user's consent. Returns whether it gave the application access it didn't have:
+    a first authorization, or one with new scopes or organizations.
+    """
     using = router.db_for_write(ApiAuthorization)
     with outbox_context(transaction.atomic(using), flush=False, drain_soon=True):
         if selection is not None:
@@ -501,17 +508,42 @@ def persist_authorization(
                     # revoked it since, the application must not reach every organization.
                     all_organizations=not are_token_organizations_enabled(),
                 )
+            gained_access = True
         except IntegrityError:
             # Serialize scope merges so concurrent approvals retain each other's scopes.
             authorization = ApiAuthorization.objects.select_for_update().get(
                 application=application, user_id=user_id, organization_id=organization_id
             )
+            gained_access = not set(scopes).issubset(authorization.scope_list)
             if scopes:
                 authorization.scope_list = list(dict.fromkeys([*authorization.scope_list, *scopes]))
                 authorization.save(update_fields=["scope_list"])
 
         if selection is not None:
             save_authorization_organizations(authorization, selection)
+            gained_access = gained_access or bool(selection.added)
+    return gained_access
+
+
+def send_authorization_notice(
+    application: ApiApplication,
+    user_id: int,
+    ip_address: str,
+    selection: OrganizationSelection | None = None,
+) -> None:
+    """Tell the user that an application got access. Call it after the authorization commits."""
+    user = User.objects.get(id=user_id)
+    added = selection.added if selection is not None else ()
+    capture_security_activity(
+        account=user,
+        type="oauth-application-authorized",
+        actor=user,
+        ip_address=ip_address,
+        context={
+            "application": application,
+            "organizations": get_organization_names(user_id, added) if added else [],
+        },
+    )
 
 
 def revoke_authorization(

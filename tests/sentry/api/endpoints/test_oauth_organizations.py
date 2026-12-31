@@ -111,8 +111,26 @@ class AuthorizeOrganizationsTest(ApplicationOrganizationsTestCase):
         assert token.all_organizations is False
         self.assert_token_reaches(token, self.first)
         [email] = mail.outbox
-        assert 'The application "Example App" can now access' in email.body
+        assert email.subject == "An application has new access to your Sentry account"
         assert "- First" in email.body
+
+    def test_emails_user_when_an_approval_adds_an_organization(self) -> None:
+        self.authorize(self.first)
+        chosen = [str(self.first.id), str(self.second.id)]
+        for _ in range(2):
+            with self.tasks():
+                self.get_success_response(
+                    method="post",
+                    op="approve",
+                    transactionId=self.prepare(prompt="consent")["transactionId"],
+                    organizationIds=chosen,
+                )
+
+        # The second approval repeats the first, so it sends nothing.
+        [email] = mail.outbox
+        assert email.subject == "An application has new access to your Sentry account"
+        assert "- Second" in email.body
+        assert "- First" not in email.body
 
     def test_errors_that_the_user_can_fix_keep_the_request(self) -> None:
         transaction_id = self.prepare()["transactionId"]

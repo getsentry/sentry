@@ -3,13 +3,12 @@ import {useProfiler} from '@sentry/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
-import {Alert} from '@sentry/scraps/alert';
-import {Container} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 
+import {NotFound} from 'sentry/components/errors/notFound';
 import {InitialLoadingIndicator} from 'sentry/components/initialLoadingIndicator';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {t} from 'sentry/locale';
 import {
   ORGANIZATION_FETCH_ERROR_TYPES,
   OrganizationStore,
@@ -62,17 +61,13 @@ export function OrganizationContainer({children}: Props) {
 
   if (error) {
     return (
-      <Container padding="2xl">
+      <Stack flex={1} padding="2xl">
         {errorType === ORGANIZATION_FETCH_ERROR_TYPES.ORG_NOT_FOUND ? (
-          <Alert.Container>
-            <Alert variant="danger" data-test-id="org-loading-error" showIcon={false}>
-              {t('The organization you were looking for was not found.')}
-            </Alert>
-          </Alert.Container>
+          <NotFound />
         ) : (
           <LoadingError />
         )}
-      </Container>
+      </Stack>
     );
   }
 

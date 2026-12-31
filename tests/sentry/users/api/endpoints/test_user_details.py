@@ -1323,12 +1323,161 @@ class UserDetailsDeleteTest(UserDetailsTest, HybridCloudTestMixin):
             auth_provider=auth_provider,
             ident="test-ident",
         )
+        # The owner has a valid SSO link, so closing the account requires a session that
+        # has completed the org's SSO, matching the organization delete endpoint.
+        with assume_test_silo_mode(SiloMode.CELL):
+            member = OrganizationMember.objects.get(
+                user_id=self.user.id, organization=self.organization
+            )
+            member.flags["sso:linked"] = True
+            member.save()
+        self.login_as(self.user, organization_id=self.organization.id)
 
         self.get_success_response(self.user.id, organizations=[], status_code=204)
 
         user = User.objects.get(id=self.user.id)
         assert not user.is_active
         assert not AuthIdentity.objects.filter(id=auth_identity.id).exists()
+
+    @override_options({"staff.ga-rollout": True})
+    def test_close_account_requires_sso_for_sso_required_org(self) -> None:
+        from sentry.models.authidentity import AuthIdentity
+        from sentry.models.authprovider import AuthProvider
+
+        org = self.create_organization(name="sso-required", owner=self.user)
+        auth_provider = AuthProvider.objects.create(organization_id=org.id, provider="dummy")
+        assert not auth_provider.flags.allow_unlinked
+
+        # A second owner who has completed SSO linking, so the acting owner is not the
+        # sole owner and is still subject to the organization's SSO requirement.
+        other_owner = self.create_user(email="other-owner@example.com")
+        self.create_member(user=other_owner, organization=org, role="owner")
+        AuthIdentity.objects.create(
+            user=other_owner, auth_provider=auth_provider, ident="other-owner-ident"
+        )
+        with assume_test_silo_mode(SiloMode.CELL):
+            other_member = OrganizationMember.objects.get(user_id=other_owner.id, organization=org)
+            other_member.flags["sso:linked"] = True
+            other_member.save()
+
+        # Acting owner is signed in with a session that has not completed the org's SSO.
+        self.login_as(self.user)
+
+        self.get_error_response(self.user.id, organizations=[org.slug], status_code=401)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Organization.objects.get(id=org.id).status == OrganizationStatus.ACTIVE
+        assert User.objects.get(id=self.user.id).is_active
+
+    @override_options({"staff.ga-rollout": True})
+    def test_close_account_requires_sso_for_linked_sole_owner(self) -> None:
+        from sentry.models.authidentity import AuthIdentity
+        from sentry.models.authprovider import AuthProvider
+
+        # A sole owner who has a valid SSO link must complete SSO before the org can be
+        # deleted, exactly as the organization delete endpoint requires. They are not
+        # locked out: completing SSO this session lets the deletion proceed.
+        org = self.create_organization(name="sso-linked-sole-owner", owner=self.user)
+        auth_provider = AuthProvider.objects.create(organization_id=org.id, provider="dummy")
+        AuthIdentity.objects.create(
+            user=self.user, auth_provider=auth_provider, ident="sole-owner-ident"
+        )
+        with assume_test_silo_mode(SiloMode.CELL):
+            member = OrganizationMember.objects.get(user_id=self.user.id, organization=org)
+            member.flags["sso:linked"] = True
+            member.save()
+
+        self.login_as(self.user)
+
+        self.get_error_response(self.user.id, organizations=[org.slug], status_code=401)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Organization.objects.get(id=org.id).status == OrganizationStatus.ACTIVE
+        assert User.objects.get(id=self.user.id).is_active
+
+    @override_options({"staff.ga-rollout": True})
+    def test_close_account_allows_unlinked_sole_owner_of_sso_org(self) -> None:
+        from sentry.models.authprovider import AuthProvider
+
+        # A sole owner who is not SSO-linked may override SSO
+        # (can_override_sso_as_owner), so they must still be able to close their account;
+        # otherwise they could never leave the org.
+        org = self.create_organization(name="sso-sole-owner", owner=self.user)
+        AuthProvider.objects.create(organization_id=org.id, provider="dummy")
+
+        self.login_as(self.user)
+
+        self.get_success_response(self.user.id, organizations=[org.slug], status_code=204)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Organization.objects.get(id=org.id).status == OrganizationStatus.PENDING_DELETION
+
+    @override_options({"staff.ga-rollout": True})
+    def test_close_account_allows_when_no_other_owner_has_sso(self) -> None:
+        from sentry.models.authprovider import AuthProvider
+
+        # A multi-owner SSO-required org where no other owner has linked SSO: this owner
+        # may override SSO (can_override_sso_as_owner) and can still close their account.
+        org = self.create_organization(name="sso-no-other-linked", owner=self.user)
+        AuthProvider.objects.create(organization_id=org.id, provider="dummy")
+        other_owner = self.create_user(email="other-owner@example.com")
+        self.create_member(user=other_owner, organization=org, role="owner")
+
+        self.login_as(self.user)
+
+        self.get_success_response(self.user.id, organizations=[org.slug], status_code=204)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Organization.objects.get(id=org.id).status == OrganizationStatus.PENDING_DELETION
+
+    @override_options({"staff.ga-rollout": True})
+    def test_close_account_refuses_when_org_access_cannot_be_resolved(self) -> None:
+        # Fail closed: if an organization's access context cannot be resolved, the
+        # account-close path must refuse rather than delete it without an SSO check.
+        org = self.create_organization(name="unresolvable", owner=self.user)
+        other_owner = self.create_user(email="other-owner@example.com")
+        self.create_member(user=other_owner, organization=org, role="owner")
+
+        self.login_as(self.user)
+
+        with patch(
+            "sentry.users.api.endpoints.user_details.access.get_organization_access_context",
+            return_value=None,
+        ):
+            self.get_error_response(self.user.id, organizations=[org.slug], status_code=403)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Organization.objects.get(id=org.id).status == OrganizationStatus.ACTIVE
+
+    @override_options({"staff.ga-rollout": True})
+    def test_close_account_allows_sso_org_when_sso_completed(self) -> None:
+        from sentry.models.authidentity import AuthIdentity
+        from sentry.models.authprovider import AuthProvider
+
+        org = self.create_organization(name="sso-completed", owner=self.user)
+        auth_provider = AuthProvider.objects.create(organization_id=org.id, provider="dummy")
+
+        other_owner = self.create_user(email="other-owner@example.com")
+        self.create_member(user=other_owner, organization=org, role="owner")
+        AuthIdentity.objects.create(
+            user=other_owner, auth_provider=auth_provider, ident="other-owner-ident"
+        )
+        AuthIdentity.objects.create(
+            user=self.user, auth_provider=auth_provider, ident="acting-owner-ident"
+        )
+        with assume_test_silo_mode(SiloMode.CELL):
+            for owner in (other_owner, self.user):
+                member = OrganizationMember.objects.get(user_id=owner.id, organization=org)
+                member.flags["sso:linked"] = True
+                member.save()
+
+        # Acting owner is linked and has completed the org's SSO in this session.
+        self.login_as(self.user, organization_id=org.id)
+
+        self.get_success_response(self.user.id, organizations=[org.slug], status_code=204)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Organization.objects.get(id=org.id).status == OrganizationStatus.PENDING_DELETION
 
 
 @control_silo_test(cells=create_test_cells("na", "eu"))

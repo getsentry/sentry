@@ -5,7 +5,11 @@ from typing import Literal, TypedDict
 from django.contrib.sessions.backends.base import SessionBase
 from django.db import router, transaction
 
-from sentry.api.helpers.oauth_consent import OAuthDecision, persist_authorization
+from sentry.api.helpers.oauth_consent import (
+    OAuthDecision,
+    persist_authorization,
+    send_authorization_notice,
+)
 from sentry.api.helpers.oauth_organizations import ApplicationOrganizations
 from sentry.db.models.utils import fits_ascii_column
 from sentry.models.apiapplication import ApiApplicationStatus
@@ -97,6 +101,8 @@ def complete_device_request(
     user_id: int,
     decision: OAuthDecision,
     organizations: ApplicationOrganizations | None = None,
+    *,
+    ip_address: str,
 ) -> Literal["approved", "denied"]:
     # Hold the pending request until both its decision and authorization commit.
     with transaction.atomic(router.db_for_write(ApiDeviceCode)):
@@ -111,10 +117,11 @@ def complete_device_request(
 
         validate_device_request(device)
         organization_id = None
+        gained_access = False
         if decision == "approve":
             assert organizations is not None
             organization_id = organizations.organization_id
-            persist_authorization(
+            gained_access = persist_authorization(
                 device.application,
                 user_id,
                 device.get_scopes(),
@@ -128,6 +135,10 @@ def complete_device_request(
             user_id=user_id if decision == "approve" else None,
             organization_id=organization_id,
         )
+
+    if gained_access:
+        assert organizations is not None
+        send_authorization_notice(device.application, user_id, ip_address, organizations.selection)
 
     if decision == "approve":
         metrics.incr(

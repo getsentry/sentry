@@ -45,9 +45,7 @@ describe('ProjectRouteProvider', () => {
     render(projectRoute, {organization: org});
 
     const loading = screen.getByTestId('loading-indicator');
-    const errorText = await screen.findByText(
-      'The project you were looking for was not found.'
-    );
+    const errorText = await screen.findByText('404 — Page not found.');
 
     expect(errorText).toBeInTheDocument();
     expect(loading).not.toBeInTheDocument();
@@ -191,9 +189,7 @@ describe('ProjectRouteProvider', () => {
         `/settings/${org.slug}/projects/renamed-project/keys/?q=${project.slug}#keys`
       );
       expect(screen.queryByText(project.slug)).not.toBeInTheDocument();
-      expect(
-        screen.queryByText('The project you were looking for was not found.')
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('404 — Page not found.')).not.toBeInTheDocument();
     }
   );
 });

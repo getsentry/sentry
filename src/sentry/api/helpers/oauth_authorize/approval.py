@@ -13,6 +13,7 @@ from sentry.api.helpers.oauth_consent import (
     InvalidOrganizationSelection,
     OrganizationSelectionError,
     persist_authorization,
+    send_authorization_notice,
 )
 from sentry.api.helpers.oauth_organizations import ApplicationOrganizations
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
@@ -45,15 +46,20 @@ def approve_authorization(
     authorization: AuthorizationRequest,
     user_id: int,
     organizations: ApplicationOrganizations,
+    *,
+    ip_address: str,
 ) -> str:
     organization_id = organizations.organization_id
-    persist_authorization(
+    if persist_authorization(
         authorization.application,
         user_id,
         authorization.scopes,
         organization_id,
         organizations.selection,
-    )
+    ):
+        send_authorization_notice(
+            authorization.application, user_id, ip_address, organizations.selection
+        )
     metrics.incr(
         "oauth_authorize.get.approve",
         sample_rate=1.0,

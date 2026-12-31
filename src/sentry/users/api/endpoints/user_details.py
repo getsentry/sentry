@@ -23,12 +23,13 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import UserAuthTokenAuthentication
 from sentry.api.base import control_silo_endpoint
 from sentry.api.decorators import sudo_required
-from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.exceptions import ResourceDoesNotExist, SsoRequired
 from sentry.api.serializers import serialize
 from sentry.api.serializers.rest_framework import CamelSnakeModelSerializer
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
 from sentry.apidocs.examples.user_examples import UserExamples
 from sentry.audit_log.services.log import AuditLogEvent, log_service
+from sentry.auth import access
 from sentry.auth.elevated_mode import has_elevated_mode
 from sentry.auth.principal import require_user
 from sentry.auth.staff import is_active_staff
@@ -71,6 +72,7 @@ from sentry.users.models.user import User
 from sentry.users.models.user_option import UserOption
 from sentry.users.services.user.model import RpcUser
 from sentry.users.services.user.serial import serialize_generic_user
+from sentry.utils import auth
 
 audit_logger = logging.getLogger("sentry.audit.user")
 delete_logger = logging.getLogger("sentry.deletions.api")
@@ -514,6 +516,34 @@ class UserDetailsEndpoint(UserEndpoint):
 
         return Response(serialize(user, request.user, DetailedSelfUserSerializer()))
 
+    def _enforce_sso_for_org_deletions(self, request: Request, organization_ids: set[int]) -> None:
+        # Mirror the session-based SSO enforcement that organization endpoints apply
+        # (see sentry.api.permissions.SentryPermission.needs_sso). Token-authenticated
+        # requests resolve access through their own path and are not gated here.
+        if request.auth is not None:
+            return
+        if auth.is_user_signed_request(request) or auth.is_user_from_viewer_context(request):
+            return
+        if not request.user.is_authenticated:
+            return
+
+        for organization_id in organization_ids:
+            org_context = access.get_organization_access_context(
+                request, organization_id=organization_id
+            )
+            if org_context is None:
+                # Fail closed: if the organization's access context cannot be resolved
+                # we cannot confirm SSO was satisfied, so refuse rather than delete it.
+                raise PermissionDenied("Unable to verify SSO for an organization being deleted.")
+            org_access = access.from_request_org_and_scopes(
+                request=request, rpc_user_org_context=org_context
+            )
+            if not org_access.requires_sso:
+                continue
+            if auth.has_completed_sso(request, organization_id) and org_access.sso_is_valid:
+                continue
+            raise SsoRequired(organization=org_context.organization, request=request)
+
     @sudo_required
     def delete(self, request: Request, user: User) -> Response:
         """
@@ -565,6 +595,14 @@ class UserDetailsEndpoint(UserEndpoint):
         for result in org_results:
             if result["single_owner"]:
                 orgs_to_remove.add(result["organization_id"])
+
+        # Deleting an organization that requires SSO must pass SSO, the same as the
+        # organization delete endpoint, so closing an account cannot delete an
+        # SSO-protected organization from a session that has not completed its SSO. A
+        # sole owner who is not SSO-linked is already allowed through, because
+        # requires_sso is false for them (see can_override_sso_as_owner); a linked owner
+        # must complete SSO, exactly as the organization delete endpoint requires.
+        self._enforce_sso_for_org_deletions(request, orgs_to_remove)
 
         for org_id in orgs_to_remove:
             org_delete_response = organization_service.delete_organization(
