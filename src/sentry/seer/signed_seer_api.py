@@ -277,26 +277,6 @@ class AgentIndexSentryKnowledgeRequest(TypedDict):
     replace_existing: bool
 
 
-class LlmGenerateRequest(TypedDict):
-    provider: str
-    model: str
-    referrer: str
-    prompt: str
-    system_prompt: str
-    temperature: float
-    max_tokens: int
-    response_schema: NotRequired[dict[str, Any]]
-    timeout: NotRequired[float | None]
-    reasoning: NotRequired[Literal["off", "low", "med", "high"] | None]
-    # Groups this call's gen_ai spans into a Sentry AI Monitoring conversation.
-    # Seer cannot infer identity for a proxied call, so omitting this (or passing
-    # None) means "not part of any conversation" and the spans carry no
-    # conversation id. Prefer a stable subject key (e.g. f"autofix_{run_id}");
-    # pass None for calls that are not conversations, such as classification,
-    # scoring, or telemetry processing.
-    conversation_id: NotRequired[str | None]
-
-
 class OneShotRunRequest(TypedDict):
     # The registered one-shot to dispatch to on the Seer side (see the ONESHOTS
     # registry in seer/automation/oneshots/). The `payload` shape is defined by
@@ -400,21 +380,6 @@ def make_seer_models_request(
         body=b"",
         timeout=timeout,
         method="GET",
-        viewer_context=viewer_context,
-    )
-
-
-def make_llm_generate_request(
-    body: LlmGenerateRequest,
-    timeout: int | float | None = None,
-    viewer_context: SeerViewerContext | None = None,
-) -> BaseHTTPResponse:
-    return make_signed_seer_api_request(
-        seer_autofix_default_connection_pool,
-        "/v1/llm/generate",
-        body=orjson.dumps(body),
-        timeout=timeout,
-        metric_tags={"referrer": body["referrer"]},
         viewer_context=viewer_context,
     )
 

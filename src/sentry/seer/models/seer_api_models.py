@@ -71,31 +71,6 @@ class SeerRepoDefinition(BaseModel):
     )
 
 
-class SpanInsight(BaseModel):
-    explanation: str
-    span_id: str
-    span_op: str
-
-
-class SummarizeTraceResponse(BaseModel):
-    trace_id: str
-    summary: str
-    key_observations: str
-    performance_characteristics: str
-    suggested_investigations: list[SpanInsight]
-
-
-class PageWebVitalsInsight(SpanInsight):
-    trace_id: str
-    suggestions: list[str]
-    reference_url: str | None = None
-
-
-class SummarizePageWebVitalsResponse(BaseModel):
-    trace_ids: list[str]
-    suggested_investigations: list[PageWebVitalsInsight]
-
-
 class AutofixHandoffPoint(StrEnum):
     ROOT_CAUSE = "root_cause"
 
@@ -137,14 +112,6 @@ class SeerApiError(Exception):
 
 class SeerUnavailableError(SeerApiError):
     """Seer answered with a server error (5xx) or did not answer in time."""
-
-
-class SeerApiResponseValidationError(Exception):
-    def __init__(self, message: str):
-        self.message = message
-
-    def __str__(self) -> str:
-        return f"Seer API response validation error: {self.message}"
 
 
 class SeerPermissionError(Exception):
