@@ -2,6 +2,7 @@ import type {ComponentType} from 'react';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
+import {parseAsStringLiteral} from 'nuqs';
 
 import {t} from 'sentry/locale';
 
@@ -23,6 +24,10 @@ export const INBOX_SUBJECT_CONFIG: Record<InboxSubjectType, InboxSubjectConfig> 
   issue: {icon: IconIssues, label: t('Issue')},
   notebook: {icon: IconSeer, label: t('Investigation')},
 };
+
+export const inboxIssueTabParser = parseAsStringLiteral(['overview', 'telemetry'])
+  .withDefault('overview')
+  .withOptions({history: 'push'});
 
 export const INBOX_EVENT_GROUP = {
   'issue.user_assigned': 'assignedOrAdded',

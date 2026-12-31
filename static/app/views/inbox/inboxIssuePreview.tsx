@@ -3,7 +3,7 @@ import {useLocation, useParams} from 'react-router';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
-import {parseAsString, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
+import {parseAsString, useQueryState, useQueryStates} from 'nuqs';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {LinkButton} from '@sentry/scraps/button';
@@ -73,10 +73,7 @@ import {useSyncDetectorDetails} from 'sentry/views/issueDetails/useSyncDetectorD
 import {InboxIssueKeyTelemetry} from './inboxIssueKeyTelemetry';
 import {InboxIssueSeen} from './inboxIssueSeen';
 import {InboxIssueStackTrace} from './inboxIssueStackTrace';
-
-const inboxIssueTabParser = parseAsStringLiteral(['overview', 'telemetry'] as const)
-  .withDefault('overview')
-  .withOptions({history: 'push'});
+import {inboxIssueTabParser} from './utils';
 
 const timeRangeParsers = {
   start: parseAsString,
