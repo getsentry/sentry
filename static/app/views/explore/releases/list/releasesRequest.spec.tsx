@@ -457,11 +457,11 @@ describe('ReleasesRequest', () => {
       body: {
         ...SessionStatusCountByReleaseInPeriodFixture(),
         groups: [
-          group('healthy', 6, 1),
-          group('errored', 2, 2),
+          group('healthy', 13, 3),
+          group('errored', 4, 4),
           group('crashed', 1, 1),
-          group('abnormal', 1, 1),
-          group('unhandled', 1, 1),
+          group('abnormal', 2, 2),
+          group('unhandled', 3, 3),
         ],
       },
       match: [
@@ -485,15 +485,15 @@ describe('ReleasesRequest', () => {
       {initialRouterConfig}
     );
 
-    // 1 crashed of 10 sessions and 1 of 5 users, not of 11 and 6
+    // 1 crashed of 20 sessions and 1 of 10 users, not of 23 and 13
     await waitFor(() =>
       expect(
         healthData.getCrashFreeRate(release, projectId, ReleasesDisplayOption.SESSIONS)
-      ).toBe(90)
+      ).toBe(95)
     );
     expect(
       healthData.getCrashFreeRate(release, projectId, ReleasesDisplayOption.USERS)
-    ).toBe(80);
+    ).toBe(90);
   });
 
   it('calculates correct user health data', async () => {

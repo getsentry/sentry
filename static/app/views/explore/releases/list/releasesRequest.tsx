@@ -104,9 +104,9 @@ function makeHealthData(
   };
 
   // The sessions API counts unhandled sessions under errored as well, so the
-  // unhandled group is left out to count each session once. If the API stops
-  // counting them under errored (as the closed #135446 did), remove this filter
-  // or the totals come out too low.
+  // unhandled group is left out rather than counted a second time. If the API
+  // stops counting them under errored (as the closed #135446 did), remove this
+  // filter or the totals come out too low.
   const getTotalCount = (
     version: string,
     project: number,
