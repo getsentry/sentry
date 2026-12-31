@@ -58,7 +58,7 @@ const relayDsnEndpointSchema = z.object({
         );
       },
       {
-        message: t(
+        error: t(
           'Enter an absolute http(s) base URL with a host and no credentials, query, or fragment.'
         ),
       }
