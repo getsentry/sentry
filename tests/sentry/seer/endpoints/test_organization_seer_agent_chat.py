@@ -6,6 +6,8 @@ import pytest
 from django.test import override_settings
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
+    SEER_BILLING_FEATURE_SUPERUSER,
+    SEER_BILLING_FEATURE_SYSTEM,
 )
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
@@ -841,27 +843,34 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             organization=self.organization, seer_run_state_id=789, user_id=self.user.id
         )
         mock_client = mock_client_class.return_value
-        mock_client.get_run.return_value = SeerRunState(
-            run_id=789,
-            blocks=[],
-            status="completed",
-            updated_at="2024-01-01T00:00:00Z",
-            billing_feature=None,
-        )
+        for feature in (
+            None,
+            0,
+            999999,
+            SEER_BILLING_FEATURE_SYSTEM,
+            SEER_BILLING_FEATURE_SUPERUSER,
+        ):
+            with self.subTest(feature=feature):
+                mock_client.get_run.return_value = SeerRunState(
+                    run_id=789,
+                    blocks=[],
+                    status="completed",
+                    updated_at="2024-01-01T00:00:00Z",
+                    billing_feature=feature,
+                )
 
-        response = self.client.post(
-            f"{self.url}{run.seer_run_state_id}/",
-            {"query": "Follow up question"},
-            format="json",
-        )
+                response = self.client.post(
+                    f"{self.url}{run.seer_run_state_id}/",
+                    {"query": "Follow up question"},
+                    format="json",
+                )
 
-        assert response.status_code == 409
-        assert response.data == {
-            "detail": "This run can no longer be continued. Start a new run.",
-            "code": "legacy_run_read_only",
-        }
-        mock_client.get_run.assert_called_once_with(run_id=789)
-        mock_client.continue_run.assert_not_called()
+                assert response.status_code == 409
+                assert response.data == {
+                    "detail": "This run can no longer be continued. Start a new run.",
+                    "code": "legacy_run_read_only",
+                }
+                mock_client.continue_run.assert_not_called()
 
     def _single_run(self, *, user_id: int | None, project: Any = None) -> SeerRun:
         project = project or self.project

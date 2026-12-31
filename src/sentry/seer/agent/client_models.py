@@ -9,8 +9,21 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, NamedTuple, TypeVar
 
 from pydantic import BaseModel, Field, ValidationError, parse_obj_as, validator
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_SUPERUSER,
+    SEER_BILLING_FEATURE_SYSTEM,
+    SEER_BILLING_FEATURE_UNSPECIFIED,
+    SeerBillingFeature,
+)
 
 T = TypeVar("T", bound=BaseModel)
+
+# Only the proxy can assign actor exemptions after verifying ViewerContext.
+RUN_BILLING_FEATURES = frozenset(SeerBillingFeature.values()) - {
+    SEER_BILLING_FEATURE_UNSPECIFIED,
+    SEER_BILLING_FEATURE_SYSTEM,
+    SEER_BILLING_FEATURE_SUPERUSER,
+}
 
 
 class ToolCall(BaseModel):
@@ -438,6 +451,11 @@ class SeerRunState(BaseModel):
 
     class Config:
         extra = "ignore"
+
+    @validator("billing_feature", pre=True)
+    def validate_billing_feature(cls, value: object) -> int | None:
+        # Keep history readable, but never coerce invalid attribution into a paid feature.
+        return value if type(value) is int and value in RUN_BILLING_FEATURES else None
 
     def get_turns(self) -> list[AgentTurn]:
         """The run's blocks, split into turns at each user message."""
