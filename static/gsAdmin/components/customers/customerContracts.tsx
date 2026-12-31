@@ -89,8 +89,8 @@ function formatCents(cents?: string): string {
   return displayPriceWithCents({cents: Number(cents ?? 0)});
 }
 
-// Reserved units are stored in the SKU's base unit, such as milliseconds for profile
-// hours, so convert them to the SKU's display unit.
+// Reserved and allocated units are stored in the SKU's base unit, such as milliseconds
+// for profile hours, so convert them to the SKU's display unit.
 function formatUnits(isUnlimited?: boolean, units?: string, unitInfo?: UnitInfo): string {
   if (isUnlimited) {
     return 'Unlimited';
@@ -148,12 +148,12 @@ function describeUserConfig(
   items: Map<string, LineItemDetails>
 ): string {
   const uids = config.specificItems?.uids ?? [];
+  const unit = config.specificItems ? sharedUnit(uids, items) : undefined;
   let change = 'Unknown override';
   if (config.paygBudget) {
     change = `PAYG budget ${formatCents(config.paygBudget.budgetCents)}`;
   } else if (config.reservation) {
     const {isUnlimited, numReservedUnits} = config.reservation;
-    const unit = config.specificItems ? sharedUnit(uids, items) : undefined;
     change = `Reserved ${formatUnits(isUnlimited, numReservedUnits, unit)}`;
   } else if (config.activation) {
     change = 'Activated';
@@ -161,7 +161,7 @@ function describeUserConfig(
     change = `Soft cap: ${formatEnum(config.softCap.type, 'SOFT_CAP_TYPE_')}`;
   } else if (config.spendAllocation) {
     const {quantity, projectId} = config.spendAllocation;
-    change = `Spend allocation ${Number(quantity ?? 0).toLocaleString()} to project ${projectId}`;
+    change = `Spend allocation ${formatUnits(false, quantity, unit)} to project ${projectId}`;
   }
   const names = config.specificItems
     ? uids.map(uid => items.get(uid)?.customerFacingName || uid).join(', ')
