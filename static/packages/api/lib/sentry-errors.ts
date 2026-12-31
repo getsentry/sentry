@@ -38,8 +38,9 @@ export type UndocumentedSentryApiError = SentryApiError<
 >;
 
 /**
- * @deprecated Non-HTTP failures propagate unchanged. Typed-error helpers only
- * return HTTP failures and no longer produce this legacy wrapper.
+ * @deprecated Delete usages; there is no replacement type. Typed-error helpers
+ * only return HTTP failures and no longer produce this legacy wrapper. Other
+ * failures reject unchanged, so handle them with `try`/`catch`.
  */
 export type SentryApiTransportError = SentryApiError<
   undefined,
