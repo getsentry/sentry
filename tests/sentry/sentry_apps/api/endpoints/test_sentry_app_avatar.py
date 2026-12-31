@@ -63,6 +63,19 @@ class SentryAppAvatarGetTest(SentryAppAvatarTestBase):
         assert simple_avatar["photoType"] == "icon"
         assert response.data["uuid"] == str(self.unpublished_app.uuid)
 
+    def test_published_app_owner_details_require_sso(self) -> None:
+        app = self.create_sentry_app(name="Purr", organization=self.organization, published=True)
+        response = self.get_success_response(app.slug)
+        assert response.data["owner"]["id"] == self.organization.id
+
+        auth_provider = self.create_auth_provider(
+            organization_id=self.organization.id, provider="dummy"
+        )
+        self.create_auth_identity(auth_provider=auth_provider, user=self.user, ident="foo")
+
+        response = self.get_success_response(app.slug)
+        assert response.data.keys().isdisjoint({"clientId", "clientSecret", "owner"})
+
     def test_get_upload_control_file(self) -> None:
         self.method = "put"
         self.create_avatar(is_color=True)

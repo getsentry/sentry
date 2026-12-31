@@ -10,8 +10,6 @@ import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {Placeholder} from 'sentry/components/placeholder';
-import {ActionCell} from 'sentry/components/workflowEngine/gridCell/actionCell';
-import {AutomationTitleCell} from 'sentry/components/workflowEngine/gridCell/automationTitleCell';
 import {TimeAgoCell} from 'sentry/components/workflowEngine/gridCell/timeAgoCell';
 import {t} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
@@ -19,6 +17,8 @@ import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps, useGetPaginationCaption} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {ActionCell} from 'sentry/views/automations/components/automationListTable/actionCell';
+import {AutomationTitleCell} from 'sentry/views/automations/components/automationListTable/automationTitleCell';
 import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {getAutomationActions} from 'sentry/views/automations/hooks/utils';
 

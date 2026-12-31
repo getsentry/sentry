@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 from unittest import mock
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 import responses
@@ -302,7 +303,13 @@ class BitbucketInstalledEndpointTest(APITestCase):
             status=201,
         )
 
-        with self.tasks():
+        # Only the migration is under test, not the sync the install also queues.
+        with (
+            self.tasks(),
+            patch(
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
+            ),
+        ):
             with assume_test_silo_mode(SiloMode.CELL):
                 org = serialize_rpc_organization(self.organization)
             BitbucketIntegrationProvider().post_install(

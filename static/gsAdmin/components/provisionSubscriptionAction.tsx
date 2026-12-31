@@ -47,6 +47,18 @@ function getIntervalAgnosticPlanId(planId: string): string {
   return planId.replace(/(-\d+|_auf|_ac)$/, '');
 }
 
+/**
+ * Line items with no data category, such as Seer credits. Billing platform plans
+ * and subscriptions key these by line item uid instead of category.
+ */
+function getUncategorizedLineItemUids(
+  recordByCategory: Record<string, unknown> | undefined
+): string[] {
+  return Object.keys(recordByCategory ?? {}).filter(
+    key => getCategoryInfoFromPlural(key as DataCategory) === null
+  );
+}
+
 type Props = {
   billingConfig: BillingConfig | null;
   onSuccess: () => void;
@@ -475,9 +487,23 @@ function ProvisionSubscriptionModal({
       state.provisionablePlans[postData.plan]?.categories.includes(c)
     );
 
-    // remove fields for any categories that are not in the selected plan
-    allCategories.forEach(category => {
-      if (!planCategories.includes(category)) {
+    // remove fields for any categories or uncategorized line items that are not in
+    // the selected plan
+    const planFields = new Set<string>([
+      ...planCategories,
+      ...getUncategorizedLineItemUids(
+        state.provisionablePlans[postData.plan]?.categoryDisplayNames
+      ),
+    ]);
+    const allFields = new Set<string>([
+      ...allCategories,
+      ...getUncategorizedLineItemUids(subscription.categories),
+      ...Object.values(state.provisionablePlans).flatMap(plan =>
+        getUncategorizedLineItemUids(plan.categoryDisplayNames)
+      ),
+    ]);
+    allFields.forEach(category => {
+      if (!planFields.has(category)) {
         const categorySuffix = upperFirst(category);
         delete postData[`reserved${categorySuffix}`];
         delete postData[`customPrice${categorySuffix}`];
@@ -619,6 +645,17 @@ function ProvisionSubscriptionModal({
   const hasCustomSkuPrices = Boolean(data.plan);
   const hasCustomPrice = hasCustomSkuPrices || !!data.managed; // Refers to ACV
   const selectedPlan = state.provisionablePlans[data.plan];
+  const uncategorizedLineItems = getUncategorizedLineItemUids(
+    selectedPlan?.categoryDisplayNames
+  ).map(uid => ({
+    uid,
+    fieldSuffix: upperFirst(uid),
+    titleName: getPlanCategoryName({
+      plan: selectedPlan,
+      category: uid as DataCategory,
+      title: true,
+    }),
+  }));
 
   return (
     <Fragment>
@@ -1000,6 +1037,33 @@ function ProvisionSubscriptionModal({
                       </Fragment>
                     );
                   })}
+                  {uncategorizedLineItems.map(({uid, fieldSuffix, titleName}) => (
+                    <FormFieldWrapper
+                      key={uid}
+                      label={`Reserved ${titleName}`}
+                      name={`reserved${fieldSuffix}`}
+                    >
+                      <Input
+                        id={`id-reserved${fieldSuffix}`}
+                        type="number"
+                        name={`reserved${fieldSuffix}`}
+                        min={0}
+                        required
+                        value={data[`reserved${fieldSuffix}`] ?? ''}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                          setState(prev => ({
+                            ...prev,
+                            data: {
+                              ...prev.data,
+                              [`reserved${fieldSuffix}`]: e.target.value
+                                ? Number(e.target.value)
+                                : '',
+                            },
+                          }))
+                        }
+                      />
+                    </FormFieldWrapper>
+                  ))}
                   {isSettingSeerBudget() && (
                     <FormFieldWrapper
                       label="Seer Budget"
@@ -1093,6 +1157,36 @@ function ProvisionSubscriptionModal({
                   </FormFieldWrapper>
                 );
               })}
+              {uncategorizedLineItems.map(({uid, fieldSuffix, titleName}) => (
+                <FormFieldWrapper
+                  key={uid}
+                  label={`Price for ${titleName}`}
+                  name={`customPrice${fieldSuffix}`}
+                >
+                  <DollarsContainer>
+                    <span className="dollar-sign">$</span>
+                    <Input
+                      id={`id-customPrice${fieldSuffix}`}
+                      type="number"
+                      name={`customPrice${fieldSuffix}`}
+                      min={0}
+                      required
+                      value={data[`customPrice${fieldSuffix}`] ?? ''}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        setState(prev => ({
+                          ...prev,
+                          data: {
+                            ...prev.data,
+                            [`customPrice${fieldSuffix}`]: e.target.value
+                              ? Number(e.target.value)
+                              : '',
+                          },
+                        }))
+                      }
+                    />
+                  </DollarsContainer>
+                </FormFieldWrapper>
+              ))}
               <FormFieldWrapper label="Price for PCSS" name="customPricePcss">
                 <DollarsContainer>
                   <span className="dollar-sign">$</span>

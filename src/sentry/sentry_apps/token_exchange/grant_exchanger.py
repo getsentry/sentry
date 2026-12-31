@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from django.db import router, transaction
@@ -7,6 +7,7 @@ from django.utils.functional import cached_property
 
 from sentry import analytics
 from sentry.analytics.events.sentry_app_token_exchanged import SentryAppTokenExchangedEvent
+from sentry.db.models.utils import fits_ascii_column
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
 from sentry.locks import locks
 from sentry.models.apiapplication import ApiApplication
@@ -35,7 +36,7 @@ class GrantExchanger:
     """
 
     install: SentryAppInstallation
-    code: str
+    code: str = field(repr=False)
     client_id: str
     user: User
 
@@ -158,6 +159,8 @@ class GrantExchanger:
     @cached_property
     def grant(self) -> ApiGrant:
         try:
+            if not fits_ascii_column(ApiGrant, "code", self.code):
+                raise ApiGrant.DoesNotExist
             return (
                 ApiGrant.objects.select_related("sentry_app_installation")
                 .select_related("application")

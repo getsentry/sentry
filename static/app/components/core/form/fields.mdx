@@ -228,6 +228,10 @@ these props to `OverlayTrigger.Button` or `OverlayTrigger.IconButton`.
 
 Async search select that loads options from an API. Pass `queryOptions` to configure the data fetching.
 
+Pass `knownOptions` when the value can be set before its option loads, such as a saved
+default, so the field can show it. If loading fails, the field shows a generic error;
+pass `getErrorMessage` to replace it.
+
 ```jsx
 <form.AppField name="assignee">
   {field => (

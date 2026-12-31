@@ -43,7 +43,8 @@ export function BottomSheetPanel({children, ...props}: StackProps) {
       css={css`
         box-sizing: border-box;
         box-shadow: ${theme.shadow.high};
-        padding-bottom: env(safe-area-inset-bottom, 0px);
+        padding: 0 var(--safe-area-right, 0px) env(safe-area-inset-bottom, 0px)
+          var(--safe-area-left, 0px);
       `}
       {...props}
     >

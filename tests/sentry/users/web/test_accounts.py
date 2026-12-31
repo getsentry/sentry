@@ -7,8 +7,10 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from sentry.auth.sign_in_verification import is_verification_required
 from sentry.organizations.services.organization import organization_service
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.task_runner import BurstTaskRunner
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.lostpasswordhash import LostPasswordHash
@@ -145,6 +147,27 @@ class TestAccounts(TestCase):
 
         user_email.refresh_from_db()
         assert user_email.is_verified
+
+    @override_options({"auth.sign-in-verification.rollout-rate": 1.0})
+    @override_settings(SENTRY_SMTP_DISABLED_BACKENDS=frozenset())
+    def test_set_password_remembers_browser(self) -> None:
+        user = self.create_user()
+        lost_password = LostPasswordHash.objects.create(user=user)
+
+        resp = self.client.post(
+            reverse(
+                "sentry-account-set-password-confirm",
+                kwargs={"user_id": user.id, "hash": lost_password.hash},
+            ),
+            {"password": "test_password"},
+        )
+        assert resp.status_code == 302
+
+        user.refresh_from_db()
+        request = self.make_request()
+        assert is_verification_required(request, user)
+        request.COOKIES.update({key: value.value for key, value in self.client.cookies.items()})
+        assert not is_verification_required(request, user)
 
     @override_settings(
         AUTH_PASSWORD_VALIDATORS=[

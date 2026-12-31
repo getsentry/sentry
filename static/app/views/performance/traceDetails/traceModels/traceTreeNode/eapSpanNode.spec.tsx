@@ -1138,6 +1138,17 @@ describe('EapSpanNode', () => {
     });
   });
 
+  describe('isColdStart', () => {
+    it('is false when the attribute is missing', () => {
+      const node = new EapSpanNode(
+        null,
+        makeEAPSpan({event_id: 'test'}),
+        createMockExtra()
+      );
+      expect(node.isColdStart).toBe(false);
+    });
+  });
+
   describe('hasHttpError', () => {
     it('should return false when additional_attributes is undefined', () => {
       const value = makeEAPSpan({event_id: 'test'});

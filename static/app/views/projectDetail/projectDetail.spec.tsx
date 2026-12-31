@@ -76,8 +76,19 @@ describe('ProjectDetail', () => {
     ProjectsStore.init();
   });
 
-  it('Render an error if project not found', async () => {
+  it('links back to projects when the project is not found', async () => {
     ProjectsStore.loadInitialData([{...project, slug: 'different-slug'}]);
+    setupMockResponses();
+
+    renderProjectDetail();
+
+    expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Go to projects'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+  });
+
+  it('can retry when no projects loaded', async () => {
+    ProjectsStore.loadInitialData([]);
     setupMockResponses();
 
     renderProjectDetail();

@@ -37,6 +37,7 @@ import {
   extractMessagesFromNodes,
   getConversationSystemPrompt,
   isSubAgentCall,
+  isSubConversationCall,
   type MessageBubble,
   messageContainsNode,
   NOT_REPORTED,
@@ -64,6 +65,7 @@ import {AIContentRenderer} from 'sentry/views/performance/traceDetails/traceDraw
 import {ConversationMissingMessagesAlert} from './conversationMissingMessagesAlert';
 import {MessageToolCalls} from './messageToolCalls';
 import {SubAgentRow, type RenderTranscriptMessages} from './subAgentRow';
+import {SubConversationRow} from './subConversationRow';
 import {ToolTag} from './toolTag';
 import {TranscriptSpanRow} from './transcriptSpanRow';
 
@@ -176,12 +178,13 @@ export function MessagesPanel({
 interface TranscriptMessagesProps {
   messages: ConversationMessage[];
   nodeMap: Map<string, AITraceSpanNode>;
-  onSelectNode: SelectNode;
   selectedNodeId: string | null;
   /** Rendered inside a sub-agent row, which already provides the row gutter. */
   nested?: boolean;
   /** See `MessagesPanelProps.nodeTraceMap`. */
   nodeTraceMap?: Map<string, string>;
+  /** Omitted for a read-only transcript, such as a sub-conversation's. */
+  onSelectNode?: SelectNode;
 }
 
 /**
@@ -228,22 +231,33 @@ function TranscriptMessages({
   // Depends only on stable props: callers pass the selection scoped to them, so
   // memoized turns keep bailing out when the selection moves elsewhere.
   const renderNestedMessages = useCallback<RenderTranscriptMessages>(
-    (nestedMessages, nestedSelectedNodeId) => (
-      <TranscriptMessages
-        nested
-        messages={nestedMessages}
-        nodeMap={nodeMap}
-        selectedNodeId={nestedSelectedNodeId}
-        onSelectNode={onSelectNode}
-      />
-    ),
+    (nestedMessages, nestedSelectedNodeId, otherNodeMap) =>
+      // Another conversation's spans can't be selected in this one.
+      otherNodeMap ? (
+        <TranscriptMessages
+          nested
+          messages={nestedMessages}
+          nodeMap={otherNodeMap}
+          selectedNodeId={null}
+        />
+      ) : (
+        <TranscriptMessages
+          nested
+          messages={nestedMessages}
+          nodeMap={nodeMap}
+          selectedNodeId={nestedSelectedNodeId}
+          onSelectNode={onSelectNode}
+        />
+      ),
     [nodeMap, onSelectNode]
   );
 
   const List = nested ? NestedMessageList : Stack;
 
   return (
-    <List gap="0" width="100%">
+    // A nested list has no fixed width, so its negative margins widen it on both
+    // sides and the rows' meta column lines up with the rows around it.
+    <List gap="0" width={nested ? undefined : '100%'}>
       {blocks.map(block => {
         if (block.type === 'trace') {
           return (
@@ -332,6 +346,17 @@ function TranscriptMessages({
                   call={message.subAgent}
                   nodeMap={nodeMap}
                   selectedNodeId={selectedNodeId}
+                  renderMessages={renderNestedMessages}
+                />
+              </MessageRow>
+            );
+          }
+
+          if (message.subConversation) {
+            return (
+              <MessageRow key={key} from="assistant" density="line">
+                <SubConversationRow
+                  call={message.subConversation}
                   renderMessages={renderNestedMessages}
                 />
               </MessageRow>
@@ -585,6 +610,7 @@ function EventRunGroup({
 
   let tools = 0;
   let subAgents = 0;
+  let subConversations = 0;
   let thinking = 0;
   let spans = 0;
   let errors = 0;
@@ -593,10 +619,12 @@ function EventRunGroup({
   for (const {message} of items) {
     if (message.role !== 'assistant') {
       const node = nodeMap.get(message.nodeId);
-      errors += node && hasError(node) ? 1 : 0;
+      errors += (node && hasError(node)) || message.subConversation?.hasError ? 1 : 0;
       duration += message.duration ?? 0;
       if (message.subAgent) {
         subAgents++;
+      } else if (message.subConversation) {
+        subConversations++;
       } else {
         spans++;
       }
@@ -608,6 +636,8 @@ function EventRunGroup({
       duration += call.duration ?? 0;
       if (isSubAgentCall(call)) {
         subAgents++;
+      } else if (isSubConversationCall(call)) {
+        subConversations++;
       } else {
         tools++;
         const node = nodeMap.get(call.nodeId);
@@ -619,6 +649,8 @@ function EventRunGroup({
   const label = [
     tools && tn('%s tool call', '%s tool calls', tools),
     subAgents && tn('%s sub-agent', '%s sub-agents', subAgents),
+    subConversations &&
+      tn('%s sub-conversation', '%s sub-conversations', subConversations),
     thinking && tn('%s thinking step', '%s thinking steps', thinking),
     spans && tn('%s other span', '%s other spans', spans),
   ]
@@ -687,17 +719,20 @@ const UserTurn = memo(function UserTurnImpl({
   isSelected: boolean;
   message: ConversationMessage;
   node: AITraceSpanNode | undefined;
-  onSelectNode: SelectNode;
+  /** Omitted in a read-only transcript. */
+  onSelectNode?: SelectNode;
 }) {
   const organization = useOrganization();
   const {content} = message;
 
-  const handleClick = () => {
-    trackAnalytics('conversations.message.click', {organization, message: 'user'});
-    if (node) {
-      onSelectNode(node, 'user');
-    }
-  };
+  const handleClick = onSelectNode
+    ? () => {
+        trackAnalytics('conversations.message.click', {organization, message: 'user'});
+        if (node) {
+          onSelectNode(node, 'user');
+        }
+      }
+    : undefined;
 
   return (
     // Search reads data-node-id and data-message to select what a match is in.
@@ -728,7 +763,6 @@ interface AssistantTurnProps {
   isSelected: boolean;
   message: ConversationMessage;
   nodeMap: Map<string, AITraceSpanNode>;
-  onSelectNode: SelectNode;
   renderMessages: RenderTranscriptMessages;
   /**
    * The selected node id when it belongs to one of this turn's calls (or a
@@ -736,6 +770,8 @@ interface AssistantTurnProps {
    * the prop stable for turns unaffected by a selection change.
    */
   selectedToolCallId: string | null;
+  /** Omitted in a read-only transcript. */
+  onSelectNode?: SelectNode;
   /** Renders only the turn's tool calls and thinking, or only its bubble. */
   part?: TurnPart;
 }
@@ -770,12 +806,17 @@ const AssistantTurn = memo(function AssistantTurnImpl({
     cost !== undefined || (message.duration !== undefined && message.duration > 0);
   const meta = <AssistantMeta cost={cost} duration={message.duration} />;
 
-  const handleClick = () => {
-    trackAnalytics('conversations.message.click', {organization, message: 'assistant'});
-    if (generationNode) {
-      onSelectNode(generationNode, 'assistant');
-    }
-  };
+  const handleClick = onSelectNode
+    ? () => {
+        trackAnalytics('conversations.message.click', {
+          organization,
+          message: 'assistant',
+        });
+        if (generationNode) {
+          onSelectNode(generationNode, 'assistant');
+        }
+      }
+    : undefined;
 
   return (
     <Container display="contents" data-node-id={message.nodeId} data-message="assistant">
@@ -939,7 +980,7 @@ const EvaluationTurn = memo(function EvaluationTurnImpl({
   isSelected: boolean;
   message: ConversationMessage;
   node: AITraceSpanNode | undefined;
-  onSelectNode: (node: AITraceSpanNode) => void;
+  onSelectNode?: (node: AITraceSpanNode) => void;
 }) {
   const organization = useOrganization();
   // Spans often report `gen_ai.cost.total_tokens` as 0 when the API omits cost;
@@ -953,12 +994,14 @@ const EvaluationTurn = memo(function EvaluationTurnImpl({
         getStringAttr(node, SpanFields.GEN_AI_RESPONSE_MODEL))) ||
     t('evaluate');
 
-  const selectEvaluation = () => {
-    trackAnalytics('conversations.message.click-evaluation', {organization});
-    if (node) {
-      onSelectNode(node);
-    }
-  };
+  const selectEvaluation = onSelectNode
+    ? () => {
+        trackAnalytics('conversations.message.click-evaluation', {organization});
+        if (node) {
+          onSelectNode(node);
+        }
+      }
+    : undefined;
 
   return (
     <MessageRow from="assistant" density="line" data-node-id={message.nodeId}>
@@ -987,7 +1030,7 @@ const ExtractionTurn = memo(function ExtractionTurnImpl({
   isSelected: boolean;
   message: ConversationMessage;
   node: AITraceSpanNode | undefined;
-  onSelectNode: (node: AITraceSpanNode) => void;
+  onSelectNode?: (node: AITraceSpanNode) => void;
 }) {
   const organization = useOrganization();
   const cost = node
@@ -999,12 +1042,14 @@ const ExtractionTurn = memo(function ExtractionTurnImpl({
         getStringAttr(node, SpanFields.GEN_AI_RESPONSE_MODEL))) ||
     t('extract');
 
-  const selectExtraction = () => {
-    trackAnalytics('conversations.message.click-extraction', {organization});
-    if (node) {
-      onSelectNode(node);
-    }
-  };
+  const selectExtraction = onSelectNode
+    ? () => {
+        trackAnalytics('conversations.message.click-extraction', {organization});
+        if (node) {
+          onSelectNode(node);
+        }
+      }
+    : undefined;
 
   return (
     <MessageRow from="assistant" density="line" data-node-id={message.nodeId}>
@@ -1034,17 +1079,19 @@ const MemoryTurn = memo(function MemoryTurnImpl({
   isSelected: boolean;
   message: ConversationMessage;
   node: AITraceSpanNode | undefined;
-  onSelectNode: (node: AITraceSpanNode) => void;
+  onSelectNode?: (node: AITraceSpanNode) => void;
 }) {
   const organization = useOrganization();
   const operation = message.memory?.operation ?? t('memory');
 
-  const selectMemory = () => {
-    trackAnalytics('conversations.message.click-memory', {organization});
-    if (node) {
-      onSelectNode(node);
-    }
-  };
+  const selectMemory = onSelectNode
+    ? () => {
+        trackAnalytics('conversations.message.click-memory', {organization});
+        if (node) {
+          onSelectNode(node);
+        }
+      }
+    : undefined;
 
   return (
     <MessageRow from="assistant" density="line" data-node-id={message.nodeId}>

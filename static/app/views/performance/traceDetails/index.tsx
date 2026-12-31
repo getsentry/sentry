@@ -25,6 +25,7 @@ import {useTraceWebVitalMetrics} from './traceApi/useTraceWebVitalMetrics';
 import {TraceAiTab} from './traceDrawer/tabs/traceAiTab';
 import {TraceProfiles} from './traceDrawer/tabs/traceProfiles';
 import type {TraceTree} from './traceModels/traceTree';
+import {FAAS_COLDSTART_ATTRIBUTE} from './traceModels/traceTreeNode/eapSpanNode';
 import {
   DEFAULT_TRACE_VIEW_PREFERENCES,
   getInitialTracePreferences,
@@ -109,6 +110,7 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
       'span.status',
       // Marks pageloads of reused pages, see TraceTree.AddServerRenderPlaceholders
       SEARCH_PAGE__SERVER_RENDERING__TYPE,
+      FAAS_COLDSTART_ATTRIBUTE,
     ],
   });
   const webVitalMetrics = useTraceWebVitalMetrics({

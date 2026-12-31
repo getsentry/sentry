@@ -3,9 +3,9 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconArrow} from '@sentry/icons/arrow';
-import {IconExclamation} from '@sentry/icons/exclamation';
 import {IconHide} from '@sentry/icons/hide';
 import {IconShow} from '@sentry/icons/show';
+import {IconWarning} from '@sentry/icons/warning';
 import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -19,11 +19,13 @@ import {t, tct} from 'sentry/locale';
 import {
   useEmailAuth,
   type EmailAuthResult,
+  type EmailVerificationRequired,
 } from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
 import {usePasswordReset} from 'sentry/views/authV2/authLogin/hooks/usePasswordReset';
 
 interface EmailAuthProps {
-  onAuthResult: (result: EmailAuthResult) => void;
+  onAuthResult: (result: EmailAuthResult | EmailVerificationRequired) => void;
+  defaultEmail?: string;
   /**
    * A hint for the post-authentication destination. Organization SSO requirements
    * may send the user elsewhere.
@@ -31,10 +33,14 @@ interface EmailAuthProps {
   organizationSlug?: string;
 }
 
-export function EmailAuth({onAuthResult, organizationSlug}: EmailAuthProps) {
+export function EmailAuth({
+  defaultEmail = '',
+  onAuthResult,
+  organizationSlug,
+}: EmailAuthProps) {
   const theme = useTheme();
   const authErrorDescriptionId = useId();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(defaultEmail);
   const [password, setPassword] = useState('');
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
@@ -138,7 +144,7 @@ export function EmailAuth({onAuthResult, organizationSlug}: EmailAuthProps) {
             {authError && (
               <InputGroup.TrailingItems>
                 <Tooltip forceVisible skipWrapper title={authError}>
-                  <IconExclamation aria-hidden size="sm" variant="danger" />
+                  <IconWarning aria-hidden size="sm" variant="danger" />
                 </Tooltip>
               </InputGroup.TrailingItems>
             )}

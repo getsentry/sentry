@@ -32,6 +32,11 @@ from sentry.notebooks.models import (
 )
 from sentry.notebooks.services import create_block_execution, mark_block_execution_dispatch_failed
 from sentry.seer.agent.client import SeerAgentClient
+from sentry.seer.endpoints.utils import (
+    refuse_agent_token,
+    refuse_service_account_token,
+    refuse_user_token,
+)
 from sentry.utils import metrics
 
 
@@ -85,6 +90,9 @@ class OrganizationNotebookBlockExecutionIndexEndpoint(OrganizationNotebookBlockE
         Requires an authenticated user and access to the selected projects. Requires the
         organizations:investigations feature and open organization membership.
         """
+        refuse_service_account_token(request)
+        refuse_user_token(request)
+        refuse_agent_token(request)
         actor_id = require_authenticated_user(request)
         validator = BlockExecutionStartValidator(data=request.data)
         if not validator.is_valid():

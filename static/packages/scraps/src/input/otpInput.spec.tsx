@@ -78,6 +78,16 @@ describe('OTPInput', () => {
     expect(onComplete).toHaveBeenCalledWith('123456');
   });
 
+  it('strips spaces from pasted values', async () => {
+    const onComplete = jest.fn();
+    render(<OTPInput format="000000" onComplete={onComplete} />, {wrapper: ThemeWrapper});
+
+    await userEvent.click(screen.getByRole('textbox', {name: 'One-time password'}));
+    await userEvent.paste(' 123 456\n');
+
+    expect(onComplete).toHaveBeenCalledWith('123456');
+  });
+
   it('strips format separators and uppercases pasted alphanumeric values', async () => {
     const onComplete = jest.fn();
     render(<OTPInput format="AA-AA" onComplete={onComplete} uppercase />, {

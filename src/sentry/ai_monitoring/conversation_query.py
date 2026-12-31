@@ -60,6 +60,36 @@ def is_conversation_id_lookup(query: str) -> bool:
     return bool(_CONVERSATION_ID_LOOKUP_RE.match(query.strip()))
 
 
+# A quoted tree value without wildcards: characters other than a quote, a backslash or
+# `*`, and escape sequences such as `\*`.
+_TREE_PREFIX = r'(?:[^"\\*]|\\.)+'
+# Matches a query for a conversation's sub-conversations by `gen_ai.conversation.tree`:
+# all descendants (`gen_ai.conversation.tree:"A~B~*"`), or only the direct children
+# (that filter followed by `!gen_ai.conversation.tree:"A~B~*~*"`).
+_CONVERSATION_TREE_LOOKUP_RE = re.compile(
+    rf'^(?P<descendants>gen_ai\.conversation\.tree:"(?P<prefix>{_TREE_PREFIX})\*")'
+    r'(?:\s+(?:AND\s+)?!gen_ai\.conversation\.tree:"(?P=prefix)\*~\*")?$'
+)
+
+
+def get_tree_lookup_span_filter(query: str, sort: str) -> str | None:
+    """Return the span filter for a sub-conversation lookup, or None for other queries.
+
+    A compiled conversation query groups every conversation in scope before it checks
+    their trees. Every span its terms count, grandchildren included, matches the
+    descendant filter, so also filtering spans by it first returns the same
+    conversations, much faster. Totals are recomputed over all spans afterwards.
+
+    Only lookups sorted by conversation ID can do this: any other sort, such as cost or
+    the latest span, would only count the spans that carry the tree.
+    """
+    field = AI_CONVERSATIONS_FIELDS.get(sort.removeprefix("-"))
+    if field is None or field[0] != "gen_ai.conversation.id":
+        return None
+    match = _CONVERSATION_TREE_LOOKUP_RE.match(query.strip())
+    return match["descendants"] if match else None
+
+
 def _nodes(node: Node, names: set[str], depth: int = 0) -> Iterator[Node]:
     """Yield requested parts of a parsed search query.
 

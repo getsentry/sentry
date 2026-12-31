@@ -33,7 +33,7 @@ class ApiKeyReplica(Model, HasApiScopes):
         app_label = "hybridcloud"
         db_table = "hybridcloud_apikeyreplica"
 
-    __repr__ = sane_repr("organization_id", "key")
+    __repr__ = sane_repr("organization_id")
 
     def __str__(self) -> str:
         return f"replica_id={self.id}, status={self.status}"

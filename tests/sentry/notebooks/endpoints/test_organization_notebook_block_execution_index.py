@@ -4,11 +4,13 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 
 from sentry.notebooks.models import NotebookBlockExecution, NotebookBlockExecutionStatus
+from sentry.seer import agent_token
 from sentry.seer.models.run import SeerRunType
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
@@ -63,6 +65,43 @@ class NotebookQueryExecutionEndpointTest(APITestCase):
         )
         assert response.status_code == 400
         assert not block.executions.exists()
+        mock_client.return_value.start_run.assert_not_called()
+
+    @patch("sentry.notebooks.endpoints.organization_notebook_block_execution_index.SeerAgentClient")
+    def test_user_token_is_refused(self, mock_client: MagicMock) -> None:
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[])
+        token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+        response = self.client.post(
+            self.url,
+            data={"notebookVersion": self.notebook.version, "version": self.block.version},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+        assert response.status_code == 403, response.data
+        assert response.data["detail"]["code"] == "user-required"
+        mock_client.return_value.start_run.assert_not_called()
+
+    @with_feature("organizations:seer-agent-token-flow")
+    @override_settings(SEER_API_SHARED_SECRET="test-seer-api-shared-secret-thirty-two")
+    @patch("sentry.notebooks.endpoints.organization_notebook_block_execution_index.SeerAgentClient")
+    def test_agent_token_is_refused(self, mock_client: MagicMock) -> None:
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[])
+        token, _ = agent_token.encode_agent_token(
+            user_id=member.id,
+            organization_id=self.organization.id,
+            scopes=["org:read"],
+            session_id="s1",
+        )
+        response = self.client.post(
+            self.url,
+            data={"notebookVersion": self.notebook.version, "version": self.block.version},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+        assert response.status_code == 403, response.data
+        assert response.data["detail"]["code"] == "user-required"
         mock_client.return_value.start_run.assert_not_called()
 
     @patch("sentry.notebooks.endpoints.organization_notebook_block_execution_index.SeerAgentClient")

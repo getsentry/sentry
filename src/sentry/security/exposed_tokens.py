@@ -11,9 +11,8 @@ from django.db.models import Q
 from django.utils import timezone
 
 from sentry import audit_log, deletions
+from sentry.api.helpers.oauth_consent import revoke_authorization
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
-from sentry.models.apiauthorization import ApiAuthorization
-from sentry.models.apigrant import ApiGrant
 from sentry.models.apitoken import ApiToken
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.security.models.exposedtokenrevocation import (
@@ -454,7 +453,14 @@ def _revoke_app_token(
             _delete_integration_token(api_token, app_token, reference)
             deleted.add(api_token.id)
         else:
-            deleted.update(_delete_authorization(api_token))
+            assert api_token.application_id is not None
+            deleted.update(
+                revoke_authorization(
+                    api_token.user_id,
+                    api_token.application_id,
+                    scoping_organization_id=api_token.scoping_organization_id,
+                )
+            )
     return app_token.result(outcome)
 
 
@@ -477,30 +483,6 @@ def _delete_integration_token(api_token: ApiToken, app_token: _AppToken, referen
             "reference": reference,
         },
     )
-
-
-def _delete_authorization(api_token: ApiToken) -> set[int]:
-    """
-    Delete the user's OAuth authorization of the token's application, the way a
-    user revoking it does. Returns the ids of the tokens deleted.
-    """
-    tokens = ApiToken.objects.filter(
-        user_id=api_token.user_id,
-        application_id=api_token.application_id,
-        scoping_organization_id=api_token.scoping_organization_id,
-    )
-    deleted = set()
-    for other in tokens:
-        deleted.add(other.id)
-        other.delete()
-    for model in (ApiGrant, ApiAuthorization):
-        for obj in model.objects.filter(
-            user_id=api_token.user_id,
-            application_id=api_token.application_id,
-            organization_id=api_token.scoping_organization_id,
-        ):
-            obj.delete()
-    return deleted
 
 
 def _delete_user_token(

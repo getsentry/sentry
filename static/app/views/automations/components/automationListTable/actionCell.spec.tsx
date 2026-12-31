@@ -1,0 +1,32 @@
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+
+import {TooltipContext} from '@sentry/scraps/tooltip';
+
+import {ActionType} from 'sentry/types/workflowEngine/actions';
+
+import {ActionCell} from './actionCell';
+
+describe('Action Cell Component', () => {
+  it('renders', () => {
+    render(
+      <ActionCell actions={[ActionType.SLACK, ActionType.DISCORD, ActionType.EMAIL]} />
+    );
+
+    const text = screen.getByText('Slack, Discord, Email');
+    expect(text).toBeInTheDocument();
+  });
+
+  it('renders tooltip', async () => {
+    const container = document.createElement('div');
+    render(
+      <TooltipContext value={{container}}>
+        <ActionCell actions={[ActionType.SLACK, ActionType.DISCORD, ActionType.EMAIL]} />
+      </TooltipContext>
+    );
+
+    const span = screen.getByText('Slack, Discord, Email');
+    expect(span).toBeInTheDocument();
+    await userEvent.hover(span, {delay: 100});
+    expect(container).toHaveTextContent('Slack, Discord, Email');
+  });
+});

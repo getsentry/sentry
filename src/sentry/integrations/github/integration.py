@@ -32,7 +32,6 @@ from sentry.integrations.base import (
 )
 from sentry.integrations.github.constants import ISSUE_LOCKED_ERROR_MESSAGE, RATE_LIMITED_MESSAGE
 from sentry.integrations.github.issue_sync import GitHubIssueSyncSpec
-from sentry.integrations.github.tasks.link_all_repos import link_all_repos
 from sentry.integrations.github.types import GitHubIssueStatus
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.integration_external_project import IntegrationExternalProject
@@ -45,15 +44,12 @@ from sentry.integrations.source_code_management.commit_context import (
     CommitContextIntegration,
     PRCommentWorkflow,
 )
-from sentry.integrations.source_code_management.repo_sync_status import (
-    RepoSyncTrigger,
-    record_sync_requested,
-)
 from sentry.integrations.source_code_management.repo_trees import RepoTreesIntegration
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
+from sentry.integrations.source_code_management.sync_repos import queue_sync_after_install
 from sentry.integrations.source_code_management.url import url_is_under
 from sentry.integrations.tasks.migrate_repo import migrate_repo
 from sentry.integrations.types import HaltReason, IntegrationProviderSlug
@@ -82,7 +78,12 @@ from sentry.snuba.referrer import Referrer
 from sentry.utils import metrics
 from sentry.utils.http import absolute_uri
 
-from .client import GitHubApiClient, GitHubBaseClient, GithubSetupApiClient
+from .client import (
+    GitHubApiClient,
+    GitHubBaseClient,
+    GithubSetupApiClient,
+    is_rate_limit_error,
+)
 from .issues import GitHubIssuesSpec
 from .repository import GitHubRepositoryProvider
 from .utils import parse_github_blob_url
@@ -203,6 +204,14 @@ def token_mint_status(exc: Exception) -> int | None:
     return None
 
 
+def is_ip_allow_list_error(exc: Exception) -> bool:
+    """
+    Whether GitHub refused the request because the organization's IP allow list doesn't include
+    Sentry's addresses. Only the message tells this apart from other 403s.
+    """
+    return isinstance(exc, ApiForbiddenError) and "IP allow list" in str(exc)
+
+
 def build_repository_query(metadata: Mapping[str, Any], name: str, query: str) -> bytes:
     """
     Builds a query for the GitHub Search API. Always includes both forks and original repositories.
@@ -251,7 +260,7 @@ class GitHubIntegration(
     # IntegrationInstallation methods
 
     def is_rate_limited_error(self, exc: ApiError) -> bool:
-        if exc.json and RATE_LIMITED_MESSAGE in exc.json.get("message", ""):
+        if is_rate_limit_error(exc):
             metrics.incr("github.link_all_repos.rate_limited_error")
             return True
 
@@ -267,6 +276,8 @@ class GitHubIntegration(
                 return "rate_limited"
             if "suspended" in str(exc):
                 return "installation_suspended"
+            if is_ip_allow_list_error(exc):
+                return "ip_allow_list"
             return "unauthorized"
         return super().is_broken_integration_error(exc)
 
@@ -780,14 +791,7 @@ class GitHubIntegrationProvider(IntegrationProvider):
                 }
             )
 
-        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
-        link_all_repos.apply_async(
-            kwargs={
-                "integration_key": self.key,
-                "integration_id": integration.id,
-                "organization_id": organization.id,
-            }
-        )
+        queue_sync_after_install(organization_id=organization.id, integration_id=integration.id)
 
     def get_pipeline_api_steps(self) -> ApiPipelineSteps[IntegrationPipeline]:
         return [

@@ -54,6 +54,7 @@ export function StoryHeader({isSidebarOpen, onToggleSidebar}: StoryHeaderProps) 
       }}
       gap="md"
       padding="0 md"
+      edgeGutter="md"
     >
       <Container display={{zero: 'block', xl: 'none'}}>
         <Button

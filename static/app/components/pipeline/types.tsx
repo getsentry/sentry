@@ -140,6 +140,12 @@ export interface ApiPipeline<C = Record<string, unknown>> {
   error: string | null;
   isAdvancing: boolean;
   isComplete: boolean;
+  /**
+   * The initialize call failed validation (a 400 without a `detail`), meaning
+   * the initial data the flow started from isn't valid, so restarting won't
+   * help.
+   */
+  isInitialDataRejected: boolean;
   isInitializing: boolean;
   restart: () => void;
   stepDefinition: PipelineStepDefinition | null;

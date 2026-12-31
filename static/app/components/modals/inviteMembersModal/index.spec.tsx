@@ -136,6 +136,43 @@ describe('InviteMembersModal', () => {
     ).toBeInTheDocument();
   });
 
+  it('explains when the user is not allowed to invite members', async () => {
+    const forbiddenResponse: MockApiResponseFn = (client, orgSlug, _) => {
+      return client.addMockResponse({
+        url: `/organizations/${orgSlug}/members/me/`,
+        method: 'GET',
+        statusCode: 403,
+        body: {detail: 'You do not have permission to perform this action.'},
+      });
+    };
+
+    setupView({orgAccess: ['org:read'], mockApiResponses: [forbiddenResponse]});
+
+    expect(
+      await screen.findByText(
+        'You do not have permission to view or invite members in this organization.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Failed to load members')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+  });
+
+  it('can retry when loading fails for another reason', async () => {
+    const errorResponse: MockApiResponseFn = (client, orgSlug, _) => {
+      return client.addMockResponse({
+        url: `/organizations/${orgSlug}/members/me/`,
+        method: 'GET',
+        statusCode: 500,
+        body: {},
+      });
+    };
+
+    setupView({mockApiResponses: [errorResponse]});
+
+    expect(await screen.findByText('Failed to load members')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
+  });
+
   it('renders without organization.access', async () => {
     setupView({orgAccess: undefined});
 

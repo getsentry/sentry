@@ -681,6 +681,114 @@ describe('BackendJsonSubmitForm', () => {
       expect(await screen.findByText('searched-repo')).toBeInTheDocument();
     });
 
+    it('shows a default that the prefetched options do not include', async () => {
+      const searchResponse = MockApiClient.addMockResponse({
+        url: '/search',
+        match: [MockApiClient.matchQuery({field: 'repo', query: ''})],
+        body: [{value: 'my-org/recent-repo', label: 'recent-repo'}],
+      });
+
+      render(
+        <BackendJsonSubmitForm
+          fields={[
+            {
+              name: 'repo',
+              type: 'select',
+              label: 'Repository',
+              url: '/search',
+              default: 'my-org/older-repo',
+              choices: [
+                ['my-org/older-repo', 'older-repo'],
+                ['my-org/unselected-repo', 'unselected-repo'],
+              ],
+              prefetch: true,
+              required: true,
+            },
+          ]}
+          onSubmit={onSubmit}
+          submitLabel="Create"
+        />,
+        {organization: org}
+      );
+
+      await waitFor(() => expect(searchResponse).toHaveBeenCalled());
+      expect(await screen.findByText('older-repo')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('combobox', {name: 'Repository'}));
+      expect(await screen.findByRole('option', {name: 'older-repo'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'recent-repo'})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('option', {name: 'unselected-repo'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows the default and the error when the prefetch fails', async () => {
+      MockApiClient.addMockResponse({
+        url: '/search',
+        statusCode: 429,
+        body: {detail: 'Rate limit exceeded'},
+      });
+
+      render(
+        <BackendJsonSubmitForm
+          fields={[
+            {
+              name: 'repo',
+              type: 'select',
+              label: 'Repository',
+              url: '/search',
+              default: 'my-org/saved-repo',
+              choices: [['my-org/saved-repo', 'saved-repo']],
+              prefetch: true,
+              required: true,
+            },
+          ]}
+          onSubmit={onSubmit}
+          submitLabel="Create"
+        />,
+        {organization: org}
+      );
+
+      expect(await screen.findByText('Rate limit exceeded')).toBeInTheDocument();
+      expect(screen.getByText('saved-repo')).toBeInTheDocument();
+    });
+
+    it('keeps the default visible after an abandoned search', async () => {
+      MockApiClient.addMockResponse({url: '/search', body: []});
+      const searchResponse = MockApiClient.addMockResponse({
+        url: '/search',
+        match: [MockApiClient.matchQuery({field: 'repo', query: 'other'})],
+        body: [{value: 'my-org/other-repo', label: 'other-repo'}],
+      });
+
+      render(
+        <BackendJsonSubmitForm
+          fields={[
+            {
+              name: 'repo',
+              type: 'select',
+              label: 'Repository',
+              url: '/search',
+              default: 'my-org/saved-repo',
+              choices: [['my-org/saved-repo', 'saved-repo']],
+              prefetch: true,
+              required: true,
+            },
+          ]}
+          onSubmit={onSubmit}
+          submitLabel="Create"
+        />,
+        {organization: org}
+      );
+
+      await userEvent.type(screen.getByRole('combobox', {name: 'Repository'}), 'other');
+      expect(await screen.findByRole('option', {name: 'other-repo'})).toBeInTheDocument();
+      expect(searchResponse).toHaveBeenCalled();
+
+      await userEvent.tab();
+      expect(await screen.findByText('saved-repo')).toBeInTheDocument();
+    });
+
     it('only waits for the fields declared as prefetch dependencies', async () => {
       const prefetchResponse = MockApiClient.addMockResponse({
         url: '/search',

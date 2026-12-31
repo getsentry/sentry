@@ -7,14 +7,16 @@ from rest_framework.response import Response
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, cell_silo_endpoint
 from sentry.api.bases.project import ProjectPermission
+from sentry.api.exceptions import SsoRequired
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.paginator import DateTimePaginator
 from sentry.api.serializers import ProjectWithOrganizationSerializer, serialize
 from sentry.auth import access
-from sentry.auth.principal import has_user, is_owned_by_acting_user
+from sentry.auth.principal import has_user, is_owned_by_acting_user, require_user
 from sentry.auth.superuser import is_active_superuser
 from sentry.constants import CELL_API_DEPRECATION_DATE, ObjectStatus
 from sentry.db.models.query import in_iexact
+from sentry.models.authproviderreplica import AuthProviderReplica
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.projectplatform import ProjectPlatform
@@ -22,6 +24,7 @@ from sentry.organizations.services.organization import organization_service
 from sentry.search.utils import tokenize_query
 from sentry.seer.agent_token import is_agent_auth
 from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallation
+from sentry.utils import auth
 
 
 @cell_silo_endpoint
@@ -30,6 +33,29 @@ class ProjectIndexEndpoint(Endpoint):
         "GET": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (ProjectPermission,)
+
+    @staticmethod
+    def _uses_browser_session(request: Request) -> bool:
+        return (
+            request.user.is_authenticated
+            and not request.auth
+            and not auth.is_user_signed_request(request)
+            and not auth.is_user_from_viewer_context(request)
+        )
+
+    @staticmethod
+    def _get_organizations_needing_sso(request: Request) -> list[Organization]:
+        user = require_user(request)
+        organizations = Organization.objects.filter(
+            member_set__user_id=user.id,
+            id__in=AuthProviderReplica.objects.values("organization_id"),
+        )
+        needs_sso = []
+        for organization in organizations:
+            org_access = access.from_user(user, organization)
+            if auth.must_complete_sso(request, org_access, organization.id):
+                needs_sso.append(organization)
+        return needs_sso
 
     @deprecated(CELL_API_DEPRECATION_DATE, suggested_api="sentry-api-0-organization-projects")
     def get(self, request: Request) -> Response:
@@ -95,6 +121,13 @@ class ProjectIndexEndpoint(Endpoint):
             org_id_filter = request.GET.get("organizationId", None)
             if org_id_filter:
                 queryset = queryset.filter(organization_id=org_id_filter)
+
+            if self._uses_browser_session(request):
+                needs_sso = self._get_organizations_needing_sso(request)
+                for organization in needs_sso:
+                    if str(organization.id) == org_id_filter:
+                        raise SsoRequired(organization=organization, request=request)
+                queryset = queryset.exclude(organization__in=needs_sso)
 
         query = request.GET.get("query")
         if query:

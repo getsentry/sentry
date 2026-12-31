@@ -47,6 +47,7 @@ export function InModalPipeline({
       description={pipeline.description}
       onComplete={pipeline.onComplete}
       onError={pipeline.onError}
+      rejectedInitialDataMessage={pipeline.rejectedInitialDataMessage}
       onBack={onClose}
       closeModal={onClose}
     />

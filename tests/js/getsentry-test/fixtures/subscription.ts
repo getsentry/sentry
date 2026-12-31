@@ -76,7 +76,6 @@ export function SubscriptionFixture(props: Props): TSubscription {
     customPrice: null,
     customPricePcss: null,
     hasDismissedTrialEndingNotice: false,
-    hasMigratedToBillingPlatform: false,
     hadCustomDynamicSampling: false,
     id: '',
     isEnterpriseTrial,

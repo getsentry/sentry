@@ -94,10 +94,7 @@ function DashboardRevisionsModal({
             {isRestoreError && (
               <Alert variant="danger">{t('Failed to restore this revision.')}</Alert>
             )}
-            <Stack
-              style={{maxHeight: 'min(560px, calc(100vh - 350px))'}}
-              overflowY="auto"
-            >
+            <Stack maxHeight="min(560px, calc(100vh - 350px))" overflowY="auto">
               <RevisionListItem
                 isCurrentVersion
                 isSelected={isNewestVersionSelected}

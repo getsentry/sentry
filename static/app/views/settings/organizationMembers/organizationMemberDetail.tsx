@@ -16,7 +16,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {removeAuthenticator} from 'sentry/actionCreators/account';
 import {resendMemberInvite, updateMember} from 'sentry/actionCreators/members';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -30,11 +29,12 @@ import {t, tct} from 'sentry/locale';
 import type {Member} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isMemberDisabledFromLimit} from 'sentry/utils/isMemberDisabledFromLimit';
-import type {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError, type RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useTeamsById} from 'sentry/utils/useTeamsById';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TeamSelect as TeamSelectForMember} from 'sentry/views/settings/components/teamSelect/teamSelectForMember';
 
@@ -373,6 +373,7 @@ export default function OrganizationMemberDetail() {
     data: member,
     isPending,
     isError,
+    error,
     refetch,
   } = useQuery(memberOptions(organization.slug, params.memberId));
 
@@ -380,12 +381,20 @@ export default function OrganizationMemberDetail() {
     return <LoadingIndicator />;
   }
 
-  if (isError) {
+  if (isError && !isNotFoundError(error)) {
     return <LoadingError onRetry={refetch} />;
   }
 
   if (!member) {
-    return <NotFound />;
+    return (
+      <NotFoundPage
+        title={t('Unknown Member')}
+        returnTo={{
+          label: t('Go to members'),
+          to: `/settings/${organization.slug}/members/`,
+        }}
+      />
+    );
   }
 
   return <OrganizationMemberDetailContent member={member} key={member.id} />;

@@ -73,7 +73,8 @@ logger = logging.getLogger(__name__)
 metadata = IntegrationMetadata(
     description=(
         "Connect your AWS account so Seer can query infrastructure metrics, logs, and traces "
-        "while investigating issues. Access is shared across your Sentry organization."
+        "while investigating issues. Access is shared across your Sentry organization.\n\n"
+        "See the [installation docs](https://docs.sentry.io/integrations/debugging/aws-seer/) for setup steps."
     ),
     features=[
         FeatureDescription(

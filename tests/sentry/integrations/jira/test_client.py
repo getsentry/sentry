@@ -144,30 +144,6 @@ class JiraClientTest(TestCase):
         "sentry.integrations.jira.integration.JiraCloudClient.finalize_request",
         side_effect=mock_finalize_request,
     )
-    def test_get_project_statuses_default_no_pagination(
-        self, mock_finalize: mock.MagicMock
-    ) -> None:
-        """Without paginate=True, we make a single (200-capped) request and return it raw."""
-        body = {"values": [{"id": "1", "name": "Status 1"}], "isLast": True}
-        responses.add(
-            method=responses.GET,
-            url="https://example.atlassian.net/rest/api/2/statuses/search",
-            body=json.dumps(body),
-            status=200,
-            content_type="application/json",
-        )
-
-        result = self.jira_client.get_project_statuses("99999")
-
-        assert result == body
-        assert len(responses.calls) == 1
-        assert "startAt" not in responses.calls[0].request.url
-
-    @responses.activate
-    @mock.patch(
-        "sentry.integrations.jira.integration.JiraCloudClient.finalize_request",
-        side_effect=mock_finalize_request,
-    )
     def test_get_project_statuses_single_page(self, mock_finalize: mock.MagicMock) -> None:
         statuses = [{"id": str(i), "name": f"Status {i}"} for i in range(5)]
         responses.add(
@@ -178,7 +154,7 @@ class JiraClientTest(TestCase):
             content_type="application/json",
         )
 
-        result = self.jira_client.get_project_statuses("10001", paginate=True)
+        result = self.jira_client.get_project_statuses("10001")
 
         assert result == {"values": statuses}
         assert len(responses.calls) == 1
@@ -209,7 +185,7 @@ class JiraClientTest(TestCase):
             content_type="application/json",
         )
 
-        result = self.jira_client.get_project_statuses("10001", paginate=True)
+        result = self.jira_client.get_project_statuses("10001")
 
         assert result == {"values": page1 + page2}
         assert len(responses.calls) == 2
@@ -230,7 +206,7 @@ class JiraClientTest(TestCase):
                 content_type="application/json",
             )
 
-        result = self.jira_client.get_project_statuses("10001", paginate=True)
+        result = self.jira_client.get_project_statuses("10001")
 
         assert len(result["values"]) == STATUS_SEARCH_PAGE_SIZE * STATUS_SEARCH_MAX_PAGES
         assert len(responses.calls) == STATUS_SEARCH_MAX_PAGES
@@ -251,7 +227,7 @@ class JiraClientTest(TestCase):
             content_type="application/json",
         )
 
-        result = self.jira_client.get_project_statuses("10001", paginate=True)
+        result = self.jira_client.get_project_statuses("10001")
 
         assert result == {"values": short_page}
         assert len(responses.calls) == 1

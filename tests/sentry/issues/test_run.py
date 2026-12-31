@@ -4,19 +4,26 @@ from datetime import datetime
 from typing import Any
 from unittest import mock
 
+import pytest
 from arroyo.backends.kafka import KafkaPayload
-from arroyo.types import BrokerValue, Message, Partition
+from arroyo.processing.strategies.batching import ValuesBatch
+from arroyo.types import BrokerValue, Message, Partition, Value
 from arroyo.types import Topic as ArroyoTopic
+from django.core.cache.backends.base import BaseCache
 from django.db import close_old_connections
 
 from sentry.conf.types.kafka_definition import Topic
-from sentry.issues.occurrence_consumer import _process_message, process_occurrence_group
+from sentry.issues.occurrence_consumer import (
+    EventLookupError,
+    _process_message,
+    process_occurrence_group,
+)
 from sentry.issues.producer import (
     PayloadType,
     _prepare_occurrence_message,
     _prepare_status_change_message,
 )
-from sentry.issues.run import OccurrenceStrategyFactory
+from sentry.issues.run import OccurrenceStrategyFactory, process_batch, process_message
 from sentry.issues.status_change_message import StatusChangeMessage
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -24,8 +31,59 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.thread_leaks.pytest import thread_leak_allowlist
 from sentry.types.group import PriorityLevel
 from sentry.utils import json
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.utils.kafka_config import get_topic_definition
 from tests.sentry.issues.test_utils import OccurrenceTestMixin, StatusChangeTestMixin
+
+
+def test_process_batch_continues_after_recovered_occurrence_fails(
+    django_cache: BaseCache, caplog: pytest.LogCaptureFixture
+) -> None:
+    partition = Partition(ArroyoTopic("ingest-occurrences"), 0)
+    recoverable = {"id": "1", "fingerprint": ["group"], "subtitle": "a\ud800b"}
+    invalid = {"id": "2", "subtitle": "missing fingerprint\ude00"}
+    valid = {"id": "3", "fingerprint": ["group"], "subtitle": "next"}
+    records: ValuesBatch[KafkaPayload] = [
+        BrokerValue(KafkaPayload(None, json.dumps(data).encode(), []), partition, i, datetime.now())
+        for i, data in enumerate([recoverable, invalid, valid])
+    ]
+    with (
+        mock.patch(
+            "sentry.issues.occurrence_consumer._process_message",
+            side_effect=[EventLookupError("missing event"), None],
+        ) as process,
+        ContextPropagatingThreadPoolExecutor(max_workers=1) as worker,
+    ):
+        process_batch(worker, Message(Value(records, records[-1].committable)))
+
+    assert process.call_args_list == [
+        mock.call({**recoverable, "subtitle": "ab"}),
+        mock.call(valid),
+    ]
+    assert "Failed to process occurrence message" in caplog.messages
+    assert django_cache.get("occurrence_consumer.process_occurrence_group.1") is None
+    assert django_cache.get("occurrence_consumer.process_occurrence_group.3") == 1
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        rb'{"issue_title":"\ude00",}',
+        rb'{"issue_title":"\ude00","value":NaN,"value":1}',
+        rb'{"issue_title":"\ude00","value":1e400}',
+        rb'{"project_id":1,"project_\ude00id":2}',
+        rb'{"payload_type":"status_change","fingerprint":["gr\ude00oup"]}',
+    ],
+)
+def test_process_message_rejects_invalid_payload_with_surrogate(value: bytes) -> None:
+    with (
+        mock.patch("sentry.issues.occurrence_consumer._process_message") as process,
+        mock.patch("sentry.issues.run.logger") as logger,
+    ):
+        process_message(Message(Value(KafkaPayload(None, value, []), {})))
+
+    process.assert_not_called()
+    logger.exception.assert_called_once_with("failed to process message payload")
 
 
 # need to shut down the connections in the thread for tests to pass
