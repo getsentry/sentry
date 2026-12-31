@@ -140,6 +140,7 @@ def create_preprod_snapshot_pr_comment_task(
         caller=caller,
         feature_flag=None,
         with_build_configuration=False,
+        artifact_may_be_deleted=is_timeout_check,
     )
     if ctx is None:
         return

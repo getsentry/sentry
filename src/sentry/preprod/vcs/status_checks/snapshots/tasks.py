@@ -201,10 +201,17 @@ def create_preprod_snapshot_status_check_task(
             "project__organization",
         ).get(id=preprod_artifact_id)
     except PreprodArtifact.DoesNotExist:
-        logger.exception(
-            "preprod.snapshot_status_checks.create.artifact_not_found",
-            extra={"preprod_artifact_id": preprod_artifact_id, "caller": caller},
-        )
+        if is_timeout_check:
+            # The artifact can be deleted during the missing-base grace period.
+            logger.warning(
+                "preprod.snapshot_status_checks.create.artifact_deleted_before_delayed_check",
+                extra={"preprod_artifact_id": preprod_artifact_id, "caller": caller},
+            )
+        else:
+            logger.exception(
+                "preprod.snapshot_status_checks.create.artifact_not_found",
+                extra={"preprod_artifact_id": preprod_artifact_id, "caller": caller},
+            )
         return
 
     if not preprod_artifact or not isinstance(preprod_artifact, PreprodArtifact):
