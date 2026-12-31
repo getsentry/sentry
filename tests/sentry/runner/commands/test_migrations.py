@@ -30,7 +30,14 @@ class MigrationsRunTest(TransactionTestCase):
     def invoke(self, *args: str, **kwargs: Any) -> Result:
         return self.runner.invoke(self.command, args, obj={}, **kwargs)
 
+    def drop_migration_run_test_table(self) -> None:
+        with connections["default"].cursor() as cursor:
+            cursor.execute('DROP TABLE IF EXISTS "migration_test_app_migrationruntest"')
+
     def test_index_creation(self) -> None:
+        # TransactionTestCase truncates tables but does not undo DDL, so a
+        # rerun in the same database would fail on the leftover table.
+        self.addCleanup(self.drop_migration_run_test_table)
         with override_settings(
             INSTALLED_APPS=("fixtures.safe_migrations_apps.migration_test_app",),
             MIGRATION_MODULES={},
