@@ -164,6 +164,12 @@ class ChunkUploadPermission(OrganizationArtifactPermission):
     Allow OrganizationArtifactPermission OR Launchpad service authentication
     """
 
+    # Clients read the upload options right before uploading, so write-only tokens need them.
+    scope_map = {
+        **OrganizationArtifactPermission.scope_map,
+        "GET": [*OrganizationArtifactPermission.scope_map["GET"], "artifact:write"],
+    }
+
     def _is_launchpad_authenticated(self, request: Request) -> bool:
         """Check if the request is authenticated via Launchpad service."""
         return isinstance(

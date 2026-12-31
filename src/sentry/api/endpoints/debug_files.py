@@ -103,6 +103,11 @@ def upload_from_request(request: Request, project: Project) -> Response:
     return Response(serialize(files, request.user), status=201)
 
 
+# `artifact:admin` sits next to `project:write` so these checks keep working once
+# `project:write` is removed.
+ARTIFACT_ADMIN_SCOPES = ("project:write", "artifact:admin")
+
+
 def has_download_permission(request: Request, project: Project) -> bool:
     if is_system_auth(request.auth) or is_active_superuser(request):
         return True
@@ -119,9 +124,10 @@ def has_download_permission(request: Request, project: Project) -> bool:
 
     if request.user.is_sentry_app:
         if organization_roles.can_manage("member", required_role):
-            return request.access.has_scope("project:read")
+            scopes = ("project:read", "artifact:read")
         else:
-            return request.access.has_scope("project:write")
+            scopes = ARTIFACT_ADMIN_SCOPES
+        return any(request.access.has_scope(scope) for scope in scopes)
 
     current_role = request.access.role
     if current_role is None:
@@ -132,13 +138,15 @@ def has_download_permission(request: Request, project: Project) -> bool:
 
     # There's an edge case where a team admin is an org member but the required
     # role is org admin. In that case, the team admin should be able to download.
-    return required_role == "admin" and request.access.has_project_scope(project, "project:write")
+    return required_role == "admin" and request.access.has_any_project_scope(
+        project, ARTIFACT_ADMIN_SCOPES
+    )
 
 
 def _has_delete_permission(access: Access, project: Project) -> bool:
-    if access.has_scope("project:write"):
-        return True
-    return access.has_project_scope(project, "project:write")
+    return any(access.has_scope(scope) for scope in ARTIFACT_ADMIN_SCOPES) or (
+        access.has_any_project_scope(project, ARTIFACT_ADMIN_SCOPES)
+    )
 
 
 @cell_silo_endpoint
