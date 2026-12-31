@@ -3,7 +3,6 @@ import {useLocation, useNavigate} from 'react-router';
 import {createLoader} from 'nuqs';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {NoAccess} from 'sentry/components/noAccess';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
@@ -18,6 +17,7 @@ import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUpdateGroupSearchViewLastVisited} from 'sentry/views/navigation/secondary/sections/issues/issueViews/useUpdateGroupSearchViewLastVisited';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {makeIssueViewLocation} from './issueViews/getIssueViewQueryParams';
 import {useSelectedGroupSearchView} from './issueViews/useSelectedGroupSeachView';
@@ -97,7 +97,16 @@ function IssueViewWrapper({children}: Props) {
   }
 
   if (isError) {
-    return <NotFound />;
+    return (
+      <NotFoundPage
+        title={t('Unknown View')}
+        parent={t('Views')}
+        returnTo={{
+          label: t('Go to views'),
+          to: `/organizations/${organization.slug}/issues/views/`,
+        }}
+      />
+    );
   }
 
   if (groupSearchView) {

@@ -8,6 +8,7 @@ from sentry.api.endpoints.setup_wizard import SETUP_WIZARD_CACHE_KEY
 from sentry.cache import default_cache
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.orgauthtoken import OrgAuthToken
+from sentry.organizations.services.organization import organization_service
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.impersonation import simulate_impersonation
@@ -277,6 +278,135 @@ class SetupWizardSessionTest(APITestCase):
             status_code=403,
         )
         assert default_cache.get(self.cache_key) == "empty"
+
+    def _enroll_sso(self, *, linked: bool) -> None:
+        provider = self.create_auth_provider(organization_id=self.organization.id, provider="dummy")
+        self.create_auth_identity(auth_provider=provider, user=self.user)
+        if linked:
+            member = organization_service.check_membership_by_id(
+                organization_id=self.organization.id, user_id=self.user.id
+            )
+            assert member is not None
+            setattr(member.flags, "sso:linked", True)
+            organization_service.update_membership_flags(organization_member=member)
+
+    def test_initialize_requires_sso(self) -> None:
+        project = self.create_project(organization=self.organization)
+        self._enroll_sso(linked=False)
+        response = self.get_error_response(
+            "session-hash",
+            method="post",
+            organizationSlug=self.organization.slug,
+            projectSlug=project.slug,
+            status_code=401,
+        )
+        assert response.data["detail"]["code"] == "sso-required"
+        assert default_cache.get(self.cache_key) == "empty"
+        assert OrgAuthToken.objects.filter(organization_id=self.organization.id).count() == 0
+
+    def test_select_requires_sso(self) -> None:
+        project = self.create_project(organization=self.organization)
+        self._enroll_sso(linked=False)
+        response = self.get_error_response(
+            "session-hash",
+            method="put",
+            organizationId=self.organization.id,
+            projectId=project.id,
+            status_code=401,
+        )
+        assert response.data["detail"]["code"] == "sso-required"
+        assert default_cache.get(self.cache_key) == "empty"
+        assert OrgAuthToken.objects.filter(organization_id=self.organization.id).count() == 0
+
+    def test_initialize_requires_sso_when_linked_but_session_not_completed(self) -> None:
+        # A member linked to the provider still needs to complete SSO in this
+        # session; without it, no token is issued.
+        project = self.create_project(organization=self.organization)
+        self._enroll_sso(linked=True)
+        response = self.get_error_response(
+            "session-hash",
+            method="post",
+            organizationSlug=self.organization.slug,
+            projectSlug=project.slug,
+            status_code=401,
+        )
+        assert response.data["detail"]["code"] == "sso-required"
+        assert default_cache.get(self.cache_key) == "empty"
+        assert OrgAuthToken.objects.filter(organization_id=self.organization.id).count() == 0
+
+    def test_initialize_with_completed_sso(self) -> None:
+        project = self.create_project(organization=self.organization)
+        self._enroll_sso(linked=True)
+        self.login_as(self.user, organization_id=self.organization.id)
+        response = self.get_success_response(
+            "session-hash",
+            method="post",
+            organizationSlug=self.organization.slug,
+            projectSlug=project.slug,
+        )
+        assert response.data == {"status": "selected"}
+        assert OrgAuthToken.objects.filter(organization_id=self.organization.id).count() == 1
+
+    def test_organization_requires_2fa(self) -> None:
+        project = self.create_project(organization=self.organization)
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.organization.flags.require_2fa = True
+            self.organization.save()
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member)
+        self.login_as(member)
+
+        response = self.get_error_response(
+            "session-hash",
+            method="put",
+            organizationId=self.organization.id,
+            projectId=project.id,
+            status_code=401,
+        )
+        assert response.data["detail"]["code"] == "2fa-required"
+        self.get_error_response(
+            "session-hash",
+            method="post",
+            organizationSlug=self.organization.slug,
+            projectSlug=project.slug,
+            status_code=401,
+        )
+        assert default_cache.get(self.cache_key) == "empty"
+        assert not OrgAuthToken.objects.filter(organization_id=self.organization.id).exists()
+
+    def test_select_project_without_project_access(self) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.organization.flags.allow_joinleave = False
+            self.organization.save()
+        member = self.create_user()
+        team = self.create_team(organization=self.organization)
+        self.create_member(organization=self.organization, user=member, teams=[team])
+        project = self.create_project(organization=self.organization, teams=[team])
+        other_project = self.create_project(
+            organization=self.organization, teams=[self.create_team(organization=self.organization)]
+        )
+        self.login_as(member)
+
+        self.get_error_response(
+            "session-hash",
+            method="put",
+            organizationId=self.organization.id,
+            projectId=other_project.id,
+            status_code=404,
+        )
+        self.get_error_response(
+            "session-hash",
+            method="post",
+            organizationSlug=self.organization.slug,
+            projectSlug=other_project.slug,
+            status_code=404,
+        )
+        assert default_cache.get(self.cache_key) == "empty"
+        assert not OrgAuthToken.objects.filter(organization_id=self.organization.id).exists()
+
+        self.get_success_response(
+            "session-hash", method="put", organizationId=self.organization.id, projectId=project.id
+        )
 
     def test_demo_user(self) -> None:
         with override_options({"demo-mode.enabled": True, "demo-mode.users": [self.user.id]}):

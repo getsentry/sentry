@@ -25,7 +25,7 @@ import type {Automation} from 'sentry/types/workflowEngine/automations';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {
   makeAutomationBasePathname,
   makeAutomationEditPathname,
@@ -34,6 +34,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {TopBar} from 'sentry/views/navigation/topBar';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -250,6 +251,7 @@ const AutomationDetailContent = registerLLMContext(
 );
 
 function AutomationDetailLoadingStates({automationId}: {automationId: string}) {
+  const organization = useOrganization();
   const {
     data: automation,
     isPending,
@@ -262,17 +264,21 @@ function AutomationDetailLoadingStates({automationId}: {automationId: string}) {
     return <LoadingIndicator />;
   }
 
-  if (isError) {
+  if (isNotFoundError(error)) {
     return (
-      <LoadingError
-        message={
-          error instanceof RequestError && error.status === 404
-            ? t('The alert could not be found.')
-            : undefined
-        }
-        onRetry={refetch}
+      <NotFoundPage
+        title={t('Unknown Alert')}
+        parent={t('Alerts')}
+        returnTo={{
+          label: t('Go to alerts'),
+          to: makeAutomationBasePathname(organization.slug),
+        }}
       />
     );
+  }
+
+  if (isError) {
+    return <LoadingError onRetry={refetch} />;
   }
 
   return <AutomationDetailContent automation={automation} />;

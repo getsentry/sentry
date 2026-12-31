@@ -10,6 +10,7 @@ from sentry.api.helpers.oauth_consent import (
     OrganizationSelectionError,
     persist_authorization,
     resolve_organization,
+    send_authorization_notice,
 )
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
 from sentry.models.apigrant import ApiGrant
@@ -29,6 +30,8 @@ def approve_authorization(
     authorization: AuthorizationRequest,
     user_id: int,
     selected_organization_id: str | None = None,
+    *,
+    ip_address: str,
 ) -> str:
     try:
         organization_id = resolve_organization(
@@ -42,7 +45,10 @@ def approve_authorization(
             state=authorization.state,
             client_id=authorization.application.client_id,
         ) from exc
-    persist_authorization(authorization.application, user_id, authorization.scopes, organization_id)
+    if persist_authorization(
+        authorization.application, user_id, authorization.scopes, organization_id
+    ):
+        send_authorization_notice(authorization.application, user_id, ip_address)
     metrics.incr(
         "oauth_authorize.get.approve",
         sample_rate=1.0,

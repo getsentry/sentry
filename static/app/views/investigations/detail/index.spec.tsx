@@ -3589,6 +3589,16 @@ describe('Investigation detail', () => {
     );
   });
 
+  it('links back to investigations when the investigation is missing', async () => {
+    MockApiClient.addMockResponse({url: detailUrl, statusCode: 404});
+
+    renderView();
+
+    expect(
+      await screen.findByRole('button', {name: 'Go to investigations'})
+    ).toBeInTheDocument();
+  });
+
   it('renders the initial load error', async () => {
     MockApiClient.addMockResponse({url: detailUrl, statusCode: 500});
 

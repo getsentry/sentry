@@ -43,6 +43,7 @@ from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
+from sentry.integrations.source_code_management.sync_repos import queue_sync_after_install
 from sentry.integrations.types import HaltReason
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
@@ -787,13 +788,7 @@ class PerforceIntegrationProvider(IntegrationProvider):
         *,
         extra: dict[str, Any],
     ) -> None:
-        """
-        Actions after installation.
-
-        Configuration is now stored in Integration.metadata (set by build_integration),
-        so no additional setup is needed per organization.
-        """
-        pass
+        queue_sync_after_install(organization_id=organization.id, integration_id=integration.id)
 
     def setup(self) -> None:
         """Setup integration provider."""

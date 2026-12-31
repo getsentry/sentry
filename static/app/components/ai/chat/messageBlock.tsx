@@ -1,4 +1,4 @@
-import type {KeyboardEvent, ReactNode} from 'react';
+import type {KeyboardEvent, MouseEvent, ReactNode} from 'react';
 import {css, useTheme, type Theme} from '@emotion/react';
 
 import {MessageRow, UserMessage} from '@sentry/scraps/chat';
@@ -35,7 +35,13 @@ function getBubbleProps({
       role: 'button',
       tabIndex: 0,
       'aria-pressed': Boolean(isSelected),
-      onClick,
+      onClick: (e: MouseEvent) => {
+        // Links and toggles inside the message have their own action.
+        if (e.target instanceof Element && e.target.closest('a, button, summary')) {
+          return;
+        }
+        onClick();
+      },
       onKeyDown: (e: KeyboardEvent) => {
         if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
