@@ -39,7 +39,11 @@ const DEFAULT_CREDIT_TERM_MONTHS = 12;
 
 // Programs whose credit lasts longer than the default. Keep in sync with
 // CREDIT_TERM_MONTHS in getsentry/startup-program.
-const CREDIT_TERM_MONTHS: Record<string, number> = {ycombinator: 24, a16z: 24};
+const CREDIT_TERM_MONTHS: Record<string, number> = {
+  ycombinator: 24,
+  a16z: 24,
+  accelatoms: 24,
+};
 
 function getDefaultExpiry(program: string) {
   return moment

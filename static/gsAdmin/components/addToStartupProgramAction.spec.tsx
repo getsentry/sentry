@@ -141,9 +141,13 @@ describe('AddToStartupProgramAction', () => {
 
     await userEvent.click(screen.getByText('ycombinator'));
     await userEvent.click(screen.getByText('accelatoms'));
-    expect(expiry).toHaveValue('2018-10-17');
+    expect(expiry).toHaveValue('2019-10-17');
 
     await userEvent.click(screen.getByText('accelatoms'));
+    await userEvent.click(screen.getByText('accelfam'));
+    expect(expiry).toHaveValue('2018-10-17');
+
+    await userEvent.click(screen.getByText('accelfam'));
     await userEvent.click(screen.getByText('a16z'));
     expect(expiry).toHaveValue('2019-10-17');
   });
