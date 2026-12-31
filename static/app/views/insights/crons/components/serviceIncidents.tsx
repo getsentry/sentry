@@ -155,6 +155,7 @@ const IncidentIndicator = styled('div')`
   top: 50px;
   left: var(--incidentOverlayStart);
   width: calc(var(--incidentOverlayEnd) - var(--incidentOverlayStart));
+  min-width: 2px;
   transform: translateY(-50%);
   display: flex;
   align-items: center;
@@ -175,6 +176,7 @@ const IncidentIndicator = styled('div')`
     height: 16px;
     width: 16px;
     padding: 3px;
+    overflow: visible;
   }
 
   &:before {
