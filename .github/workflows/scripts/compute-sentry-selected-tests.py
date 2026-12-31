@@ -142,6 +142,10 @@ ALWAYS_RUN_TESTS: set[str] = {
     # is built at import time from the EAP span and log definitions, so an
     # aggregate edit there never runs under this test's coverage context.
     "tests/sentry/workflow_engine/endpoints/validators/test_metric_data_source_schema.py",
+    # Freezes the notification provider and renderer registries, which
+    # sentry.notifications.apps.Config.ready fills at startup, so a renderer added
+    # or removed in any module never runs under this test's coverage context.
+    "tests/sentry/notifications/test_apps.py",
 }
 
 # FULL_SUITE_TRIGGERS covers src/sentry/features/ because flags register at
