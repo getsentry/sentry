@@ -1,0 +1,66 @@
+# Lint rule: security.marksUntrustedHtmlSafe
+name: security-has-untrusted-html-marked-safe
+severity: warning
+tags: [security, xss, django, decision-lint]
+
+why: |
+  `mark_safe` turns off escaping. If the string contains something that a user
+  typed, such as a project name or an error message, their HTML runs in the
+  browser or the email of whoever looks at it.
+
+detect: |
+  Look for user-supplied or database values that reach HTML without escaping:
+
+    - A string that contains them is passed to `mark_safe`, `SafeString`, or
+      `Markup`.
+    - `format_html` where the format string itself contains them, such as an
+      f-string.
+    - Escaping is turned off for them, with `|safe` or `autoescape off`.
+
+  Flag the line that marks the string as safe.
+
+  Do NOT flag:
+    - Fixed HTML with no values in it.
+    - `format_html("<b>{}</b>", value)`. It escapes its arguments.
+    - Values that went through `escape()` first.
+    - Values encoded with `json.dumps` or `json.dumps_htmlsafe` and placed in a
+      JavaScript string.
+    - Output of a renderer that escapes its input, when that is visible.
+    - Imports and type annotations.
+
+fix: |
+  Pass the values as arguments, so that they are escaped:
+
+    from django.utils.html import format_html
+
+    return format_html("<strong>{}</strong>", group.title)
+
+    1. For a list, use `format_html_join`.
+    2. Never use an f-string as the format string.
+    3. Do not escape twice. If the template also escapes, people see `&amp;lt;`.
+    4. Escaping does not make a URL safe in `href`. Check the scheme too, because
+       `javascript:` contains nothing to escape.
+    5. For JSON in a script tag, use `json.dumps_htmlsafe` from
+       `sentry.utils.json`.
+
+  If a user can reach this today, treat it as a vulnerability. Report it to the
+  security team, and do not describe it in a public pull request.
+
+examples:
+  bad:
+    - 'return mark_safe(f"<strong>{group.title}</strong>")'
+    - 'return format_html(f"<a href=''{url}''>{project.name}</a>")'
+  good:
+    - 'return format_html("<strong>{}</strong>", group.title)'
+    - 'return mark_safe("<br>")'
+
+search:
+  match: '\b(mark_safe|SafeString|SafeText|Markup|format_html)\(|\|\s*safe\b|\bautoescape\b'
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - 'src/sentry/new_migrations/**'
+  excerpt: 25

@@ -1,5 +1,6 @@
 import logging
-from typing import Any, cast
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Any, NotRequired, TypedDict, cast
 
 from django.conf import settings
 from django.db import IntegrityError
@@ -17,6 +18,7 @@ from sentry import ratelimits as ratelimiter
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, all_silo_endpoint
 from sentry.api.bases.organization import OrganizationPermission
+from sentry.api.helpers.organization_sso import get_organization_ids_requiring_sso
 from sentry.api.paginator import DateTimePaginator, OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.organization import (
@@ -25,6 +27,7 @@ from sentry.api.serializers.models.organization import (
     OrganizationSummarySerializerResponse,
 )
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.user_examples import UserExamples
 from sentry.apidocs.parameters import CursorQueryParam, OrganizationParams, VisibilityParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
@@ -127,6 +130,63 @@ class OrganizationPostSerializer(BaseOrganizationSerializer):
         return attrs
 
 
+class OrganizationListQuery(TypedDict):
+    expand: list[str]
+
+
+class OrganizationListQuerySerializer(serializers.Serializer[OrganizationListQuery]):
+    # Any string is accepted, because the endpoint has always ignored values it doesn't know.
+    expand = serializers.ListField(
+        child=serializers.CharField(allow_blank=True),
+        required=False,
+        default=list,
+        help_text=(
+            "Additional data to include in the response. `ssoRequired` adds whether you still have to "
+            "complete SSO for each organization. Other values are ignored."
+        ),
+    )
+
+
+class OrganizationListItemResponse(OrganizationSummarySerializerResponse):
+    ssoRequired: NotRequired[
+        Annotated[
+            bool,
+            ApiDescription(
+                "Whether you still have to complete SSO for the organization. False if it doesn't "
+                "require SSO, if you already completed it in this session, or if you use a token. "
+                "Only included with `expand=ssoRequired`."
+            ),
+        ]
+    ]
+
+
+def _expand_sso_required(
+    request: Request, organizations: Sequence[Mapping[str, object]]
+) -> Sequence[Mapping[str, object]]:
+    """
+    With `expand=ssoRequired`, add whether the user still has to complete SSO for each
+    organization. It doesn't change which organizations are listed.
+    """
+    query = OrganizationListQuerySerializer(data=request.GET)
+    query.is_valid(raise_exception=True)
+    if (
+        "ssoRequired" not in query.validated_data["expand"]
+        or not has_user(request.user)
+        # A cell doesn't have the SSO identities.
+        or SiloMode.get_current_mode() == SiloMode.CELL
+    ):
+        return organizations
+    # Only a session has to complete SSO. A token can already access every organization listed.
+    requiring_sso = (
+        set[int]()
+        if request.auth
+        else get_organization_ids_requiring_sso(
+            request, require_user(request).id, [int(str(org["id"])) for org in organizations]
+        )
+    )
+    return [{**org, "ssoRequired": int(str(org["id"])) in requiring_sso} for org in organizations]
+
+
 @extend_schema(tags=["Users"])
 @all_silo_endpoint
 class OrganizationIndexEndpoint(Endpoint):
@@ -145,11 +205,12 @@ class OrganizationIndexEndpoint(Endpoint):
             OrganizationParams.QUERY,
             OrganizationParams.SORT_BY,
             VisibilityParams.PER_PAGE,
+            OrganizationListQuerySerializer,
         ],
         request=None,
         responses={
             200: inline_sentry_response_serializer(
-                "ListOrganizations", list[OrganizationSummarySerializerResponse]
+                "ListOrganizations", list[OrganizationListItemResponse]
             ),
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
@@ -157,7 +218,7 @@ class OrganizationIndexEndpoint(Endpoint):
         },
         examples=UserExamples.LIST_ORGANIZATIONS,
     )
-    def get(self, request: Request) -> Response[list[OrganizationSummarySerializerResponse]]:
+    def get(self, request: Request) -> Response[list[OrganizationListItemResponse]]:
         """
         Return a list of organizations available to the authenticated session in a region.
         This is particularly useful for requests with a user bound context. For API key-based requests this will only return the organization that belongs to the key.
@@ -278,7 +339,9 @@ class OrganizationIndexEndpoint(Endpoint):
             request=request,
             queryset=queryset,
             order_by=order_by,
-            on_results=lambda x: serialize(x, request.user, include_feature_flags=False),
+            on_results=lambda x: _expand_sso_required(
+                request, serialize(x, request.user, include_feature_flags=False)
+            ),
             paginator_cls=paginator_cls,
         )
 
@@ -404,15 +467,19 @@ class OrganizationIndexEndpoint(Endpoint):
             order_by = "-date_created"
             paginator_cls = DateTimePaginator
 
+        def on_results(
+            mappings: Sequence[OrganizationMapping],
+        ) -> Sequence[Mapping[str, object]]:
+            organizations = serialize(
+                mappings, request.user, serializer=ControlSiloOrganizationMappingSerializer()
+            )
+            return _expand_sso_required(request, organizations)
+
         return self.paginate(
             request=request,
             queryset=queryset,
             order_by=order_by,
-            on_results=lambda x: serialize(
-                x,
-                request.user,
-                serializer=ControlSiloOrganizationMappingSerializer(),
-            ),
+            on_results=on_results,
             paginator_cls=paginator_cls,
         )
 

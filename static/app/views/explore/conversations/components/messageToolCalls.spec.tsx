@@ -18,8 +18,8 @@ const TOOL_NODE = {
   errors: new Set(),
 } as any;
 
-function renderCalls(onSelectNode?: jest.Mock) {
-  return render(
+function ExampleMessageToolCalls({onSelectNode}: {onSelectNode?: jest.Mock}) {
+  return (
     <MessageToolCalls
       toolCalls={[{kind: 'tool', name: 'search', nodeId: 'tool-1', hasError: false}]}
       nodeMap={new Map([['tool-1', TOOL_NODE]])}
@@ -33,14 +33,14 @@ function renderCalls(onSelectNode?: jest.Mock) {
 describe('MessageToolCalls', () => {
   it('selects a tool call when clicked', async () => {
     const onSelectNode = jest.fn();
-    renderCalls(onSelectNode);
+    render(<ExampleMessageToolCalls onSelectNode={onSelectNode} />);
 
     await userEvent.click(screen.getByRole('button', {name: 'Select tool call search'}));
     expect(onSelectNode).toHaveBeenCalledWith(TOOL_NODE);
   });
 
   it('shows tool calls read-only without a select handler', () => {
-    renderCalls();
+    render(<ExampleMessageToolCalls />);
 
     expect(screen.getByText('search')).toBeInTheDocument();
     expect(

@@ -19,7 +19,7 @@ interface BaseRadioGroupProps<C extends string> {
    * Labels the radio group.
    */
   label: string;
-  onChange: (id: C, e: React.FormEvent<HTMLInputElement>) => void;
+  onChange: (id: C, e: React.ChangeEvent<HTMLInputElement>) => void;
   value: string | number | null;
   disabled?: boolean;
   /**

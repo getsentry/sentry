@@ -20,8 +20,8 @@ from sentry.organizations.services.organization import (
 )
 from sentry.utils.auth import (
     construct_link_with_query,
-    has_completed_sso,
     initiate_login,
+    must_complete_sso,
     set_active_org,
 )
 from sentry.web.frontend.auth_login import AuthPageView
@@ -33,10 +33,7 @@ def _must_complete_sso(request: HttpRequest, organization: RpcUserOrganizationCo
     organization_access = access.from_request_org_and_scopes(
         request=request, rpc_user_org_context=organization
     )
-    return organization_access.requires_sso and not (
-        organization_access.sso_is_valid
-        and has_completed_sso(request, organization.organization.id)
-    )
+    return must_complete_sso(request, organization_access, organization.organization.id)
 
 
 class AuthOrganizationLoginView(AuthPageView):

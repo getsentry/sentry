@@ -39,6 +39,7 @@ describe('useMetricSamplesTable', () => {
         },
       ],
       method: 'GET',
+      body: {data: [{id: '1'}], meta: {fields: {}}},
     });
     renderHookWithProviders(useMetricSamplesTable, {
       additionalWrapper: MockMetricQueryParamsContext,
@@ -72,7 +73,7 @@ describe('useMetricSamplesTable', () => {
   it('simple usage', async () => {
     const mockRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {data: [], meta: {fields: {}}},
+      body: {data: [{id: '1'}], meta: {fields: {}}},
       method: 'GET',
     });
 
@@ -94,7 +95,8 @@ describe('useMetricSamplesTable', () => {
       '/organizations/org-slug/events/',
       expect.objectContaining({
         query: expect.objectContaining({
-          query: 'metric.name:test.metric metric.type:counter',
+          query:
+            'metric.name:test.metric metric.type:[counter,exemplar] ( has:sentry.span_id OR !origin:auto.otlp.metrics )',
           dataset: 'tracemetrics',
           environment: ['prod'],
           field: [
@@ -106,6 +108,7 @@ describe('useMetricSamplesTable', () => {
             'metric.type',
             'metric.name',
             'timestamp',
+            'origin',
           ],
           orderby: ['-timestamp'],
           per_page: 50,
@@ -158,7 +161,7 @@ describe('useMetricSamplesTable', () => {
   it('uses relative delayed periods for ingestion delay windows', async () => {
     const mockRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {data: [], meta: {fields: {}}},
+      body: {data: [{id: '1'}], meta: {fields: {}}},
       method: 'GET',
     });
 

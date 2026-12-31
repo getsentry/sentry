@@ -82,7 +82,12 @@ describe('AddToStartupProgramAction', () => {
         `/_admin/customers/${organization.slug}/balance-changes/`,
         expect.objectContaining({
           method: 'POST',
-          data: {creditAmount: 500000, ticketUrl: '', notes: 'sentryforstartups'},
+          data: {
+            creditAmount: 500000,
+            expiresAt: '2018-10-17',
+            ticketUrl: '',
+            notes: 'sentryforstartups',
+          },
         })
       );
     });
@@ -112,10 +117,79 @@ describe('AddToStartupProgramAction', () => {
         `/_admin/customers/${organization.slug}/balance-changes/`,
         expect.objectContaining({
           method: 'POST',
-          data: {creditAmount: 500000, ticketUrl: '', notes: 'ycombinator'},
+          data: {
+            creditAmount: 500000,
+            expiresAt: '2019-10-17',
+            ticketUrl: '',
+            notes: 'ycombinator',
+          },
         })
       );
     });
+  });
+
+  it('updates the expiry date when the program changes', async () => {
+    triggerAddToStartupProgramModal(modalProps);
+    renderGlobalModal();
+
+    const expiry = await screen.findByLabelText('Expires On');
+    expect(expiry).toHaveValue('2018-10-17');
+
+    await userEvent.click(screen.getByText('sentryforstartups'));
+    await userEvent.click(screen.getByText('ycombinator'));
+    expect(expiry).toHaveValue('2019-10-17');
+
+    await userEvent.click(screen.getByText('ycombinator'));
+    await userEvent.click(screen.getByText('accelatoms'));
+    expect(expiry).toHaveValue('2019-10-17');
+
+    await userEvent.click(screen.getByText('accelatoms'));
+    await userEvent.click(screen.getByText('accelfam'));
+    expect(expiry).toHaveValue('2018-10-17');
+
+    await userEvent.click(screen.getByText('accelfam'));
+    await userEvent.click(screen.getByText('a16z'));
+    expect(expiry).toHaveValue('2019-10-17');
+  });
+
+  it('submits an edited expiry date', async () => {
+    const updateMock = MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/balance-changes/`,
+      method: 'POST',
+    });
+    triggerAddToStartupProgramModal(modalProps);
+    const {waitForModalToHide} = renderGlobalModal();
+
+    const expiry = await screen.findByLabelText('Expires On');
+    await userEvent.clear(expiry);
+    await userEvent.type(expiry, '2018-04-01');
+    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+    await waitForModalToHide();
+
+    expect(updateMock).toHaveBeenCalledWith(
+      `/_admin/customers/${organization.slug}/balance-changes/`,
+      expect.objectContaining({data: expect.objectContaining({expiresAt: '2018-04-01'})})
+    );
+  });
+
+  it('omits the expiry date when it is cleared', async () => {
+    const updateMock = MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/balance-changes/`,
+      method: 'POST',
+    });
+    triggerAddToStartupProgramModal(modalProps);
+    const {waitForModalToHide} = renderGlobalModal();
+
+    await userEvent.clear(await screen.findByLabelText('Expires On'));
+    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+    await waitForModalToHide();
+
+    expect(updateMock).toHaveBeenCalledWith(
+      `/_admin/customers/${organization.slug}/balance-changes/`,
+      expect.objectContaining({
+        data: {creditAmount: 500000, ticketUrl: '', notes: 'sentryforstartups'},
+      })
+    );
   });
 
   it('shows custom notes field when "Enter custom notes" is selected', async () => {
@@ -182,7 +256,12 @@ describe('AddToStartupProgramAction', () => {
         `/_admin/customers/${organization.slug}/balance-changes/`,
         expect.objectContaining({
           method: 'POST',
-          data: {creditAmount: 1999, ticketUrl: url, notes: 'custom note'},
+          data: {
+            creditAmount: 1999,
+            expiresAt: '2018-10-17',
+            ticketUrl: url,
+            notes: 'custom note',
+          },
         })
       );
     });

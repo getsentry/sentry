@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Detector for the `no-deprecated-callsite` convention.
+# Detector for the `frontend-has-deprecated-callsite` convention.
 #
 # Flags every callsite that references an `@deprecated` symbol, using the
 # type-aware oxlint rule `typescript/no-deprecated` (backed by tsrs).
@@ -11,7 +11,7 @@
 # It does NOT add any package and does NOT touch package.json / the lockfile.
 # It only writes a temporary oxlint config and removes it on exit.
 #
-# Usage: no-deprecated-callsite.detect.sh <repo-path>
+# Usage: frontend-has-deprecated-callsite.detect.sh <repo-path>
 #   <repo-path>  checkout of the target repo (cwd for pnpm/oxlint)
 #
 # All install/diagnostic output goes to stderr; only the runner's JSON reaches
@@ -21,7 +21,7 @@ set -euo pipefail
 repo_path="$1"
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 rule="typescript/no-deprecated"
-config_path="$repo_path/.no-deprecated-callsite.oxlintrc.json"
+config_path="$repo_path/.frontend-has-deprecated-callsite.oxlintrc.json"
 
 cd "$repo_path"
 
@@ -40,7 +40,7 @@ trap cleanup EXIT
 report() {
   printf '%s\n' "$1" >&2
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    printf '### refactor-tasks: no-deprecated-callsite\n\n```\n%s\n```\n' "$1" \
+    printf '### refactor-tasks: frontend-has-deprecated-callsite\n\n```\n%s\n```\n' "$1" \
       >>"$GITHUB_STEP_SUMMARY"
   fi
 }
@@ -67,7 +67,7 @@ EOF
 # Emit only callsites whose deprecation note carries a migration instruction —
 # i.e. `@deprecated` text beyond the bare "`<name>` is deprecated." A bare
 # deprecation gives a caller nothing to act on (that gap is the
-# `deprecated-needs-replacement` convention's concern), so drop those here and
+# `frontend-has-deprecation-without-replacement` convention's concern), so drop those here and
 # report only the instances we can actually tell Seer how to fix.
 #
 # Run the detector on its own rather than piping it straight into the filter.

@@ -59,7 +59,12 @@ export default function OrganizationDataForwardingEditWrapper() {
     return (
       <Fragment>
         <BreadcrumbTitle title={t('Data Forwarding')} />
-        <NotFound />
+        <NotFound
+          returnTo={{
+            label: t('Go to data forwarding'),
+            to: `/settings/${organization.slug}/data-forwarding/`,
+          }}
+        />
       </Fragment>
     );
   }

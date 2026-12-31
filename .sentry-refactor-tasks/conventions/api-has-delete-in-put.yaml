@@ -1,0 +1,66 @@
+# Lint rule: api.deletesInPut
+name: api-has-delete-in-put
+severity: info
+tags: [api, decision-lint]
+
+why: |
+  PUT updates an object. A PUT that deletes the object for some inputs, for
+  example when every field is empty, surprises callers and is easy to trigger by
+  accident. It also lets a caller delete with the permission to edit, because
+  scopes are checked per HTTP method.
+
+detect: |
+  Look for a `put()` handler that deletes the object that its URL points at:
+
+    - It calls `.delete()` on that object.
+    - It soft-deletes it, by setting a status like PENDING_DELETION or a
+      `date_deleted`.
+    - It schedules its deletion.
+
+  Follow helper methods in the same file that `put()` calls. Flag the line that
+  deletes.
+
+  Do NOT flag:
+    - Setting a field to null or empty.
+    - Deleting rows of a related list that the request replaces, such as the old
+      ProjectTeam rows when the request sends the new list of teams.
+    - Deletes in a `delete()` handler, or in a helper that only `delete()` calls.
+    - A `put()` that never deletes.
+
+fix: |
+  Do NOT remove the delete from PUT in one step. Callers can depend on it.
+
+    1. Make sure that a `delete()` handler exists for the same URL and does the
+       same thing, with the audit log entry and the scope that deleting needs.
+    2. Move our own frontend to DELETE.
+    3. Leave the branch in PUT until the owning team has checked that nobody
+       else uses it. Removing it is a breaking change.
+
+  Check the scopes: `scope_map` often asks for more for DELETE than for PUT, so
+  some callers can lose access to something they can do today.
+
+examples:
+  bad:
+    - |
+      def put(self, request, organization, rule):
+          if not request.data.get("actions"):
+              rule.delete()
+              return Response(status=204)
+  good:
+    - |
+      def put(self, request, project):
+          project.projectteam_set.exclude(team__in=teams).delete()
+          project.update(name=data["name"])
+    - |
+      def delete(self, request, organization, rule):
+          rule.delete()
+          return Response(status=204)
+
+search:
+  match: '^\s*(async )?def put\('
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+  excerpt: 120

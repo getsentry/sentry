@@ -1,0 +1,92 @@
+# Lint rule: audit.issuesOrRevokesTokenWithoutRecord
+name: audit-has-token-change-without-record
+severity: warning
+tags: [audit-log, auth, decision-lint]
+
+why: |
+  Tokens are how most API access happens. When one is created, revoked, or given
+  other scopes and nothing records it, an organization cannot answer who did it
+  or when, and a user gets no notice about a token that they did not create.
+
+detect: |
+  Look for code that creates, revokes, deactivates, or changes the scopes of an
+  ApiToken, OrgAuthToken, ApiKey, SentryAppInstallationToken, or an agent token
+  grant, in a file that does not record the change:
+
+    - `ApiToken.objects.create(...)`, `token.delete()`
+    - `update(date_deactivated=...)`, `update(scope_list=...)`
+    - A call to a function whose name says that it grants token scopes, such as
+      `create_write_grant(...)`
+
+  A change is recorded when the same file calls `create_audit_entry`,
+  `create_audit_entry_from_user`, `create_system_audit_entry`,
+  `log_service.record_audit_log`, `capture_security_activity`, or a
+  `logging.getLogger("sentry.audit...")` logger for it. Flag the line that
+  changes the token.
+
+  Do NOT flag:
+    - OAuth flows for third-party apps: ApiGrant, ApiAuthorization, the
+      authorize, consent, token, and authorizations endpoints, and Sentry App
+      token exchange or refresh.
+    - Authenticating with a token, and updates to `last_used` or
+      `date_last_used`.
+    - Helpers that create tokens for other code to call, such as
+      SentryAppInstallationTokenCreator. The record belongs at the caller.
+    - `ApiKey(organization_id=..., scope_list=...)` that is built in memory to
+      authorize an internal request and is never saved.
+    - Variables named `token` that are not one of these models.
+
+fix: |
+  Record the change in the request handler or task that makes it, after it
+  succeeds:
+
+    - Organization tokens and keys: `self.create_audit_entry(request,
+      organization=..., target_object=token.id,
+      event=audit_log.get_event_id("ORGAUTHTOKEN_ADD"), data=...)`
+    - Personal tokens: `capture_security_activity(account=user, type="...",
+      actor=request.user, ip_address=request.META["REMOTE_ADDR"], context=...)`.
+      This also emails the user, and raises `ValueError` for a `type` that
+      `generate_security_email` does not know. It knows `api-token-generated`.
+      For other changes, such as revoking a token, pass `send_email=False`.
+
+    1. First check whether a function that the code calls already records it. If
+       so, change nothing. Two records of one change are worse than one.
+    2. Never put the token value in the record. Use its ID, name, or last
+       characters.
+    3. Reuse an event from `src/sentry/audit_log/register.py` when one fits.
+    4. For bulk or automatic changes, use `create_system_audit_entry` and do not
+       send one email per row.
+
+examples:
+  bad:
+    - |
+      def delete(self, request, organization, token_id):
+          token = OrgAuthToken.objects.get(id=token_id, organization_id=organization.id)
+          token.update(date_deactivated=timezone.now())
+          return Response(status=204)
+  good:
+    - |
+      token.update(date_deactivated=timezone.now())
+      self.create_audit_entry(
+          request,
+          organization=organization,
+          target_object=token.id,
+          event=audit_log.get_event_id("ORGAUTHTOKEN_REMOVE"),
+          data=token.get_audit_log_data(),
+      )
+
+search:
+  match: '\b(ApiToken|OrgAuthToken|ApiKey|SentryAppInstallationToken|SeerAgentWriteGrant)\b.*\.(create|get_or_create|update_or_create|delete|update)\(|\b\w*(token|api_key|key)s?\.(delete|update|save)\(|\bdate_deactivated=|\bscope_list=|\bcreate_\w*grant\('
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - '**/models/**'
+    - '**/deletions/**'
+    - '**/services/**'
+    - 'src/sentry/management/**'
+    - 'src/sentry/runner/**'
+    - 'src/sentry/tasks/auth/**'
+    - 'src/sentry/tasks/commits.py'

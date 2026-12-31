@@ -1,0 +1,72 @@
+# Lint rule: api.addsNewOmittedFields
+name: api-has-omitted-fields
+severity: info
+tags: [api, api-docs, decision-lint]
+
+why: |
+  A field in `omit_from_public_schema` still reaches clients, but it is missing
+  from the public API schema and from every generated SDK. That is only right
+  for a field that must never be public. A field withheld because it is
+  undocumented, deprecated, or behind a feature flag is a gap in the docs that
+  nobody comes back to close.
+
+detect: |
+  Look at each entry of an `omit_from_public_schema={...}` dict passed to
+  `@sentry_schema_serializer(...)`. The key is the field and the value is the
+  recorded reason. Flag the entry when its reason does not explain why the field
+  must never be public:
+
+    - The field is deprecated or superseded ("Deprecated, use orgRole.").
+    - The field is only undocumented, untyped, or hard to describe.
+    - The field is temporary or gated ("Only returned with the X feature.").
+    - The reason only restates that the field is withheld or internal, without
+      saying what makes it internal ("Internal.", "Not public.").
+
+  Flag each entry on its own, with the `"field": "reason"` line as the snippet.
+
+  Do NOT flag:
+    - Reasons that say what makes the field permanently non-public, such as
+      staff-only data, a UI-only preference, internal tuning values, or an
+      inherited field that the endpoint ignores.
+    - Entries of `deprecate={...}` or `deprecate_fields=[...]`.
+    - The implementation of `sentry_schema_serializer` and text about it.
+
+fix: |
+  Pick the case that matches the field:
+
+    - Undocumented: remove the entry and add `help_text` to the serializer field,
+      or an `ApiDescription` to the TypedDict field.
+    - Deprecated: remove the entry and declare it with
+      `deprecate={"field": DeprecatedField("why", replacement="newField")}`. A
+      path cannot be both withheld and deprecated.
+    - Gated by a feature: keep it withheld until the feature is generally
+      available, and say in the reason that it becomes public then.
+    - Truly internal: keep it and make the reason say why it must never be public.
+
+  Publishing a field makes it a contract with API users. When the code does not
+  show whether the field should be public, ask the owning team. Never put data
+  that is internal or sensitive into the public schema only to clear this.
+
+examples:
+  bad:
+    - |
+      omit_from_public_schema={"role": "Deprecated, use orgRole."}
+    - |
+      omit_from_public_schema={"classifiers": "Only returned with the classifiers-ui feature."}
+    - |
+      omit_from_public_schema={"settings": "No description yet."}
+  good:
+    - |
+      omit_from_public_schema={"queueLimit": "Internal query-queue tuning value, set by staff."}
+    - |
+      deprecate={"role": DeprecatedField("Use orgRole.", replacement="orgRole")}
+
+search:
+  match: 'omit_from_public_schema\s*='
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - 'src/sentry/apidocs/**'
+  excerpt: 25

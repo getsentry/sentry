@@ -1,0 +1,63 @@
+# Lint rule: security.interpolatesIntoRawSql
+name: security-has-value-interpolated-into-raw-sql
+severity: warning
+tags: [security, sql, decision-lint]
+
+why: |
+  A value that is formatted into SQL text is parsed as SQL. If a caller controls
+  it, they control the query. Passing it as a query parameter lets the driver
+  handle it as data.
+
+detect: |
+  Look for raw SQL built with an f-string, `%` formatting, `.format()`, or string
+  concatenation, that runs through `cursor.execute`, `connection.execute`,
+  `RawSQL`, `.raw()`, or `.extra()`, where an interpolated value is not a constant
+  or an allowlisted identifier. Flag the line that puts the value into the SQL.
+
+  Do NOT flag:
+    - Values passed as query parameters: `%s` or `%(name)s` placeholders with a
+      separate `params` list or dict.
+    - Table names from `_meta.db_table`, and identifiers through `quote_name()`.
+    - Constants, enum values, and identifiers looked up in a fixed dict.
+    - SQL fragments that this file builds from constants, such as a list of `%s`
+      placeholders.
+    - Integer IDs that internal code such as a cleanup or deletion job passes in,
+      rather than a request.
+    - `.execute()` on Redis pipelines and other things that are not SQL.
+
+fix: |
+  Pass values as parameters:
+
+    cursor.execute("SELECT id FROM sentry_team WHERE slug = %s", [slug])
+
+    1. Placeholders work only for values. For a table, column, or sort direction,
+       map the input through a fixed dict, or use `quote_name()`.
+    2. For a list, use `= ANY(%s)` with a Python list. It needs no built string.
+    3. With params, a literal `%` has to be written as `%%`.
+    4. Do not put quotes around `%s`. The driver adds them.
+    5. If the ORM can express the query, prefer that. Compare the query plans for
+       a large table first.
+
+  If a request can reach the value, treat it as a vulnerability. Report it to the
+  security team, and do not describe it in a public pull request.
+
+examples:
+  bad:
+    - 'cursor.execute(f"SELECT * FROM sentry_team WHERE slug = ''{slug}''")'
+    - 'queryset.extra(where=["name = ''%s''" % name])'
+    - 'Release.objects.raw("SELECT * FROM sentry_release ORDER BY " + sort)'
+  good:
+    - 'cursor.execute("SELECT * FROM sentry_team WHERE slug = %s", [slug])'
+    - 'cursor.execute(f"SELECT nextval(''{quote_name(sequence)}'')")'
+    - 'queryset.extra(select={"sort": "COALESCE(date_released, date_added)"})'
+
+search:
+  match: '\b\w*(cur|cursor|conn|connection|connections\[[^\]]+\])(\(\))?(\.cursor\(\))?\.execute\w*\(|\bRawSQL\(|\.raw\(|\.extra\('
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - 'src/sentry/new_migrations/**'
+  excerpt: 40

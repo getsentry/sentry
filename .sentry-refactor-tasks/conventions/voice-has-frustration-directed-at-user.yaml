@@ -1,0 +1,70 @@
+# Lint rule: voice.directsFrustrationAtUser
+name: voice-has-frustration-directed-at-user
+severity: warning
+tags: [copy, i18n, decision-lint]
+
+why: |
+  People read error messages when something has already gone wrong. Copy that
+  scolds or mocks them makes that worse and does not help them fix it. Our voice
+  can be funny about the situation or about Sentry, and never about the user.
+
+detect: |
+  Look at hardcoded English in the first argument of `t` or `tct`, and in the
+  first two text arguments of `tn`, imported from `sentry/locale`. Flag text that
+  directs frustration, ridicule, contempt, or a judgment about competence at the
+  user.
+
+  Flag insults and scolding: "You broke it", "You should have read the docs",
+  "Seriously? Try again", "Obviously that is not a valid email".
+
+  Do NOT flag:
+    - Ordinary second-person instructions.
+    - Neutral explanations of permissions, invalid input, configuration mistakes,
+      or responsibility: "You do not have permission", "You must select a
+      project", "Check your connection".
+    - Humor about the situation, the product itself, a missing page, or slow
+      loading: "Oops, that did not work", "This page is taking its time".
+    - Text in calls that are not `t`, `tct`, or `tn`, and other arguments of those
+      calls.
+    - Code comments.
+
+fix: |
+  Say what happened and what the user can do next. Aim any humor at the situation.
+
+    Before: t("You messed up the query. Try harder.")
+    After:  t("That query isn't valid. Check for a missing quote or bracket.")
+
+    1. The English string is the translation key. Change every use of the same
+       string together, and update the tests that match it.
+    2. Keep the facts in the message, such as limits, names, and links.
+    3. Keep the `tct` placeholders and their names.
+
+examples:
+  bad:
+    - 't("You broke it. Nice going.")'
+    - "t('Did you even read the docs?')"
+  good:
+    - "t('You do not have permission to edit this alert')"
+    - "t('Well, this is embarrassing. Something went wrong on our side.')"
+
+# There are over 3,000 files with translated copy. This matches the words that
+# hostile copy tends to use, so it can miss hostile copy that uses none of them.
+search:
+  match: '(\b(t|tct|tn)\(|^\s*["''`]).*(?i:\b(you|your|you[''’]re|you[''’]ve) (\w+ )?(broke|messed|screwed|forgot|failed|ruined|fault|mistake|blew|idiot|fool|lazy|wrong|careless|should have|should know|shouldn|clearly|obviously|really|actually)\b|\b(stupid|dumb|idiot|moron|silly|lazy|foolish|clueless|noob|dummy|seriously|obviously|duh|nice going|nice try|good job|smart|genius|shame|blame|try harder|read the docs|pay attention|come on|what were you|did you even|why did you|why would you|how hard|told you|don[''’]t be|really\?|yikes|ugh|wtf|jeez|sigh)\b)'
+  include:
+    - 'static/app/**/*.ts'
+    - 'static/app/**/*.tsx'
+  exclude:
+    - '**/*.spec.*'
+    - '**/*.test.*'
+    - '**/*.stories.*'
+    - '**/*.d.ts'
+    - '**/*.figma.*'
+    - '**/tests/**'
+    - '**/fixtures/**'
+    - '**/stories/**'
+    - '**/__tests__/**'
+    - '**/__fixtures__/**'
+    - '**/__stories__/**'
+    - '**/testutils/**'
+  excerpt: 3

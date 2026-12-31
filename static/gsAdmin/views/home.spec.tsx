@@ -8,12 +8,6 @@ const US_URL = 'https://us.example.com/api/0/';
 
 const projectResult = {id: '123', slug: 'my-proj', organization: {slug: 'my-org'}};
 
-function renderHomePage() {
-  return render(<HomePage />, {
-    initialRouterConfig: {location: {pathname: '/_admin/'}, route: '/_admin/'},
-  });
-}
-
 describe('HomePage project search', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -26,7 +20,9 @@ describe('HomePage project search', () => {
       body: [projectResult],
     });
 
-    const {router} = renderHomePage();
+    const {router} = render(<HomePage />, {
+      initialRouterConfig: {location: {pathname: '/_admin/'}, route: '/_admin/'},
+    });
     const user = userEvent.setup();
 
     await user.type(screen.getByRole('combobox', {name: 'Projects (by ID)'}), '123');
@@ -50,7 +46,9 @@ describe('HomePage project search', () => {
       body: [projectResult],
     });
 
-    renderHomePage();
+    render(<HomePage />, {
+      initialRouterConfig: {location: {pathname: '/_admin/'}, route: '/_admin/'},
+    });
     const user = userEvent.setup();
 
     await user.type(screen.getByRole('combobox', {name: 'Projects (by ID)'}), 'id:123');
@@ -68,7 +66,9 @@ describe('HomePage project search', () => {
       body: [projectResult],
     });
 
-    renderHomePage();
+    render(<HomePage />, {
+      initialRouterConfig: {location: {pathname: '/_admin/'}, route: '/_admin/'},
+    });
     const user = userEvent.setup();
 
     await user.type(screen.getByRole('combobox', {name: 'Projects (by ID)'}), 'my-proj');
@@ -84,7 +84,9 @@ describe('HomePage invoice lookup', () => {
   });
 
   it('opens the invoice in the selected region', async () => {
-    const {router} = renderHomePage();
+    const {router} = render(<HomePage />, {
+      initialRouterConfig: {location: {pathname: '/_admin/'}, route: '/_admin/'},
+    });
     const user = userEvent.setup();
 
     await user.type(

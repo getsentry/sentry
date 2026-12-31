@@ -19,7 +19,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
-from sentry.api.exceptions import SsoRequired
+from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryPermission
 from sentry.api.serializers import serialize
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
@@ -28,13 +28,13 @@ from sentry.apidocs.constants import (
     RESPONSE_NOT_FOUND,
     RESPONSE_UNAUTHORIZED,
 )
-from sentry.auth import access
 from sentry.auth.principal import require_user
 from sentry.cache import default_cache
 from sentry.demo_mode.utils import is_demo_user
 from sentry.models.organization import OrganizationStatus
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
+from sentry.organizations.services.organization import organization_service
 from sentry.projects.services.project.model import RpcProject
 from sentry.projects.services.project.service import project_service
 from sentry.users.models.user import User
@@ -273,25 +273,6 @@ class SetupWizardSession(Endpoint):
             return {"status": "pending"}
         return {"status": "selected"}
 
-    def enforce_sso(self, request: Request, organization_id: int) -> None:
-        # Mirrors SentryPermission.needs_sso, but builds an organization-scoped
-        # Access object here because this endpoint's permission class does not
-        # scope request.access to a particular organization. Raises SsoRequired
-        # (401) so the client is sent through SSO instead of retrying a failure.
-        org_context = access.get_organization_access_context(
-            request, organization_id=organization_id
-        )
-        if org_context is None:
-            return
-        request_access = access.from_request_org_and_scopes(
-            request=request, rpc_user_org_context=org_context
-        )
-        if not request_access.requires_sso:
-            return
-        if auth.has_completed_sso(request, organization_id) and request_access.sso_is_valid:
-            return
-        raise SsoRequired(organization=org_context.organization, request=request)
-
     def select_project(
         self,
         request: Request,
@@ -300,7 +281,17 @@ class SetupWizardSession(Endpoint):
         mapping: OrganizationMapping,
         project: RpcProject,
     ) -> Response:
-        self.enforce_sso(request, mapping.organization_id)
+        org_context = organization_service.get_organization_by_id(
+            id=mapping.organization_id, user_id=user.id
+        )
+        if org_context is None or org_context.member is None:
+            return Response({"detail": "Organization not found"}, status=404)
+        # The organization isn't in the URL, so its permission checks haven't run yet.
+        OrganizationPermission().determine_access(request, org_context)
+        if not (
+            request.access.has_global_access or project.id in request.access.accessible_project_ids
+        ):
+            return Response({"detail": "Project not found"}, status=404)
 
         try:
             data = get_cache_data(mapping=mapping, project=project, user=user)

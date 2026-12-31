@@ -44,7 +44,7 @@ describe('AccountAppearance', () => {
     it('renders a not found page', () => {
       render(<AccountAppearance />, {organization});
 
-      expect(screen.getByText('Page Not Found')).toBeInTheDocument();
+      expect(screen.getByText('404 — Page not found.')).toBeInTheDocument();
       expect(screen.queryByLabelText('Theme')).not.toBeInTheDocument();
       expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
     });

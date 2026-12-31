@@ -189,4 +189,59 @@ describe('useMetricAggregatesTable', () => {
       })
     );
   });
+
+  it.each([
+    {
+      yAxis: 'sum(value,test-metric,histogram,millisecond)',
+      expected: [
+        'sum(value,test-metric,histogram,millisecond)',
+        'count(value,test-metric,histogram,millisecond)',
+      ],
+    },
+    {
+      yAxis: 'count(value,test-metric,histogram,millisecond)',
+      expected: ['count(value,test-metric,histogram,millisecond)'],
+    },
+  ])(
+    'only queries value aggregates for a histogram showing $yAxis',
+    async ({yAxis, expected}) => {
+      const traceMetric = {name: 'test-metric', type: 'histogram', unit: 'millisecond'};
+      const queryParams = new ReadableQueryParams({
+        extrapolate: true,
+        mode: Mode.AGGREGATE,
+        query: '',
+        cursor: '',
+        fields: ['id', 'timestamp'],
+        sortBys: [{field: 'timestamp', kind: 'desc'}],
+        aggregateCursor: '',
+        aggregateFields: [new VisualizeFunction(yAxis)],
+        aggregateSortBys: [{field: yAxis, kind: 'desc'}],
+      });
+
+      const mockRequest = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events/',
+        body: {data: [{[yAxis]: 1}], meta: {fields: {}}},
+        method: 'GET',
+      });
+
+      renderHookWithProviders(useMetricAggregatesTable, {
+        initialProps: {traceMetric, limit: 100, enabled: true},
+        additionalWrapper: ({children}) => (
+          <MockMetricQueryParamsContext
+            metricQuery={{queryParams}}
+            traceMetric={traceMetric}
+          >
+            {children}
+          </MockMetricQueryParamsContext>
+        ),
+      });
+
+      await waitFor(() => {
+        expect(mockRequest).toHaveBeenCalledWith(
+          '/organizations/org-slug/events/',
+          expect.objectContaining({query: expect.objectContaining({field: expected})})
+        );
+      });
+    }
+  );
 });

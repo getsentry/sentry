@@ -219,6 +219,15 @@ register(
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE | FLAG_MODIFIABLE_RATE,
 )
+# Share of organizations whose owners must choose to continue without SSO and verify that
+# it's them. Applies only to owners who may skip SSO because no owner has linked it. At 0,
+# they skip it without being asked. Turn it on after the login page offers the choice.
+register(
+    "auth.sso-owner-fallback.rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE | FLAG_MODIFIABLE_RATE,
+)
 register(
     "auth.email-verification-at-signup.rollout-rate",
     type=Float,
@@ -4782,6 +4791,16 @@ register(
 # Manual option for hard deleting sentry apps and installations
 register(
     "sentry-apps.disable-paranoia",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Killswitch to reject the OAuth token-exchange flow (authorization-code, refresh, and
+# client-secret-JWT grants) for internal integrations. Off by default so the flow can be metered
+# and the affected integrations migrated before enforcement is turned on.
+register(
+    "sentry-apps.block-internal-integration-token-exchange",
     type=Bool,
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,

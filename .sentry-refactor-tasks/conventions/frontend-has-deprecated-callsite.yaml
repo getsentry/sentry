@@ -1,4 +1,4 @@
-name: no-deprecated-callsite
+name: frontend-has-deprecated-callsite
 severity: warning
 tags: [migration, deprecation, typescript]
 
@@ -56,4 +56,4 @@ examples:
     - 'const organization = useOrganization();'
     - '<Button onClick={handleClick} />'
 
-detect_command: 'bash {convention_dir}/no-deprecated-callsite.detect.sh {repo_path}'
+detect_command: 'bash {convention_dir}/frontend-has-deprecated-callsite.detect.sh {repo_path}'

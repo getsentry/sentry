@@ -200,12 +200,14 @@ export function WizardProjectSelection({
 
   const projectOptions = useMemo(
     () =>
-      (orgProjectsRequest.data || []).map(project => ({
-        value: project.id,
-        label: project.slug,
-        leadingItems: <ProjectBadge avatarSize={16} project={project} hideName />,
-        project,
-      })),
+      (orgProjectsRequest.data || [])
+        .filter(project => project.hasAccess)
+        .map(project => ({
+          value: project.id,
+          label: project.slug,
+          leadingItems: <ProjectBadge avatarSize={16} project={project} hideName />,
+          project,
+        })),
     [orgProjectsRequest.data]
   );
 
