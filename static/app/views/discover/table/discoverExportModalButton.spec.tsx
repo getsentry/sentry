@@ -29,9 +29,11 @@ jest.mock('sentry/views/discover/utils', () => ({
 
 const organization = OrganizationFixture({features: ['discover-query']});
 
+const location = LocationFixture();
+
 const eventView = EventView.fromNewQueryWithLocation(
   {name: 'Test', fields: ['id'], version: 2, query: ''},
-  LocationFixture()
+  location
 );
 
 const tableData: TableData = {data: [{id: '1'}]};
@@ -43,21 +45,19 @@ function mockEstimatedRowCount(count: number) {
   });
 }
 
-function renderButton({disabled}: {disabled?: boolean} = {}) {
-  render(
+function ExampleExportModalButton({disabled}: {disabled?: boolean}) {
+  return (
     <DiscoverExportModalButton
       disabled={disabled}
       error={null}
       eventView={eventView}
       isLoading={false}
-      location={LocationFixture()}
+      location={location}
       organization={organization}
       tableData={tableData}
       title="my query"
-    />,
-    {organization}
+    />
   );
-  renderGlobalModal();
 }
 
 describe('DiscoverExportModalButton', () => {
@@ -68,7 +68,8 @@ describe('DiscoverExportModalButton', () => {
 
   it('downloads CSV and tracks analytics when the export is submitted', async () => {
     mockEstimatedRowCount(1);
-    renderButton();
+    render(<ExampleExportModalButton />, {organization});
+    renderGlobalModal();
 
     await waitFor(() =>
       expect(screen.getByRole('button', {name: 'Export'})).toBeEnabled()
@@ -89,7 +90,8 @@ describe('DiscoverExportModalButton', () => {
 
   it('disables the export button when disabled is true', async () => {
     mockEstimatedRowCount(1);
-    renderButton({disabled: true});
+    render(<ExampleExportModalButton disabled />, {organization});
+    renderGlobalModal();
 
     await waitFor(() =>
       expect(screen.getByRole('button', {name: 'Export'})).toHaveAttribute(
@@ -112,7 +114,8 @@ describe('DiscoverExportModalButton', () => {
       body: {id: 721},
     });
 
-    renderButton();
+    render(<ExampleExportModalButton />, {organization});
+    renderGlobalModal();
 
     await waitFor(() =>
       expect(screen.getByRole('button', {name: 'Export'})).toBeEnabled()
@@ -131,7 +134,8 @@ describe('DiscoverExportModalButton', () => {
 
   it('disables the export button until the row-count estimate resolves', async () => {
     mockEstimatedRowCount(5000);
-    renderButton();
+    render(<ExampleExportModalButton />, {organization});
+    renderGlobalModal();
 
     expect(screen.getByRole('button', {name: 'Export'})).toHaveAttribute(
       'aria-disabled',
@@ -145,7 +149,8 @@ describe('DiscoverExportModalButton', () => {
 
   it('estimates the row count from the events-meta endpoint', async () => {
     const countMock = mockEstimatedRowCount(5000);
-    renderButton();
+    render(<ExampleExportModalButton />, {organization});
+    renderGlobalModal();
 
     await waitFor(() => {
       expect(countMock).toHaveBeenCalledWith(
@@ -164,7 +169,8 @@ describe('DiscoverExportModalButton', () => {
       body: {id: 721},
     });
 
-    renderButton();
+    render(<ExampleExportModalButton />, {organization});
+    renderGlobalModal();
 
     await waitFor(() => expect(countMock).toHaveBeenCalled());
     await waitFor(() =>
