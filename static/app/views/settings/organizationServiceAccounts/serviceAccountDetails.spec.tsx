@@ -28,15 +28,10 @@ describe('ServiceAccountDetails', () => {
     dateCreated: '2026-11-01T00:00:00Z',
   };
 
-  function renderDetails() {
-    return render(<ServiceAccountDetails />, {
-      organization,
-      initialRouterConfig: {
-        location: {pathname: `/settings/${organization.slug}/service-accounts/10/`},
-        route: '/settings/:orgId/service-accounts/:serviceAccountId/',
-      },
-    });
-  }
+  const initialRouterConfig = {
+    location: {pathname: `/settings/${organization.slug}/service-accounts/10/`},
+    route: '/settings/:orgId/service-accounts/:serviceAccountId/',
+  };
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -53,7 +48,7 @@ describe('ServiceAccountDetails', () => {
       body: account,
     });
 
-    renderDetails();
+    render(<ServiceAccountDetails />, {organization, initialRouterConfig});
 
     expect(await screen.findByText('github-actions-deploy')).toBeInTheDocument();
     expect(screen.getByText('frontend')).toBeInTheDocument();
@@ -79,7 +74,10 @@ describe('ServiceAccountDetails', () => {
       method: 'DELETE',
     });
 
-    const {router} = renderDetails();
+    const {router} = render(<ServiceAccountDetails />, {
+      organization,
+      initialRouterConfig,
+    });
     renderGlobalModal();
 
     await userEvent.click(await screen.findByRole('button', {name: 'Delete'}));
@@ -100,7 +98,7 @@ describe('ServiceAccountDetails', () => {
       body: {...account, ownerKind: 'seer_workflow_config'},
     });
 
-    renderDetails();
+    render(<ServiceAccountDetails />, {organization, initialRouterConfig});
 
     expect(await screen.findByRole('button', {name: 'Edit'})).toHaveAttribute(
       'aria-disabled',
