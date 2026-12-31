@@ -103,5 +103,5 @@ class HandleAuthRequiredTest(APITestCase):
         response = BaseView().handle_auth_required(request, organization_slug="acme")
 
         assert response.status_code == 302
-        assert response.url == reverse("sentry-auth-organization", args=["acme"])
+        assert response["Location"] == reverse("sentry-auth-organization", args=["acme"])
         assert request.session["_next"] == "/acme/issues/"
