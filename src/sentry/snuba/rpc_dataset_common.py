@@ -1243,7 +1243,13 @@ class RPCBase:
     @traces.trace
     def build_top_event_conditions(
         cls, resolver: SearchResolver, top_events: EAPResponse, groupby_columns: list[str]
-    ) -> Any:
+    ) -> tuple[TraceItemFilter | None, TraceItemFilter | None]:
+        # With no group-by columns the top events table is a single aggregate
+        # row covering the whole query, so there is nothing to filter the top
+        # series on and no "other" series to exclude. Building conditions
+        # anyway produces empty and/or clauses, which Snuba rejects.
+        if not groupby_columns:
+            return None, None
         exact_resolver = resolver
         if resolver.params.case_insensitive:
             exact_params = resolver.params.copy()
@@ -1402,6 +1408,9 @@ class RPCBase:
         top_conditions, other_conditions = cls.build_top_event_conditions(
             search_resolver, top_events, groupby_columns_without_project
         )
+        # Without group-by columns there is no "other" series: the single
+        # aggregate series already covers everything the query matches.
+        include_other = include_other and other_conditions is not None
 
         """Make the queries"""
         other_params = params.copy()
