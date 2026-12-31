@@ -257,7 +257,7 @@ export type ProductTrial = {
   startDate?: string;
 };
 
-export type AccountCredit = {
+type AccountCredit = {
   amountCents: number;
   /**
    * First UTC day the credit is unavailable. Null for credit that never expires.
