@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Literal, TypedDict
 
 from django.conf import settings
-from django.db import IntegrityError, router, transaction
+from django.db import router, transaction
 
 from sentry.api.helpers.token_organization_selection import (
     OrganizationSelection,
@@ -496,28 +496,23 @@ def persist_authorization(
     with outbox_context(transaction.atomic(using), flush=False, drain_soon=True):
         if selection is not None:
             lock_added_memberships(user_id, selection)
-        # Catch outside the savepoint so a conflicting insert doesn't prevent the update.
-        try:
-            with transaction.atomic(using):
-                authorization = ApiAuthorization.objects.create(
-                    application=application,
-                    user_id=user_id,
-                    scope_list=list(scopes),
-                    organization_id=organization_id,
-                    # Without a selection, the caller relies on an earlier choice. If the user
-                    # revoked it since, the application must not reach every organization.
-                    all_organizations=not are_token_organizations_enabled(),
-                )
-            gained_access = True
-        except IntegrityError:
-            # Serialize scope merges so concurrent approvals retain each other's scopes.
-            authorization = ApiAuthorization.objects.select_for_update().get(
-                application=application, user_id=user_id, organization_id=organization_id
-            )
+        # The lock serializes scope merges, so concurrent approvals retain each other's scopes.
+        # It also waits for a revocation in progress, and then authorizes the application again.
+        authorization, gained_access = ApiAuthorization.objects.select_for_update().get_or_create(
+            application=application,
+            user_id=user_id,
+            organization_id=organization_id,
+            defaults={
+                "scope_list": list(scopes),
+                # Without a selection, the caller relies on an earlier choice. If the user
+                # revoked it since, the application must not reach every organization.
+                "all_organizations": not are_token_organizations_enabled(),
+            },
+        )
+        if not gained_access and scopes:
             gained_access = not set(scopes).issubset(authorization.scope_list)
-            if scopes:
-                authorization.scope_list = list(dict.fromkeys([*authorization.scope_list, *scopes]))
-                authorization.save(update_fields=["scope_list"])
+            authorization.scope_list = list(dict.fromkeys([*authorization.scope_list, *scopes]))
+            authorization.save(update_fields=["scope_list"])
 
         if selection is not None:
             save_authorization_organizations(authorization, selection)

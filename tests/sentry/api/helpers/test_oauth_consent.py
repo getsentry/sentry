@@ -16,7 +16,9 @@ from sentry.api.helpers.oauth_consent import (
     has_existing_consent,
     persist_authorization,
     resolve_organization,
+    revoke_authorization,
 )
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.testutils.cases import TestCase, TransactionTestCase
@@ -170,6 +172,32 @@ class OAuthConsentConcurrencyTest(TransactionTestCase):
 
         authorization.refresh_from_db()
         assert set(authorization.scope_list) == {"org:read", "project:read", "member:read"}
+
+    def test_authorizes_again_after_a_revocation_in_progress(self) -> None:
+        application = self.create_api_application()
+        user_id = self.user.id
+        persist_authorization(application, user_id, ["org:read"], None)
+
+        def approve() -> bool:
+            close_old_connections()
+            try:
+                return persist_authorization(application, user_id, ["project:read"], None)
+            finally:
+                close_old_connections()
+
+        with ContextPropagatingThreadPoolExecutor(max_workers=1) as executor:
+            with outbox_context(
+                transaction.atomic(router.db_for_write(ApiAuthorization)), flush=False
+            ):
+                ApiAuthorization.objects.select_for_update().get(application=application)
+                future = executor.submit(approve)
+                with pytest.raises(TimeoutError):
+                    future.result(timeout=1)
+                revoke_authorization(user_id, application.id, scoping_organization_id=None)
+            assert future.result(timeout=10)
+
+        authorization = ApiAuthorization.objects.get(application=application, user_id=user_id)
+        assert authorization.scope_list == ["project:read"]
 
 
 def test_permission_groups() -> None:
