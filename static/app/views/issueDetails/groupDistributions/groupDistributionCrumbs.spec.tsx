@@ -4,44 +4,36 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import type {Organization} from 'sentry/types/organization';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
 
 import {GroupDistributionCrumbs} from './groupDistributionCrumbs';
 import {DrawerTab} from './types';
 
+const group = GroupFixture();
+const project = ProjectFixture();
+
+const initialRouterConfig = {
+  location: {
+    pathname: `/organizations/org-slug/issues/${group.id}/`,
+    query: {drawer: 'distributions', tagKey: 'user'},
+  },
+  route: '/organizations/:orgId/issues/:groupId/',
+};
+
+function ExampleGroupDistributionCrumbs({tab = DrawerTab.TAGS}: {tab?: DrawerTab}) {
+  return (
+    <GroupIdProvider groupId={group.id}>
+      <GroupDistributionCrumbs group={group} project={project} tab={tab} />
+    </GroupIdProvider>
+  );
+}
+
 describe('GroupDistributionCrumbs', () => {
-  const group = GroupFixture();
-  const project = ProjectFixture();
-
-  function renderCrumbs({
-    organization,
-    tab = DrawerTab.TAGS,
-    tagKey = 'user',
-  }: {
-    organization: Organization;
-    tab?: DrawerTab;
-    tagKey?: string;
-  }) {
-    return render(
-      <GroupIdProvider groupId={group.id}>
-        <GroupDistributionCrumbs group={group} project={project} tab={tab} />
-      </GroupIdProvider>,
-      {
-        organization,
-        initialRouterConfig: {
-          location: {
-            pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
-            query: {drawer: 'distributions', tagKey},
-          },
-          route: '/organizations/:orgId/issues/:groupId/',
-        },
-      }
-    );
-  }
-
   it('shows Export All option when organization has discover-query feature', async () => {
-    renderCrumbs({organization: OrganizationFixture({features: ['discover-query']})});
+    render(<ExampleGroupDistributionCrumbs />, {
+      organization: OrganizationFixture({features: ['discover-query']}),
+      initialRouterConfig,
+    });
 
     expect(screen.getByText('user')).toHaveAttribute('aria-current', 'location');
     await userEvent.click(screen.getByRole('button', {name: 'Export options'}));
@@ -58,7 +50,7 @@ describe('GroupDistributionCrumbs', () => {
     const organization = OrganizationFixture({features: ['discover-query']});
     const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
 
-    renderCrumbs({organization});
+    render(<ExampleGroupDistributionCrumbs />, {organization, initialRouterConfig});
 
     await userEvent.click(screen.getByRole('button', {name: 'Export options'}));
     await userEvent.click(
@@ -74,7 +66,10 @@ describe('GroupDistributionCrumbs', () => {
   });
 
   it('disables Export All option when organization does not have discover-query feature', async () => {
-    renderCrumbs({organization: OrganizationFixture({features: []})});
+    render(<ExampleGroupDistributionCrumbs />, {
+      organization: OrganizationFixture({features: []}),
+      initialRouterConfig,
+    });
 
     await userEvent.click(screen.getByRole('button', {name: 'Export options'}));
 
@@ -91,7 +86,10 @@ describe('GroupDistributionCrumbs', () => {
   });
 
   it('renders the export after the current tag key', () => {
-    renderCrumbs({organization: OrganizationFixture({features: ['discover-query']})});
+    render(<ExampleGroupDistributionCrumbs />, {
+      organization: OrganizationFixture({features: ['discover-query']}),
+      initialRouterConfig,
+    });
 
     const navigation = screen.getByRole('navigation', {name: 'Breadcrumbs'});
     expect(navigation).toContainElement(screen.getByText('user'));
@@ -101,9 +99,9 @@ describe('GroupDistributionCrumbs', () => {
   });
 
   it('does not offer export for feature flags', () => {
-    renderCrumbs({
+    render(<ExampleGroupDistributionCrumbs tab={DrawerTab.FEATURE_FLAGS} />, {
       organization: OrganizationFixture({features: ['discover-query']}),
-      tab: DrawerTab.FEATURE_FLAGS,
+      initialRouterConfig,
     });
 
     expect(screen.getByText('user')).toBeInTheDocument();
