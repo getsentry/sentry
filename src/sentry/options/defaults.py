@@ -210,6 +210,24 @@ register(
     default=False,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_REQUIRED,
 )
+# Share of accounts asked for an emailed code when they sign in with a password in a
+# browser that is not yet verified for them, including browsers they used before the
+# rollout. Set it to 0 to turn the check off, for example while email is down.
+register(
+    "auth.sign-in-verification.rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE | FLAG_MODIFIABLE_RATE,
+)
+# Share of organizations whose owners must choose to continue without SSO and verify that
+# it's them. Applies only to owners who may skip SSO because no owner has linked it. At 0,
+# they skip it without being asked. Turn it on after the login page offers the choice.
+register(
+    "auth.sso-owner-fallback.rollout-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE | FLAG_MODIFIABLE_RATE,
+)
 register(
     "auth.email-verification-at-signup.rollout-rate",
     type=Float,
@@ -293,6 +311,14 @@ register(
     "api.rate-limit.org-create",
     default=5,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Personal tokens that can be created from one IP address per UTC day. 0 turns the limit off.
+register(
+    "api.rate-limit.personal-token-create",
+    type=Int,
+    default=20,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 register(
@@ -2529,6 +2555,15 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Fingerprint N+1 DB and Slow DB Query issues on Relay's span group instead of Sentry's span hash.
+# Switching regroups existing issues of those types once.
+register(
+    "performance.issues.db.fingerprint-use-span-group",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # System-wide options for default performance detection settings for any org opted into the performance-issues-ingest feature. Meant for rollout.
 register(
     "performance.issues.n_plus_one_db.count_threshold",
@@ -4761,6 +4796,16 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Killswitch to reject the OAuth token-exchange flow (authorization-code, refresh, and
+# client-secret-JWT grants) for internal integrations. Off by default so the flow can be metered
+# and the affected integrations migrated before enforcement is turned on.
+register(
+    "sentry-apps.block-internal-integration-token-exchange",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Rollout rate for legacy webhook payload validation (0.0 to 1.0)
 register(
     "sentry-apps.legacy-webhook-payload-validation.rate",
@@ -4816,6 +4861,15 @@ register(
 # watermark's conditional update, which orders sequential deliveries but not concurrent ones.
 register(
     "integrations.assignee-sync.lock-external-issue",
+    default=False,
+    type=Bool,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Records in IntegrationHealth whether each repo sync could reach and log in to the provider.
+# Turn on only once the integration_health RPC service has deployed to every cell.
+register(
+    "integrations.repo-sync.record-health",
     default=False,
     type=Bool,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,

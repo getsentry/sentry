@@ -120,5 +120,7 @@ export async function generateClient(input, output) {
 if (workerData?.heyApi) {
   const { input, output, group } = workerData.heyApi;
   const { createClient } = await import("@hey-api/openapi-ts");
-  await createClient({ input, output, plugins: PLUGIN_GROUPS[group] });
+  // NodeNext consumers need an extension on every relative import in the
+  // declarations, which keep the specifiers written in src/.
+  await createClient({ input, output: { path: output, module: { extension: ".ts" } }, plugins: PLUGIN_GROUPS[group] });
 }

@@ -16,10 +16,12 @@ import {
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Organization} from 'sentry/types/organization';
 
+import {Referrer} from './constants';
 import ClassifierDetail from './detail';
 
 const RESULT_FIELD = 'tags[sentry.enrichment.user_frustration,number]';
-const COUNT_FIELDS = ['count_unique(gen_ai.conversation.id)', 'count_unique(user)'];
+const MATCHED_CONVERSATIONS = `count_unique_if(\`${RESULT_FIELD}:>=0.8\`,gen_ai.conversation.id)`;
+const MATCHED_USERS = `count_unique_if(\`${RESULT_FIELD}:>=0.8\`,user)`;
 
 function ConversationFixture(conversationId: string, title: string) {
   return {
@@ -57,7 +59,6 @@ describe('ClassifierDetail', () => {
   const timeSeriesUrl = `/organizations/${organization.slug}/events-timeseries/`;
   const eventsUrl = `/organizations/${organization.slug}/events/`;
   const conversationsUrl = `/organizations/${organization.slug}/agents/conversations/`;
-  const prebuiltUrl = `/organizations/${organization.slug}/classifiers/prebuilt/`;
 
   function renderDetail(
     org: Organization = organization,
@@ -75,7 +76,11 @@ describe('ClassifierDetail', () => {
   function mockClassifier(params: Parameters<typeof TelemetryClassifierFixture>[0] = {}) {
     return MockApiClient.addMockResponse({
       url: detailUrl,
-      body: TelemetryClassifierFixture({id: '10', ...params}),
+      body: TelemetryClassifierFixture({
+        id: '10',
+        dateAdded: '2017-01-01T00:00:00Z',
+        ...params,
+      }),
     });
   }
 
@@ -83,7 +88,7 @@ describe('ClassifierDetail', () => {
     return MockApiClient.addMockResponse({
       url: eventsUrl,
       body: {data: [counts]},
-      match: [MockApiClient.matchQuery({field: COUNT_FIELDS})],
+      match: [MockApiClient.matchQuery({referrer: Referrer.DETAIL_CONVERSATION_COUNT})],
     });
   }
 
@@ -104,7 +109,6 @@ describe('ClassifierDetail', () => {
       url: `/organizations/${organization.slug}/trace-items/attributes/`,
       body: [],
     });
-    MockApiClient.addMockResponse({url: prebuiltUrl, body: []});
     MockApiClient.addMockResponse({url: monitorsUrl, body: []});
   });
 
@@ -162,19 +166,8 @@ describe('ClassifierDetail', () => {
   it('shows the prebuilt type and description', async () => {
     mockClassifier({
       name: 'Frustration on checkout',
-      prebuiltClassifierKey: 'user_frustration',
-    });
-    MockApiClient.addMockResponse({
-      url: prebuiltUrl,
-      body: [
-        {
-          key: 'user_frustration',
-          name: 'User frustration',
-          dataset: 'conversation',
-          description: 'When users express frustration.',
-          resultAttribute: 'user_frustration',
-        },
-      ],
+      prebuiltClassifierName: 'User frustration',
+      prebuiltClassifierDescription: 'When users express frustration.',
     });
 
     renderDetail();
@@ -191,6 +184,8 @@ describe('ClassifierDetail', () => {
   it('shows the prompt for a custom classifier', async () => {
     mockClassifier({
       prebuiltClassifierKey: null,
+      prebuiltClassifierName: null,
+      prebuiltClassifierDescription: null,
       naturalLanguagePrompt: 'Find repeated requests.',
     });
 
@@ -202,18 +197,6 @@ describe('ClassifierDetail', () => {
     ).toBeInTheDocument();
   });
 
-  it('uses the prompt when the description is blank', async () => {
-    mockClassifier({naturalLanguagePrompt: 'Look for duplicate orders.'});
-    MockApiClient.addMockResponse({
-      url: prebuiltUrl,
-      body: [{key: 'user_frustration', name: 'User frustration', description: '   '}],
-    });
-
-    renderDetail();
-
-    expect(await screen.findByText('Look for duplicate orders.')).toBeInTheDocument();
-  });
-
   it('hides the filters when the classifier has no search query', async () => {
     mockClassifier({filterQuery: ''});
 
@@ -223,28 +206,56 @@ describe('ClassifierDetail', () => {
     expect(screen.queryByRole('heading', {name: 'Filters'})).not.toBeInTheDocument();
   });
 
-  it('shows the number of classified conversations and affected users', async () => {
+  it('shows matching conversations and users as a share of all classified ones', async () => {
     mockClassifier();
     const countRequest = mockCounts({
       'count_unique(gen_ai.conversation.id)': 1234,
-      'count_unique(user)': 56,
+      'count_unique(user)': 80,
+      [MATCHED_CONVERSATIONS]: 56,
+      [MATCHED_USERS]: 20,
     });
 
     renderDetail();
 
-    expect(await screen.findByText('1.2K conversations')).toBeInTheDocument();
-    expect(screen.getByText('56 users')).toBeInTheDocument();
+    expect(
+      await screen.findByText('56 of 1.2K classified conversations (4.5%)')
+    ).toBeInTheDocument();
+    expect(screen.getByText('20 of 80 users (25%)')).toBeInTheDocument();
     expect(countRequest).toHaveBeenCalledWith(
       eventsUrl,
       expect.objectContaining({
         query: expect.objectContaining({
           dataset: 'enrichment_attributes',
-          query: `${RESULT_FIELD}:>=0.8`,
+          field: [
+            'count_unique(gen_ai.conversation.id)',
+            'count_unique(user)',
+            MATCHED_CONVERSATIONS,
+            MATCHED_USERS,
+          ],
+          query: `has:${RESULT_FIELD}`,
           project: [1],
           statsPeriod: '24h',
         }),
       })
     );
+  });
+
+  it('waits for the first results of a new classifier', async () => {
+    mockClassifier({dateAdded: new Date().toISOString()});
+
+    renderDetail();
+
+    expect(await screen.findByText('Waiting for the first results')).toBeInTheDocument();
+    expect(screen.queryByText('Classification results')).not.toBeInTheDocument();
+  });
+
+  it('shows no share when nothing was classified', async () => {
+    mockClassifier();
+
+    renderDetail();
+
+    expect(await screen.findByText('0 classified conversations')).toBeInTheDocument();
+    expect(screen.getByText('0 users')).toBeInTheDocument();
   });
 
   it('resets the table cursor when the time range changes', async () => {
@@ -428,7 +439,11 @@ describe('ClassifierDetail', () => {
 
   it('filters the results to non-matches', async () => {
     mockClassifier();
-    const countRequest = mockCounts({'count_unique(gen_ai.conversation.id)': 3});
+    const nonMatchedConversations = `count_unique_if(\`${RESULT_FIELD}:<0.8\`,gen_ai.conversation.id)`;
+    const countRequest = mockCounts({
+      'count_unique(gen_ai.conversation.id)': 4,
+      [nonMatchedConversations]: 3,
+    });
     const timeSeriesRequest = MockApiClient.addMockResponse({
       url: timeSeriesUrl,
       body: {timeSeries: []},
@@ -439,22 +454,31 @@ describe('ClassifierDetail', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Show matches'}));
     await userEvent.click(screen.getByRole('option', {name: 'Show non-matches'}));
 
-    expect(await screen.findByText('3 conversations')).toBeInTheDocument();
+    expect(
+      await screen.findByText('3 of 4 classified conversations (75%)')
+    ).toBeInTheDocument();
     expect(router.location.query.results).toBe('non-matches');
     expect(router.location.query.tableCursor).toBeUndefined();
-    const nonMatchQuery = expect.objectContaining({
-      query: expect.objectContaining({query: `${RESULT_FIELD}:<0.8`}),
-    });
-    expect(countRequest).toHaveBeenLastCalledWith(eventsUrl, nonMatchQuery);
+    expect(countRequest).toHaveBeenLastCalledWith(
+      eventsUrl,
+      expect.objectContaining({
+        query: expect.objectContaining({
+          field: expect.arrayContaining([nonMatchedConversations]),
+        }),
+      })
+    );
     expect(timeSeriesRequest).toHaveBeenCalledTimes(1);
   });
 
   it('hides the result filter for non-binary classifiers', async () => {
     mockClassifier({outputType: 'score', binaryThreshold: null});
+    mockCounts({'count_unique(gen_ai.conversation.id)': 1, 'count_unique(user)': 2});
 
     renderDetail(organization, {results: 'non-matches'});
 
     expect(await screen.findByRole('button', {name: 'Disable'})).toBeInTheDocument();
+    expect(await screen.findByText('1 classified conversation')).toBeInTheDocument();
+    expect(screen.getByText('2 users')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', {name: 'Show non-matches'})
     ).not.toBeInTheDocument();

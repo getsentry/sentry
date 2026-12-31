@@ -378,7 +378,11 @@ export function CommandPalette({
     disallowTypeAhead: true,
   });
   const collectionKeyDown = collectionProps.onKeyDown;
-  const mergedCollectionProps = {...collectionProps, onKeyDown: undefined};
+  const mergedCollectionProps = {
+    ...collectionProps,
+    onKeyDown: undefined,
+    onMouseDown: undefined,
+  };
   // oxlint-disable-next-line react/refs
   const inputCollectionProps = mergeProps(mergedCollectionProps, {
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -665,7 +669,7 @@ export function CommandPalette({
           direction="column"
           width="100%"
           paddingTop="xs"
-          maxHeight="min(calc(100vh - 128px - 4rem), 400px)"
+          maxHeight="min(calc(100dvh - 128px - 4rem), 400px)"
           overflow="auto"
         >
           <ListBox

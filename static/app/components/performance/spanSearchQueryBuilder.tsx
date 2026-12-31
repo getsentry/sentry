@@ -8,7 +8,6 @@ import type {PageFilters, PageFilterDatetime} from 'sentry/types/core';
 import type {TagCollection} from 'sentry/types/group';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind, type AggregationKey} from 'sentry/utils/fields';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {prettifyAttributeName} from 'sentry/views/explore/components/traceItemAttributes/utils';
 import {
   useTraceItemSearchQueryBuilderProps,
@@ -69,8 +68,6 @@ export function useSpanSearchQueryBuilderProps(props: UseSpanSearchQueryBuilderP
     useSpanItemAttributes({query: props.attributeKeyQuery}, 'string');
   const {attributes: spansArrayAttributes, secondaryAliases: arraySecondaryAliases} =
     useSpanItemAttributes({query: props.attributeKeyQuery}, 'array');
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
 
   const spanStringAttributesWithSemver = useMemo(() => {
     if (SpanFields.RELEASE in spanStringAttributes) {
@@ -90,7 +87,7 @@ export function useSpanSearchQueryBuilderProps(props: UseSpanSearchQueryBuilderP
     const localBooleanAttributes = {...spanBooleanAttributes};
     const localNumberAttributes = {...spanNumberAttributes};
     const localStringAttributes = {...spanStringAttributesWithSemver};
-    const localArrayAttributes = supportsArrays ? {...spansArrayAttributes} : {};
+    const localArrayAttributes = {...spansArrayAttributes};
 
     if (props.validatedSearchQueryData?.query.fields.length) {
       for (const item of props.validatedSearchQueryData.query.fields) {
@@ -119,7 +116,7 @@ export function useSpanSearchQueryBuilderProps(props: UseSpanSearchQueryBuilderP
             };
           }
 
-          if (supportsArrays && item.attrType === 'array' && item.name) {
+          if (item.attrType === 'array' && item.name) {
             localArrayAttributes[item.name] ??= {
               key: item.name,
               name: prettifyAttributeName(item.name),
@@ -149,7 +146,6 @@ export function useSpanSearchQueryBuilderProps(props: UseSpanSearchQueryBuilderP
     spanNumberAttributes,
     spanStringAttributesWithSemver,
     spansArrayAttributes,
-    supportsArrays,
   ]);
 
   const spanSearchQueryBuilderProviderProps = useTraceItemSearchQueryBuilderProps({

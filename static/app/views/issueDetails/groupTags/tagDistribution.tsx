@@ -2,7 +2,7 @@ import styled from '@emotion/styled';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
 
-import {Grid} from '@sentry/scraps/layout';
+import {Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -73,7 +73,7 @@ export function TagDistributionPanel({
         : `${otherPercentage.toFixed(0)}%`;
 
   return (
-    <TagPanel>
+    <Stack gap="xs" padding="md" borderColor="primary" radius="md">
       <TagHeader data-underline-on-hover="true">
         <Tooltip title={title} showOnlyOnOverflow skipWrapper>
           {title}
@@ -135,7 +135,7 @@ export function TagDistributionPanel({
           </TagValueRow>
         )}
       </TagValueContent>
-    </TagPanel>
+    </Stack>
   );
 }
 
@@ -193,15 +193,6 @@ export function TagBar({
     </TagBarPlaceholder>
   );
 }
-
-const TagPanel = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.xs};
-  border-radius: ${p => p.theme.radius.md};
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  padding: ${p => p.theme.space.md};
-`;
 
 const TagHeader = styled('h5')`
   color: ${p => p.theme.tokens.content.primary};

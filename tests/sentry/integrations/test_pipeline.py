@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -7,12 +8,17 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.http.response import HttpResponse
 
+from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationData
 from sentry.integrations.example import AliasedIntegrationProvider, ExampleIntegrationProvider
 from sentry.integrations.gitlab.integration import GitlabIntegrationProvider
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
-from sentry.integrations.pipeline import IntegrationPipeline, ensure_integration
+from sentry.integrations.pipeline import (
+    IntegrationPipeline,
+    ensure_integration,
+    install_integration,
+)
 from sentry.integrations.types import EventLifecycleOutcome
 from sentry.models.organizationmember import OrganizationMember
 from sentry.organizations.absolute_url import generate_organization_url
@@ -21,7 +27,7 @@ from sentry.pipeline.types import PipelineStepAction
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_count_of_metric, assert_success_metric
-from sentry.testutils.cases import IntegrationTestCase
+from sentry.testutils.cases import IntegrationTestCase, TestCase
 from sentry.testutils.helpers import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of, control_silo_test
@@ -70,6 +76,28 @@ class FinishPipelineTestCase(IntegrationTestCase):
         assert OrganizationIntegration.objects.filter(
             organization_id=self.organization.id, integration_id=integration.id
         ).exists()
+
+    def test_does_not_log_the_config(self, *args: Any) -> None:
+        integration = self.create_provider_integration(
+            provider=self.provider.key, external_id=self.external_id, name="Name"
+        )
+        self.create_organization_integration(
+            organization_id=self.organization.id,
+            integration=integration,
+            config={"integration_key": "secret-key"},
+        )
+        self.pipeline.state.data = {
+            "external_id": self.external_id,
+            "name": "Name",
+            "metadata": {"url": "https://example.com"},
+        }
+
+        with self.assertLogs(f"sentry.integration.{self.provider.key}", logging.INFO) as logs:
+            resp = self.pipeline.finish_pipeline()
+
+        self.assertDialogSuccess(resp)
+        assert "dialog_response" in [record.getMessage() for record in logs.records]
+        assert "secret-key" not in repr([record.__dict__ for record in logs.records])
 
     def test_with_customer_domain(self, *args: Any) -> None:
         with self.feature({"system:multi-region": True}):
@@ -708,6 +736,61 @@ class ApiFinishPipelineTestCase(IntegrationTestCase):
 
 
 @control_silo_test
+class InstallIntegrationTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.rpc_organization = serialize_rpc_organization(self.organization)
+
+    def test_installs_without_a_pipeline(self) -> None:
+        integration, org_integration = install_integration(
+            provider=AliasedIntegrationProvider(),
+            data={"external_id": "dummy_id-123", "name": "Name", "metadata": {"key": "value"}},
+            organization=self.rpc_organization,
+            user=self.user,
+        )
+
+        integration.refresh_from_db()
+        assert integration.provider == AliasedIntegrationProvider().integration_key
+        assert integration.name == "Name"
+        assert integration.metadata == {"key": "value"}
+        assert org_integration.organization_id == self.organization.id
+        assert org_integration.integration_id == integration.id
+
+    def test_rejects_pending_deletion(self) -> None:
+        integration = self.create_provider_integration(
+            provider="gitlab", external_id="dummy_id-123", name="Old name"
+        )
+        self.create_organization_integration(
+            organization_id=self.organization.id,
+            integration=integration,
+            status=ObjectStatus.PENDING_DELETION,
+        )
+
+        with pytest.raises(IntegrationError, match="already being removed"):
+            install_integration(
+                provider=GitlabIntegrationProvider(),
+                data={
+                    "external_id": "dummy_id-123",
+                    "name": "New name",
+                    "user_identity": {
+                        "type": "gitlab",
+                        "external_id": "AccountId",
+                        "scopes": [],
+                        "data": {},
+                    },
+                },
+                organization=self.rpc_organization,
+                user=self.user,
+            )
+
+        # The whole install is rolled back.
+        integration.refresh_from_db()
+        assert integration.name == "Old name"
+        assert not Identity.objects.filter(external_id="AccountId").exists()
+
+
+@control_silo_test
 @patch(
     "sentry.integrations.gitlab.integration.GitlabIntegrationProvider.build_integration",
     side_effect=naive_build_integration,
@@ -731,7 +814,7 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
         with (
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as schedule,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             response = self.pipeline.finish_pipeline()
@@ -747,7 +830,8 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
             organization_id=self.organization.id, integration=integration
         )
         sync.assert_called_once_with(
-            organization_integration_id=org_integration.id, track_status=True
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True},
+            countdown=None,
         )
 
     def test_failed_install_does_not_schedule_repo_sync_or_webhook_update(self, *args: Any) -> None:
@@ -757,7 +841,7 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
             ),
             patch("sentry.integrations.gitlab.tasks.update_all_project_webhooks.delay") as schedule,
             patch(
-                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.delay"
+                "sentry.integrations.source_code_management.sync_repos.sync_repos_for_org.apply_async"
             ) as sync,
         ):
             response = self.pipeline.finish_pipeline()

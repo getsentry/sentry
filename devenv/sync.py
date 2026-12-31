@@ -338,7 +338,7 @@ def sync_sentry(context: dict[str, str]) -> int:
             (
                 "uv",
                 "sync",
-                "--frozen",
+                "--locked",
                 # don't uninstall getsentry, which getsentry's sync installs into this venv
                 "--inexact",
                 "--quiet",

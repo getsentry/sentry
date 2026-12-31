@@ -54,6 +54,7 @@ import {
   getMonitorScopeProjects,
   getServiceAccountProjectIds,
   getServiceAccountProjectSelection,
+  REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   ServiceAccountPermissions,
   ServiceAccountProjects,
   ServiceAccountSummary,
@@ -144,7 +145,7 @@ export function MetricAutomationForm(props: Props) {
     ...defaultFormOptions,
     ...(props.mode === 'edit' ? {formId: props.formId} : {}),
     defaultValues: {
-      enabled: props.mode === 'edit' ? props.config.enabled : false,
+      enabled: props.mode === 'edit' ? props.config.enabled : true,
       name:
         props.mode === 'create'
           ? t('Breached Metric Investigation')
@@ -416,6 +417,9 @@ export function MetricAutomationForm(props: Props) {
                                       value={field.state.value}
                                       disabled={readOnly}
                                       onChange={field.handleChange}
+                                      requiredScopes={
+                                        REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES
+                                      }
                                     />
                                   </Stack>
                                 )}

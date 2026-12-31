@@ -212,6 +212,7 @@ function BillingDetailsFormContent({
                   type="email"
                   value={field.state.value}
                   onChange={field.handleChange}
+                  autoComplete="email"
                   placeholder={t('name@example.com (optional)')}
                 />
               </field.Layout.Stack>

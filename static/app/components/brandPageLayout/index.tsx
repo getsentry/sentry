@@ -10,6 +10,8 @@ import {BrandPageBackground} from './background';
 
 const BrandPageLayoutSlot = slot(['headerStart', 'headerEnd', 'content'] as const);
 
+const PAGE_PADDING = {'screen:xs': 'xl', 'screen:md': '2xl', 'screen:xl': '3xl'} as const;
+
 interface BrandPageLayoutProps {
   children: React.ReactNode;
   artwork?: React.ReactNode;
@@ -79,7 +81,8 @@ function BrandPageLayoutRoot({
         <Stack
           minWidth="0"
           minHeight="100dvh"
-          padding={{'screen:xs': 'xl', 'screen:md': '2xl', 'screen:xl': '3xl'}}
+          padding={PAGE_PADDING}
+          edgeGutter={PAGE_PADDING}
         >
           <Grid
             as="header"

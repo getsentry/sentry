@@ -63,7 +63,9 @@ from sentry.seer.endpoints.utils import (
     ResolvedSeerRun,
     legacy_run_read_only_response,
     record_manual_continuation,
+    refuse_agent_token,
     refuse_service_account_token,
+    refuse_user_token,
     resolve_seer_run,
     seer_out_of_credits_response,
 )
@@ -226,6 +228,8 @@ class OrganizationSeerAgentChatPermission(OrganizationPermission):
             return True
         if request.method == "POST":
             refuse_service_account_token(request)
+            refuse_user_token(request)
+            refuse_agent_token(request)
         return super().has_permission(request, view)
 
     def has_object_permission(self, request: Request, view: APIView, obj: Any) -> bool:
@@ -616,6 +620,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 code_mode_read_only=is_dashboard_generate_run,
                 enable_investigation_tools=True,
                 enable_inbox_tools=True,
+                enable_automation_tools=True,
                 # Members are asked too: they can't install integrations, but the popup lets them
                 # request one from the owners.
                 enable_scm_connect_prompt=features.has(

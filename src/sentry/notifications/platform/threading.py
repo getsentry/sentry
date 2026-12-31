@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 # key_data key that marks a thread as an Inbox thread for an issue, not an issue alert thread.
 INBOX_GROUP_THREAD_KEY = "inbox_group_id"
+INBOX_NOTEBOOK_THREAD_KEY = "inbox_notebook_id"
 
 
 class ThreadKey(pydantic.BaseModel):

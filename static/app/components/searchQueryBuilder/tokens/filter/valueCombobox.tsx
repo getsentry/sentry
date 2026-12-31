@@ -575,7 +575,7 @@ function ItemCheckbox({disabled, value}: {disabled: boolean; value: string}) {
       onMouseUp={e => e.stopPropagation()}
       onClick={e => e.stopPropagation()}
     >
-      <CheckWrap role="presentation">
+      <Flex align="center" justify="center" padding="2xs 0 2xs 2xs" role="presentation">
         <Checkbox
           checked={selected}
           disabled={disabled}
@@ -598,7 +598,7 @@ function ItemCheckbox({disabled, value}: {disabled: boolean; value: string}) {
           aria-label={t('Toggle %s', value)}
           tabIndex={-1}
         />
-      </CheckWrap>
+      </Flex>
     </Grid>
   );
 }
@@ -1412,7 +1412,7 @@ export function SearchQueryBuilderValueCombobox({
         aria-label={t('Remove value: %s', value)}
         onClick={() => removeValue(index)}
       >
-        <IconClose legacySize="8px" />
+        <IconClose size="xs" />
       </ValueChipRemove>
     </ValueChip>
   ));
@@ -1585,14 +1585,4 @@ const ValueChipRemove = styled('button')`
 const ValueCount = styled('span')`
   font-variant-numeric: tabular-nums;
   color: ${p => p.theme.tokens.content.secondary};
-`;
-
-const CheckWrap = styled('div')`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: ${p => p.theme.space['2xs']};
-  padding-right: 0;
-  padding-bottom: ${p => p.theme.space['2xs']};
-  padding-left: ${p => p.theme.space['2xs']};
 `;

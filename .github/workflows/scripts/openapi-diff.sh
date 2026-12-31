@@ -16,7 +16,11 @@
 #         3. the newest `api@` GitHub release.
 #       With BASE_SHA and HEAD_SHA set (CI), the merge-base comes from the
 #       GitHub API. Otherwise it is `git merge-base origin/master HEAD`.
-#       BASELINE_SHA names the commit to use in its place.
+#       BASELINE_SHA names the commit to use in its place. A baseline built
+#       from that commit also writes its sha to DIR/merge_base.
+#   openapi-diff.sh pr-diff DIR
+#       Write the .py diff since DIR/merge_base to DIR/pr_py.diff. Nothing
+#       when the baseline wasn't built.
 #   openapi-diff.sh changelog BASE_SPEC PR_SPEC
 #       Write an oasdiff changelog as Markdown to $GITHUB_STEP_SUMMARY, or to
 #       stdout when that is unset. Never fails the build: a missing baseline
@@ -84,6 +88,19 @@ from_build() {
   fi
   printf 'the merge-base %s, built from its code\n' "$mb" > "$dest/source.txt"
   printf 'build\n' > "$dest/kind"
+  printf '%s\n' "$mb" > "$dest/merge_base"
+}
+
+# from_build already fetched the merge-base, and the PR head is checked out.
+# only src/, since tests that read the field would match too
+pr_diff() {
+  if [ ! -f "$1/merge_base" ]; then
+    return 0
+  fi
+  mb=$(cat "$1/merge_base")
+  # all or nothing, so a cut-off diff can't link the wrong line
+  git diff --unified=0 --no-color --no-ext-diff "$mb" HEAD -- 'src/*.py' > "$1/pr_py.diff.partial"
+  mv "$1/pr_py.diff.partial" "$1/pr_py.diff"
 }
 
 # Print the id of the `api-schemas` artifact uploaded for a master commit, or
@@ -203,10 +220,11 @@ rpc_breaking() {
 command=${1:-}
 case $command in
   baseline) baseline "$2" ;;
+  pr-diff) pr_diff "$2" ;;
   changelog) changelog "$2" "$3" ;;
   rpc-breaking) rpc_breaking "$2" "$3" ;;
   *)
-    echo "usage: $0 baseline DIR | changelog BASE_SPEC PR_SPEC | rpc-breaking BASE_SCHEMA PR_SCHEMA" >&2
+    echo "usage: $0 baseline DIR | pr-diff DIR | changelog BASE_SPEC PR_SPEC | rpc-breaking BASE_SCHEMA PR_SCHEMA" >&2
     exit 2
     ;;
 esac

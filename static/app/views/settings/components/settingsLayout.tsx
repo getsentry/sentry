@@ -10,7 +10,7 @@ export function SettingsLayout({children}: Props) {
   return (
     <SettingsColumn>
       <Flex flex="1">
-        <Stack flex="1" padding="xl" minWidth="0">
+        <Stack flex="1" padding={{zero: 'md', md: 'xl'}} minWidth="0">
           {children}
         </Stack>
       </Flex>

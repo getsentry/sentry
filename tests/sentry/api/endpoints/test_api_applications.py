@@ -1,3 +1,4 @@
+from django.core import mail
 from django.urls import reverse
 
 from sentry.models.apiapplication import ApiApplication
@@ -32,6 +33,20 @@ class ApiApplicationsCreateTest(APITestCase):
         assert response.status_code == 201
         app = ApiApplication.objects.get(client_id=response.data["id"], owner=self.user)
         assert response.data["dateCreated"] == app.date_added
+
+    def test_emails_owner(self) -> None:
+        self.login_as(self.user)
+        with self.tasks():
+            response = self.client.post(reverse("sentry-api-0-api-applications"), data={})
+        assert response.status_code == 201
+
+        app = ApiApplication.objects.get(client_id=response.data["id"])
+        [message] = mail.outbox
+        assert message.to == [self.user.email]
+        assert message.subject == "New API application in your Sentry account"
+        assert app.name in message.body
+        assert "IP: 127.0.0.1" in message.body
+        assert "/settings/account/api/applications/" in message.body
 
     def test_create_confidential_client(self) -> None:
         """Creating an app without isPublic flag creates a confidential client with secret."""

@@ -40,8 +40,12 @@ export function APIReference(props: APIReferenceProps) {
         <StoryTypesTable>
           <StoryTypesTableHeader>
             <tr>
-              <StoryTypesTableHeaderCell>Prop</StoryTypesTableHeaderCell>
-              <StoryTypesTableHeaderCell>Description</StoryTypesTableHeaderCell>
+              <Container as="th" background="tertiary" padding="md">
+                Prop
+              </Container>
+              <Container as="th" background="tertiary" padding="md">
+                Description
+              </Container>
             </tr>
           </StoryTypesTableHeader>
           <tbody>
@@ -401,11 +405,6 @@ const StoryTypesTableHeader = styled('thead')`
     background-color: ${p => p.theme.tokens.background.tertiary};
     border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   }
-`;
-
-const StoryTypesTableHeaderCell = styled('th')`
-  background-color: ${p => p.theme.tokens.background.tertiary};
-  padding: ${p => p.theme.space.md};
 `;
 
 const StoryTypesTableCell = styled('td')`

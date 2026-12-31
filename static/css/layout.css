@@ -1,5 +1,5 @@
 #blk_router {
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 #login_as {
@@ -10,6 +10,13 @@
 * body.auth
 * ============================================================================
 */
+
+/* Keep content clear of the iOS notch. The fixed .pattern-bg still fills the screen. */
+body.narrow .app,
+body.windowed-small .app {
+  padding: 0 var(--safe-area-right, 0px) var(--safe-area-bottom, 0px)
+    var(--safe-area-left, 0px);
+}
 
 body.narrow {
   padding: 0;

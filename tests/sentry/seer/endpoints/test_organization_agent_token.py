@@ -1543,6 +1543,10 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             resource = metadata
         elif name == "repository":
             resource = self.create_repo(project=self.project)
+        elif name == "project_repository":
+            resource = self.create_project_repository(
+                project=self.project, repository=self._resource("repository")
+            )
         elif name == "secondary_member":
             secondary_user = self.create_user()
             resource = self.create_member(
@@ -1714,6 +1718,9 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         if placeholder == "file_id":
             return str(self._resource("release_file").id)
         if placeholder == "repo_id":
+            if endpoint.endpoint_name == "ProjectRepoDetailsEndpoint":
+                # Without a link to remove the endpoint returns a 404.
+                return str(self._resource("project_repository").repository_id)
             return str(self._resource("repository").id)
         if placeholder == "sentry_app_id_or_slug":
             sentry_app = (

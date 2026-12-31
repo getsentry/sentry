@@ -9,7 +9,9 @@ from sentry.api.helpers.oauth_consent import (
     OAuthDecision,
     persist_authorization,
     resolve_organization,
+    send_authorization_notice,
 )
+from sentry.db.models.utils import fits_ascii_column
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apidevicecode import (
     USER_CODE_GROUP_LENGTH,
@@ -81,10 +83,12 @@ def get_device_request(user_code: str, client_ip: str | None) -> ApiDeviceCode:
         logger.warning("oauth.device-verification-rate-limited", extra={"ip": client_ip})
         raise InvalidDeviceRequest(DeviceRequestErrorCode.RATE_LIMITED)
 
+    normalized = normalize_user_code(user_code)
+    if not fits_ascii_column(ApiDeviceCode, "user_code", normalized):
+        raise InvalidDeviceRequest(DeviceRequestErrorCode.INVALID_CODE)
+
     try:
-        device = ApiDeviceCode.objects.select_related("application").get(
-            user_code=normalize_user_code(user_code)
-        )
+        device = ApiDeviceCode.objects.select_related("application").get(user_code=normalized)
     except ApiDeviceCode.DoesNotExist:
         raise InvalidDeviceRequest(DeviceRequestErrorCode.INVALID_CODE)
 
@@ -97,6 +101,8 @@ def complete_device_request(
     user_id: int,
     decision: OAuthDecision,
     selected_organization_id: str | None = None,
+    *,
+    ip_address: str,
 ) -> Literal["approved", "denied"]:
     # Hold the pending request until both its decision and authorization commit.
     with transaction.atomic(router.db_for_write(ApiDeviceCode)):
@@ -111,11 +117,14 @@ def complete_device_request(
 
         validate_device_request(device)
         organization_id = None
+        gained_access = False
         if decision == "approve":
             organization_id = resolve_organization(
                 device.application, user_id, selected_organization_id
             )
-            persist_authorization(device.application, user_id, device.get_scopes(), organization_id)
+            gained_access = persist_authorization(
+                device.application, user_id, device.get_scopes(), organization_id
+            )
 
         status: Literal["approved", "denied"] = "approved" if decision == "approve" else "denied"
         device.update(
@@ -123,6 +132,9 @@ def complete_device_request(
             user_id=user_id if decision == "approve" else None,
             organization_id=organization_id,
         )
+
+    if gained_access:
+        send_authorization_notice(device.application, user_id, ip_address)
 
     if decision == "approve":
         metrics.incr(

@@ -21,6 +21,7 @@ from sentry.sentry_apps.models.sentry_app_installation_token import SentryAppIns
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
@@ -148,6 +149,51 @@ class ProjectsListTest(APITestCase):
 
         assert response.data[0]["id"] == str(project.id)
         assert response.data[0]["organization"]["id"] == str(org.id)
+
+    def test_hides_projects_until_sso_is_complete(self) -> None:
+        user = self.create_user()
+        sso_org = self.create_organization()
+        other_org = self.create_organization()
+        projects = {}
+        for org in (sso_org, other_org):
+            team = self.create_team(organization=org)
+            projects[org] = self.create_project(organization=org, teams=[team])
+            member = self.create_member(organization=org, user=user, teams=[team])
+            setattr(member.flags, "sso:linked", True)
+            member.save()
+        auth_provider = self.create_auth_provider(organization_id=sso_org.id, provider="dummy")
+        self.create_auth_identity(auth_provider=auth_provider, user=user, ident="foo")
+
+        self.login_as(user)
+        response = self.get_success_response()
+        assert [p["id"] for p in response.data] == [str(projects[other_org].id)]
+        response = self.get_error_response(
+            qs_params={"organizationId": str(sso_org.id)}, status_code=401
+        )
+        assert response.data["detail"]["code"] == "sso-required"
+
+        self.login_as(user, organization_id=sso_org.id)
+        response = self.get_success_response()
+        assert {p["id"] for p in response.data} == {str(p.id) for p in projects.values()}
+
+        token = self.create_user_auth_token(user=user, scope_list=["project:read"])
+        self.client.cookies.clear()
+        response = self.get_success_response(
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"}
+        )
+        assert {p["id"] for p in response.data} == {str(p.id) for p in projects.values()}
+
+    def test_hides_projects_until_owner_continues_without_sso(self) -> None:
+        user = self.create_user()
+        organization = self.create_organization(owner=user)
+        team = self.create_team(organization=organization, members=[user])
+        self.create_project(organization=organization, teams=[team])
+        self.create_auth_provider(organization_id=organization.id, provider="dummy")
+        self.login_as(user)
+
+        assert len(self.get_success_response().data) == 1
+        with override_options({"auth.sso-owner-fallback.rollout-rate": 1.0}):
+            assert self.get_success_response().data == []
 
     def test_status_filter(self) -> None:
         with unguarded_write(using=router.db_for_write(Project)):

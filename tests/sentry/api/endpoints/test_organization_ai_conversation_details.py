@@ -11,6 +11,7 @@ from sentry.ai_monitoring.endpoints.organization_ai_conversation_details import 
     PARENT_SPAN_ATTRIBUTES,
     OrganizationAIConversationDetailsEndpoint,
 )
+from sentry.analytics.events.ai_conversation_tree_returned import AIConversationTreeReturnedEvent
 from sentry.issues.grouptype import PerformanceFileIOMainThreadGroupType
 from sentry.issues.ingest import save_issue_occurrence
 from sentry.issues.issue_occurrence import IssueOccurrence
@@ -20,6 +21,10 @@ from sentry.services.eventstore.models import Event
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import EnrichmentAttributesTestCase
 from sentry.testutils.helpers import parse_link_header
+from sentry.testutils.helpers.analytics import (
+    assert_analytics_events_recorded,
+    assert_not_analytics_event,
+)
 from sentry.testutils.helpers.datetime import before_now
 from sentry.utils import json
 from sentry.utils.samples import load_data
@@ -1583,17 +1588,90 @@ class OrganizationAIConversationDetailsEndpointTest(
         assert response.status_code == 200
         assert set(response.data) == {
             "conversationId",
+            "conversationTree",
             "projects",
             "spans",
             "stats",
             "title",
             "webUrl",
         }
+        assert response.data["conversationTree"] is None
         assert response.data["conversationId"] == conversation_id
         assert response.data["projects"] == [
             {"id": self.project.id, "name": self.project.name, "slug": self.project.slug}
         ]
         assert len(response.data["spans"]) == 1
+
+    @patch("sentry.analytics.record")
+    def test_returns_conversation_tree_on_first_page(self, record: MagicMock) -> None:
+        now = before_now(days=5).replace(microsecond=0)
+        root, conversation_id = uuid4().hex, uuid4().hex
+        tree = f"{root}~{conversation_id}"
+        # The tree is set on the agent span only.
+        self.store_ai_span(
+            conversation_id=conversation_id,
+            timestamp=now,
+            op="gen_ai.invoke_agent",
+            operation_type="agent",
+            conversation_tree=tree,
+        )
+        self.store_ai_span(
+            conversation_id=conversation_id,
+            timestamp=now + timedelta(seconds=1),
+            op="gen_ai.chat",
+            operation_type="ai_client",
+            request_model="gpt-4o",
+            response_model="gpt-4o",
+        )
+
+        query: dict[str, Any] = {
+            "project": [self.project.id],
+            "per_page": "1",
+            "start": (now - timedelta(hours=1)).isoformat(),
+            "end": (now + timedelta(hours=1)).isoformat(),
+        }
+        response = self.do_request(conversation_id, query)
+        assert response.status_code == 200, response.data
+        assert response.data["conversationTree"] == tree
+
+        links = parse_link_header(response.headers["Link"])
+        query["cursor"] = next(link for link in links.values() if link["rel"] == "next")["cursor"]
+        response = self.do_request(conversation_id, query)
+        assert response.status_code == 200, response.data
+        assert len(response.data["spans"]) == 1
+        assert response.data["conversationTree"] is None
+
+        assert_analytics_events_recorded(
+            record,
+            [
+                AIConversationTreeReturnedEvent(
+                    organization_id=self.organization.id,
+                    user_id=self.user.id,
+                    endpoint="details",
+                    conversation_count=1,
+                    project_ids=[self.project.id],
+                    tree_lookup=False,
+                )
+            ],
+        )
+
+    @patch("sentry.analytics.record")
+    def test_conversation_without_tree_is_not_recorded(self, record: MagicMock) -> None:
+        now = before_now(days=5).replace(microsecond=0)
+        conversation_id = uuid4().hex
+        self._store_conversation_span(conversation_id, now)
+
+        response = self.do_request(
+            conversation_id,
+            {
+                "project": [self.project.id],
+                "start": (now - timedelta(hours=1)).isoformat(),
+                "end": (now + timedelta(hours=1)).isoformat(),
+            },
+        )
+        assert response.status_code == 200, response.data
+        assert response.data["conversationTree"] is None
+        assert_not_analytics_event(record, AIConversationTreeReturnedEvent)
 
     def test_returns_classifiers(self) -> None:
         now = before_now(hours=1).replace(microsecond=0)

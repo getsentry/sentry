@@ -6,7 +6,9 @@ import {List} from 'sentry/components/list';
 import {ListItem} from 'sentry/components/list/listItem';
 import {t} from 'sentry/locale';
 import type {useLoadReplayReader} from 'sentry/utils/replays/hooks/useLoadReplayReader';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {RequestError} from 'sentry/utils/requestError/requestError';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
 type ReaderResult = ReturnType<typeof useLoadReplayReader>;
 
@@ -16,13 +18,19 @@ interface Props {
 }
 
 export function ReplayDetailsError({fetchError, onRetry}: Props) {
+  const organization = useOrganization();
   const reasons = [
     t('The replay is still processing'),
     t('The replay has been deleted by a member in your organization'),
     t('There is an internal systems error'),
   ];
   return fetchError instanceof RequestError && fetchError.status === 404 ? (
-    <NotFound />
+    <NotFound
+      returnTo={{
+        label: t('Go to replays'),
+        to: makeReplaysPathname({path: '/', organization}),
+      }}
+    />
   ) : (
     <DetailedError
       onRetry={onRetry}

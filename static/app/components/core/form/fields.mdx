@@ -101,13 +101,17 @@ currency symbols.
 
 ## Password
 
-Password input with a built-in show/hide toggle.
+Password input with a built-in show/hide toggle. Set `autoComplete` to `current-password` or `new-password`, otherwise password managers ignore the field.
 
 ```jsx
 <form.AppField name="password">
   {field => (
     <field.Layout.Row label={t('Password')} required>
-      <field.Password value={field.state.value} onChange={field.handleChange} />
+      <field.Password
+        value={field.state.value}
+        onChange={field.handleChange}
+        autoComplete="current-password"
+      />
     </field.Layout.Row>
   )}
 </form.AppField>
@@ -126,6 +130,20 @@ Set `showStrength` where people choose a new password, such as sign up or passwo
         showStrength
       />
     </field.Layout.Stack>
+  )}
+</form.AppField>
+```
+
+## Secret
+
+Input for a credential that belongs to another service, such as an API key, access token, or client secret. It has the same show/hide toggle as `field.Password`, but password managers ignore it. Use `field.Password` only for the password people sign in with.
+
+```jsx
+<form.AppField name="apiKey">
+  {field => (
+    <field.Layout.Row label={t('API Key')} required>
+      <field.Secret value={field.state.value} onChange={field.handleChange} />
+    </field.Layout.Row>
   )}
 </form.AppField>
 ```
@@ -227,6 +245,10 @@ these props to `OverlayTrigger.Button` or `OverlayTrigger.IconButton`.
 ## SelectAsync
 
 Async search select that loads options from an API. Pass `queryOptions` to configure the data fetching.
+
+Pass `knownOptions` when the value can be set before its option loads, such as a saved
+default, so the field can show it. If loading fails, the field shows a generic error;
+pass `getErrorMessage` to replace it.
 
 ```jsx
 <form.AppField name="assignee">

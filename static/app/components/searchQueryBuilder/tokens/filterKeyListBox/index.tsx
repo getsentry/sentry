@@ -267,7 +267,7 @@ function FilterKeyMenuContent<T extends SelectOptionOrSectionWithKey<string>>({
           ))}
         </RecentFiltersPane>
       ) : null}
-      <SectionedListBoxTabPane>
+      <Flex area="tabs" wrap="wrap" gap="2xs" padding="xs" borderBottomColor="secondary">
         {sections.map(section => (
           <ListBoxSectionButton
             key={section.value}
@@ -279,7 +279,7 @@ function FilterKeyMenuContent<T extends SelectOptionOrSectionWithKey<string>>({
             {section.label}
           </ListBoxSectionButton>
         ))}
-      </SectionedListBoxTabPane>
+      </Flex>
       <Container overflowY="auto" area="list">
         <ListBox
           {...listBoxProps}
@@ -540,15 +540,6 @@ const DetailsPane = styled('div')`
   grid-area: details;
   overflow-y: auto;
   border-left: 1px solid ${p => p.theme.tokens.border.secondary};
-`;
-
-const SectionedListBoxTabPane = styled('div')`
-  grid-area: tabs;
-  padding: ${p => p.theme.space.xs};
-  display: flex;
-  flex-wrap: wrap;
-  gap: ${p => p.theme.space['2xs']};
-  border-bottom: 1px solid ${p => p.theme.tokens.border.secondary};
 `;
 
 const RecentFilterPill = styled('li')`

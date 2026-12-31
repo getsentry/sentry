@@ -1,0 +1,13 @@
+{% extends "sentry/emails/base.html" %}
+
+{% load sentry_helpers %}
+
+{% block main %}
+    <h3>An owner signed in without SSO</h3>
+    <p><strong>{{ email }}</strong> signed in to <strong>{{ organization_name|sanitize_periods }}</strong> without SSO.</p>
+    <p><pre>
+IP address: {{ ip_address }}
+Date: {{ datetime|date:"N j, Y, P e" }}</pre></p>
+    <p>Don't recognize this sign-in? Have {{ email }} reset their password, then check your <a href="{{ audit_log_url }}">audit log</a>.</p>
+    <p>Owners can skip SSO until one of them links it. To require SSO for everyone, have an owner <a href="{{ login_url }}">sign in with SSO</a>.</p>
+{% endblock %}

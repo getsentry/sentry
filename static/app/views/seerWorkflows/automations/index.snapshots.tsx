@@ -1,11 +1,17 @@
 import {MetricDetectorFixture} from 'sentry-fixture/detectors';
+import {MemberFixture} from 'sentry-fixture/member';
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 import {UserFixture} from 'sentry-fixture/user';
 
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import AutomationsList, {
+import {memberUsersQueryOptions} from 'sentry/utils/members/shared';
+import {
+  AutomationsList,
   type AutomationConfig,
 } from 'sentry/views/seerWorkflows/automations';
 
@@ -40,7 +46,7 @@ const MONITORS = new Map(
   ])
 );
 
-const CONFIGS: Record<string, AutomationConfig[]> = {
+const CONFIGS = {
   'scheduled-project-scopes': [
     SeerWorkflowConfigFixture({id: '1', projects: [-1]}),
     SeerWorkflowConfigFixture({id: '2', projects: []}),
@@ -97,18 +103,23 @@ const CONFIGS: Record<string, AutomationConfig[]> = {
     SeerWorkflowConfigFixture({id: '3', strategy: 'not_a_known_strategy'}),
     SeerWorkflowConfigFixture({id: '4', strategy: 'duplicate_monitors', projects: [2]}),
   ],
-};
+} satisfies Record<string, AutomationConfig[]>;
 
-function renderList(width: number, result: Partial<ReturnType<typeof useFetchConfigs>>) {
+function renderList(
+  width: number,
+  {
+    configs,
+    searchParams,
+  }: {configs: AutomationConfig[]; searchParams?: Record<string, string>}
+) {
   jest
     .mocked(useFetchConfigs)
     .mockReturnValue({
-      data: undefined,
+      data: {json: {configs}, headers: {}},
       isPending: false,
       isLoadingError: false,
       refetch: jest.fn(),
-      ...result,
-    } as ReturnType<typeof useFetchConfigs>);
+    } as unknown as ReturnType<typeof useFetchConfigs>);
   jest
     .mocked(useMonitorsById)
     .mockReturnValue({data: MONITORS} as ReturnType<typeof useMonitorsById>);
@@ -121,10 +132,22 @@ function renderList(width: number, result: Partial<ReturnType<typeof useFetchCon
       }).queryKey,
       {json: creator, headers: {}},
     ],
+    [
+      memberUsersQueryOptions({orgSlug: snapshotOrganization.slug}).queryKey,
+      {json: [MemberFixture({user: creator})], headers: {}},
+    ],
+    [
+      memberUsersQueryOptions({orgSlug: snapshotOrganization.slug, ids: ['7']}).queryKey,
+      {json: [MemberFixture({user: creator})], headers: {}},
+    ],
   ]);
 
   return (
-    <AutomationSnapshotFrame width={width} queryClient={queryClient}>
+    <AutomationSnapshotFrame
+      width={width}
+      queryClient={queryClient}
+      searchParams={searchParams}
+    >
       <AutomationsList />
     </AutomationSnapshotFrame>
   );
@@ -135,16 +158,47 @@ describe('AutomationsList', () => {
 
   loadSnapshotProjects(PROJECTS);
 
+  beforeAll(() => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({projects: [ALL_ACCESS_PROJECTS]})
+    );
+    // SSR reads the store's initial state, which has no selection
+    jest
+      .spyOn(PageFiltersStore, 'getInitialState')
+      .mockImplementation(PageFiltersStore.getState);
+  });
+
   for (const [name, configs] of Object.entries(CONFIGS)) {
-    it.snapshot(name, () => renderList(1280, {data: configs}), {
+    it.snapshot(name, () => renderList(1280, {configs}), {
       viewport: 1280,
       tags: SNAPSHOT_TAGS,
     });
   }
 
   it.snapshot(
+    'all-filters-set',
+    () =>
+      renderList(1280, {
+        configs: CONFIGS['long-and-unknown-content'].slice(0, 1),
+        searchParams: {
+          createdBy: '7',
+          query: 'checkout',
+          type: 'breached_metric_investigation',
+          lastRun: 'never',
+        },
+      }),
+    {viewport: 1280, tags: SNAPSHOT_TAGS}
+  );
+
+  it.snapshot(
+    'no-matches',
+    () => renderList(1280, {configs: [], searchParams: {query: 'zzz'}}),
+    {viewport: 1280, tags: SNAPSHOT_TAGS}
+  );
+
+  it.snapshot(
     'long-and-unknown-content',
-    () => renderList(360, {data: CONFIGS['long-and-unknown-content']}),
+    () => renderList(360, {configs: CONFIGS['long-and-unknown-content']}),
     {viewport: 360, tags: SNAPSHOT_TAGS}
   );
 });

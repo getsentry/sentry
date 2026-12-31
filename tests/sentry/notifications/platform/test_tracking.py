@@ -251,6 +251,11 @@ class RecordEngagementTest(TestCase):
             NotificationLink.SEER_AGENT_RUN,
         ),
         (
+            "https://sentry.io/organizations/org-slug/seer/automations/42/",
+            NotificationLink.SEER_AUTOMATION,
+        ),
+        ("https://acme.sentry.io/seer/automations/42", NotificationLink.SEER_AUTOMATION),
+        (
             "https://sentry.io/organizations/org-slug/seer/automations/42/runs/",
             NotificationLink.SEER_AUTOMATION_RUNS,
         ),

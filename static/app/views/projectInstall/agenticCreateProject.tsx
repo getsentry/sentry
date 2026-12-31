@@ -108,7 +108,7 @@ export function AgenticCreateProject({
     <SentryDocumentTitle title={t('Create a project')}>
       <Access access={canCreateProject ? ['project:read'] : ['project:admin']}>
         <Activity mode={setupMethod === 'agent' ? 'visible' : 'hidden'}>
-          <Stack padding="3xl" gap="2xl" align="center">
+          <Stack padding={{zero: 'xl', md: '3xl'}} gap="2xl" align="center">
             <Stack maxWidth="700px" width="100%" gap="2xl">
               <Stack gap="md">
                 <Heading as="h1">{heading.title}</Heading>

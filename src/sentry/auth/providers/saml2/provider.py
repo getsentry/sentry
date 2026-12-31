@@ -456,6 +456,35 @@ def build_saml_config(provider_config: Mapping[str, Any], org: str) -> SamlConfi
     return saml_config
 
 
+class SAML2Response(OneLogin_Saml2_Auth.response_class):  # type: ignore[misc]
+    def _decrypt_assertion(self, xml: Any) -> Any:
+        return xml if has_unsupported_algorithm(xml) else super()._decrypt_assertion(xml)
+
+    def is_valid(self, *args: Any, **kwargs: Any) -> bool:
+        for document in (self.document, self.decrypted_document):
+            if document is not None and has_unsupported_algorithm(document):
+                self._error = "Unsupported signature algorithm"
+                return False
+        return super().is_valid(*args, **kwargs)
+
+
+def has_unsupported_algorithm(document: Any) -> bool:
+    for element in document.iter("*"):
+        namespace, _, tag = element.tag.rpartition("}")
+        if not namespace.startswith("{http://www.w3.org/"):
+            continue
+        if tag == "DerivedKey":
+            return True
+        for name, value in element.attrib.items():
+            if tag == "Transform" and name.endswith("Algorithm"):
+                if "c14n" not in value and not value.endswith("#enveloped-signature"):
+                    return True
+            elif tag.endswith(("Reference", "RetrievalMethod")) and name.endswith("URI"):
+                if value and (value[0] != "#" or "(" in value):
+                    return True
+    return False
+
+
 def build_auth(request: HttpRequest, saml_config: _TypedDict) -> OneLogin_Saml2_Auth:
     """
     Construct a OneLogin_Saml2_Auth object for the current request.
@@ -470,7 +499,9 @@ def build_auth(request: HttpRequest, saml_config: _TypedDict) -> OneLogin_Saml2_
         "post_data": request.POST.copy(),
     }
 
-    return OneLogin_Saml2_Auth(saml_request, saml_config)
+    auth = OneLogin_Saml2_Auth(saml_request, saml_config)
+    auth.response_class = SAML2Response
+    return auth
 
 
 def handle_saml_single_logout(request: Request) -> OneLogin_Saml2_Auth:

@@ -609,15 +609,8 @@ const SECTIONS: TSection[] = [
       {
         id: 'warning',
         groups: ['status'],
-        keywords: ['alert', 'notification', 'caution', 'triangle'],
+        keywords: ['alert', 'notification', 'caution', 'triangle', 'exclamation'],
         name: 'Warning',
-        defaultProps: {},
-      },
-      {
-        id: 'exclamation',
-        groups: ['status'],
-        keywords: ['alert', 'warning', 'important', 'notice'],
-        name: 'Exclamation',
         defaultProps: {},
       },
       {

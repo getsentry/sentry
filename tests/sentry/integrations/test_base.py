@@ -1,11 +1,16 @@
 import pytest
+from django.test import RequestFactory
 
+from sentry import audit_log
 from sentry.identity.services.identity.serial import serialize_identity
 from sentry.integrations.base import IntegrationInstallation
 from sentry.integrations.errors import OrganizationIntegrationNotFound
+from sentry.integrations.example import ExampleIntegrationProvider
+from sentry.models.auditlogentry import AuditLogEntry
+from sentry.organizations.services.organization.serial import serialize_rpc_organization
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
-from sentry.testutils.silo import all_silo_test, assume_test_silo_mode
+from sentry.testutils.silo import all_silo_test, assume_test_silo_mode, control_silo_test
 from sentry.users.models.identity import Identity
 
 
@@ -63,3 +68,29 @@ class IntegrationTestCase(TestCase):
             self.model.save()
             self.model.refresh_from_db()
         assert initial_value < self.model.date_updated
+
+
+@control_silo_test
+class CreateAuditLogEntryTest(TestCase):
+    def test_extra_data_is_merged_without_replacing_provider_or_name(self) -> None:
+        integration = self.create_provider_integration(
+            provider="example", external_id="123", name="Name"
+        )
+        with assume_test_silo_mode(SiloMode.CELL):
+            organization = serialize_rpc_organization(self.organization)
+        request = RequestFactory().post("/")
+        request.user = self.user
+
+        ExampleIntegrationProvider().create_audit_log_entry(
+            integration,
+            organization,
+            request,
+            "install",
+            extra_data={"source": "cli", "provider": "other", "name": "Other"},
+        )
+
+        entry = AuditLogEntry.objects.get(
+            organization_id=organization.id,
+            event=audit_log.get_event_id("INTEGRATION_ADD"),
+        )
+        assert entry.data == {"source": "cli", "provider": "example", "name": "Name"}

@@ -4,6 +4,7 @@ from sentry.telemetry_classifiers.processors import (
     messages,
     tool_calls,
     user_and_assistant_messages,
+    user_visible_messages,
 )
 from sentry.telemetry_classifiers.types import Event
 from sentry.utils import json
@@ -44,6 +45,21 @@ def test_messages_skips_blank_messages_and_cuts_long_ones() -> None:
 
 def test_user_and_assistant_messages_drops_other_roles() -> None:
     assert user_and_assistant_messages(SPANS) == [USER, ASSISTANT]
+
+
+def test_user_visible_messages_drops_llm_calls_made_by_a_tool() -> None:
+    lookup = message_span(
+        [{"role": "user", "content": "refund policy"}],
+        [{"role": "assistant", "content": "Refunds take 5 days."}],
+    )
+    spans = [
+        {**SPANS[0], "span_id": "llm", "parent_span": "agent"},
+        {"gen_ai.operation.type": "tool", "span_id": "search", "parent_span": "agent"},
+        {**lookup, "span_id": "nested", "parent_span": "search"},
+        {**SPANS[1], "span_id": "reply", "parent_span": "agent"},
+    ]
+
+    assert user_visible_messages(spans) == [USER, ASSISTANT]
 
 
 def test_tool_calls_keeps_repeated_calls_and_drops_nested_ones() -> None:

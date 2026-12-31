@@ -87,7 +87,16 @@ export function GroupActionBar({event, group, project}: GroupActionBarProps) {
 }
 
 const ActionBar = styled(Flex)`
-  padding-inline: var(--issue-details-inset, ${p => p.theme.space['2xl']});
+  /* Run under the notch, like the EntityHeader above. */
+  margin-left: calc(-1 * var(--page-inset-left, 0px));
+  margin-right: calc(-1 * var(--page-inset-right, 0px));
+  padding-left: calc(
+    var(--issue-details-inset, ${p => p.theme.space['2xl']}) + var(--page-inset-left, 0px)
+  );
+  padding-right: calc(
+    var(--issue-details-inset, ${p => p.theme.space['2xl']}) +
+      var(--page-inset-right, 0px)
+  );
   transition: background 0.3s ease-in-out;
 
   &:before {

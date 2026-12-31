@@ -46,7 +46,7 @@ import {convertMultilineFieldValue, extractMultilineFields} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError, RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {selectText} from 'sentry/utils/selectText';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -54,6 +54,7 @@ import * as qs from 'sentry/utils/url/qs';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {API_TOKEN_COLUMNS, ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
@@ -584,6 +585,7 @@ export default function SentryApplicationDetails() {
     data: app,
     isLoading,
     isError,
+    error,
     isPlaceholderData,
     refetch,
   } = useQuery({
@@ -606,6 +608,18 @@ export default function SentryApplicationDetails() {
   const {data: tokens = []} = useQuery(
     sentryAppTokensApiOptions({appSlug: appSlug ?? null})
   );
+
+  if (isNotFoundError(error)) {
+    return (
+      <NotFoundPage
+        title={t('Unknown Integration')}
+        returnTo={{
+          label: t('Go to integrations'),
+          to: `/settings/${organization.slug}/developer-settings/`,
+        }}
+      />
+    );
+  }
 
   return (
     <div>

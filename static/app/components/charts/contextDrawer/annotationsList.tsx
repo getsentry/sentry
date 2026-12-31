@@ -185,8 +185,4 @@ const AnnotationRow = styled(Table.Row, {shouldForwardProp: prop => prop !== 'pi
     css`
       background: ${p.theme.tokens.background.transparent.accent.muted};
     `}
-
-  &:hover {
-    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
-  }
 `;

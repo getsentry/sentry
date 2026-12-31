@@ -1,3 +1,51 @@
+## 4.16.0
+
+### Bug Fixes 🐛
+
+- (auth) Don't treat GitHub rate limits as a failed SSO check by @dcramer and @Jeffreyhung with @sentry-junior and @claude in [#135995](https://github.com/getsentry/sentry/pull/135995)
+
+## 4.15.0
+
+### Bug Fixes 🐛
+
+- (sentry-apps) Use the shared organization access check by @dcramer and @Jeffreyhung with @sentry-junior in [#135984](https://github.com/getsentry/sentry/pull/135984)
+
+## 4.14.0
+
+### New Features ✨
+
+- (repos) Add an endpoint to unlink a repository from a project by @BYK with @sentry-junior in [#135945](https://github.com/getsentry/sentry/pull/135945)
+
+## 4.13.0
+
+### Bug Fixes 🐛
+
+- (releases) Make environment filters cover every number on the releases list by @BYK with @sentry-junior in [#135934](https://github.com/getsentry/sentry/pull/135934)
+
+## 4.12.0
+
+### New Features ✨
+
+- (apidocs) Publish the related issues endpoint as experimental by @BYK with @sentry-junior in [#135930](https://github.com/getsentry/sentry/pull/135930)
+
+## 4.11.0
+
+### New Features ✨
+
+- (seer) Send a batch of issues to scheduled agentic triage by @aliu39 with @claude in [#135044](https://github.com/getsentry/sentry/pull/135044)
+
+## 4.10.1
+
+### Internal Changes 🔧
+
+- (@sentry/api) Generate code and type declarations with tsrs by @scttcper with @claude in [#135828](https://github.com/getsentry/sentry/pull/135828)
+
+## 4.10.0
+
+### New Features ✨
+
+- (ai-monitoring) Detect deprecated AI models in agent traces by @jonbesga in [#135476](https://github.com/getsentry/sentry/pull/135476)
+
 ## 4.9.0
 
 ### New Features ✨

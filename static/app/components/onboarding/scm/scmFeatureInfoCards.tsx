@@ -83,7 +83,7 @@ export function ScmFeatureInfoCards({
                       {t('After 14 days')}
                     </Text>
                     {isVolumeLoading ? (
-                      <Placeholder height="18px" width="88px" />
+                      <Placeholder height="14px" width="88px" />
                     ) : (
                       <InfoText
                         title={isDisabled ? null : meta.volumeTooltip}

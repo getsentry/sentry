@@ -250,6 +250,9 @@ from sentry.integrations.api.endpoints.external_team_details import ExternalTeam
 from sentry.integrations.api.endpoints.external_team_index import ExternalTeamEndpoint
 from sentry.integrations.api.endpoints.external_user_details import ExternalUserDetailsEndpoint
 from sentry.integrations.api.endpoints.external_user_index import ExternalUserEndpoint
+from sentry.integrations.api.endpoints.github_install_session_page import (
+    GithubInstallSessionPageEndpoint,
+)
 from sentry.integrations.api.endpoints.integration_features import IntegrationFeaturesEndpoint
 from sentry.integrations.api.endpoints.integration_proxy import InternalIntegrationProxyEndpoint
 from sentry.integrations.api.endpoints.organization_code_mapping_codeowners import (
@@ -270,6 +273,10 @@ from sentry.integrations.api.endpoints.organization_coding_agents import (
 from sentry.integrations.api.endpoints.organization_config_integrations import (
     OrganizationConfigIntegrationsEndpoint,
 )
+from sentry.integrations.api.endpoints.organization_github_install_sessions import (
+    OrganizationGithubInstallSessionDetailsEndpoint,
+    OrganizationGithubInstallSessionsEndpoint,
+)
 from sentry.integrations.api.endpoints.organization_integration_channel_validate import (
     OrganizationIntegrationChannelValidateEndpoint,
 )
@@ -281,6 +288,9 @@ from sentry.integrations.api.endpoints.organization_integration_details import (
 )
 from sentry.integrations.api.endpoints.organization_integration_direct_enable import (
     OrganizationIntegrationDirectEnableEndpoint,
+)
+from sentry.integrations.api.endpoints.organization_integration_health import (
+    OrganizationIntegrationHealthEndpoint,
 )
 from sentry.integrations.api.endpoints.organization_integration_issues import (
     OrganizationIntegrationIssuesEndpoint,
@@ -750,6 +760,9 @@ from sentry.service_accounts.endpoints.organization_service_accounts import (
 from sentry.telemetry_classifiers.endpoints.organization_prebuilt_telemetry_classifiers import (
     OrganizationPrebuiltTelemetryClassifiersEndpoint,
 )
+from sentry.telemetry_classifiers.endpoints.organization_telemetry_classifier_compile import (
+    OrganizationTelemetryClassifierCompileEndpoint,
+)
 from sentry.telemetry_classifiers.endpoints.organization_telemetry_classifier_details import (
     OrganizationTelemetryClassifierDetailsEndpoint,
 )
@@ -827,9 +840,10 @@ from .endpoints.assistant import AssistantEndpoint
 from .endpoints.auth_2fa import AuthTwoFactorChallengeEndpoint, AuthTwoFactorEndpoint
 from .endpoints.auth_config import AuthConfigEndpoint
 from .endpoints.auth_index import AuthIndexEndpoint
-from .endpoints.auth_login import AuthLoginEndpoint
+from .endpoints.auth_login import AuthLoginEndpoint, AuthLoginVerifyEndpoint
 from .endpoints.auth_organization_config import AuthOrganizationConfigEndpoint
 from .endpoints.auth_organization_demo_login import AuthDemoLoginEndpoint
+from .endpoints.auth_organization_sso_fallback import AuthOrganizationSsoFallbackEndpoint
 from .endpoints.auth_recovery import AuthRecoveryConfirmEndpoint, AuthRecoveryEndpoint
 from .endpoints.auth_register import AuthRegisterEndpoint
 from .endpoints.auth_validate import AuthValidateEndpoint
@@ -956,7 +970,7 @@ from .endpoints.project_profiling_profile import (
     ProjectProfilingRawChunkEndpoint,
     ProjectProfilingRawProfileEndpoint,
 )
-from .endpoints.project_repo import ProjectRepoEndpoint
+from .endpoints.project_repo import ProjectRepoDetailsEndpoint, ProjectRepoEndpoint
 from .endpoints.project_repo_path_parsing import ProjectRepoPathParsingEndpoint
 from .endpoints.project_reprocessing import ProjectReprocessingEndpoint
 from .endpoints.project_servicehook_details import ProjectServiceHookDetailsEndpoint
@@ -1182,6 +1196,11 @@ AUTH_URLS = [
         name="sentry-api-0-auth-login",
     ),
     re_path(
+        r"^login/verify/$",
+        AuthLoginVerifyEndpoint.as_view(),
+        name="sentry-api-0-auth-login-verify",
+    ),
+    re_path(
         r"^register/$",
         AuthRegisterEndpoint.as_view(),
         name="sentry-api-0-auth-register",
@@ -1195,6 +1214,11 @@ AUTH_URLS = [
         r"^organizations/(?P<organization_id_or_slug>[^/]+)/config/$",
         AuthOrganizationConfigEndpoint.as_view(),
         name="sentry-api-0-auth-organization-config",
+    ),
+    re_path(
+        r"^organizations/(?P<organization_id_or_slug>[^/]+)/sso-fallback/$",
+        AuthOrganizationSsoFallbackEndpoint.as_view(),
+        name="sentry-api-0-auth-organization-sso-fallback",
     ),
     re_path(
         r"^recovery/$",
@@ -1942,6 +1966,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-prebuilt-telemetry-classifiers",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/classifiers/compile/$",
+        OrganizationTelemetryClassifierCompileEndpoint.as_view(),
+        name="sentry-api-0-organization-telemetry-classifier-compile",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/classifiers/(?P<classifier_id>[^/]+)/$",
         OrganizationTelemetryClassifierDetailsEndpoint.as_view(),
         name="sentry-api-0-organization-telemetry-classifier-details",
@@ -2105,6 +2134,21 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/coding-agents/$",
         OrganizationCodingAgentsEndpoint.as_view(),
         name="sentry-api-0-organization-coding-agents",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/integrations/github/install-sessions/$",
+        OrganizationGithubInstallSessionsEndpoint.as_view(),
+        name="sentry-api-0-organization-github-install-sessions",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/integrations/github/install-sessions/(?P<session_id>[^/]+)/$",
+        OrganizationGithubInstallSessionDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-github-install-session-details",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/integrations/health/$",
+        OrganizationIntegrationHealthEndpoint.as_view(),
+        name="sentry-api-0-organization-integration-health",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/(?P<integration_id>[^/]+)/$",
@@ -3568,6 +3612,11 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-project-repo",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/repo/(?P<repo_id>\d+)/$",
+        ProjectRepoDetailsEndpoint.as_view(),
+        name="sentry-api-0-project-repo-details",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/repo-path-parsing/$",
         ProjectRepoPathParsingEndpoint.as_view(),
         name="sentry-api-0-project-repo-path-parsing",
@@ -4133,6 +4182,12 @@ urlpatterns = [
         r"^doc-integrations/(?P<doc_integration_id_or_slug>[^/]+)/avatar/$",
         DocIntegrationAvatarEndpoint.as_view(),
         name="sentry-api-0-doc-integration-avatar",
+    ),
+    # The approver opens this knowing only the session, so it isn't under an organization.
+    re_path(
+        r"^github-install-sessions/(?P<session_id>[^/]+)/$",
+        GithubInstallSessionPageEndpoint.as_view(),
+        name="sentry-api-0-github-install-session-page",
     ),
     # Integration Features
     re_path(

@@ -6,7 +6,6 @@ import {
   ALLOWED_EXPLORE_VISUALIZE_AGGREGATES,
   type AggregationKey,
 } from 'sentry/utils/fields';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   TraceItemSearchQueryBuilder,
   useTraceItemSearchQueryBuilderProps,
@@ -35,10 +34,6 @@ export const SpansTabCrossEventSearchBar = memo(
     const mode = useQueryParamsMode();
     const crossEvents = useQueryParamsCrossEvents();
     const setCrossEvents = useSetQueryParamsCrossEvents();
-    const organization = useOrganization();
-    const supportsArrays = organization.features.includes(
-      'trace-item-array-query-support'
-    );
 
     const traceItemType =
       type === 'logs' ? TraceItemDataset.LOGS : TraceItemDataset.SPANS;
@@ -50,7 +45,7 @@ export const SpansTabCrossEventSearchBar = memo(
     const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
       useTraceItemDatasetAttributes(traceItemType, {}, 'boolean');
     const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
-      useTraceItemDatasetAttributes(traceItemType, {enabled: supportsArrays}, 'array');
+      useTraceItemDatasetAttributes(traceItemType, {}, 'array');
 
     const eapSpanSearchQueryBuilderProps = useMemo(
       () => ({
@@ -83,7 +78,7 @@ export const SpansTabCrossEventSearchBar = memo(
             : undefined,
         supportedAggregates:
           mode === Mode.SAMPLES ? [] : ALLOWED_EXPLORE_VISUALIZE_AGGREGATES,
-        arrayAttributes: supportsArrays ? arrayAttributes : {},
+        arrayAttributes,
         booleanAttributes,
         numberAttributes,
         stringAttributes,
@@ -91,7 +86,7 @@ export const SpansTabCrossEventSearchBar = memo(
           {key: 'trace', valuePattern: /^[0-9a-fA-F]{32}$/},
           {key: 'id', valuePattern: /^[0-9a-fA-F]{16}$/},
         ],
-        arraySecondaryAliases: supportsArrays ? arraySecondaryAliases : {},
+        arraySecondaryAliases,
         booleanSecondaryAliases,
         numberSecondaryAliases,
         stringSecondaryAliases,
@@ -111,7 +106,6 @@ export const SpansTabCrossEventSearchBar = memo(
         setCrossEvents,
         stringSecondaryAliases,
         stringAttributes,
-        supportsArrays,
         type,
       ]
     );

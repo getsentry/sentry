@@ -7,7 +7,13 @@
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
-import ts from "typescript";
+import {
+  isInterfaceDeclaration,
+  isPropertySignatureDeclaration,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+} from "tsrs/ast";
 import { parse, srcPath } from "../lib/generated-source.mjs";
 import { parseSdkOperations } from "../lib/sdk-operations.mjs";
 
@@ -17,25 +23,25 @@ export function emit({ normalizedSpec: spec }) {
   /** Top-level type declarations in types.gen.ts, by name. */
   const typeDeclarations = new Map();
   for (const statement of types.statements) {
-    if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) {
+    if (isTypeAliasDeclaration(statement) || isInterfaceDeclaration(statement)) {
       typeDeclarations.set(statement.name.text, statement);
     }
   }
 
   const propertyName = (member, source) =>
-    ts.isStringLiteral(member.name) ? member.name.text : member.name.getText(source);
+    isStringLiteral(member.name) ? member.name.text : member.name.getText(source);
 
   /** Property names of `<Operation>Data['query']`. */
   const queryProperties = (dataType) => {
     const declaration = typeDeclarations.get(dataType);
-    const literal = declaration && ts.isTypeAliasDeclaration(declaration) && declaration.type;
-    if (!literal || !ts.isTypeLiteralNode(literal)) return new Set();
+    const literal = declaration && isTypeAliasDeclaration(declaration) && declaration.type;
+    if (!literal || !isTypeLiteralNode(literal)) return new Set();
     const query = literal.members.find((member) =>
-      ts.isPropertySignature(member) && propertyName(member, types) === "query");
-    if (!query?.type || !ts.isTypeLiteralNode(query.type)) return new Set();
+      isPropertySignatureDeclaration(member) && propertyName(member, types) === "query");
+    if (!query?.type || !isTypeLiteralNode(query.type)) return new Set();
     return new Set(
       query.type.members
-        .filter((member) => ts.isPropertySignature(member))
+        .filter((member) => isPropertySignatureDeclaration(member))
         .map((member) => propertyName(member, types)),
     );
   };
@@ -100,7 +106,7 @@ export function emit({ normalizedSpec: spec }) {
     "",
     "import type {",
     ...typeBases.map((typeName) => `    ${typeName},`),
-    "} from './types.gen';",
+    "} from './types.gen.ts';",
     "",
   ];
   for (const { alias, array, fn, name, typeBase } of aliases) {

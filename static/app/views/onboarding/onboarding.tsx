@@ -290,6 +290,7 @@ export function OnboardingWithoutContext() {
         as="header"
         columns="repeat(2, 1fr)"
         padding="md 3xl"
+        edgeGutter="3xl"
         position="sticky"
         minHeight="60px"
         align="center"
@@ -310,8 +311,7 @@ export function OnboardingWithoutContext() {
         background="primary"
         width="100%"
         margin="0 auto"
-        paddingLeft="2xl"
-        paddingRight="2xl"
+        edgeGutter="2xl"
         style={{
           paddingTop: 60,
           paddingBottom: containerHasFooter ? FOOTER_HEIGHT : 60,

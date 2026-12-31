@@ -373,6 +373,12 @@ export function usePipeline<
     stepIndex,
     totalSteps,
     isInitializing: state.status === 'initializing' || isInitializePending,
+    // A 400 with a `detail` is an error the server explains, such as a missing
+    // feature. Rejected initial data fails validation, which has no `detail`.
+    isInitialDataRejected:
+      state.status === 'error' &&
+      initializeError?.status === 400 &&
+      typeof initializeError.responseJSON?.detail !== 'string',
     isAdvancing: isAdvancePending,
     isComplete: state.status === 'complete',
     error,

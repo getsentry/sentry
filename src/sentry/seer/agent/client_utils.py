@@ -128,6 +128,7 @@ class AgentChatRequest(TypedDict):
     page_name: NotRequired[str | None]
     page_location: NotRequired[dict[str, Any] | None]
     slack_thread: NotRequired[SlackThread | None]
+    slack_context: NotRequired[str | None]
     sent_at: NotRequired[list[str] | None]
     user_org_context: NotRequired[UserOrgContext | None]
     intelligence_level: NotRequired[str]

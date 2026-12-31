@@ -3,7 +3,6 @@ import {useMemo} from 'react';
 import type {Tag, TagCollection} from 'sentry/types/group';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {TraceItemSearchQueryBuilder} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {HIDDEN_PREPROD_ATTRIBUTES} from 'sentry/views/explore/constants';
 import {usePreprodItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
@@ -76,8 +75,6 @@ export function PreprodSearchBar({
   disallowLogicalOperators,
   searchSource = 'preprod',
 }: PreprodSearchBarProps) {
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   // When using allowedKeys, we fetch all attributes then filter to the allowlist.
   // Otherwise, we use HIDDEN_PREPROD_ATTRIBUTES to hide internal fields.
   const hiddenKeys = allowedKeys ? undefined : HIDDEN_PREPROD_ATTRIBUTES;
@@ -89,7 +86,7 @@ export function PreprodSearchBar({
   const {attributes: rawBooleanAttributes, secondaryAliases: rawBooleanSecondaryAliases} =
     usePreprodItemAttributes({}, 'boolean', hiddenKeys);
   const {attributes: rawArrayAttributes, secondaryAliases: rawArraySecondaryAliases} =
-    usePreprodItemAttributes({enabled: supportsArrays}, 'array', hiddenKeys);
+    usePreprodItemAttributes({}, 'array', hiddenKeys);
 
   const numberAttributes = useMemo(
     () =>
@@ -123,14 +120,13 @@ export function PreprodSearchBar({
     [allowedKeys, rawBooleanSecondaryAliases]
   );
 
-  const arrayAttributes = useMemo(() => {
-    if (!supportsArrays) {
-      return {};
-    }
-    return allowedKeys
-      ? filterToAllowedKeys(rawArrayAttributes, allowedKeys)
-      : rawArrayAttributes;
-  }, [allowedKeys, rawArrayAttributes, supportsArrays]);
+  const arrayAttributes = useMemo(
+    () =>
+      allowedKeys
+        ? filterToAllowedKeys(rawArrayAttributes, allowedKeys)
+        : rawArrayAttributes,
+    [allowedKeys, rawArrayAttributes]
+  );
 
   const {stringAttributes, shadowedStringAttributes} = useMemo(() => {
     const allowed = allowedKeys
@@ -158,14 +154,13 @@ export function PreprodSearchBar({
     [allowedKeys, rawStringSecondaryAliases, shadowedStringAttributes]
   );
 
-  const arraySecondaryAliases = useMemo(() => {
-    if (!supportsArrays) {
-      return {};
-    }
-    return allowedKeys
-      ? filterToAllowedKeys(rawArraySecondaryAliases, allowedKeys)
-      : rawArraySecondaryAliases;
-  }, [allowedKeys, rawArraySecondaryAliases, supportsArrays]);
+  const arraySecondaryAliases = useMemo(
+    () =>
+      allowedKeys
+        ? filterToAllowedKeys(rawArraySecondaryAliases, allowedKeys)
+        : rawArraySecondaryAliases,
+    [allowedKeys, rawArraySecondaryAliases]
+  );
 
   return (
     <TraceItemSearchQueryBuilder

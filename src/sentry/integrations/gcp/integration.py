@@ -51,6 +51,8 @@ logger = logging.getLogger(__name__)
 DESCRIPTION = """
 Connect your Google Cloud Platform projects so Seer can pull in infrastructure
 telemetry via GCP's MCP endpoints — shared across everyone in your organization.
+
+See the [installation docs](https://docs.sentry.io/integrations/debugging/gcp-seer/) for setup steps.
 """
 
 FEATURES = [

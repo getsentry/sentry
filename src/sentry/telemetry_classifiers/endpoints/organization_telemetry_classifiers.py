@@ -16,6 +16,7 @@ from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
+    RESPONSE_TOO_MANY_REQUESTS,
     RESPONSE_UNAUTHORIZED,
 )
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
@@ -131,13 +132,15 @@ class OrganizationTelemetryClassifiersEndpoint(OrganizationEndpoint):
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
+            429: RESPONSE_TOO_MANY_REQUESTS,
         },
     )
     def post(
         self, request: Request, organization: Organization
     ) -> Response[TelemetryClassifierResponse]:
         """
-        Create a telemetry classifier on a project the caller can access.
+        Create a telemetry classifier on a project the caller can access, from a prebuilt classifier,
+        a compiled prompt or a custom prompt.
         """
         if not features.has("organizations:classifiers-ui", organization, actor=request.user):
             return self.respond(status=404)

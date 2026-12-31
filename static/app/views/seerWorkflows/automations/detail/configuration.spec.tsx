@@ -41,7 +41,7 @@ describe('AutomationConfiguration', () => {
   it('shows not found without an automation', () => {
     render(<AutomationConfiguration />, {organization});
 
-    expect(screen.getByText('Page Not Found')).toBeInTheDocument();
+    expect(screen.getByText('404 — Page not found.')).toBeInTheDocument();
   });
 
   it('shows the Scheduled Investigation form for scheduled investigation automations', async () => {

@@ -744,6 +744,7 @@ function AMCheckoutContent(props: Props) {
         maxWidth="82rem"
         align="start"
         paddingTop="3xl"
+        edgeGutter="0"
       >
         {checkoutContent}
       </Flex>
@@ -763,6 +764,8 @@ const CheckoutHeader = styled('header')`
   display: flex;
   justify-content: center;
   gap: ${p => p.theme.space.md};
+  padding-left: var(--safe-area-left, 0px);
+  padding-right: var(--safe-area-right, 0px);
 `;
 
 const OrgSlug = styled('div')`

@@ -19,6 +19,7 @@ from sentry.api.serializers.models.auth import (
 from sentry.api.serializers.rest_framework.base import CamelSnakeSerializer
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_TOO_MANY_REQUESTS
 from sentry.auth import password_validation
+from sentry.auth.sign_in_verification import remember_browser
 from sentry.auth.twofactor import reset_2fa_rate_limits
 from sentry.security.utils import capture_security_activity
 from sentry.users.models.lostpasswordhash import LostPasswordHash
@@ -221,4 +222,7 @@ class AuthRecoveryConfirmEndpoint(Endpoint):
         )
         reset_2fa_rate_limits(user.id)
 
-        return Response(status=204)
+        response = Response(status=204)
+        # The recovery link came from the account's email, so don't email a code as well.
+        remember_browser(response, user)
+        return response

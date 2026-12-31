@@ -167,7 +167,6 @@ export function SignupForm({
                     value={field.state.value}
                     onChange={field.handleChange}
                     autoComplete="organization"
-                    data-1p-ignore
                     placeholder={t('e.g. My Company')}
                   />
                 </field.Layout.Stack>

@@ -25,7 +25,7 @@ import type {
 } from 'sentry/types/release';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {deploysApiOptions} from 'sentry/utils/deploysApiOptions';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError, RequestError} from 'sentry/utils/requestError/requestError';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
 import {getCount} from 'sentry/utils/sessions';
@@ -41,6 +41,7 @@ import {
 } from 'sentry/views/explore/releases/utils';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 import {useReleaseMeta} from 'sentry/views/explore/releases/utils/useReleaseMeta';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {ReleaseHeader} from './header/releaseHeader';
 
@@ -257,13 +258,17 @@ export default function ReleasesDetailContainer() {
     );
   }
 
-  if (isError && error instanceof RequestError && error.status === 404) {
-    // This catches a 404 coming from the release endpoint and displays a custom error message.
+  if (isNotFoundError(error)) {
     return (
       <Stack flex={1} padding="2xl 3xl">
-        <Alert.Container>
-          <Alert variant="danger">{t('This release could not be found.')}</Alert>
-        </Alert.Container>
+        <NotFoundPage
+          title={t('Unknown Release')}
+          parent={t('Releases')}
+          returnTo={{
+            label: t('Go to releases'),
+            to: makeReleasesPathname({organization, path: '/'}),
+          }}
+        />
       </Stack>
     );
   }

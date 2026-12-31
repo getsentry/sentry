@@ -89,6 +89,17 @@ describe('ExtractionTab', () => {
     expect(getMark('Invoice')).toBeUndefined();
   });
 
+  it('shows that an extracted list is empty', () => {
+    const extraction = parseExtraction(
+      JSON.stringify([{state: 'No contacts.', fields: {contacts: {type: 'list'}}}]),
+      JSON.stringify([{answers: {contacts: {type: 'list', value: []}}}])
+    );
+    render(<ExtractionTab extraction={makeExtraction(extraction)} />);
+
+    expect(screen.getByText('None')).toBeInTheDocument();
+    expect(screen.queryByText('Not in source')).not.toBeInTheDocument();
+  });
+
   it('links hovered fields and source values', async () => {
     render(<ExtractionTab extraction={makeExtraction()} />);
 

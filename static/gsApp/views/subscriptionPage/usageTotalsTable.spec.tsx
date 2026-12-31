@@ -40,7 +40,7 @@ describe('UsageTotalsTable', () => {
   it('hides the spike protection bar segment and row for a category without spike protection', () => {
     render(
       <UsageTotalsTable
-        category={DataCategory.PROFILE_DURATION}
+        category={DataCategory.REPLAYS}
         totals={totals}
         subscription={subscription}
       />
@@ -54,4 +54,22 @@ describe('UsageTotalsTable', () => {
     expect(screen.getByTestId('ingestion-bar-droppedOther')).toBeInTheDocument();
     expect(screen.queryByRole('row', {name: /Spike Protection/})).not.toBeInTheDocument();
   });
+
+  it.each([DataCategory.PROFILE_DURATION, DataCategory.PROFILE_DURATION_UI])(
+    'shows only accepted usage for %s',
+    category => {
+      render(
+        <UsageTotalsTable
+          category={category}
+          totals={UsageTotalFixture({accepted: 3_600_000})}
+          subscription={subscription}
+        />
+      );
+
+      expect(screen.getByRole('row', {name: 'Accepted 1 100%'})).toBeInTheDocument();
+      expect(screen.queryByRole('row', {name: /Dropped/})).not.toBeInTheDocument();
+      expect(screen.queryByRole('row', {name: /Over Quota/})).not.toBeInTheDocument();
+      expect(screen.queryByRole('row', {name: /Other/})).not.toBeInTheDocument();
+    }
+  );
 });

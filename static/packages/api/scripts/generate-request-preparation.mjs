@@ -33,8 +33,8 @@ export const createClient = (config: Config = {}): PreparedClient => {`);
   });
 
   update("client/index.ts", source => replaceOnce(source,
-    "export { createClient } from './client.gen';",
-    "export { createClient } from './client.gen';\nexport type { PreparedClient } from './client.gen';",
+    "export { createClient } from './client.gen.ts';",
+    "export { createClient } from './client.gen.ts';\nexport type { PreparedClient } from './client.gen.ts';",
   ));
 
   // Raw endpoints can already contain a query. Overlay explicitly serialized keys

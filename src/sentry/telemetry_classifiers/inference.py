@@ -33,17 +33,22 @@ def classify(
     The result's shape depends on the definition's output type; read it with the matching parser,
     such as parse_binary_result. Raises ClassifierExecutionError.
     """
+    payload: dict[str, Any] = {"events": list(events)}
+    if definition.question is not None:
+        payload["question"] = definition.question
     try:
         with metrics.timer(
             "telemetry_classifiers.inference.duration", tags={"model": definition.key}
         ):
             result: object = run_oneshot(
                 definition.key,
-                {"events": list(events)},
+                payload,
                 organization,
                 timeout=SEER_TIMEOUT_SECONDS,
             )
     except SeerApiError as error:
+        if definition.question is not None and error.status == 400:
+            raise ClassifierExecutionError("question_rejected", retryable=False) from error
         raise ClassifierExecutionError(
             "seer_error", retryable=error.status == 429 or error.status >= 500
         ) from error

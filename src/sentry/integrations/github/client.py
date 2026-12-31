@@ -7,7 +7,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import cached_property
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 import meteorjson as orjson
 import sentry_sdk
@@ -115,7 +115,7 @@ GET_RATE_LIMIT_METRIC = "integrations.source_code_management.get_rate_limit"
 JWT_AUTH_ROUTES = ("/app/installations", "access_tokens")
 
 
-def _is_rate_limit_forbidden(error: ApiForbiddenError) -> bool:
+def is_rate_limit_error(error: ApiError) -> bool:
     """
     GitHub does not only use 429 for rate limits: it also returns 403 when an
     installation trips its primary or secondary rate limits, naming the limit
@@ -234,6 +234,7 @@ class GithubUserInstallation(TypedDict):
     id: int
     account: GithubInstallationAccount
     target_type: str
+    suspended_at: NotRequired[str | None]
 
 
 class GithubUserInstallations(TypedDict):
@@ -241,6 +242,7 @@ class GithubUserInstallations(TypedDict):
 
 
 class GithubUserOrganization(TypedDict):
+    id: int
     login: str
 
 
@@ -281,6 +283,38 @@ class GithubSetupApiClient(IntegrationProxyClient):
         prepared_request.headers["Accept"] = GITHUB_API_ACCEPT_HEADER
         return prepared_request
 
+    def _get_all_pages(
+        self,
+        path: str,
+        *,
+        api_request_type: GitHubApiRequestType,
+        response_key: str | None = None,
+    ) -> list[Any]:
+        """
+        Follows the `next` links up to `page_number_limit` pages. Use response_key
+        when the API stores the results within a key.
+        """
+        results: list[Any] = []
+        response = self.get(
+            path, params={"per_page": self.page_size}, api_request_type=api_request_type
+        )
+        for page_number in range(1, self.page_number_limit + 1):
+            results.extend(response[response_key] if response_key else response)
+            next_link = get_next_link(response)
+            if not next_link:
+                return results
+            if page_number < self.page_number_limit:
+                response = self.get(next_link, api_request_type=api_request_type)
+
+        logger.warning(
+            "github.setup.pagination_truncated",
+            extra={
+                "api_request_type": str(api_request_type),
+                "page_number_limit": self.page_number_limit,
+            },
+        )
+        return results
+
     def get_installation_info(self, installation_id: int | str) -> dict[str, Any]:
         """
         Authentication: JWT
@@ -303,17 +337,19 @@ class GithubSetupApiClient(IntegrationProxyClient):
         Authentication: Access Token
         Docs: https://docs.github.com/en/rest/apps/installations?apiVersion=2022-11-28#list-app-installations-accessible-to-the-user-access-token
         """
-        return self.get(
+        installations = self._get_all_pages(
             "/user/installations",
+            response_key="installations",
             api_request_type=GitHubApiRequestType.GET_USER_INFO_INSTALLATIONS,
         )
+        return {"installations": installations}
 
     def get_organization_memberships_for_user(self) -> list[GithubUserOrganizationMembership]:
         """
         Authentication: Access Token
         Docs: https://docs.github.com/en/rest/orgs/members?apiVersion=2022-11-28#get-an-organization-membership-for-the-authenticated-user
         """
-        return self.get(
+        return self._get_all_pages(
             "/user/memberships/orgs",
             api_request_type=GitHubApiRequestType.GET_ORGANIZATION_MEMBERSHIPS_FOR_USER,
         )
@@ -851,8 +887,7 @@ class GitHubBaseClient(
         more pages available.
 
         When ``parallel`` is True, pages after the first are fetched concurrently
-        (see ``_get_with_pagination``). Only interactive callers opt in; the
-        background ``link_all_repos`` task keeps the serial default.
+        (see ``_get_with_pagination``).
         """
         parent_interaction_type = get_current_scm_interaction_type()
         metric_tags = {
@@ -1079,7 +1114,7 @@ class GitHubBaseClient(
                             # secondary), so attribute both to the rate_limited
                             # outcome to keep the fan-out's rate-limit exposure
                             # visible. A plain permission 403 re-raises untagged.
-                            if isinstance(e, ApiRateLimitedError) or _is_rate_limit_forbidden(e):
+                            if isinstance(e, ApiRateLimitedError) or is_rate_limit_error(e):
                                 metrics.incr(
                                     "integrations.github.parallel_pagination",
                                     tags={"outcome": "rate_limited"},

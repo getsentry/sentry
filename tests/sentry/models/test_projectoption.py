@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 import pytest
 from django.db import connections, router, transaction
 
+from sentry.cache.backends.reconnectingmemcache import ReconnectingMemcache
 from sentry.db.postgres.transactions import in_test_hide_transaction_boundary
 from sentry.models.options.project_option import ProjectOption
 from sentry.testutils.cases import TestCase, TransactionTestCase
@@ -174,14 +175,40 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             with self.assertNumQueries(1, using=self.using):
                 assert self.project.get_option("sentry:default_loader_version") == "4.x"
 
-    def test_immediate_eviction_failure_reaches_caller_and_still_invalidates_relay(self) -> None:
+    def test_records_confirmed_memcached_eviction_in_autocommit(self) -> None:
+        backend = Mock(spec=ReconnectingMemcache)
+        backend.delete_confirmed.return_value = True
         with (
-            patch.object(cache, "delete", side_effect=RuntimeError("cache unavailable")),
+            patch("sentry.db.models.manager.option.caches", {"default": backend}),
+            patch("sentry.db.models.manager.option.metrics") as metrics,
+            patch("sentry.tasks.relay.schedule_invalidate_project_config") as invalidate,
+        ):
+            self.project.update_option("foo", "new")
+
+        backend.delete_confirmed.assert_called_once_with(self.cache_key)
+        metrics.incr.assert_called_once_with(
+            "cache.memcache.option_eviction",
+            tags={"scope": "project", "outcome": "confirmed"},
+            sample_rate=1.0,
+        )
+        invalidate.assert_called_once()
+
+    def test_immediate_eviction_failure_reaches_caller_and_still_invalidates_relay(self) -> None:
+        backend = Mock(spec=ReconnectingMemcache)
+        backend.delete_confirmed.side_effect = RuntimeError("cache unavailable")
+        with (
+            patch("sentry.db.models.manager.option.caches", {"default": backend}),
+            patch("sentry.db.models.manager.option.metrics") as metrics,
             patch("sentry.tasks.relay.schedule_invalidate_project_config") as invalidate,
             pytest.raises(RuntimeError, match="cache unavailable"),
         ):
             self.project.update_option("foo", "new")
 
+        metrics.incr.assert_called_once_with(
+            "cache.memcache.option_eviction",
+            tags={"scope": "project", "outcome": "unconfirmed"},
+            sample_rate=1.0,
+        )
         invalidate.assert_called_once()
         assert self.cache_key not in self.manager._option_cache
 

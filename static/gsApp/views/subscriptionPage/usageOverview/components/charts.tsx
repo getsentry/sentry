@@ -1,6 +1,6 @@
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
-import {Container, Stack} from '@sentry/scraps/layout';
+import {Container} from '@sentry/scraps/layout';
 
 import {OptionSelector} from 'sentry/components/charts/optionSelector';
 import {ChartControls, InlineContainer} from 'sentry/components/charts/styles';
@@ -11,12 +11,8 @@ import {
   ChartDataTransform,
 } from 'sentry/views/organizationStats/usageChart';
 
-import {addBillingStatTotals, checkIsAddOn} from 'getsentry/utils/billing';
-import {
-  getCategoryInfoFromPlural,
-  getChunkCategoryFromDuration,
-  isContinuousProfiling,
-} from 'getsentry/utils/dataCategory';
+import {checkIsAddOn} from 'getsentry/utils/billing';
+import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {ProductUsageChart} from 'getsentry/views/subscriptionPage/reservedUsageChart';
 import type {BreakdownPanelProps} from 'getsentry/views/subscriptionPage/usageOverview/types';
@@ -64,29 +60,8 @@ export function UsageCharts({
 
   const {usage: billedUsage} = metricHistory;
   const stats = usageData.stats[category] ?? [];
-  const eventTotals = usageData.eventTotals?.[category] ?? {};
   const totals = usageData.totals[category] ?? EMPTY_STAT_TOTAL;
   const usageStats = {[category]: stats};
-
-  const adjustedTotals = isContinuousProfiling(category)
-    ? {
-        ...addBillingStatTotals(totals, [
-          eventTotals[getChunkCategoryFromDuration(category)] ?? EMPTY_STAT_TOTAL,
-          // on span-based plans, transaction profiles also count toward
-          // profile duration; on earlier plans they are billed with transactions
-          subscription.planDetails.categories.includes(DataCategory.SPANS) &&
-          selectedProduct === DataCategory.PROFILE_DURATION
-            ? (eventTotals[DataCategory.PROFILES] ?? EMPTY_STAT_TOTAL)
-            : EMPTY_STAT_TOTAL,
-        ]),
-        accepted: billedUsage,
-      }
-    : {...totals, accepted: billedUsage};
-
-  const showEventBreakdown =
-    organization.features.includes('profiling-billing') &&
-    subscription.planDetails.categories.includes(DataCategory.PROFILE_DURATION) &&
-    category === DataCategory.TRANSACTIONS;
 
   const footer = (
     <ChartControls>
@@ -118,26 +93,11 @@ export function UsageCharts({
         usagePeriodEnd={usageData.periodEnd}
         footer={footer}
       />
-      <Stack gap="xl">
-        <UsageTotalsTable
-          category={category}
-          subscription={subscription}
-          totals={adjustedTotals}
-        />
-        {showEventBreakdown &&
-          Object.entries(eventTotals).map(([key, eventTotal]) => {
-            return (
-              <UsageTotalsTable
-                isEventBreakdown
-                key={key}
-                category={key as DataCategory}
-                totals={eventTotal}
-                subscription={subscription}
-                data-test-id={`event-breakdown-${key}`}
-              />
-            );
-          })}
-      </Stack>
+      <UsageTotalsTable
+        category={category}
+        subscription={subscription}
+        totals={{...totals, accepted: billedUsage}}
+      />
     </Container>
   );
 }

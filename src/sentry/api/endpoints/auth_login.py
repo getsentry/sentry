@@ -20,6 +20,12 @@ from sentry.api.serializers.models.auth import (
     serialize_auth_mfa_required,
 )
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_TOO_MANY_REQUESTS,
+)
+from sentry.auth import sign_in_verification, sso_fallback
 from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
@@ -44,6 +50,10 @@ class AuthLoginRequestSerializer(CamelSnakeSerializer[AuthLoginRequest]):
     username = serializers.CharField(allow_blank=True)
     password = serializers.CharField(allow_blank=True, trim_whitespace=False)
     org_slug = serializers.CharField(allow_null=True, default=None, required=False)
+
+
+class AuthLoginVerifyRequestSerializer(serializers.Serializer[None, dict[str, str]]):
+    code = serializers.CharField(max_length=20)
 
 
 @extend_schema(tags=["Users"])
@@ -114,6 +124,10 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
         """
         Process a login request via username/password. SSO login is handled
         elsewhere.
+
+        Responds with 202 when the sign-in needs another step: a second factor, or
+        `emailVerificationRequired` when a code was emailed and must be sent to
+        `/auth/login/verify/`.
         """
         serializer = AuthLoginRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -138,7 +152,15 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
 
             return self.respond_with_error(errors)
 
-        if not login_form.is_valid():
+        try:
+            is_valid = login_form.is_valid()
+        except auth.AuthUserPasswordExpired:
+            metrics.incr("login.attempt", instance="failure", skip_internal=True, sample_rate=1.0)
+            return self.respond_with_error(
+                {"__all__": ["Your password has expired. Reset your password to log in."]}
+            )
+
+        if not is_valid:
             metrics.incr("login.attempt", instance="failure", skip_internal=True, sample_rate=1.0)
             return self.respond_with_error(login_form.errors)
 
@@ -152,7 +174,36 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
             auth.record_suspended_user_rejection("api_login")
             return self.respond_with_error({"__all__": ["Your account has been suspended."]})
 
+        # This sign-in must not finish an earlier request to continue without SSO.
+        request.session.pop(auth.PENDING_SSO_SKIP_SESSION_KEY, None)
+
         org_slug = serializer.validated_data["org_slug"]
+        if sign_in_verification.is_verification_required(request, user):
+            try:
+                sign_in_verification.start_verification(request, user, org_slug)
+            except sign_in_verification.TooManyCodesSent:
+                return self.respond_with_error(
+                    {
+                        "__all__": [
+                            "Too many codes requested. Try again in an hour or reset your password."
+                        ]
+                    }
+                )
+            except sign_in_verification.VerificationUnavailable:
+                return self.respond_with_error(
+                    {"__all__": ["Couldn't send your code. Try again in a few minutes."]}
+                )
+            return Response(
+                {
+                    "emailVerificationRequired": True,
+                    "maskedEmail": sign_in_verification.masked_email(user),
+                },
+                status=202,
+            )
+
+        return self.complete_login(request, user, org_slug)
+
+    def complete_login(self, request: Request, user: User, org_slug: str | None) -> Response:
         organizations = user_service.get_organizations(user_id=user.id, only_visible=True)
         organization = self.get_password_organization(user, org_slug, organizations)
         if organization:
@@ -185,6 +236,7 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
                 status=202,
             )
 
+        sso_fallback.finish(request, user)
         payload = get_auth_success_payload(request, user)
         if organization is None and organizations:
             # Payload generation resolves a default membership after login. Remove that
@@ -195,3 +247,59 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
 
     def respond_with_error(self, errors: Mapping[str, object]) -> Response:
         return Response({"detail": "Login attempt failed", "errors": errors}, status=400)
+
+
+@extend_schema(tags=["Users"])
+@control_silo_endpoint
+class AuthLoginVerifyEndpoint(AuthLoginEndpoint):
+    publish_status = {
+        "POST": ApiPublishStatus.PRIVATE,
+    }
+
+    @extend_schema(
+        operation_id="Finish a password login with an emailed code",
+        request=AuthLoginVerifyRequestSerializer,
+        responses={
+            200: AuthSuccessSerializer,
+            202: AuthMfaRequiredSerializer,
+            400: RESPONSE_BAD_REQUEST,
+            403: RESPONSE_FORBIDDEN,
+            429: RESPONSE_TOO_MANY_REQUESTS,
+        },
+    )
+    def post(self, request: Request, *args: object, **kwargs: object) -> Response:
+        """
+        Finish the login that this session started with a correct password.
+        """
+        serializer = AuthLoginVerifyRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        pending_sign_in = sign_in_verification.get_pending_sign_in(request)
+        if pending_sign_in is None:
+            return Response({"detail": "That code expired. Request a new one."}, status=400)
+        user, pending = pending_sign_in
+
+        try:
+            is_correct = sign_in_verification.check_code(
+                request, user, pending, serializer.validated_data["code"]
+            )
+        except sign_in_verification.TooManyAttempts:
+            return Response({"detail": "Too many tries. Request a new code."}, status=429)
+        except sign_in_verification.VerificationUnavailable:
+            return Response(
+                {"detail": "Couldn't check your code. Try again in a few minutes."}, status=503
+            )
+        if not is_correct:
+            return Response(
+                {"detail": "That code didn't work. Check your latest email and try again."},
+                status=400,
+            )
+
+        try:
+            response = self.complete_login(request, user, pending["org_slug"])
+        except auth.AuthUserPasswordExpired:
+            return Response(
+                {"detail": "Your password has expired. Reset your password to sign in."}, status=403
+            )
+        sign_in_verification.remember_browser(response, user)
+        return response

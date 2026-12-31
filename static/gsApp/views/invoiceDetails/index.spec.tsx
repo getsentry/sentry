@@ -1,5 +1,4 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {BillingDetailsFixture} from 'getsentry-test/fixtures/billingDetails';
 import {InvoiceFixture} from 'getsentry-test/fixtures/invoice';
@@ -84,6 +83,11 @@ describe('InvoiceDetails', () => {
       url: `/customers/${organization.slug}/invoices/`,
       method: 'GET',
       body: [],
+    });
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/invoices/${basicInvoice.id}/usage/`,
+      statusCode: 404,
+      body: {},
     });
   });
 
@@ -338,7 +342,6 @@ describe('InvoiceDetails', () => {
     SubscriptionFixture({organization});
 
     beforeEach(() => {
-      MockApiClient.clearMockResponses();
       SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}));
 
       MockApiClient.addMockResponse({
@@ -440,9 +443,6 @@ describe('InvoiceDetails', () => {
   });
 
   describe('Usage in this period', () => {
-    const usageOrganization = OrganizationFixture({
-      features: ['invoice-usage-downloads'],
-    });
     const invoiceUrl = `/customers/${organization.slug}/invoices/${basicInvoice.id}/`;
     const initialRouterConfig = {
       location: {
@@ -497,7 +497,7 @@ describe('InvoiceDetails', () => {
           ],
         },
       });
-      render(<InvoiceDetails />, {organization: usageOrganization, initialRouterConfig});
+      render(<InvoiceDetails />, {initialRouterConfig});
 
       // The receipt response is held, so the usage request must not wait for it.
       await waitFor(() => expect(usageRequest).toHaveBeenCalled());
@@ -523,7 +523,7 @@ describe('InvoiceDetails', () => {
 
     it('shows nothing when the first request gets a 404', async () => {
       const usageRequest = mockUsage({statusCode: 404, body: {}});
-      render(<InvoiceDetails />, {organization: usageOrganization, initialRouterConfig});
+      render(<InvoiceDetails />, {initialRouterConfig});
 
       await waitFor(() => expect(usageRequest).toHaveBeenCalled());
       await settle();
@@ -531,17 +531,9 @@ describe('InvoiceDetails', () => {
       expect(screen.queryByRole('region', section)).not.toBeInTheDocument();
     });
 
-    it('does not request the usage without the feature', async () => {
-      const usageRequest = mockUsage({body: {}});
-      render(<InvoiceDetails />, {initialRouterConfig});
-
-      expect(await screen.findByText(/Subscription to Business/)).toBeInTheDocument();
-      expect(usageRequest).not.toHaveBeenCalled();
-    });
-
     it('offers no retry when the usage is forbidden', async () => {
       mockUsage({statusCode: 403, body: {}});
-      render(<InvoiceDetails />, {organization: usageOrganization, initialRouterConfig});
+      render(<InvoiceDetails />, {initialRouterConfig});
 
       const usage = await screen.findByRole('region', section);
       expect(
@@ -554,7 +546,7 @@ describe('InvoiceDetails', () => {
 
     it('shows a spinner while Retry runs', async () => {
       mockUsage({statusCode: 500, body: {}});
-      render(<InvoiceDetails />, {organization: usageOrganization, initialRouterConfig});
+      render(<InvoiceDetails />, {initialRouterConfig});
       const usage = await screen.findByRole('region', section);
 
       // The mock API answers an error at once, so the held answer is a 200.
@@ -574,10 +566,7 @@ describe('InvoiceDetails', () => {
       });
       const otherUsageRequest = mockUsage({statusCode: 404, body: {}}, otherInvoice.id);
       mockUsage({statusCode: 500, body: {}});
-      const {router} = render(<InvoiceDetails />, {
-        organization: usageOrganization,
-        initialRouterConfig,
-      });
+      const {router} = render(<InvoiceDetails />, {initialRouterConfig});
       const usage = await screen.findByRole('region', section);
 
       const usageRequest = mockUsage({statusCode: 404, body: {}});
@@ -606,7 +595,7 @@ describe('InvoiceDetails', () => {
         <QueryClientProvider client={queryClient}>
           <InvoiceDetails />
         </QueryClientProvider>,
-        {organization: usageOrganization, initialRouterConfig}
+        {initialRouterConfig}
       );
       const usage = await screen.findByRole('region', section);
       expect(within(usage).getByText('Jan 1, 2018 - Jan 31, 2018')).toBeInTheDocument();
@@ -640,7 +629,7 @@ describe('InvoiceDetails', () => {
           <QueryClientProvider client={new QueryClient(DEFAULT_QUERY_CLIENT_CONFIG)}>
             <InvoiceDetails />
           </QueryClientProvider>,
-          {organization: usageOrganization, initialRouterConfig}
+          {initialRouterConfig}
         );
         const usage = await screen.findByRole('region', section);
         expect(within(usage).getByTestId('loading-indicator')).toBeInTheDocument();

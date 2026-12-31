@@ -45,6 +45,7 @@ make_listid_from_instance = ListResolver(
 
 # The maximum amount of recipients to display in human format.
 MAX_RECIPIENTS = 5
+QUEUE_TIMEOUT_SECONDS = 5
 
 
 def inline_css(value: str) -> str:
@@ -252,7 +253,12 @@ class MessageBuilder:
         reply_to: Iterable[str] | None = None,
         cc: Sequence[str] | None = None,
         bcc: Sequence[str] | None = None,
+        raise_on_failure: bool = False,
     ) -> None:
+        """
+        Queue the email. A failure to queue it is only logged, unless raise_on_failure is
+        set. That also waits for the queue to accept the email.
+        """
         from sentry.tasks.email import send_email, send_email_control
 
         fmt = settings.SENTRY_LOGGING_FORMAT
@@ -264,10 +270,17 @@ class MessageBuilder:
 
         log_mail_queued = partial(logger.info, "mail.queued", extra=extra)
         for message in messages:
-            send_email_task = send_email.delay
+            send_email_task = send_email
             if SiloMode.get_current_mode() == SiloMode.CONTROL:
-                send_email_task = send_email_control.delay
-            safe_execute(send_email_task, message=message_to_dict(message))
+                send_email_task = send_email_control
+            if raise_on_failure:
+                delivery = send_email_task.apply_async_with_future(
+                    kwargs={"message": message_to_dict(message)}
+                )
+                if delivery is not None:
+                    delivery.result(timeout=QUEUE_TIMEOUT_SECONDS)
+            else:
+                safe_execute(send_email_task.delay, message=message_to_dict(message))
             extra["message_id"] = message.extra_headers["Message-Id"]
             metrics.incr("email.queued", instance=self.type, skip_internal=False)
             if fmt == LoggingFormat.HUMAN:

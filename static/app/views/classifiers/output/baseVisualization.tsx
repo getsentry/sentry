@@ -34,6 +34,7 @@ export function useClassifierTimeSeries(
       query,
       interval,
       pageFilters,
+      queryOptions: {staleTime: 60_000},
     },
     Referrer.DETAIL_INSTANCES_CHART
   );

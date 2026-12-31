@@ -923,7 +923,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.integrations.bitbucket.tasks",
     "sentry.integrations.bitbucket_server.tasks",
     "sentry.integrations.data_forwarding.tasks",
-    "sentry.integrations.github.tasks.link_all_repos",
     "sentry.integrations.github.tasks.pr_comment",
     "sentry.integrations.github.tasks.query_commit_author_public_emails",
     "sentry.integrations.github.tasks.sync_repos",
@@ -997,6 +996,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.auth.auth",
     "sentry.tasks.auth.check_auth",
     "sentry.tasks.auth.cleanup_pending_users",
+    "sentry.tasks.auth.sso_fallback",
     "sentry.tasks.auto_ongoing_issues",
     "sentry.tasks.backfill_group_action_log",
     "sentry.tasks.backfill_pr_lifecycle_action_log",
@@ -1336,6 +1336,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "fetch-deprecated-ai-models": {
         "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
         "schedule": crontab("45", "3", "*", "*", "*"),
+    },
+    "deprecated-ai-model-detection-schedule": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.schedule_deprecated_ai_model_detection",
+        "schedule": timedelta(minutes=1),
     },
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
@@ -3096,7 +3100,7 @@ SENTRY_API_DEPRECATION_BROWNOUTS = True
 
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.12.1"
+SELF_HOSTED_STABLE_VERSION = "26.12.2"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses

@@ -4,13 +4,13 @@ import {Flex} from '@sentry/scraps/layout';
 import {Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
-import {ActionCell} from 'sentry/components/workflowEngine/gridCell/actionCell';
-import {AutomationTitleCell} from 'sentry/components/workflowEngine/gridCell/automationTitleCell';
 import {TimeAgoCell} from 'sentry/components/workflowEngine/gridCell/timeAgoCell';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import {ListItemCheckbox} from 'sentry/utils/list/listItemSelectCheckbox';
 import {getAutomationActions} from 'sentry/views/automations/hooks/utils';
 
+import {ActionCell} from './actionCell';
+import {AutomationTitleCell} from './automationTitleCell';
 import {AutomationListConnectedDetectors} from './connectedDetectors';
 import {ProjectsCell} from './projectsCell';
 
