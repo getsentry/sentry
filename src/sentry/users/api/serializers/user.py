@@ -242,6 +242,9 @@ def serialize_user_options(options: Mapping[str, Any]) -> _UserOptions:
 
 @register(User)
 class UserSerializer(Serializer):
+    def __init__(self, *, include_identities: bool = True) -> None:
+        self.include_identities = include_identities
+
     def _user_is_requester(self, obj: User, requester: User | AnonymousUser | RpcUser) -> bool:
         if isinstance(requester, User):
             return bool(requester == obj)
@@ -276,7 +279,7 @@ class UserSerializer(Serializer):
     ) -> MutableMapping[User, Any]:
         user_ids = [i.id for i in item_list]
         avatars = {a.user_id: a for a in UserAvatar.objects.filter(user_id__in=user_ids)}
-        identities = self._get_identities(item_list, user)
+        identities = self._get_identities(item_list, user) if self.include_identities else {}
         emails = manytoone_to_dict(UserEmail.objects.filter(user_id__in=user_ids), "user_id")
         authenticators = Authenticator.objects.bulk_users_have_2fa(user_ids)
 

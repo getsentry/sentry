@@ -75,8 +75,12 @@ logger = logging.getLogger(__name__)
 
 class OrganizationIndexPermission(OrganizationPermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
-        if request.method == "POST" and is_agent_auth(request.auth):
-            return False
+        if request.method == "POST":
+            if is_agent_auth(request.auth):
+                return False
+            # The token wouldn't have access to the new organization.
+            if is_api_token_auth(request.auth) and request.auth.organization_ids is not None:
+                return False
         return super().has_permission(request, view)
 
 
@@ -237,13 +241,8 @@ class OrganizationIndexEndpoint(Endpoint):
         metrics.incr("api.organization_index.get", tags={"silo": "cell"}, sample_rate=1.0)
 
         owner_only = request.GET.get("owner") in ("1", "true")
-        agent_organization_id = None
-        if is_agent_auth(request.auth):
-            agent_organization_id = request.auth.organization_id
-            if agent_organization_id is None:
-                raise PermissionDenied
 
-        queryset = Organization.objects.distinct()
+        queryset = Organization.objects.filter(is_in_allowed_organization(request, "id")).distinct()
 
         if owner_only and request.user.is_authenticated:
             # This is used when closing an account
@@ -252,8 +251,6 @@ class OrganizationIndexEndpoint(Endpoint):
             queryset = Organization.objects.get_organizations_where_user_is_owner(
                 user_id=require_user(request).id
             )
-            if agent_organization_id is not None:
-                queryset = queryset.filter(id=agent_organization_id)
             queryset = queryset.filter(is_in_allowed_organization(request, "id"))
             org_results = []
             for org in sorted(queryset, key=lambda x: x.name):
@@ -264,8 +261,9 @@ class OrganizationIndexEndpoint(Endpoint):
 
             return Response(org_results)
 
-        if agent_organization_id is not None:
-            queryset = queryset.filter(id=agent_organization_id)
+        if is_agent_auth(request.auth):
+            # An agent can work for a superuser who isn't a member of its organization.
+            pass
         elif request.auth and not has_user(request.user):
             if hasattr(request.auth, "project"):
                 queryset = queryset.filter(id=request.auth.project.organization_id)
@@ -284,9 +282,6 @@ class OrganizationIndexEndpoint(Endpoint):
                     "organization"
                 )
             )
-            if request.auth and request.auth.organization_id is not None and queryset.count() > 1:
-                # If a token is limited to one organization, this endpoint should only return that one organization
-                queryset = queryset.filter(id=request.auth.organization_id)
 
         query = request.GET.get("query")
         if query:
@@ -355,11 +350,6 @@ class OrganizationIndexEndpoint(Endpoint):
         metrics.incr("api.organization_index.get", tags={"silo": "control"}, sample_rate=1.0)
 
         owner_only = request.GET.get("owner") in ("1", "true")
-        agent_organization_id = None
-        if is_agent_auth(request.auth):
-            agent_organization_id = request.auth.organization_id
-            if agent_organization_id is None:
-                raise PermissionDenied
 
         # owner=1 (used by the account-close flow) means "orgs I own", which is
         # defined by the user's membership. A userless token (org auth token or
@@ -368,20 +358,18 @@ class OrganizationIndexEndpoint(Endpoint):
         if owner_only:
             if not request.user.is_authenticated:
                 raise PermissionDenied
-            return self._get_owned_from_control(
-                request,
-                organization_id=agent_organization_id,
-            )
+            return self._get_owned_from_control(request)
 
         # Only include organizations from cells that we've marked as active.
         # This prevents an issue where these organizations in limbo would be
         # serialized as `null`.
         queryset = OrganizationMapping.objects.filter(
-            cell_name__in=list(find_all_cell_names())
+            is_in_allowed_organization(request), cell_name__in=list(find_all_cell_names())
         ).distinct()
 
-        if agent_organization_id is not None:
-            queryset = queryset.filter(organization_id=agent_organization_id)
+        if is_agent_auth(request.auth):
+            # An agent can work for a superuser who isn't a member of its organization.
+            pass
         elif request.auth and not has_user(request.user):
             if hasattr(request.auth, "project"):
                 queryset = queryset.filter(organization_id=request.auth.project.organization_id)
@@ -399,9 +387,6 @@ class OrganizationIndexEndpoint(Endpoint):
                     is_own_membership(request)
                 ).values("organization_id")
             )
-            if request.auth and request.auth.organization_id is not None and queryset.count() > 1:
-                # If a token is limited to one organization, this endpoint should only return that one organization
-                queryset = queryset.filter(organization_id=request.auth.organization_id)
 
         query = request.GET.get("query")
         if query:
@@ -489,9 +474,7 @@ class OrganizationIndexEndpoint(Endpoint):
             paginator_cls=paginator_cls,
         )
 
-    def _get_owned_from_control(
-        self, request: Request, *, organization_id: int | None = None
-    ) -> Response:
+    def _get_owned_from_control(self, request: Request) -> Response:
         require_user(request)
         owner_role = roles.get_top_dog().id
 
@@ -505,8 +488,6 @@ class OrganizationIndexEndpoint(Endpoint):
             status=OrganizationStatus.ACTIVE,
             cell_name__in=list(find_all_cell_names()),
         )
-        if organization_id is not None:
-            org_mappings_query = org_mappings_query.filter(organization_id=organization_id)
         org_mappings = list(org_mappings_query.order_by("name"))
 
         owner_counts = (
