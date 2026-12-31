@@ -1,21 +1,30 @@
+import pytest
 from django.core.cache import cache
-from django.db import router, transaction
+from django.db import close_old_connections, router, transaction
 
 from sentry.auth.authenticators.totp import TotpInterface
+from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.hybridcloud.models.outbox import ControlOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.hybridcloud.services.organizationmember_mapping import (
     RpcOrganizationMemberMappingUpdate,
     organizationmember_mapping_service,
 )
+from sentry.models.apiapplication import ApiApplication
+from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
+from sentry.models.apitoken import ApiToken
+from sentry.models.apitokenorganization import ApiTokenOrganization
+from sentry.models.organization import Organization
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.silo.base import SiloMode
-from sentry.testutils.cases import TransactionTestCase
+from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.users.services.user.service import user_service
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 
 @control_silo_test
@@ -281,3 +290,116 @@ class ReceiverTest(TransactionTestCase, HybridCloudTestMixin):
         with assume_test_silo_mode(SiloMode.CONTROL):
             assert OrganizationMemberMapping.objects.all().count() == 1
             self.assert_org_member_mapping_not_exists(org_member=org_member)
+
+
+@control_silo_test
+class RemoveOrganizationFromTokensTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.member = self.create_user()
+        self.first = self.create_organization(owner=self.member)
+        self.second = self.create_organization(owner=self.member)
+
+    def create_token(self, *organizations: Organization) -> ApiToken:
+        token = ApiToken.objects.create(user=self.member, all_organizations=False)
+        for organization in organizations:
+            ApiTokenOrganization.objects.create(api_token=token, organization_id=organization.id)
+        return token
+
+    def get_replicated_organization_ids(self, token: ApiToken) -> list[int] | None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return ApiTokenReplica.objects.get(apitoken_id=token.id).organization_ids
+
+    def test_leaving_an_organization(self) -> None:
+        personal = self.create_token(self.first, self.second)
+        application = ApiApplication.objects.create(owner=self.member, name="app")
+        authorization = ApiAuthorization.objects.create(
+            user=self.member, application=application, all_organizations=False
+        )
+        for organization in (self.first, self.second):
+            ApiAuthorizationOrganization.objects.create(
+                api_authorization=authorization, organization_id=organization.id
+            )
+        app_token = ApiToken.objects.create(user=self.member, application=application)
+
+        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
+            OrganizationMember.objects.get(
+                organization_id=self.first.id, user_id=self.member.id
+            ).delete()
+
+        for token in (personal, app_token):
+            assert token.organization_ids == [self.second.id]
+            assert self.get_replicated_organization_ids(token) == [self.second.id]
+
+    def test_member_who_becomes_a_pending_invite(self) -> None:
+        token = self.create_token(self.first, self.second)
+
+        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
+            member = OrganizationMember.objects.get(
+                organization_id=self.first.id, user_id=self.member.id
+            )
+            member.remove_user()
+            member.save()
+
+        assert token.organization_ids == [self.second.id]
+        assert self.get_replicated_organization_ids(token) == [self.second.id]
+
+    def test_merging_another_member_keeps_the_organization(self) -> None:
+        token = self.create_token(self.first)
+        duplicate = self.create_user()
+        self.create_member(organization=self.first, user=duplicate)
+
+        with assume_test_silo_mode(SiloMode.MONOLITH), outbox_runner():
+            duplicate.merge_to(self.member)
+
+        assert token.organization_ids == [self.first.id]
+
+    def test_other_tokens_stay_the_same(self) -> None:
+        unlimited = ApiToken.objects.create(user=self.member)
+        other_user = self.create_user()
+        self.create_member(organization=self.first, user=other_user)
+        other = ApiToken.objects.create(user=other_user, all_organizations=False)
+        ApiTokenOrganization.objects.create(api_token=other, organization_id=self.first.id)
+
+        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
+            OrganizationMember.objects.get(
+                organization_id=self.first.id, user_id=self.member.id
+            ).delete()
+
+        assert unlimited.organization_ids is None
+        assert other.organization_ids == [self.first.id]
+
+
+@control_silo_test
+class ConcurrentRemoveOrganizationFromTokensTest(TransactionTestCase):
+    def test_takes_an_organization_that_is_being_added(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        token = ApiToken.objects.create(user=self.user, all_organizations=False)
+        mapping = OrganizationMemberMapping.objects.get(
+            organization_id=organization.id, user_id=self.user.id
+        )
+        assert mapping.organizationmember_id is not None
+        organizationmember_id = mapping.organizationmember_id
+
+        def leave() -> None:
+            close_old_connections()
+            try:
+                organizationmember_mapping_service.delete(
+                    organization_id=organization.id, organizationmember_id=organizationmember_id
+                )
+            finally:
+                close_old_connections()
+
+        with ContextPropagatingThreadPoolExecutor(max_workers=1) as executor:
+            with transaction.atomic(router.db_for_write(ApiToken)):
+                # What an edit of the token does: lock the membership, then add the organization.
+                OrganizationMemberMapping.objects.select_for_update().get(id=mapping.id)
+                ApiTokenOrganization.objects.create(
+                    api_token=token, organization_id=organization.id
+                )
+                future = executor.submit(leave)
+                with pytest.raises(TimeoutError):
+                    future.result(timeout=1)
+            future.result(timeout=10)
+
+        assert token.organization_ids == []

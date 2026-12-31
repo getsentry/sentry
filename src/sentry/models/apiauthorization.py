@@ -1,11 +1,18 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from django.db import models
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import FlexibleForeignKey, Model, control_silo_model, sane_repr
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.models.apiscopes import HasApiScopes
+
+if TYPE_CHECKING:
+    from sentry.models.apitoken import ApiToken
 
 
 @control_silo_model
@@ -54,6 +61,16 @@ class ApiAuthorization(Model, HasApiScopes):
         ]
 
     __repr__ = sane_repr("user_id", "application_id")
+
+    def get_tokens(self) -> QuerySet[ApiToken]:
+        """The tokens that the application holds under this authorization."""
+        from sentry.models.apitoken import ApiToken
+
+        return ApiToken.objects.filter(
+            user_id=self.user_id,
+            application_id=self.application_id,
+            scoping_organization_id=self.organization_id,
+        )
 
     @property
     def organization_ids(self) -> list[int] | None:
