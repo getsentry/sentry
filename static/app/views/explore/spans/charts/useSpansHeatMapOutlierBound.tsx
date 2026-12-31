@@ -23,7 +23,7 @@ const Z_P95 = 1.6449;
 const Z_P99 = 2.3263;
 
 export const OUTLIER_CUTOFFS = ['p99.9', 'p99.99'] as const;
-export type OutlierCutoff = (typeof OUTLIER_CUTOFFS)[number];
+type OutlierCutoff = (typeof OUTLIER_CUTOFFS)[number];
 
 export const OUTLIERS_OFF = 'off';
 export type OutlierCutoffOption = OutlierCutoff | typeof OUTLIERS_OFF;
