@@ -3,9 +3,7 @@ import {hashKey, useQueryClient} from '@tanstack/react-query';
 import {useQueryState} from 'nuqs';
 
 import {defined} from 'sentry/utils/defined';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
-import {useLocation} from 'sentry/utils/useLocation';
 import {
   LOGS_ANCHOR_TIMESTAMP_KEY,
   LOGS_ROW_ID_KEY,
@@ -21,9 +19,8 @@ export interface LogAnchor {
 }
 
 function useUrlLogAnchor() {
-  const location = useLocation();
   const isFrozen = useLogsFrozenIsFrozen();
-  const id = decodeScalar(location.query[LOGS_ROW_ID_KEY]);
+  const [id] = useQueryState(LOGS_ROW_ID_KEY, parseAsScalar);
   const [timestampPrecise, setTimestampPrecise] = useQueryState(
     LOGS_ANCHOR_TIMESTAMP_KEY,
     parseAsScalar
