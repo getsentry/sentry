@@ -350,6 +350,7 @@ class SeerAgentWriteApprovalTemplate(NotificationTemplate[SeerAgentWriteApproval
 
 class SeerAutomationRunStarted(NotificationData):
     automation_name: str
+    automation_url: str
     runs_url: str
     investigation_urls: list[str] = Field(default_factory=list)
     source: NotificationSource = NotificationSource.SEER_AUTOMATION_RUN_STARTED
@@ -361,6 +362,7 @@ class SeerAutomationRunStartedTemplate(NotificationTemplate[SeerAutomationRunSta
     example_data = SeerAutomationRunStarted(
         organization_id=1,
         automation_name="Latency investigation",
+        automation_url="https://example.sentry.io/seer/automations/1/",
         runs_url="https://example.sentry.io/seer/automations/1/runs/",
     )
     hide_from_debugger = True

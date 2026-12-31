@@ -116,6 +116,7 @@ export function DebugFileRow({
         <Grid flow="column" align="center" gap="xs">
           <Tooltip
             disabled={hasRole}
+            aria-label={t('Debug file permissions')}
             title={tct(
               'Debug files can only be downloaded by users with organization [downloadRole] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
               {

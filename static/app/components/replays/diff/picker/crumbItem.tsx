@@ -30,6 +30,7 @@ export function CrumbItem({
       <ErrorLabel>
         <Tooltip
           skipWrapper
+          aria-label={t('Replay timestamp')}
           title={
             <LeftAligned>
               {t('Detected: %s', title)}

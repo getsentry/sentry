@@ -1,4 +1,4 @@
-import {Fragment, useState, type ReactNode} from 'react';
+import {Fragment, useLayoutEffect, useState, type ReactNode} from 'react';
 import {useLocation, useOutlet} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -27,9 +27,20 @@ export function AuthPageLayout({
   children,
   isArtworkLoading = false,
 }: AuthPageLayoutProps) {
+  const theme = useTheme();
+  const background = theme.tokens.background.primary;
   const location = useLocation();
   const outlet = useOutlet();
   const pageKey = location.pathname.split('/').slice(0, 3).join('/');
+
+  // iOS Safari fills the space around its floating controls with the body's
+  // background, so match the auth pages while they're on screen.
+  useLayoutEffect(() => {
+    document.body.style.background = background;
+    return () => {
+      document.body.style.removeProperty('background');
+    };
+  }, [background]);
 
   return (
     <AuthPageLoadingProvider>

@@ -31,12 +31,7 @@ export function LinkButton({
   const {hasChildren, accessibleLabel} = useButtonFunctionality({...props, disabled});
 
   return (
-    <Tooltip
-      skipWrapper
-      {...tooltipProps}
-      title={tooltipProps?.title}
-      disabled={!tooltipProps?.title}
-    >
+    <Tooltip skipWrapper {...(tooltipProps ?? {title: undefined})}>
       <StyledLinkButton
         aria-label={accessibleLabel}
         aria-disabled={disabled}

@@ -33,13 +33,8 @@ export function BreadcrumbItemPageTitleEditable({
   ...editableTextProps
 }: BreadcrumbItemPageTitleEditableProps) {
   return (
-    // Mirrors BreadcrumbItemPageTitle's layout so the editable variant lines up
-    // with the static one. No trailing-action slot: EditableText owns its own
-    // edit affordance.
     <Flex align="center" gap="sm" height="32px" minWidth="32px">
       {leadingGraphic && <BreadcrumbLeadingSlot>{leadingGraphic}</BreadcrumbLeadingSlot>}
-      {/* Bold wrapper matches BreadcrumbItemPageTitle's weight; EditableText's
-          compact label/input inherit font-weight from this context. */}
       <Container minWidth={0}>
         <Text as="div" bold>
           <EditableText

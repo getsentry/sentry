@@ -36,6 +36,7 @@ export function SharedGroupHeader({group}: Props) {
               <EventTimeLabel>
                 <Tooltip
                   showUnderline
+                  aria-label={t('Event timestamp')}
                   title={<EventCreatedTooltip event={event} />}
                   maxWidth={300}
                 >

@@ -1,0 +1,11 @@
+{% load sentry_helpers %}{% autoescape off %}{{ email }} signed in to {{ organization_name|sanitize_periods }} without SSO.
+
+IP address: {{ ip_address }}
+Date: {{ datetime|date:"N j, Y, P e" }}
+
+Don't recognize this sign-in? Have {{ email }} reset their password, then check your audit log:
+{{ audit_log_url }}
+
+Owners can skip SSO until one of them links it. To require SSO for everyone, have an owner sign in with SSO:
+{{ login_url }}
+{% endautoescape %}

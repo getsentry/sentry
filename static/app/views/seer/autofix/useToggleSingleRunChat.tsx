@@ -33,7 +33,7 @@ export function useRerunSingleRun(
   const rerun = useCallback(
     async (userContext?: string) => {
       const run = await startStep('root_cause', {userContext});
-      if (run.isSingleRun) {
+      if (run?.isSingleRun) {
         openSingleRunChat(run.runId);
       }
     },

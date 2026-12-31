@@ -15,7 +15,7 @@ from sentry.search.eap.types import SearchResolverConfig
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
-from sentry.telemetry_classifiers.processors import MESSAGE_ATTRIBUTES
+from sentry.telemetry_classifiers.processors import MESSAGE_ATTRIBUTES, TOOL_CALL_FIELDS
 from sentry.telemetry_classifiers.types import Dataset, TelemetryInput
 from sentry.utils import metrics
 
@@ -23,6 +23,14 @@ CONVERSATION_ID = "gen_ai.conversation.id"
 # How far back a conversation's spans are read, both for filters and for its events.
 LOOKBACK = timedelta(days=7)
 MAX_SPANS = 1_000
+# Span columns loaded for processors.
+EVENT_COLUMNS = (
+    "span_id",
+    "parent_span",
+    "gen_ai.operation.type",
+    *MESSAGE_ATTRIBUTES,
+    *TOOL_CALL_FIELDS,
+)
 
 # Span columns copied from the newest span onto results, by public alias and EAP attribute name.
 _COPIED_ATTRIBUTES = {
@@ -93,7 +101,7 @@ class ConversationDataset:
         return [row[CONVERSATION_ID] for row in result["data"]]
 
     def load(self, project: Project, entity_id: str) -> TelemetryInput | None:
-        """Load the conversation's newest spans with messages, oldest first, as span events."""
+        """Load the conversation's newest message and tool spans, oldest first, as span events."""
         now = timezone.now()
         result = Spans.run_table_query(
             params=SnubaParams(
@@ -102,14 +110,15 @@ class ConversationDataset:
             query_string=(
                 f"{build_escaped_term_filter(CONVERSATION_ID, [entity_id])} "
                 "has:gen_ai.operation.type "
-                "(has:gen_ai.input.messages OR has:gen_ai.output.messages)"
+                "(has:gen_ai.input.messages OR has:gen_ai.output.messages "
+                "OR gen_ai.operation.type:tool)"
             ),
             selected_columns=[
                 "timestamp",
                 "trace",
                 "client_sample_rate",
                 *_COPIED_ATTRIBUTES,
-                *MESSAGE_ATTRIBUTES,
+                *EVENT_COLUMNS,
             ],
             orderby=["-timestamp"],
             offset=0,
@@ -130,7 +139,7 @@ class ConversationDataset:
         newest = rows[0]
         return TelemetryInput(
             events=[
-                {column: span.get(column) for column in MESSAGE_ATTRIBUTES}
+                {column: span.get(column) for column in EVENT_COLUMNS}
                 for span in reversed(rows[:MAX_SPANS])
             ],
             truncated=truncated,

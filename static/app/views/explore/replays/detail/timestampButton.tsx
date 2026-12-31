@@ -8,6 +8,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {Duration} from 'sentry/components/duration/duration';
 import {ReplayTooltipTime} from 'sentry/components/replays/replayTooltipTime';
+import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useReplayPrefs} from 'sentry/utils/replays/playback/providers/replayPreferencesContext';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -35,6 +36,7 @@ export function TimestampButton({
 
   return (
     <Tooltip
+      aria-label={t('Replay timestamp')}
       title={
         <div>
           <ReplayTooltipTime

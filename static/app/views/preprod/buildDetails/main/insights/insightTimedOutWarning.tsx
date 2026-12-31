@@ -22,6 +22,7 @@ export function InsightTimedOutWarning({insight}: {insight: ProcessedInsight}) {
 
   return (
     <Tooltip
+      aria-label={t('Incomplete analysis')}
       title={
         <span>
           {t(

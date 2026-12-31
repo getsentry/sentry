@@ -29,7 +29,7 @@ function ChatModelSelectionReader() {
 
 describe('DefaultChatModelField', () => {
   const organization = OrganizationFixture({
-    features: ['token-billed-seer-enabled', 'seer-chat-model-selection'],
+    features: ['token-billed-seer-enabled'],
     access: ['org:write'],
     defaultSeerChatModelSelection: {model: 'opus-5.5', reasoning_effort: 'high'},
   });
@@ -268,11 +268,8 @@ describe('DefaultChatModelField', () => {
     ).not.toBeInTheDocument();
   });
 
-  it.each([
-    ['without token billing', ['seer-chat-model-selection']],
-    ['with token billing but without the rollout flag', ['token-billed-seer-enabled']],
-  ])('is hidden %s', (_, features) => {
-    const otherOrganization = OrganizationFixture({features, access: ['org:write']});
+  it('is hidden without token billing', () => {
+    const otherOrganization = OrganizationFixture({features: [], access: ['org:write']});
     const seerModels = MockApiClient.addMockResponse({
       url: `/organizations/${otherOrganization.slug}/seer/chat-models/`,
       body: SeerModelsFixture(),

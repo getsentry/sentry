@@ -78,15 +78,6 @@ MetricOperationType = Literal[
     "min_timestamp",
     "max_timestamp",
     "last",
-    # Custom operations used for on demand derived metrics.
-    "on_demand_apdex",
-    "on_demand_epm",
-    "on_demand_eps",
-    "on_demand_failure_count",
-    "on_demand_failure_rate",
-    "on_demand_count_unique",
-    "on_demand_count_web_vitals",
-    "on_demand_user_misery",
 ]
 #: The type of metric, which determines the snuba entity to query
 MetricType = Literal[

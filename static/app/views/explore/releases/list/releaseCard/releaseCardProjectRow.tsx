@@ -112,7 +112,10 @@ export function ReleaseCardProjectRow({
       {showReleaseAdoptionStages && (
         <Table.RowCell>
           {adoptionStageLabel ? (
-            <Tooltip title={adoptionStageLabel.tooltipTitle}>
+            <Tooltip
+              aria-label={t('Release adoption')}
+              title={adoptionStageLabel.tooltipTitle}
+            >
               <Link
                 to={{
                   pathname: makeReleasesPathname({organization, path: '/'}),

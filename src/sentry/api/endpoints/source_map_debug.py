@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast
 import sentry_sdk
 from django.utils.encoding import force_bytes, force_str
 from drf_spectacular.utils import extend_schema
-from packaging.version import Version
+from packaging.version import InvalidVersion, Version
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -1010,45 +1010,21 @@ def get_sdk_debug_id_support(
     if sdk_version is None:
         return "unofficial-sdk", None
 
+    try:
+        version = Version(sdk_version)
+    except InvalidVersion:
+        return "unofficial-sdk", None
+
     if sdk_name == "sentry.javascript.react-native":
-        return (
-            (
-                "full"
-                if Version(sdk_version) >= Version(MIN_REACT_NATIVE_SDK_VERSION_FOR_DEBUG_IDS)
-                else "needs-upgrade"
-            ),
-            MIN_REACT_NATIVE_SDK_VERSION_FOR_DEBUG_IDS,
-        )
+        min_version = MIN_REACT_NATIVE_SDK_VERSION_FOR_DEBUG_IDS
+    elif sdk_name == "sentry.javascript.electron":
+        min_version = MIN_ELECTRON_SDK_VERSION_FOR_DEBUG_IDS
+    elif sdk_name in ("sentry.javascript.nextjs", "sentry.javascript.sveltekit"):
+        min_version = MIN_NEXTJS_AND_SVELTEKIT_SDK_VERSION_FOR_DEBUG_IDS
+    else:
+        min_version = MIN_JS_SDK_VERSION_FOR_DEBUG_IDS
 
-    if sdk_name == "sentry.javascript.electron":
-        return (
-            (
-                "full"
-                if Version(sdk_version) >= Version(MIN_ELECTRON_SDK_VERSION_FOR_DEBUG_IDS)
-                else "needs-upgrade"
-            ),
-            MIN_ELECTRON_SDK_VERSION_FOR_DEBUG_IDS,
-        )
-
-    if sdk_name == "sentry.javascript.nextjs" or sdk_name == "sentry.javascript.sveltekit":
-        return (
-            (
-                "full"
-                if Version(sdk_version)
-                >= Version(MIN_NEXTJS_AND_SVELTEKIT_SDK_VERSION_FOR_DEBUG_IDS)
-                else "needs-upgrade"
-            ),
-            MIN_NEXTJS_AND_SVELTEKIT_SDK_VERSION_FOR_DEBUG_IDS,
-        )
-
-    return (
-        (
-            "full"
-            if Version(sdk_version) >= Version(MIN_JS_SDK_VERSION_FOR_DEBUG_IDS)
-            else "needs-upgrade"
-        ),
-        MIN_JS_SDK_VERSION_FOR_DEBUG_IDS,
-    )
+    return ("full" if version >= Version(min_version) else "needs-upgrade"), min_version
 
 
 def get_abs_paths_in_event(event_data: Mapping[str, Any]) -> set[str]:

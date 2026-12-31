@@ -553,4 +553,4 @@ class GitLabRepositoryProviderTest(IntegrationRepositoryTestCase):
         response = self.create_repository(self.default_repository_config, self.integration.id)
         repo = self.get_repository(pk=response.data["id"])
         result = self.provider.repository_external_slug(repo)
-        assert result == repo.config["project_id"]
+        assert result == str(repo.config["project_id"])

@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {IconInfo} from '@sentry/icons/info';
 import {IconWarning} from '@sentry/icons/warning';
 import type {YAXisComponentOption} from 'echarts';
@@ -24,7 +25,6 @@ import {axisLabelFormatterUsingAggregateOutputType} from 'sentry/utils/discover/
 import {decodeScalar} from 'sentry/utils/queryString';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {EventTypes} from 'sentry/views/alerts/rules/metric/types';
 import {SampledDataStatus} from 'sentry/views/detectors/components/sampledDataStatus';

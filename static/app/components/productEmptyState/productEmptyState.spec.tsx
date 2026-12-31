@@ -170,4 +170,16 @@ describe('ProductEmptyState', () => {
     expect(screen.getByTestId('manual-content')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Copy prompt'})).not.toBeInTheDocument();
   });
+
+  it('shows only the manual content when the agent cannot set up the project', () => {
+    const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+
+    render(<ProductEmptyState {...baseProps} manualOnly />, {organization});
+
+    expect(screen.getByTestId('manual-content')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', {name: 'Manually'})).not.toBeInTheDocument();
+    expect(countTracked(trackAnalytics, 'product_empty_state.agent_setup_viewed')).toBe(
+      0
+    );
+  });
 });

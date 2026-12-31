@@ -141,10 +141,9 @@ describe('Dashboards - DashboardTable', () => {
         onDashboardsChange={jest.fn()}
         organization={organization}
         dashboards={dashboards}
-        location={{
-          ...LocationFixture(),
+        location={LocationFixture({
           query: {sort: 'title', query: 'agent', statsPeriod: '7d'},
-        }}
+        })}
         isOnlyPrebuilt={false}
       />
     );
@@ -158,7 +157,7 @@ describe('Dashboards - DashboardTable', () => {
   it('links the name header to the descending sort when the URL sorts by name ascending', async () => {
     const sortedLocationConfig = {
       pathname: '/organizations/org-slug/dashboards/',
-      query: {sort: 'title'},
+      query: {sort: 'title', query: 'agent', project: ['1', '2']},
     };
     render(
       <DashboardTable
@@ -173,7 +172,7 @@ describe('Dashboards - DashboardTable', () => {
 
     expect(await screen.findByRole('link', {name: 'Name'})).toHaveAttribute(
       'href',
-      '/organizations/org-slug/dashboards/?sort=-title'
+      '/organizations/org-slug/dashboards/?project=1&project=2&query=agent&sort=-title'
     );
   });
 
@@ -182,7 +181,7 @@ describe('Dashboards - DashboardTable', () => {
       <DashboardTable
         organization={organization}
         dashboards={dashboards}
-        location={{...LocationFixture(), query: {}}}
+        location={LocationFixture()}
         onDashboardsChange={dashboardUpdateMock}
         isOnlyPrebuilt={false}
       />
@@ -216,7 +215,7 @@ describe('Dashboards - DashboardTable', () => {
       <DashboardTable
         organization={organization}
         dashboards={dashboards}
-        location={{...LocationFixture(), query: {}}}
+        location={LocationFixture()}
         onDashboardsChange={dashboardUpdateMock}
         isOnlyPrebuilt={false}
       />
@@ -249,7 +248,7 @@ describe('Dashboards - DashboardTable', () => {
       <DashboardTable
         organization={organization}
         dashboards={dashboards}
-        location={{...LocationFixture(), query: {}}}
+        location={LocationFixture()}
         onDashboardsChange={dashboardUpdateMock}
         isOnlyPrebuilt={false}
       />

@@ -10,6 +10,7 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     SeriesKey,
     Signal,
+    Size,
     utc_minute,
 )
 from sentry.anomaly_detection.evaluation.novelty import Novelty, mask_dim
@@ -45,7 +46,7 @@ def test_quiet_series_stays_sensitive_after_days_of_history() -> None:
     observe_window(novelty, QUIET, T0, t)
     episode = _episode(QUIET, t, 1.5)
 
-    verdict = novelty.judge(episode, 1.5, t)
+    verdict = novelty.judge(episode, Size(1.5), t)
 
     assert verdict.unusual
     assert verdict.similar == 0
@@ -62,7 +63,7 @@ def test_limited_history_does_not_judge_an_episode_routine_on_the_mean_alone() -
     t = T0 + timedelta(hours=14)
     episode = _episode(QUIET, t, 14.5)
 
-    verdict = novelty.judge(episode, 14.5, t)
+    verdict = novelty.judge(episode, Size(14.5), t)
 
     assert verdict.similar == 1
     assert verdict.days_between_similar < 3.0
@@ -77,7 +78,7 @@ def test_repeated_episodes_become_routine_but_a_larger_one_is_rare() -> None:
     for i in range(30):
         start = T0 + timedelta(minutes=144 * i)
         episode = _episode(FLAPPY, start, 9.0)
-        verdicts.append(novelty.judge(episode, 9.0, start))
+        verdicts.append(novelty.judge(episode, Size(9.0), start))
         episode.ended_at = start + 5 * MINUTE
         novelty.record(episode)
 
@@ -87,17 +88,17 @@ def test_repeated_episodes_become_routine_but_a_larger_one_is_rare() -> None:
     t = T0 + timedelta(days=3)
     latest = _episode(FLAPPY, t, 9.0)
     novelty.record(latest)
-    routine = novelty.judge(latest, 9.0, t)
+    routine = novelty.judge(latest, Size(9.0), t)
     assert not routine.unusual
     assert routine.similar == 30  # The episode cannot count itself as history.
 
     latest.peak_ratio = 60.0
-    rare = novelty.judge(latest, 60.0, t + 5 * MINUTE)
+    rare = novelty.judge(latest, Size(60.0), t + 5 * MINUTE)
     assert rare.unusual
     assert rare.similar == 0
 
     next_episode = _episode(FLAPPY, t + 60 * MINUTE, 60.0)
-    assert novelty.judge(next_episode, 60.0, next_episode.start).similar == 1
+    assert novelty.judge(next_episode, Size(60.0), next_episode.start).similar == 1
 
 
 def test_peers_contribute_to_the_pooled_rate_but_flapping_peers_are_capped() -> None:
@@ -112,8 +113,8 @@ def test_peers_contribute_to_the_pooled_rate_but_flapping_peers_are_capped() -> 
     newcomer = SeriesKey(2, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/new")
     episode = _episode(newcomer, t, 9.0)
 
-    pooled = novelty.judge(episode, 9.0, t)
-    cold = Novelty().judge(episode, 9.0, t)
+    pooled = novelty.judge(episode, Size(9.0), t)
+    cold = Novelty().judge(episode, Size(9.0), t)
 
     assert pooled.observed_days == cold.observed_days == 0.0
     assert pooled.pooled_rate == pytest.approx((6 + cold.pooled_rate) / 4)
@@ -133,7 +134,7 @@ def test_routine_size_can_become_unusual_by_duration() -> None:
     latest = _episode(FLAPPY, t, 9.0)
     novelty.record(latest)
 
-    assert not novelty.judge(latest, 9.0, t).unusual
+    assert not novelty.judge(latest, Size(9.0), t).unusual
     short = novelty.judge_duration(latest, 5, t + 5 * MINUTE)
     assert not short.unusual
     assert short.similar == 30
@@ -157,7 +158,7 @@ def test_prune_preserves_lookback_boundary_and_observed_days() -> None:
     novelty.record(_episode(QUIET, T0, 9.0))
     t = boundary + timedelta(days=14)
     episode = _episode(FLAPPY, t, 9.0)
-    before = novelty.judge(episode, 9.0, t)
+    before = novelty.judge(episode, Size(9.0), t)
     assert before.similar == 1
     assert before.observed_days == 14.0
 
@@ -165,9 +166,9 @@ def test_prune_preserves_lookback_boundary_and_observed_days() -> None:
 
     assert set(novelty.state.history) == {FLAPPY}
     assert novelty.state.history[FLAPPY] == [retained]
-    assert novelty.judge(episode, 9.0, t) == before
+    assert novelty.judge(episode, Size(9.0), t) == before
     quiet = _episode(QUIET, t, 9.0)
-    assert novelty.judge(quiet, 9.0, t).observed_days == 14.0
+    assert novelty.judge(quiet, Size(9.0), t).observed_days == 14.0
 
 
 def test_capped_history_counts_only_coverage_since_the_earliest_kept_episode() -> None:
@@ -182,7 +183,7 @@ def test_capped_history_counts_only_coverage_since_the_earliest_kept_episode() -
             novelty.record(_episode(FLAPPY, start + 30 * MINUTE, 9.0))
 
     novelty.cap_history(64)
-    own = novelty.judge(_episode(FLAPPY, end, 9.0), 9.0, end)
+    own = novelty.judge(_episode(FLAPPY, end, 9.0), Size(9.0), end)
 
     # The kept episodes cover only the last ~2.5 days. Dividing their 9x slowdowns by all
     # 14 observed days would make a twice-daily slowdown look unusual.
@@ -194,8 +195,8 @@ def test_capped_history_counts_only_coverage_since_the_earliest_kept_episode() -
     # Peers' exposure is limited the same way; their hits are capped at 2 per observed day.
     newcomer = SeriesKey(2, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/new")
     episode = _episode(newcomer, end, 9.0)
-    pooled = novelty.judge(episode, 9.0, end)
-    cold = Novelty().judge(episode, 9.0, end)
+    pooled = novelty.judge(episode, Size(9.0), end)
+    cold = Novelty().judge(episode, Size(9.0), end)
     peer_hits = min(own.similar, 2 * own.observed_days)
     assert pooled.pooled_rate == pytest.approx(
         (peer_hits + cold.pooled_rate) / (own.observed_days + 1)
@@ -240,13 +241,13 @@ def test_episodes_in_the_other_direction_are_not_similar() -> None:
         novelty.record(drop)
     t = T0 + timedelta(days=3)
 
-    routine_drop = novelty.judge(_episode(FLAPPY, t, 1 / 9), 9.0, t)
+    routine_drop = novelty.judge(_episode(FLAPPY, t, 1 / 9), Size(9.0), t)
     assert not routine_drop.unusual
     assert routine_drop.similar == 30
 
     # Daily 9x drops say nothing about how often the series spikes 9x.
     spike = _episode(FLAPPY, t, 9.0)
-    by_size = novelty.judge(spike, 9.0, t)
+    by_size = novelty.judge(spike, Size(9.0), t)
     assert by_size.unusual
     assert by_size.similar == 0
 

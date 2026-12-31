@@ -3,7 +3,7 @@ import type {ReactNode} from 'react';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 
 const AI_PRIVACY_NOTICE_LINK =
   'https://docs.sentry.io/product/ai-in-sentry/ai-privacy-and-security/';
@@ -31,5 +31,9 @@ function AiPrivacyNoticeShort() {
  * A tooltip wrapper for the privacy notice.
  */
 export function AiPrivacyTooltip({children}: {children: ReactNode}) {
-  return <Tooltip title={<AiPrivacyNoticeShort />}>{children}</Tooltip>;
+  return (
+    <Tooltip aria-label={t('AI privacy')} title={<AiPrivacyNoticeShort />}>
+      {children}
+    </Tooltip>
+  );
 }

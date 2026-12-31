@@ -19,7 +19,9 @@ type TelemetryClassifierBase = {
   id: string;
   name: string;
   naturalLanguagePrompt: string | null;
+  prebuiltClassifierDescription: string | null;
   prebuiltClassifierKey: string | null;
+  prebuiltClassifierName: string | null;
   projectId: string;
   resultAttribute: string;
   status: 'disabled' | 'enabled';
@@ -32,6 +34,13 @@ type PrebuiltClassifierBase = {
   description: string;
   key: string;
   name: string;
+  resultAttribute: string;
+};
+
+export type CompiledClassifier = {
+  compileId: string;
+  name: string;
+  outputType: ClassifierOutputType;
   resultAttribute: string;
 };
 

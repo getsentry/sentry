@@ -63,7 +63,7 @@ export type ReleaseComparisonRow = {
   role: 'parent' | 'children' | 'default';
   thisRelease: React.ReactNode;
   type: ReleaseComparisonChartType;
-  tooltip?: React.ReactNode;
+  tooltip?: string;
 };
 
 function ChartDiff({

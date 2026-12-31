@@ -60,7 +60,7 @@ function CommandPaletteSlotOutlets() {
 function UserAndOrganizationNavigation({pageBannerHeight}: NavigationProps) {
   const organization = useOrganization({allowNull: true});
   const {layout} = usePrimaryNavigation();
-  const {visible} = useModal();
+  const {isOpen: isModalOpen} = useModal();
   const {view, setView} = useSecondaryNavigation();
 
   useCaptureReturnPath({
@@ -82,7 +82,7 @@ function UserAndOrganizationNavigation({pageBannerHeight}: NavigationProps) {
   }, [organizationSlug, pathname]);
 
   useHotkeys(
-    visible
+    isModalOpen
       ? []
       : [
           {

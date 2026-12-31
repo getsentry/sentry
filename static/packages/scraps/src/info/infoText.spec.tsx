@@ -66,6 +66,7 @@ describe('InfoText', () => {
     render(
       <div>
         <InfoText
+          aria-label="Plans"
           onFocus={onFocus}
           title={
             <div>
@@ -84,6 +85,7 @@ describe('InfoText', () => {
     await userEvent.tab();
     const trigger = screen.getByText('90 days');
     expect(trigger).toHaveFocus();
+    expect(screen.getByRole('dialog', {name: 'Plans'})).toBeInTheDocument();
     const link = screen.getByRole('link', {name: 'Compare plans'});
     await userEvent.tab();
     expect(link).toHaveFocus();

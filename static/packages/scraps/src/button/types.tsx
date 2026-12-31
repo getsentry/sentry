@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import type {DistributedOmit} from 'type-fest';
 
 import type {Responsive} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
@@ -27,7 +28,7 @@ export interface CommonButtonProps extends AnalyticsProps {
   /**
    * Button Tooltip Props
    */
-  tooltipProps?: Omit<TooltipProps, 'children' | 'skipWrapper'>;
+  tooltipProps?: DistributedOmit<TooltipProps, 'children' | 'skipWrapper'>;
   /**
    * The semantic "variant" of the button. Use `primary` when the action is
    * contextually the primary action, `danger` if the button will do something

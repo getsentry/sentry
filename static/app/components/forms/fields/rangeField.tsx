@@ -22,7 +22,7 @@ export interface RangeFieldProps
       | 'formatMessageValue'
     > {
   disabled?: boolean | ((props: Omit<RangeFieldProps, 'formatMessageValue'>) => boolean);
-  disabledReason?: React.ReactNode;
+  disabledReason?: string;
   formatMessageValue?: false | typeof defaultFormatMessageValue;
 }
 

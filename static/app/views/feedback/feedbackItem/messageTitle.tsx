@@ -85,6 +85,7 @@ export function MessageTitle({feedbackItem, eventData}: Props) {
               <InfoText
                 variant="inherit"
                 position="left"
+                aria-label={t('Spam detection')}
                 title={tct(
                   'This feedback was automatically marked as spam. Learn more by [link:reading our docs.]',
                   {

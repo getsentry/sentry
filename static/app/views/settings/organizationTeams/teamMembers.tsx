@@ -28,6 +28,7 @@ import {
 import {joinTeamPromise, leaveTeamPromise} from 'sentry/actionCreators/teams';
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
+import {useTrackInviteCtaViewed} from 'sentry/components/modals/inviteMembersModal/inviteCtaViewTracker';
 import {TeamRoleColumnLabel} from 'sentry/components/teamRoleUtils';
 import {t} from 'sentry/locale';
 import type {Member, Organization, Team, TeamMember} from 'sentry/types/organization';
@@ -91,6 +92,7 @@ function AddMemberDropdown({
 }) {
   const [memberQuery, setMemberQuery] = useState('');
   const [debouncedMemberQuery] = useDebouncedValue(memberQuery, {wait: 50});
+  const trackInviteCtaViewed = useTrackInviteCtaViewed();
   const {data: orgMembers = [], isFetching: isOrgMembersFetching} = useQuery({
     ...apiOptions.as<Member[]>()('/organizations/$organizationIdOrSlug/members/', {
       path: {organizationIdOrSlug: organization.slug},
@@ -163,6 +165,11 @@ function AddMemberDropdown({
                 memberId: selection.value,
               })
       }
+      onOpenChange={isOpen => {
+        if (isOpen) {
+          trackInviteCtaViewed('teams');
+        }
+      }}
       menuFooter={({closeOverlay}) => (
         <MenuComponents.CTAButton
           onClick={() => {

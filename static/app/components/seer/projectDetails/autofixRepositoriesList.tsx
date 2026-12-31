@@ -50,6 +50,7 @@ const getTableHeaders = (
       {isTokenBilled ? t('Linked Repositories') : t('Connected Repositories')}
       <InfoTip
         size="xs"
+        aria-label={t('Repository access')}
         title={
           isTokenBilled
             ? tct(

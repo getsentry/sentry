@@ -25,11 +25,37 @@ export const FEATURE_DISPLAY_ORDER: ProductSolution[] = [
   ProductSolution.METRICS,
 ];
 
-// Selecting or changing a platform resets the feature selection to error
-// monitoring only; the feature panel also falls back to this when nothing is
-// selected yet. Shared so both stay in lockstep. Treat as read-only; callers
-// spread it into new arrays rather than mutating it.
 export const DEFAULT_SCM_FEATURES: ProductSolution[] = [ProductSolution.ERROR_MONITORING];
+
+// Platforms whose setup guide produces spans with no code beyond the snippet, so
+// selecting Tracing by default has an effect. Leave out platforms where a sample
+// rate alone sends nothing (e.g. go, php, dotnet, rust), and wizard platforms (e.g.
+// javascript-nextjs), where the wizard asks about Tracing instead of this page.
+export const TRACING_BY_DEFAULT_PLATFORMS: ReadonlySet<PlatformKey> =
+  new Set<PlatformKey>([
+    'bun',
+    'deno',
+    'dotnet-aspnetcore',
+    'java-spring-boot',
+    'javascript',
+    'javascript-angular',
+    'javascript-astro',
+    'javascript-react',
+    'javascript-vue',
+    'node',
+    'node-awslambda',
+    'node-cloudflare-workers',
+    'node-express',
+    'node-fastify',
+    'node-hono',
+    'node-nestjs',
+    'php-laravel',
+    'php-symfony',
+    'python-django',
+    'python-fastapi',
+    'python-flask',
+    'ruby-rails',
+  ]);
 
 const platformsByKey = new Map(platforms.map(p => [p.id, p]));
 

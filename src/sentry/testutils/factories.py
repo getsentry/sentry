@@ -89,12 +89,7 @@ from sentry.integrations.models.repository_project_path_config import Repository
 from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.types import ExternalProviders
 from sentry.integrations.utils.hostname import instance_hostname
-from sentry.investigations.models import (
-    InvestigationOrchestrationCommand,
-    InvestigationOrchestrationRun,
-    WorkflowNodeRun,
-    WorkflowRun,
-)
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.issue_detection.performance_problem import PerformanceProblem
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.grouptype import get_group_type_by_type_id
@@ -560,13 +555,6 @@ class Factories:
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
-    def create_investigation_orchestration_run(
-        investigation: Notebook, **kwargs: Any
-    ) -> InvestigationOrchestrationRun:
-        return InvestigationOrchestrationRun.objects.create(investigation=investigation, **kwargs)
-
-    @staticmethod
-    @assume_test_silo_mode(SiloMode.CELL)
     def create_workflow_run(
         organization: Organization, user: User, status: str = "running", **kwargs: Any
     ) -> WorkflowRun:
@@ -621,15 +609,6 @@ class Factories:
     def create_notebook_workflow_run(notebook: Notebook, run: WorkflowRun) -> NotebookWorkflowRun:
         return NotebookWorkflowRun.objects.create(
             organization_id=notebook.organization_id, run_id=run.uuid, notebook=notebook
-        )
-
-    @staticmethod
-    @assume_test_silo_mode(SiloMode.CELL)
-    def create_investigation_orchestration_command(
-        orchestration_run: InvestigationOrchestrationRun, **kwargs: Any
-    ) -> InvestigationOrchestrationCommand:
-        return InvestigationOrchestrationCommand.objects.create(
-            orchestration_run=orchestration_run, **kwargs
         )
 
     @staticmethod

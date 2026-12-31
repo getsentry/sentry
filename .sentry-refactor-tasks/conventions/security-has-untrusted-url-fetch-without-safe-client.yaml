@@ -1,0 +1,71 @@
+# Lint rule: security.fetchesUntrustedUrlWithoutSafeClient
+name: security-has-untrusted-url-fetch-without-safe-client
+severity: warning
+tags: [security, ssrf, http, decision-lint]
+
+why: |
+  A server that fetches a URL chosen by a customer can be pointed at our own
+  network, such as the cloud metadata service or an internal admin port.
+  `sentry.http.safe_urlopen` and `build_session` refuse to connect to disallowed
+  addresses, and they check the address after DNS and on every redirect.
+
+detect: |
+  Look for an outbound HTTP request with `requests`, `urllib`, `httpx`, or
+  `urllib3` to a URL or host that comes from a user, a request, an integration's
+  configuration, or other data that a customer can edit. Flag the line that sends
+  the request.
+
+  Do NOT flag:
+    - `safe_urlopen`, a session from `build_session`, and code that checks the
+      host with `is_safe_hostname`.
+    - Fixed URLs, URLs built from Sentry settings or options, and API base URLs of
+      well-known third parties.
+    - Clients that subclass BaseApiClient, ApiClient, or IntegrationProxyClient,
+      and calls to their request methods, even when the client class is in another
+      file.
+    - Sentry App requests through `send_and_save_sentry_app_request`.
+    - Imports, type annotations, and exception classes of those libraries.
+    - A URL whose origin the visible code does not show.
+
+fix: |
+  Fetch it with the safe client:
+
+    from sentry.http import safe_urlopen
+
+    response = safe_urlopen(url, method="POST", json=payload, timeout=10)
+
+  Use `with build_session() as session:` when you need a session.
+
+    1. Keep the timeout that the call had. `safe_urlopen` waits 30 seconds by
+       default, and a slow host holds a worker for that long.
+    2. `safe_urlopen` does not follow redirects by default, and `requests` does.
+       Check whether this call needs that before you set `allow_redirects=True`.
+    3. Self-hosted installs can call hosts on a private network. They are allowed
+       or blocked by `SENTRY_DISALLOWED_IPS`, so the change can block a host that
+       worked before.
+    4. Do not check the host yourself and then use a plain client. The name can
+       resolve to another address the second time.
+
+  If a customer can reach this today, treat it as a vulnerability. Report it to
+  the security team, and do not describe it in a public pull request.
+
+examples:
+  bad:
+    - 'requests.post(webhook.url, json=payload, timeout=5)'
+    - 'urllib.request.urlopen(request.data["url"])'
+    - 'requests.get(f"{integration.metadata[''base_url'']}/api/version")'
+  good:
+    - 'safe_urlopen(webhook.url, method="POST", json=payload, timeout=5)'
+    - 'requests.get("https://api.github.com/meta", timeout=5)'
+    - 'requests.post(settings.SEER_URL + "/v1/run", json=payload)'
+
+search:
+  match: '\brequests\.(get|post|put|patch|delete|head|options|request|Session|session)\(|(?<!safe_)\burlopen\(|\bhttpx\.\w+\(|\burllib3\.\w+\(|\b(HTTPS?ConnectionPool|PoolManager)\('
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - 'src/sentry/new_migrations/**'
+  excerpt: 30

@@ -10,6 +10,13 @@ export function getAutofixRunId(
   return runState?.sentry_run_id ?? runState?.run_id;
 }
 
+export function matchesAutofixRunId(
+  runState: {run_id: number; sentry_run_id?: string | null} | null | undefined,
+  runId: SeerExplorerRunId
+): boolean {
+  return runState?.run_id === runId || runState?.sentry_run_id === runId;
+}
+
 export function continueRunData(
   runId: SeerExplorerRunId
 ): Record<string, string | number> {

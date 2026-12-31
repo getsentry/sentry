@@ -27,15 +27,7 @@ function change(
   pinned: boolean,
   end?: AnnotationItem['end']
 ): AnnotationItem {
-  return {
-    id,
-    kind: 'timeseriesAnnotation',
-    category: 'custom',
-    start: time,
-    title: id,
-    pinned,
-    end,
-  };
+  return {id, category: 'custom', start: time, title: id, pinned, end};
 }
 
 const api = {
@@ -72,13 +64,7 @@ describe('useAnnotationMarkers', () => {
         buckets,
         chartRef,
         items: [
-          {
-            id: '1.0.0',
-            kind: 'release',
-            category: 'release',
-            start: MINUTE,
-            title: '1.0.0',
-          },
+          {id: '1.0.0', category: 'release', start: MINUTE, title: '1.0.0'},
           change('unpinned', 2 * MINUTE, false),
         ],
       })

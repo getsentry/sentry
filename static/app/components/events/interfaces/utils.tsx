@@ -284,7 +284,7 @@ export function isStacktraceNewestFirst() {
 
 export function isAndroidAnrMechanism(mechanism: string | undefined): boolean {
   return (
-    mechanism === 'ANR' || mechanism === 'AppExitInfo' || mechanism === 'NonFatalANR'
+    mechanism === 'ANR' || mechanism === 'AppExitInfo' || mechanism === 'NonFatalAnr'
   );
 }
 

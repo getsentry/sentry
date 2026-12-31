@@ -92,9 +92,7 @@ class SudoTest(APITestCase):
 
             sudo_url = reverse("sentry-api-0-auth", kwargs={})
             # Now try to gain sudo access
-            response = self.client.post(
-                sudo_url, {"username": "foo@example.com", "password": "admin"}
-            )
+            response = self.client.put(sudo_url, {"password": "admin"})
             assert response.status_code == 200
 
             # This should now work

@@ -447,7 +447,7 @@ class BaseView(View, OrganizationMixin):
             and organization_slug is None
         ):
             organization_slug = request.subdomain
-        self.active_organization = determine_active_organization(request, organization_slug)
+        self.active_organization = self.get_active_organization(request, organization_slug)
 
         if self.csrf_protect:
             # Debug logging for CSRF issues on auth paths
@@ -522,6 +522,11 @@ class BaseView(View, OrganizationMixin):
         self.default_context = self.get_context_data(request, *args, **kwargs)
 
         return self.handle(request, *args, **kwargs)
+
+    def get_active_organization(
+        self, request: HttpRequest, organization_slug: str | None
+    ) -> RpcUserOrganizationContext | None:
+        return determine_active_organization(request, organization_slug)
 
     def test_csrf(self, request: HttpRequest) -> HttpResponseBase | None:
         middleware = CsrfViewMiddleware(placeholder_get_response)
@@ -607,6 +612,12 @@ class BaseView(View, OrganizationMixin):
         return self.redirect(redirect_uri)
 
 
+def is_api_caller(request: HttpRequest) -> bool:
+    # These pages are for signed-in people. Tokens and requests from our own services belong on
+    # the API, which applies their limits.
+    return getattr(request, "auth", None) is not None or auth.is_user_from_viewer_context(request)
+
+
 class AbstractOrganizationView(BaseView, abc.ABC):
     """
     The 'organization' keyword argument is automatically injected into the resulting dispatch, but currently the
@@ -658,6 +669,9 @@ class AbstractOrganizationView(BaseView, abc.ABC):
     def is_auth_required(
         self, request: HttpRequest, organization_slug: str | None = None, *args: Any, **kwargs: Any
     ) -> bool:
+        if is_api_caller(request):
+            return True
+
         result = super().is_auth_required(request, *args, **kwargs)
         if result:
             return result
@@ -682,6 +696,15 @@ class AbstractOrganizationView(BaseView, abc.ABC):
             )
 
         return False
+
+    def handle_auth_required(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if is_api_caller(request):
+            return HttpResponse(
+                "This page requires a signed-in browser session. Use the API instead.",
+                status=403,
+                content_type="text/plain",
+            )
+        return super().handle_auth_required(request, *args, **kwargs)
 
     def handle_permission_required(
         self,
@@ -741,13 +764,7 @@ class AbstractOrganizationView(BaseView, abc.ABC):
             return False
         if not self.valid_sso_required:
             return False
-        if not request.access.requires_sso:
-            return False
-        if not auth.has_completed_sso(request, organization.id):
-            return True
-        if not request.access.sso_is_valid:
-            return True
-        return False
+        return auth.must_complete_sso(request, request.access, organization.id)
 
     @abc.abstractmethod
     def _get_organization(self) -> Organization | RpcOrganization | None:

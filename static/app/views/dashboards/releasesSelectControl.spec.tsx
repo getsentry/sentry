@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ReleaseFixture} from 'sentry-fixture/release';
@@ -55,14 +56,21 @@ function renderReleasesSelect({
     body: {data: []},
   });
 
-  render(
-    <ReleasesSelectControl
-      selectedReleases={[]}
-      sortBy={ReleasesSortOption.DATE}
-      handleChangeFilter={handleChangeFilter}
-    />,
-    {organization}
-  );
+  function ControlledSelect() {
+    const [selectedReleases, setSelectedReleases] = useState<string[]>([]);
+    return (
+      <ReleasesSelectControl
+        selectedReleases={selectedReleases}
+        sortBy={ReleasesSortOption.DATE}
+        handleChangeFilter={filters => {
+          setSelectedReleases(filters.release ?? []);
+          handleChangeFilter?.(filters);
+        }}
+      />
+    );
+  }
+
+  render(<ControlledSelect />, {organization});
 }
 
 describe('Dashboards > ReleasesSelectControl', () => {
@@ -96,6 +104,46 @@ describe('Dashboards > ReleasesSelectControl', () => {
 
     expect(await screen.findByText('sentry-android-shop@1.2.0')).toBeInTheDocument();
     expect(screen.getByText('+1')).toBeInTheDocument();
+  });
+
+  it('preserves an open selection across rerenders and submits a clear', async () => {
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/releases/', body: []});
+    const handleChangeFilter = jest.fn();
+    const {rerender} = render(
+      <ReleasesSelectControl
+        selectedReleases={[]}
+        sortBy={ReleasesSortOption.DATE}
+        handleChangeFilter={handleChangeFilter}
+      />
+    );
+
+    await userEvent.click(screen.getByText('All Releases'));
+    await userEvent.click(await screen.findByText('Latest Release(s)'));
+    rerender(
+      <ReleasesSelectControl
+        selectedReleases={[]}
+        sortBy={ReleasesSortOption.DATE}
+        handleChangeFilter={handleChangeFilter}
+      />
+    );
+    await userEvent.click(document.body);
+    await waitFor(() =>
+      expect(handleChangeFilter).toHaveBeenCalledWith({release: ['latest']})
+    );
+
+    rerender(
+      <ReleasesSelectControl
+        selectedReleases={['latest']}
+        sortBy={ReleasesSortOption.DATE}
+        handleChangeFilter={handleChangeFilter}
+      />
+    );
+    await userEvent.click(screen.getByRole('button', {name: /latest/i}));
+    await userEvent.click(screen.getByRole('button', {name: 'Clear'}));
+    await userEvent.click(document.body);
+    await waitFor(() =>
+      expect(handleChangeFilter).toHaveBeenLastCalledWith({release: []})
+    );
   });
 
   it('triggers search when filtering by releases', async () => {

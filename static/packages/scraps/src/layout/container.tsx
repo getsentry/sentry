@@ -12,12 +12,15 @@ import type {
   SpaceSize,
 } from '@sentry/scraps/theme';
 
+import type {RenderProps} from '../renderProps';
+
 import {
   ContainerQueryProvider,
   getBackground,
   getBorderStyles,
   getMargin,
   getRadius,
+  getEdgeGutter,
   getSpacing,
   rc,
   type Responsive,
@@ -39,6 +42,13 @@ interface ContainerLayoutProps {
   paddingBottom?: Responsive<SpaceSize>;
   paddingLeft?: Responsive<SpaceSize>;
   paddingRight?: Responsive<SpaceSize>;
+
+  /**
+   * Left and right padding for an element that touches the screen edge. It grows
+   * when needed to keep content clear of a phone's notch, while the background
+   * still runs underneath. Wins over the other horizontal padding props.
+   */
+  edgeGutter?: Responsive<SpaceSize>;
 
   position?: Responsive<CSS['position']>;
 
@@ -178,9 +188,8 @@ export type ContainerProps<T extends ContainerElement = 'div'> = ContainerLayout
   htmlFor?: T extends 'label' ? string : never;
   ref?: React.Ref<HTMLElementTagNameMap[T] | null>;
   /**
-   * Deprecated in favor of the Container component API.
-   * If you have an is an unsupported use-case, please contact design engineering for support.
-   * @deprecated
+   * @deprecated Use the other `Container` props instead, such as `padding`, `width`, or `background`.
+   * If they don't cover your use case, contact design engineering for support.
    */
   style?: React.CSSProperties;
 } & Omit<
@@ -191,34 +200,18 @@ export type ContainerProps<T extends ContainerElement = 'div'> = ContainerLayout
     'style'
   >;
 
-export type ContainerPropsWithRenderFunction<T extends ContainerElement = 'div'> = Omit<
-  ContainerLayoutProps,
-  'containerType'
-> & {
-  children: (props: {className: string}) => React.ReactNode | undefined;
-  as?: never;
-  /**
-   * Declaring a query container is not supported with the render-prop form: the
-   * styled component must own the DOM node to observe it for JS resolution,
-   * which the render prop hands to the caller. Use the standard children form.
-   */
-  containerType?: never;
-  htmlFor?: never;
-  ref?: never;
-} & Partial<
-    Record<
-      // HTMLAttributes extends from DOMAttributes which types children as React.ReactNode | undefined.
-      // Therefore, we need to exclude it from the map, or the children will produce a never type.
-      Exclude<
-        keyof React.DetailedHTMLProps<
-          React.HTMLAttributes<HTMLElementTagNameMap[T]>,
-          HTMLElementTagNameMap[T]
-        >,
-        'children'
-      >,
-      never
-    >
-  >;
+// Keep the optional tag argument for existing users of this exported type.
+export type ContainerPropsWithRenderFunction<_T extends ContainerElement = 'div'> =
+  ContainerLayoutProps &
+    RenderProps & {
+      /**
+       * Declaring a query container is not supported with the render-prop form: the
+       * styled component must own the DOM node to observe it for JS resolution,
+       * which the render prop hands to the caller. Use the standard children form.
+       */
+      containerType?: never;
+      htmlFor?: never;
+    };
 
 const omitContainerProps = new Set<keyof ContainerLayoutProps | 'as'>([
   'alignSelf',
@@ -264,6 +257,7 @@ const omitContainerProps = new Set<keyof ContainerLayoutProps | 'as'>([
   'paddingBottom',
   'paddingLeft',
   'paddingRight',
+  'edgeGutter',
   'position',
   'radius',
   'right',
@@ -274,9 +268,11 @@ const omitContainerProps = new Set<keyof ContainerLayoutProps | 'as'>([
   'whiteSpace',
 ]);
 
+// Keep the tag generic on the public signature so refs and events follow `as`.
+// The implementation can check the supported tags together.
 export const Container = styled(
-  <T extends ContainerElement = 'div'>(
-    props: (ContainerProps<T> | ContainerPropsWithRenderFunction<T>) & {
+  (
+    props: (ContainerProps<ContainerElement> | ContainerPropsWithRenderFunction) & {
       className?: string;
     }
   ) => {
@@ -291,7 +287,7 @@ export const Container = styled(
     const isContainer = !!containerType && containerType !== 'normal';
 
     const containerRefs = useMemo(
-      () => (isContainer ? mergeRefs(ref as React.Ref<any>, containerRef) : ref),
+      () => (isContainer ? mergeRefs(ref, containerRef) : ref),
       [isContainer, ref]
     );
 
@@ -325,7 +321,7 @@ export const Container = styled(
       return isPropValid(prop);
     },
   }
-)<ContainerProps<any> | ContainerPropsWithRenderFunction<any>>`
+)<ContainerLayoutProps>`
   ${p => rc('container-type', p.containerType, p.theme)};
 
   ${p => rc('display', p.display, p.theme)};
@@ -353,6 +349,8 @@ export const Container = styled(
   ${p => rc('padding-bottom', p.paddingBottom, p.theme, getSpacing)};
   ${p => rc('padding-left', p.paddingLeft, p.theme, getSpacing)};
   ${p => rc('padding-right', p.paddingRight, p.theme, getSpacing)};
+  ${p => rc('padding-left', p.edgeGutter, p.theme, getEdgeGutter('left'))};
+  ${p => rc('padding-right', p.edgeGutter, p.theme, getEdgeGutter('right'))};
 
   ${p => rc('margin', p.margin, p.theme, getMargin)};
   ${p => rc('margin-top', p.marginTop, p.theme, getMargin)};
@@ -389,12 +387,6 @@ export const Container = styled(
 
   ${p => rc('visibility', p.visibility, p.theme)};
   ${p => rc('white-space', p.whiteSpace, p.theme)};
-
-  /**
-   * This cast is required because styled-components does not preserve the generic signature of the wrapped component.
-   * By default, the generic type parameter <T> is lost, so we use 'as unknown as' to restore the correct typing.
-   * https://github.com/styled-components/styled-components/issues/1803
-   */
-` as unknown as <T extends ContainerElement = 'div'>(
-  props: ContainerProps<T> | ContainerPropsWithRenderFunction<T>
+` as <T extends ContainerElement = 'div'>(
+  props: ContainerProps<T> | ContainerPropsWithRenderFunction
 ) => React.ReactElement;

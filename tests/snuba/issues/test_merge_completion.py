@@ -95,7 +95,15 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                 str(late_event.group_id): None,
             },
         )
-        assert not advance_if_events_moved(operation)
+        with self.assertLogs("sentry.issues.merge_completion", level="INFO") as logs:
+            assert not advance_if_events_moved(operation)
+            assert not advance_if_events_moved(operation)
+        assert len(logs.records) == 2
+        for record in logs.records:
+            assert record.msg == "issue_merge.samples_missing"
+            assert vars(record)["kind"] == "merge"
+            assert vars(record)["operation_id"] == operation.id
+            assert vars(record)["missing_event_ids"] == [second_event_id]
         second = self.store_event(
             data={
                 "event_id": second_event_id,
@@ -108,6 +116,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         # Model the next poll so Snuba can return a fresh query result.
         with (
             freeze_time(before_now() + timedelta(minutes=5)),
+            self.assertNoLogs("sentry.issues.merge_completion", level="INFO"),
             patch("sentry.issues.merge_completion.raw_snql_query", wraps=raw_snql_query) as poll,
         ):
             assert advance_if_events_moved(operation)
@@ -258,7 +267,13 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             assert not advance_if_events_moved(operation)
         query.assert_not_called()
         second_hash.update(group_id=first.group_id)
-        assert not advance_if_events_moved(operation)
+        with self.assertLogs("sentry.issues.merge_completion", level="INFO") as logs:
+            assert not advance_if_events_moved(operation)
+        [record] = logs.records
+        assert record.msg == "issue_unmerge.samples_missing"
+        assert vars(record)["kind"] == "unmerge"
+        assert vars(record)["operation_id"] == operation.id
+        assert vars(record)["missing_event_ids"] == [sample_id]
         arrived = self.store_event(
             data={
                 "message": "second",

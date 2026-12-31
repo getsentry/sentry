@@ -90,6 +90,7 @@ export default function DetectorNew() {
           type="submit"
           disabled={!canCreateDetector}
           tooltipProps={{
+            'aria-label': t('Monitor permissions'),
             title: canCreateDetector
               ? undefined
               : getNoPermissionToCreateMonitorsTooltip(),

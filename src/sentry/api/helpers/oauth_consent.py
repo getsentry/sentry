@@ -9,6 +9,12 @@ from django.db import IntegrityError, router, transaction
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apidevicecode import ApiDeviceCode
+from sentry.models.apigrant import ApiGrant
+from sentry.models.apisetupcode import ApiSetupCode
+from sentry.models.apitoken import ApiToken
+from sentry.security.utils import capture_security_activity
+from sentry.users.models.user import User
 from sentry.users.services.user.service import user_service
 
 OAuthDecision = Literal["approve", "deny"]
@@ -464,7 +470,11 @@ def persist_authorization(
     user_id: int,
     scopes: Sequence[str],
     organization_id: int | None,
-) -> None:
+) -> bool:
+    """
+    Save the user's consent. Returns whether it gave the application access it didn't have:
+    a first authorization, or one with new scopes.
+    """
     # Catch outside the savepoint so a conflicting insert doesn't prevent the update.
     try:
         with transaction.atomic(router.db_for_write(ApiAuthorization)):
@@ -474,14 +484,60 @@ def persist_authorization(
                 scope_list=list(scopes),
                 organization_id=organization_id,
             )
+        return True
     except IntegrityError:
         if not scopes:
-            return
+            return False
 
         with transaction.atomic(router.db_for_write(ApiAuthorization)):
             # Serialize scope merges so concurrent approvals retain each other's scopes.
             authorization = ApiAuthorization.objects.select_for_update().get(
                 application=application, user_id=user_id, organization_id=organization_id
             )
+            has_new_scopes = not set(scopes).issubset(authorization.scope_list)
             authorization.scope_list = list(dict.fromkeys([*authorization.scope_list, *scopes]))
             authorization.save(update_fields=["scope_list"])
+        return has_new_scopes
+
+
+def send_authorization_notice(application: ApiApplication, user_id: int, ip_address: str) -> None:
+    """Tell the user that an application got access. Call it after the authorization commits."""
+    user = User.objects.get(id=user_id)
+    capture_security_activity(
+        account=user,
+        type="oauth-application-authorized",
+        actor=user,
+        ip_address=ip_address,
+        context={"application": application},
+    )
+
+
+def revoke_authorization(
+    user_id: int, application_id: int, *, scoping_organization_id: int | None
+) -> set[int]:
+    """
+    Remove a user's authorization of an application, its tokens, and the codes that could
+    still be exchanged for one. Returns the IDs of the deleted tokens.
+
+    `scoping_organization_id` is the one organization that the authorization is limited to.
+    It is None for apps without org-level access, whose authorization covers the whole account.
+
+    Run it in a transaction, so that a failure can't leave some of them behind.
+    """
+    # Codes go first. Deleting one waits for an exchange that has already deleted it, so the
+    # token from that exchange is visible below.
+    for model in (ApiGrant, ApiDeviceCode, ApiSetupCode, ApiAuthorization):
+        model.objects.filter(
+            user_id=user_id, application_id=application_id, organization_id=scoping_organization_id
+        ).delete()
+
+    deleted = set()
+    for token in ApiToken.objects.filter(
+        user_id=user_id,
+        application_id=application_id,
+        scoping_organization_id=scoping_organization_id,
+    ):
+        deleted.add(token.id)
+        token.delete()
+
+    return deleted

@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 from unittest import mock
@@ -24,9 +25,11 @@ from compute_sentry_selected_tests import (
     ALWAYS_RUN_TESTS,
     EXTRA_DIR_TO_TEST_MAPPING,
     EXTRA_FILE_TO_TEST_MAPPING,
+    FEATURE_ENUMERATION_TESTS,
     FULL_SUITE_TRIGGERS,
     PUBLIC_API_MATRIX_TEST,
     _changed_files_match_public_api_matrix_paths,
+    _coverage_blind_tests,
     _query_coverage,
     _query_test_counts,
     main,
@@ -159,7 +162,10 @@ class TestQueryTestCounts:
 class TestMain:
     @pytest.fixture(autouse=True)
     def _patch_find_test_imports(self):
-        with mock.patch("compute_sentry_selected_tests.find_test_imports", return_value=set()):
+        with (
+            mock.patch("compute_sentry_selected_tests.find_test_imports", return_value=set()),
+            mock.patch("compute_sentry_selected_tests._coverage_blind_tests", return_value={}),
+        ):
             yield
 
     def test_no_changed_files_falls_back_to_full_suite(self, tmp_path):
@@ -591,6 +597,265 @@ class TestMain:
         assert set(output.read_text().splitlines()) == ALWAYS_RUN_TESTS
         assert PUBLIC_API_MATRIX_TEST not in output.read_text()
 
+    def test_selective_includes_coverage_blind_tests(self, tmp_path: Path) -> None:
+        db_path = tmp_path / "coverage.db"
+        _create_coverage_db(str(db_path), {})
+        output = tmp_path / "output.txt"
+        blind = {"tests/sentry/test_blind.py": ["runs a subprocess (subprocess.run)"]}
+
+        with (
+            mock.patch("compute_sentry_selected_tests.Path.exists", return_value=True),
+            mock.patch("compute_sentry_selected_tests._coverage_blind_tests", return_value=blind),
+        ):
+            _run(
+                [
+                    "--coverage-db",
+                    str(db_path),
+                    "--changed-files",
+                    "src/sentry/utils/thing.py",
+                    "--output",
+                    str(output),
+                ]
+            )
+
+        assert set(output.read_text().splitlines()) == ALWAYS_RUN_TESTS | set(blind)
+
+
+class TestCoverageBlindTests:
+    def test_skips_excluded_tests(self, tmp_path: Path) -> None:
+        script = "import subprocess\n\ndef test_it():\n    subprocess.run(['true'])\n"
+        for path in (
+            "tests/sentry/test_blind.py",
+            "tests/sentry/test_wsgi.py",
+            "tests/acceptance/test_blind.py",
+            "tests/sentry/helper.py",
+        ):
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / path).write_text(script)
+
+        assert list(_coverage_blind_tests(tmp_path)) == ["tests/sentry/test_blind.py"]
+
+
+_FLAGS_FILE = "src/sentry/features/temporary.py"
+_OLD_FLAG = (
+    '    manager.add("organizations:old-thing", OrganizationFeature, '
+    "FeatureHandlerStrategy.FLAGPOLE, api_expose=True)\n"
+)
+_NEW_FLAG = _OLD_FLAG.replace("old-thing", "new-thing")
+_OTHER_FLAG = _OLD_FLAG.replace("old-thing", "other-thing")
+_FLAGS_BASE = f"""\
+def register_temporary_features(manager):
+    # fmt: off
+    # Enable the old thing
+{_OLD_FLAG}{_OTHER_FLAG}    # fmt: on
+"""
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _add_line(line: str) -> str:
+    return _FLAGS_BASE.replace(_OLD_FLAG, _OLD_FLAG + line)
+
+
+def _expected_tests(module: str) -> list[str]:
+    return sorted(
+        {
+            "tests/sentry/features/test_manager.py",
+            f"tests/sentry/{module}/test_base_absolute.py",
+            f"tests/sentry/{module}/test_base_relative.py",
+            f"tests/sentry/{module}/test_covers_check.py",
+            f"tests/sentry/{module}/test_covers_unscoped.py",
+            f"tests/sentry/{module}/test_imports_constant.py",
+            f"tests/sentry/{module}/test_names_flag.py",
+            f"tests/sentry/{module}/test_names_unscoped.py",
+        }
+        | FEATURE_ENUMERATION_TESTS
+    )
+
+
+class TestFlagRegistrationSelection:
+    @pytest.fixture
+    def repo(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        repo = tmp_path / "repo"
+        files = {
+            _FLAGS_FILE: _FLAGS_BASE,
+            "tests/sentry/features/test_manager.py": "def test_it(): pass\n",
+            "tests/sentry/test_unrelated.py": "def test_it(): pass\n",
+            # Loop over the registry, so they name no flag.
+            **dict.fromkeys(FEATURE_ENUMERATION_TESTS, "def test_it(): pass\n"),
+        }
+        for flag in ("old-thing", "new-thing"):
+            module = flag.replace("-", "_")
+            files |= {
+                # Run by a test that coverage knows, once with the full name and
+                # once with a name that gets its scope at runtime.
+                f"src/sentry/{module}/check.py": f'has("organizations:{flag}")\n',
+                f"src/sentry/{module}/unscoped.py": f'NAMES = {{"{flag}"}}\n',
+                f"tests/sentry/{module}/test_covers_check.py": "def test_it(): pass\n",
+                f"tests/sentry/{module}/test_covers_unscoped.py": "def test_it(): pass\n",
+                # Only runs at import time, so coverage links it to no test.
+                f"src/sentry/{module}/constants.py": f'FLAG = "organizations:{flag}"\n',
+                f"tests/sentry/{module}/test_imports_constant.py": (
+                    f"from sentry.{module}.constants import FLAG\n\ndef test_it(): pass\n"
+                ),
+                f"tests/sentry/{module}/test_names_flag.py": (
+                    f'def test_it():\n    assert "organizations:{flag}"\n'
+                ),
+                f"tests/sentry/{module}/test_names_unscoped.py": f"NAMES = {{'{flag}'}}\n",
+                # Import a test file that names the flag, one through the other.
+                f"tests/sentry/{module}/test_base_absolute.py": (
+                    f"from tests.sentry.{module}.test_names_flag import Base\n"
+                ),
+                f"tests/sentry/{module}/test_base_relative.py": (
+                    "from .test_base_absolute import Base\n"
+                ),
+            }
+        for path, text in files.items():
+            (repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (repo / path).write_text(text)
+        _git(repo, "init", "-q")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-q", "-m", "base")
+        monkeypatch.chdir(repo)
+        return repo
+
+    def _select(self, repo: Path, flags: str, base_rev: str | None = "HEAD^1") -> list[str] | None:
+        """Commit flags as the new temporary.py. Returns None for the full suite."""
+        (repo / _FLAGS_FILE).write_text(flags)
+        _git(repo, "commit", "-q", "-a", "-m", "change")
+        return self._select_head(repo, base_rev)
+
+    def _select_head(self, repo: Path, base_rev: str | None = "HEAD^1") -> list[str] | None:
+        db_path = repo.parent / "coverage.db"
+        _create_coverage_db(
+            str(db_path),
+            {
+                f"../sentry/src/sentry/{module}/{source}.py": [
+                    f"../sentry/tests/sentry/{module}/test_covers_{source}.py::test_it|run"
+                ]
+                for module in ("old_thing", "new_thing")
+                for source in ("check", "unscoped")
+            },
+        )
+        output = repo.parent / "output.txt"
+        gh_output = repo.parent / "gh_output"
+        args = ["--coverage-db", str(db_path), "--changed-files", _FLAGS_FILE]
+        if base_rev:
+            args += ["--base-rev", base_rev]
+        exit_code = _run(
+            [*args, "--output", str(output), "--github-output"], {"GITHUB_OUTPUT": str(gh_output)}
+        )
+        assert exit_code == 0
+        if "has-selected-tests=false" in gh_output.read_text():
+            return None
+        return output.read_text().splitlines()
+
+    @pytest.mark.parametrize(
+        ("flags", "module"),
+        [
+            pytest.param(_add_line(_NEW_FLAG), "new_thing", id="added"),
+            pytest.param(_FLAGS_BASE.replace(_OLD_FLAG, ""), "old_thing", id="removed"),
+        ],
+    )
+    def test_flag_selects_tests_that_reach_it(self, repo: Path, flags: str, module: str) -> None:
+        assert self._select(repo, flags) == _expected_tests(module)
+
+    def test_merge_commit_ignores_flags_from_the_base_branch(self, repo: Path) -> None:
+        """GitHub checks out a merge of the PR into a base that has moved on."""
+        flags_file = repo / _FLAGS_FILE
+        _git(repo, "checkout", "-q", "-b", "pr")
+        flags_file.write_text(_add_line(_NEW_FLAG))
+        _git(repo, "commit", "-q", "-a", "-m", "add new flag")
+        _git(repo, "checkout", "-q", "-")
+        # Runs the full suite if the selector counts it as part of the PR.
+        base_flag = _NEW_FLAG.replace("new-thing", "base-thing").replace("api_expose", "default")
+        flags_file.write_text(
+            _FLAGS_BASE.replace("    # fmt: off\n", f"{base_flag}    # fmt: off\n")
+        )
+        _git(repo, "commit", "-q", "-a", "-m", "add base flag")
+        _git(repo, "merge", "-q", "--no-ff", "-m", "merge", "pr")
+
+        assert self._select_head(repo) == _expected_tests("new_thing")
+
+    @pytest.mark.parametrize(
+        ("path", "text"),
+        [
+            pytest.param(
+                "tests/sentry/shared/conftest.py",
+                "@pytest.fixture\ndef enabled(): Feature('organizations:new-thing')\n",
+                id="fixture",
+            ),
+            pytest.param(
+                "tests/sentry/shared/__init__.py",
+                'FEATURES = {"organizations:new-thing": True}\n',
+                id="package-helper",
+            ),
+            pytest.param("fixtures/shared.py", 'FLAG = "organizations:new-thing"\n', id="fixtures"),
+            pytest.param(
+                "tests/sentry/shared/base.py",
+                "from tests.sentry.new_thing.test_names_flag import Base\n",
+                id="helper-importing-a-test-file",
+            ),
+        ],
+    )
+    def test_flag_reached_through_test_helper_runs_full_suite(
+        self, repo: Path, path: str, text: str
+    ) -> None:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+
+        assert self._select(repo, _add_line(_NEW_FLAG)) is None
+
+    def test_comment_selects_no_flag_tests(self, repo: Path) -> None:
+        assert self._select(repo, _add_line("    # Explain the old thing\n")) == []
+
+    @pytest.mark.parametrize(
+        "flags",
+        [
+            pytest.param(_FLAGS_BASE.replace("api_expose=True", "api_expose=False"), id="edited"),
+            pytest.param(
+                _add_line(_NEW_FLAG.replace("api_expose=True", "default=True")), id="default-on"
+            ),
+            pytest.param(
+                _add_line(_NEW_FLAG.replace("api_expose=True", "True")), id="default-on-positional"
+            ),
+            pytest.param(
+                _FLAGS_BASE.replace(_OLD_FLAG + _OTHER_FLAG, _OTHER_FLAG + _OLD_FLAG),
+                id="reordered",
+            ),
+            pytest.param(_add_line("    manager.add(\n"), id="multi-line"),
+            pytest.param(_FLAGS_BASE + "\nTHRESHOLD = 1\n", id="code"),
+            pytest.param(
+                _add_line(_NEW_FLAG.replace("new-thing", "integrations-acme")),
+                id="built-from-integration-key",
+            ),
+            pytest.param(
+                _add_line(_NEW_FLAG.replace("new-thing", "issue-slow-thing-visible")),
+                id="built-from-group-type-slug",
+            ),
+        ],
+    )
+    def test_other_changes_run_full_suite(self, repo: Path, flags: str) -> None:
+        assert self._select(repo, flags) is None
+
+    @pytest.mark.parametrize("base_rev", [None, "does-not-exist"])
+    def test_missing_base_runs_full_suite(self, repo: Path, base_rev: str | None) -> None:
+        assert self._select(repo, _add_line(_NEW_FLAG), base_rev) is None
+
+    def test_flag_named_where_coverage_cant_map_runs_full_suite(self, repo: Path) -> None:
+        server = repo / "src/sentry/conf/server.py"
+        server.parent.mkdir(parents=True)
+        server.write_text('SENTRY_FEATURES = {"organizations:new-thing": True}\n')
+
+        assert self._select(repo, _add_line(_NEW_FLAG)) is None
+
 
 class TestPublicApiMatrixPathTriggers:
     def test_matches_endpoint_paths(self):
@@ -619,7 +884,10 @@ class TestConfigPaths:
     def test_full_suite_triggers_exist(self, trigger: str) -> None:
         assert (_REPO_ROOT / trigger).exists(), _stale_msg(trigger)
 
-    @pytest.mark.parametrize("path", sorted(ALWAYS_RUN_TESTS | {PUBLIC_API_MATRIX_TEST}))
+    @pytest.mark.parametrize(
+        "path",
+        sorted(ALWAYS_RUN_TESTS | FEATURE_ENUMERATION_TESTS | {PUBLIC_API_MATRIX_TEST}),
+    )
     def test_always_run_tests_exist(self, path: str) -> None:
         assert (_REPO_ROOT / path).exists(), _stale_msg(path, "test file")
 

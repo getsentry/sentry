@@ -102,6 +102,7 @@ export function AppSizeInsightsSidebar({
                   {t('Insights')}
                 </Heading>
                 <InfoTip
+                  aria-label={t('Size insights')}
                   title={
                     <DocumentationHint docsUrl={getInsightsDocsUrl(platform)}>
                       {t(

@@ -57,6 +57,62 @@ test('boundary resolver resolves app aliases with workspace project references',
   }
 });
 
+test('app imports flow from views to components to utils', t => {
+  function probe(folder: string) {
+    const directory = mkdtempSync(
+      path.join(root, 'static/app', folder, 'boundary-probe-')
+    );
+    t.after(() => rmSync(directory, {recursive: true, force: true}));
+    return {
+      file: path.join(directory, 'probe.ts'),
+      specifier: `sentry/${folder}/${path.basename(directory)}/probe`,
+    };
+  }
+
+  const view = probe('views');
+  const component = probe('components');
+  const util = probe('utils');
+  writeFileSync(
+    view.file,
+    `import '${component.specifier}';\nexport type View = string;\n`
+  );
+  writeFileSync(
+    component.file,
+    `import '${util.specifier}';\nimport '${view.specifier}';\n`
+  );
+  writeFileSync(
+    util.file,
+    `import type {View} from '${view.specifier}';\nexport const load = () => import('${component.specifier}');\nexport type Value = View;\n`
+  );
+
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL('cli.js', import.meta.resolve('oxlint'))),
+      '--format',
+      'json',
+      view.file,
+      component.file,
+      util.file,
+    ],
+    {cwd: root, encoding: 'utf8'}
+  );
+  const diagnostics: Array<{code: string; filename: string}> = JSON.parse(
+    result.stdout
+  ).diagnostics;
+  assert.deepEqual(
+    diagnostics
+      .filter(item => item.code.startsWith('app-boundaries('))
+      .map(item => [path.resolve(root, item.filename), item.code])
+      .sort(),
+    [
+      [component.file, 'app-boundaries(no-views)'],
+      [util.file, 'app-boundaries(no-components)'],
+      [util.file, 'app-boundaries(no-views)'],
+    ]
+  );
+});
+
 test('domain badges are app dependencies and stay outside the scraps boundary', t => {
   const directories = ['static/app', 'static/packages/scraps/src'].map(directory =>
     mkdtempSync(path.join(root, directory, 'boundary-probe-'))

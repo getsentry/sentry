@@ -91,7 +91,7 @@ class TestHasSupportedScmIntegration(TestCase):
         with self.feature("organizations:seer-cursor-origin-support"):
             assert has_supported_scm_integration(self.organization)
 
-    def test_bitbucket_integration_needs_the_feature_flag(self) -> None:
+    def test_bitbucket_integration_is_supported(self) -> None:
         self.create_integration(
             organization=self.organization,
             provider="bitbucket",
@@ -99,9 +99,7 @@ class TestHasSupportedScmIntegration(TestCase):
             external_id="connect:{2b5a9e1c-0000-0000-0000-000000000000}",
         )
 
-        assert not has_supported_scm_integration(self.organization)
-        with self.feature("organizations:seer-bitbucket-support"):
-            assert has_supported_scm_integration(self.organization)
+        assert has_supported_scm_integration(self.organization)
 
 
 class TestIsCodeReviewEnabled(TestCase):

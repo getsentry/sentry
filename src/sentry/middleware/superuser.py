@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from sentry.auth.principal import acting_user_id
 from sentry.auth.superuser import Superuser, logger
+from sentry.utils.http import absolute_uri_for_logging
 
 
 class SuperuserMiddleware(MiddlewareMixin):
@@ -25,7 +26,7 @@ class SuperuserMiddleware(MiddlewareMixin):
             logger.info(
                 "superuser.request",
                 extra={
-                    "url": request.build_absolute_uri(),
+                    "url": absolute_uri_for_logging(request),
                     "method": request.method,
                     "ip_address": request.META["REMOTE_ADDR"],
                     "user_id": acting_user_id(request.user),

@@ -54,6 +54,7 @@ export function BreadcrumbItemPageTitle({
       {pagination && (
         <Flex as="span" align="center">
           <Tooltip
+            aria-label={pagination.previous.ariaLabel}
             title={pagination.previous.tooltip}
             disabled={!pagination.previous.tooltip}
           >
@@ -77,7 +78,11 @@ export function BreadcrumbItemPageTitle({
               />
             )}
           </Tooltip>
-          <Tooltip title={pagination.next.tooltip} disabled={!pagination.next.tooltip}>
+          <Tooltip
+            aria-label={pagination.next.ariaLabel}
+            title={pagination.next.tooltip}
+            disabled={!pagination.next.tooltip}
+          >
             {pagination.next.to ? (
               <LinkButton
                 size="zero"
@@ -101,12 +106,16 @@ export function BreadcrumbItemPageTitle({
         </Flex>
       )}
       {leadingGraphic && <BreadcrumbLeadingSlot>{leadingGraphic}</BreadcrumbLeadingSlot>}
-      {/* minWidth={0} lets the title content shrink. The visible-width floor lives
-          on the outer Flex above. */}
       <Container minWidth={0}>
         {containerProps => (
           <Heading as="h1" variant="inherit" {...containerProps}>
-            <InfoText title={labelTooltip} ellipsis bold variant="inherit">
+            <InfoText
+              aria-label={label}
+              title={labelTooltip}
+              ellipsis
+              bold
+              variant="inherit"
+            >
               {label}
             </InfoText>
           </Heading>

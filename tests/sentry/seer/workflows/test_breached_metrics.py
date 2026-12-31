@@ -43,11 +43,12 @@ from sentry.seer.workflows.actions import SeerInvestigationActionHandler
 from sentry.seer.workflows.base import (
     AdmittedRunExtras,
     AllProjects,
+    ConnectedMonitor,
     SeerServiceAccountGrant,
     SelectedMonitors,
     SelectedProjects,
 )
-from sentry.seer.workflows.breached_metrics import MetricBreachInputs, get_config_monitors_bulk
+from sentry.seer.workflows.breached_metrics import MetricAlertDefinition, MetricBreachInputs
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.slack import announce_workflow_run
 from sentry.seer.workflows.workflow import SeerWorkflow
@@ -891,7 +892,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         return group_event, detector
 
 
-class GetConfigMonitorsBulkTest(TestCase):
+class ConnectedMonitorsTest(TestCase):
     def test_returns_monitors_and_projects_for_metric_configs(self) -> None:
         first_project, second_project, hidden_project = (self.create_project() for _ in range(3))
         monitors = [
@@ -912,12 +913,14 @@ class GetConfigMonitorsBulkTest(TestCase):
             self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
         )
 
-        result = get_config_monitors_bulk(
+        result = MetricAlertDefinition().connected_monitors(
             [connected, unconnected, triage],
             project_filter=[first_project.id, second_project.id],
         )
 
-        assert result == {connected.id: sorted((m.id, m.project_id) for m in monitors)}
+        assert result == {
+            connected.id: sorted(ConnectedMonitor(m.id, m.project_id) for m in monitors)
+        }
 
 
 @with_feature("organizations:seer-automations")

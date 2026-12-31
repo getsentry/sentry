@@ -10,7 +10,7 @@ import {BadgeDisplayName} from './badgeDisplayName';
 import {BaseBadge, type BaseBadgeProps} from './baseBadge';
 
 export interface UserBadgeProps extends BaseBadgeProps {
-  displayEmail?: React.ReactNode | string;
+  displayEmail?: string;
   displayName?: React.ReactNode;
   hideEmail?: boolean;
   to?: string;

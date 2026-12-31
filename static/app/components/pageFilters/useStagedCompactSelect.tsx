@@ -18,14 +18,17 @@ interface StagedSelectState<Value extends SelectKey> {
   stagedValue: Value[] | null;
 }
 
-type StagedSelectAction<Value extends SelectKey> =
+type ToggleAction<Value extends SelectKey> =
   | {currentStaged: Value[]; type: 'toggle'; val: Value}
   | {
       currentStaged: Value[];
       options: Array<SelectOptionOrSection<Value>>;
       type: 'toggle range';
       val: Value;
-    }
+    };
+
+type StagedSelectAction<Value extends SelectKey> =
+  | ToggleAction<Value>
   | {type: 'remove staged'}
   | {type: 'clear anchor'}
   | {search: string; type: 'set search'}
@@ -57,79 +60,68 @@ function searchMatcher<Value extends SelectKey>(
   return {score: Math.max(1, result.score)};
 }
 
+function getToggledValues<Value extends SelectKey>(
+  state: StagedSelectState<Value>,
+  action: ToggleAction<Value>
+): Value[] {
+  function toggleSingle() {
+    const values = new Set(action.currentStaged);
+    values.has(action.val) ? values.delete(action.val) : values.add(action.val);
+    return Array.from(values);
+  }
+
+  if (action.type === 'toggle' || state.lastSelected === null) {
+    return toggleSingle();
+  }
+
+  // Only include options visible in the current filtered state so that
+  // shift+click after a search doesn't select hidden items
+  const flatOptions = getFlatOptions(action.options)
+    .map(opt => {
+      return [opt, searchMatcher(opt, state.currentSearch)] as const;
+    })
+    .filter(([_opt, result]) => result && result.score > 0)
+    .sort((a, b) => b[1].score - a[1].score)
+    .map(([opt]) => opt);
+
+  const lastIdx = flatOptions.findIndex(opt => opt.value === state.lastSelected);
+  const currentIdx = flatOptions.findIndex(opt => opt.value === action.val);
+
+  if (lastIdx === -1 || currentIdx === -1) {
+    // Anchor or clicked item not visible — fall back to single toggle
+    return toggleSingle();
+  }
+
+  const targetState = !action.currentStaged.includes(action.val);
+  const startIdx = Math.min(lastIdx, currentIdx);
+  const endIdx = Math.max(lastIdx, currentIdx);
+  const rangeValues = flatOptions.slice(startIdx, endIdx + 1).map(opt => opt.value);
+
+  const newValueSet = new Set(action.currentStaged);
+  rangeValues.forEach(val => {
+    targetState ? newValueSet.add(val) : newValueSet.delete(val);
+  });
+
+  // Keep hidden selections first, then follow the visible search order.
+  return Array.from(newValueSet).sort((a, b) => {
+    const aIdx = flatOptions.findIndex(opt => opt.value === a);
+    const bIdx = flatOptions.findIndex(opt => opt.value === b);
+    return aIdx - bIdx;
+  });
+}
+
 function stagingReducer<Value extends SelectKey>(
   state: StagedSelectState<Value>,
   action: StagedSelectAction<Value>
 ): StagedSelectState<Value> {
   switch (action.type) {
-    case 'toggle': {
-      const newSet = new Set(action.currentStaged);
-      newSet.has(action.val) ? newSet.delete(action.val) : newSet.add(action.val);
-      const stagedValue = Array.from(newSet);
+    case 'toggle':
+    case 'toggle range': {
+      const stagedValue = getToggledValues(state, action);
       return {
         ...state,
         stagedValue,
         lastSelected: stagedValue.length === 0 ? null : action.val,
-      };
-    }
-    case 'toggle range': {
-      if (state.lastSelected === null) {
-        const newSet = new Set(action.currentStaged);
-        newSet.has(action.val) ? newSet.delete(action.val) : newSet.add(action.val);
-        const stagedValue = Array.from(newSet);
-        return {
-          ...state,
-          stagedValue,
-          lastSelected: stagedValue.length === 0 ? null : action.val,
-        };
-      }
-
-      // Only include options visible in the current filtered state so that
-      // shift+click after a search doesn't select hidden items
-      const flatOptions = getFlatOptions(action.options)
-        .map(opt => {
-          return [opt, searchMatcher(opt, state.currentSearch)] as const;
-        })
-        .filter(([_opt, result]) => result && result.score > 0)
-        .sort((a, b) => b[1].score - a[1].score)
-        .map(([opt]) => opt);
-
-      const lastIdx = flatOptions.findIndex(opt => opt.value === state.lastSelected);
-      const currentIdx = flatOptions.findIndex(opt => opt.value === action.val);
-
-      if (lastIdx === -1 || currentIdx === -1) {
-        // Anchor or clicked item not visible — fall back to single toggle
-        const newSet = new Set(action.currentStaged);
-        newSet.has(action.val) ? newSet.delete(action.val) : newSet.add(action.val);
-        const stagedValue = Array.from(newSet);
-        return {
-          ...state,
-          stagedValue,
-          lastSelected: stagedValue.length === 0 ? null : action.val,
-        };
-      }
-
-      const targetState = !action.currentStaged.includes(action.val);
-      const startIdx = Math.min(lastIdx, currentIdx);
-      const endIdx = Math.max(lastIdx, currentIdx);
-      const rangeValues = flatOptions.slice(startIdx, endIdx + 1).map(opt => opt.value);
-
-      const newValueSet = new Set(action.currentStaged);
-      rangeValues.forEach(val => {
-        targetState ? newValueSet.add(val) : newValueSet.delete(val);
-      });
-
-      // Sort by original option order
-      const sortedValue = Array.from(newValueSet).sort((a, b) => {
-        const aIdx = flatOptions.findIndex(opt => opt.value === a);
-        const bIdx = flatOptions.findIndex(opt => opt.value === b);
-        return aIdx - bIdx;
-      });
-
-      return {
-        ...state,
-        stagedValue: sortedValue,
-        lastSelected: sortedValue.length === 0 ? null : action.val,
       };
     }
     case 'remove staged':
@@ -206,10 +198,11 @@ export function useStagedCompactSelect<Value extends SelectKey>({
    * Also tracks the shift-click anchor (lastSelected) and current search value
    * (currentSearch) as part of the state machine.
    */
-  const [state, dispatch] = useReducer(
-    stagingReducer as React.Reducer<StagedSelectState<Value>, StagedSelectAction<Value>>,
-    {stagedValue: null, lastSelected: null, currentSearch: ''}
-  );
+  const [state, dispatch] = useReducer(stagingReducer<Value>, {
+    stagedValue: null,
+    lastSelected: null,
+    currentSearch: '',
+  });
 
   /**
    * The actual staged value to display. This is derived from:
@@ -255,32 +248,16 @@ export function useStagedCompactSelect<Value extends SelectKey>({
   // back up to the outer wrapper div.
   const keyRef = useRef<'shift' | 'modifier' | null>(null);
 
-  const shiftToggleRange = useCallback(
-    (clickedValue: Value) => {
-      const action = {
-        type: 'toggle range' as const,
-        val: clickedValue,
-        currentStaged: stagedValue,
-        options,
-      };
-      onToggle?.(stagingReducer(state, action).stagedValue!);
+  const toggleOption = useCallback(
+    (val: Value) => {
+      const action: ToggleAction<Value> =
+        keyRef.current === 'shift'
+          ? {type: 'toggle range', val, currentStaged: stagedValue, options}
+          : {type: 'toggle', val, currentStaged: stagedValue};
+      onToggle?.(getToggledValues(state, action));
       dispatch(action);
     },
     [stagedValue, state, options, onToggle]
-  );
-
-  const toggleOption = useCallback(
-    (val: Value) => {
-      if (keyRef.current === 'shift') {
-        shiftToggleRange(val);
-        return;
-      }
-
-      const action = {type: 'toggle' as const, val, currentStaged: stagedValue};
-      onToggle?.(stagingReducer(state, action).stagedValue!);
-      dispatch(action);
-    },
-    [shiftToggleRange, stagedValue, state, onToggle]
   );
 
   const handleKeyDown = useCallback(
@@ -301,39 +278,33 @@ export function useStagedCompactSelect<Value extends SelectKey>({
     (selectedOptions: Array<SelectOption<Value>>) => {
       const newValue = selectedOptions.map(op => op.value);
 
-      const oldValueSet = new Set(stagedValue);
-      const newValueSet = new Set(newValue);
+      const previous = new Set(stagedValue);
+      const next = new Set(newValue);
 
-      newValueSet.forEach(val => {
-        if (oldValueSet.has(val)) {
-          newValueSet.delete(val);
-          oldValueSet.delete(val);
-        }
-      });
-      const diff =
-        newValueSet.size > 0 ? Array.from(newValueSet) : Array.from(oldValueSet);
+      // When a selection replaces other values, the added option is the target.
+      const added = next.difference(previous);
+      const diff = Array.from(added.size > 0 ? added : previous.difference(next));
 
       if (diff.length > 1) {
         commit(newValue);
         return;
       }
 
-      if (multiple) {
-        if (keyRef.current === 'shift') {
-          shiftToggleRange(diff[0]!);
-          return;
-        }
-
-        if (keyRef.current === 'modifier') {
-          toggleOption(diff[0]!);
-          return;
-        }
+      // CompactSelect can emit a selection event without changing any values.
+      const [changedValue] = diff;
+      if (changedValue === undefined) {
+        return;
       }
 
-      onReplace?.(diff[0]!);
+      if (multiple && keyRef.current) {
+        toggleOption(changedValue);
+        return;
+      }
+
+      onReplace?.(changedValue);
       commit(diff);
     },
-    [commit, stagedValue, toggleOption, onReplace, multiple, shiftToggleRange]
+    [commit, stagedValue, toggleOption, onReplace, multiple]
   );
 
   const mappedOptions = useMemo<Array<SelectOptionOrSection<Value>>>(() => {

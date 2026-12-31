@@ -131,7 +131,7 @@ export function TraceContextVitals({rootEventResults, tree}: Props) {
         );
       })}
       {secondaryVitals.length > 0 && (
-        <Tooltip showUnderline title={tooltipTitle}>
+        <Tooltip showUnderline aria-label={t('Web vitals')} title={tooltipTitle}>
           <SecondaryVitalsCount>
             +{secondaryVitals.length} {t('more')}
           </SecondaryVitalsCount>
@@ -177,7 +177,9 @@ function VitalPill({onClick, vital, vitalDetails}: VitalPillProps) {
   const contents = (
     <Fragment>
       <VitalPillName status={status}>
-        <Tooltip title={toolTipTitle}>{acronym}</Tooltip>
+        <Tooltip aria-label={t('Web vitals')} title={toolTipTitle}>
+          {acronym}
+        </Tooltip>
       </VitalPillName>
       <VitalPillValue>{formattedMeterValueText}</VitalPillValue>
     </Fragment>

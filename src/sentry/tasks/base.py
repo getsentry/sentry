@@ -6,7 +6,6 @@ from collections.abc import Callable
 from typing import TypeVar
 
 from django.db.models import Model
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.registry import TaskNamespace
 from taskbroker_client.retry import Retry
 from taskbroker_client.task import P, R, Task
@@ -42,7 +41,6 @@ def instrumented_task(
     heartbeat: int | datetime.timedelta | None = None,
     at_most_once: bool = False,
     wait_for_delivery: bool = False,
-    compression_type: CompressionType = CompressionType.PLAINTEXT,
     report_timeout_errors: bool = True,
     silenced_exceptions: tuple[type[BaseException], ...] | None = None,
     silo_mode: SiloMode | None = None,
@@ -112,8 +110,6 @@ def instrumented_task(
     wait_for_delivery : bool
         If true, the task will wait for the delivery report to be received
         before returning.
-    compression_type : CompressionType
-        The compression type to use to compress the task parameters.
     report_timeout_errors : bool
         Enable reporting of ProcessingDeadlineExceededError to Sentry.
     silenced_exceptions : tuple[type[BaseException], ...] | None
@@ -131,7 +127,6 @@ def instrumented_task(
             heartbeat=heartbeat,
             at_most_once=at_most_once,
             wait_for_delivery=wait_for_delivery,
-            compression_type=compression_type,
             report_timeout_errors=report_timeout_errors,
             silenced_exceptions=silenced_exceptions,
             pass_headers=pass_headers,
@@ -156,7 +151,6 @@ def instrumented_task(
                 heartbeat=heartbeat,
                 at_most_once=at_most_once,
                 wait_for_delivery=wait_for_delivery,
-                compression_type=compression_type,
                 report_timeout_errors=report_timeout_errors,
                 silenced_exceptions=silenced_exceptions,
                 pass_headers=pass_headers,

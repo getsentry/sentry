@@ -21,6 +21,7 @@ from sentry.integrations.middleware.hybrid_cloud.parser import create_async_requ
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.slack.message_builder.routing import encode_action_id
 from sentry.integrations.slack.message_builder.types import SlackAction
+from sentry.integrations.slack.requests.event import SeerResolutionResult
 from sentry.integrations.slack.utils.auth import _encode_data
 from sentry.integrations.slack.views import SALT
 from sentry.middleware.integrations.parsers.slack import SlackRequestParser
@@ -376,6 +377,29 @@ class SlackRequestParserTest(TestCase):
 
             assert len(organizations) == 1
             assert organizations[0].id == other_organization.id
+
+    def _parse_command_organizations(self, text: str) -> set[int]:
+        data = urlencode({"text": text, "team_id": self.integration.external_id}).encode("utf-8")
+        request = self.factory.post(
+            reverse("sentry-integration-slack-commands"),
+            data=data,
+            content_type="application/x-www-form-urlencoded",
+        )
+        parser = SlackRequestParser(request, self.get_response)
+        parser.get_integration_from_request()
+        return {org.id for org in parser.get_organizations_from_integration(self.integration)}
+
+    @patch(
+        "sentry.integrations.slack.requests.command.SlackCommandRequest.resolve_seer_organization"
+    )
+    def test_model_command_skips_resolution_in_one_cell(self, mock_resolve: MagicMock) -> None:
+        other_organization = self.create_organization()
+        self.integration.add_organization(other_organization)
+
+        organization_ids = self._parse_command_organizations("model opus-5.5")
+
+        assert organization_ids == {self.organization.id, other_organization.id}
+        mock_resolve.assert_not_called()
 
     def test_targeting_irrelevant_org(self) -> None:
         # Install the integration on two organizations
@@ -853,3 +877,83 @@ class SlackRequestParserWorkObjectRoutingTest(TestCase):
                 }
             )
             assert content == cell
+
+
+@control_silo_test(cells=create_test_cells("us", "eu"))
+class SlackRequestParserModelCommandRoutingTest(TestCase):
+    factory = RequestFactory()
+
+    def setUp(self) -> None:
+        self.organization = self.create_organization(slug="us-org", cell="us")
+        self.integration = self.create_integration(
+            organization=self.organization, external_id="TXXXXXXX1", provider="slack"
+        )
+        self.eu_organization = self.create_organization(slug="eu-org", cell="eu")
+        self.integration.add_organization(self.eu_organization)
+        patcher = patch(
+            "sentry.integrations.slack.requests.base.SlackRequest._check_signing_secret",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def get_response(self, request: HttpRequest) -> HttpResponse:
+        return HttpResponse(status=200, content="passthrough")
+
+    def _parse_command_organizations(self, text: str) -> set[int]:
+        data = urlencode({"text": text, "team_id": self.integration.external_id}).encode("utf-8")
+        request = self.factory.post(
+            reverse("sentry-integration-slack-commands"),
+            data=data,
+            content_type="application/x-www-form-urlencoded",
+        )
+        parser = SlackRequestParser(request, self.get_response)
+        parser.get_integration_from_request()
+        return {org.id for org in parser.get_organizations_from_integration(self.integration)}
+
+    @patch(
+        "sentry.integrations.slack.requests.command.SlackCommandRequest.resolve_seer_organization"
+    )
+    def test_targets_seer_org(self, mock_resolve: MagicMock) -> None:
+        mock_resolve.return_value = SeerResolutionResult(
+            organization_id=self.eu_organization.id, halt_reason=None
+        )
+
+        organization_ids = self._parse_command_organizations("model opus-5.5")
+
+        assert organization_ids == {self.eu_organization.id}
+
+    @patch(
+        "sentry.integrations.slack.requests.command.SlackCommandRequest.resolve_seer_organization",
+        side_effect=RuntimeError("cell unavailable"),
+    )
+    def test_targets_all_orgs_when_resolution_fails(self, mock_resolve: MagicMock) -> None:
+        organization_ids = self._parse_command_organizations("model")
+
+        assert organization_ids == {self.organization.id, self.eu_organization.id}
+        mock_resolve.assert_called_once()
+
+    @patch(
+        "sentry.integrations.slack.requests.command.SlackCommandRequest.resolve_seer_organization"
+    )
+    def test_targets_all_orgs_without_seer_org(self, mock_resolve: MagicMock) -> None:
+        mock_resolve.return_value = SeerResolutionResult(organization_id=None, halt_reason=None)
+
+        organization_ids = self._parse_command_organizations("model")
+
+        assert organization_ids == {self.organization.id, self.eu_organization.id}
+        mock_resolve.assert_called_once()
+
+    @patch(
+        "sentry.integrations.slack.requests.command.SlackCommandRequest.resolve_seer_organization"
+    )
+    def test_targets_all_orgs_when_seer_org_not_installed(self, mock_resolve: MagicMock) -> None:
+        unrelated = self.create_organization(slug="unrelated-org", cell="eu")
+        mock_resolve.return_value = SeerResolutionResult(
+            organization_id=unrelated.id, halt_reason=None
+        )
+
+        organization_ids = self._parse_command_organizations("model")
+
+        assert organization_ids == {self.organization.id, self.eu_organization.id}
+        mock_resolve.assert_called_once()

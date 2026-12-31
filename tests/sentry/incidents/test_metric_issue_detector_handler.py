@@ -155,6 +155,17 @@ class TestEvaluateMetricDetector(BaseMetricIssueTest):
 
         self.verify_issue_occurrence(occurrence, evidence_data, self.critical_detector_trigger)
 
+    def test_owner_outside_organization(self) -> None:
+        self.detector.update(owner_user_id=self.create_user().id)
+        packet = self.create_subscription_packet(self.critical_detector_trigger.comparison + 1)
+
+        with self.assertLogs("sentry.incidents.grouptype", level="WARNING") as logs:
+            occurrence = self.process_packet_and_return_result(packet)
+
+        assert isinstance(occurrence, IssueOccurrence)
+        assert occurrence.assignee is None
+        assert [record.levelname for record in logs.records] == ["WARNING"]
+
     def test_warning_level(self) -> None:
         value = self.warning_detector_trigger.comparison + 1
         data_packet = self.create_subscription_packet(value)

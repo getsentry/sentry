@@ -238,7 +238,7 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
         if transaction.get_autocommit(using):
             evicted = False
             try:
-                evicted = self.evict_shared_cache(project_id)
+                evicted = self.evict_shared_cache(project_id, scope="project")
             finally:
                 invalidate_relay_config(evicted=evicted)
             return
@@ -253,7 +253,7 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
                 "option_key": option_key,
             }
             try:
-                evicted = self.evict_shared_cache(project_id)
+                evicted = self.evict_shared_cache(project_id, scope="project")
             except Exception:
                 evicted = False
                 logger.exception("projectoption.cache_eviction_failed", extra=log_context)
@@ -310,7 +310,7 @@ class ProjectOption(Model):
             models.Index(fields=["key"]),
         ]
 
-    __repr__ = sane_repr("project_id", "key", "value")
+    __repr__ = sane_repr("project_id", "key")
 
     def write_relocation_import(
         self, _s: ImportScope, _f: ImportFlags

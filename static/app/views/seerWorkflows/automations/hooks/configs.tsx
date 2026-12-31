@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   skipToken,
   useIsMutating,
   useMutation,
@@ -6,7 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import {apiOptions, selectJson} from 'sentry/utils/api/apiOptions';
+import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -39,12 +40,23 @@ function useConfigUrls(configId = '') {
   };
 }
 
+type ConfigFilters = {
+  createdBy?: string[];
+  cursor?: string;
+  // An empty list fetches nothing
+  ids?: string[];
+  lastRun?: string;
+  project?: number[];
+  query?: string;
+  strategy?: string[];
+};
+
 /**
- * Fetches the organization's automation configs. Pass `ids` to only fetch those configs;
- * an empty list fetches nothing. `options` override the query's options.
+ * Fetches one page of the organization's automation configs matching `filters`.
+ * `options` override the query's options.
  */
 export function useFetchConfigs(
-  {ids}: {ids?: string[]} = {},
+  {ids, ...filters}: ConfigFilters = {},
   options: AutomationQueryOptions = {}
 ) {
   const organization = useOrganization();
@@ -58,11 +70,12 @@ export function useFetchConfigs(
           automationsEnabled && ids?.length !== 0
             ? {organizationIdOrSlug: organization.slug}
             : skipToken,
-        query: {id: ids},
+        query: {...filters, id: ids, query: filters.query || undefined},
         staleTime: 0,
       }
     ),
-    select: data => selectJson(data).configs,
+    select: selectJsonWithHeaders,
+    placeholderData: keepPreviousData,
     ...options,
   });
 }

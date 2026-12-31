@@ -3,6 +3,7 @@ import {IconChevron} from '@sentry/icons/chevron';
 
 import {Button} from '@sentry/scraps/button';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
+import {InfoText} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 
@@ -28,6 +29,7 @@ import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {
   DEFAULT_YAXIS_BY_TYPE,
   EXEMPLAR_METRIC_TYPE,
+  OTLP_METRICS_ORIGIN,
 } from 'sentry/views/explore/metrics/constants';
 import {
   defaultAggregateSortBys,
@@ -155,6 +157,19 @@ const getExtraMenuItems = ({
     },
   ];
 };
+
+/**
+ * OTLP data points and exemplars without a trace are stored under a random trace ID.
+ * Only rows of a real trace have a span.
+ */
+function hasTrace(row: TraceMetricEventsResponseItem) {
+  return (
+    row[TraceMetricKnownFieldKey.ORIGIN] !== OTLP_METRICS_ORIGIN ||
+    Boolean(
+      row[TraceMetricKnownFieldKey.OLD_SPAN_ID] || row[TraceMetricKnownFieldKey.SPAN_ID]
+    )
+  );
+}
 
 interface SampleTableRowProps {
   columns: SampleTableColumnKey[];
@@ -329,9 +344,19 @@ export const SampleTableRow = memo(function SampleTableRow({
     );
   };
 
-  const renderTraceCell = () => (
-    <TraceLinkCell organization={organization} row={row} selection={selection} />
-  );
+  const renderTraceCell = () =>
+    hasTrace(row) ? (
+      <TraceLinkCell organization={organization} row={row} selection={selection} />
+    ) : (
+      <InfoText
+        variant="muted"
+        title={t(
+          'This OpenTelemetry data point combines measurements from any number of traces. Record exemplars in your OpenTelemetry SDK to link samples to traces.'
+        )}
+      >
+        {t('No trace')}
+      </InfoText>
+    );
 
   const renderMetricTypeCell = () => {
     return <MetricTypeBadge metricType={row[TraceMetricKnownFieldKey.METRIC_TYPE]} />;
@@ -396,7 +421,7 @@ export const SampleTableRow = memo(function SampleTableRow({
           dataRow={row}
           routingHint={routingHint}
           ref={measureRef}
-          showTelemetry={source === 'metricsPage'}
+          showTelemetry={source === 'metricsPage' && hasTrace(row)}
         />
       )}
     </Fragment>

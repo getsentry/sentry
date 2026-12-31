@@ -60,7 +60,7 @@ describe('ProjectAttributes', () => {
     expect(await screen.findByText('device.class')).toBeInTheDocument();
     expect(screen.getByText('low').tagName).toBe('CODE');
     expect(screen.getByText('Deprecated')).toBeInTheDocument();
-    expect(screen.getAllByLabelText('Added by Sentry')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Sentry Attribute')).toHaveLength(1);
     expect(screen.getByText('Spans')).toBeInTheDocument();
     expect(screen.getByText('Logs')).toBeInTheDocument();
     expect(screen.getByText('cart.size')).toBeInTheDocument();

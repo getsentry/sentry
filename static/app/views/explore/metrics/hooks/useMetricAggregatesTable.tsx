@@ -45,6 +45,10 @@ interface MetricAggregatesTableResult {
 
 /** Ungrouped queries always return a row, this tells an empty one apart from real data. */
 function makeHasDataAggregate(traceMetric: TraceMetric): string {
+  // The API only supports aggregates of the value for histograms
+  if (traceMetric.type === 'histogram') {
+    return makeMetricsAggregate({aggregate: 'count', traceMetric});
+  }
   return makeMetricsAggregate({
     aggregate: 'count_unique',
     traceMetric,
@@ -83,8 +87,10 @@ export function getMetricAggregatesFields(
   traceMetric: TraceMetric
 ): string[] {
   const fields = getMetricAggregatesGroupedFields(groupBys, visualizes);
-  const isEquation = visualizes.every(isVisualizeEquation);
-  return [...fields, ...(isEquation ? [] : [makeHasDataAggregate(traceMetric)])];
+  if (visualizes.every(isVisualizeEquation)) {
+    return fields;
+  }
+  return Array.from(new Set([...fields, makeHasDataAggregate(traceMetric)]));
 }
 
 export function useMetricAggregatesTable({

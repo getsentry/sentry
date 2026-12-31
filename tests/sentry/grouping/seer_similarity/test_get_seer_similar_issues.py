@@ -730,6 +730,47 @@ class ExceptionTypeMismatchTest(TestCase):
 
 
 class MultipleParentGroupsFoundTest(TestCase):
+    @patch("sentry.grouping.ingest.seer.logger")
+    def test_skips_missing_parent_hash(self, mock_logger: MagicMock) -> None:
+        (parent_group,) = self.create_n_groups_with_hashes(1, self.project)
+        parent_grouphash = GroupHash.objects.get(project=self.project, group=parent_group)
+        new_event, new_variants, new_grouphash, _ = create_new_event(self.project)
+
+        seer_results = [
+            SeerSimilarIssueData(
+                parent_hash="missing",
+                parent_group_id=self.group.id,
+                stacktrace_distance=0.01,
+                should_group=True,
+            ),
+            SeerSimilarIssueData(
+                parent_hash=parent_grouphash.hash,
+                parent_group_id=parent_group.id,
+                stacktrace_distance=0.02,
+                should_group=True,
+            ),
+        ]
+
+        with patch(
+            "sentry.grouping.ingest.seer.get_similarity_data_from_seer",
+            return_value=(seer_results, "v2.1"),
+        ):
+            assert get_seer_similar_issues(new_event, new_grouphash, new_variants) == (
+                0.02,
+                parent_grouphash,
+                "v2.1",
+            )
+
+        mock_logger.info.assert_any_call(
+            "get_seer_similar_issues.parent_hash_not_found",
+            extra={
+                "hash": new_event.get_primary_hash(),
+                "parent_hash": "missing",
+                "project_id": self.project.id,
+                "event_id": new_event.event_id,
+            },
+        )
+
     @patch("sentry.grouping.ingest.seer.metrics.distribution")
     @patch("sentry.grouping.ingest.seer.metrics.incr")
     def test_simple(self, mock_incr: MagicMock, mock_distribution: MagicMock) -> None:

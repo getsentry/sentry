@@ -101,9 +101,7 @@ export function DroppedDataChart({
     };
   }, [droppedEvents, colors, selection]);
 
-  const totalDropped = droppedEvents
-    .filter(event => isOutcomeSelected(selection, event.outcome))
-    .reduce((sum, event) => sum + event.count, 0);
+  const totalDropped = droppedEvents.reduce((sum, event) => sum + event.count, 0);
 
   return (
     <Stack gap="md">

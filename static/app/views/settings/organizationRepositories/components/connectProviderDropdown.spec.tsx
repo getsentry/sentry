@@ -12,17 +12,17 @@ const gitlabProvider = GitHubIntegrationProviderFixture({
   slug: 'gitlab',
   name: 'GitLab',
 });
-const bitbucketProvider = GitHubIntegrationProviderFixture({
-  key: 'bitbucket',
-  slug: 'bitbucket',
-  name: 'Bitbucket',
+const vstsProvider = GitHubIntegrationProviderFixture({
+  key: 'vsts',
+  slug: 'vsts',
+  name: 'Azure DevOps',
 });
 
 describe('ConnectProviderDropdown', () => {
   it('lists every provider in the menu', async () => {
     render(
       <ConnectProviderDropdown
-        providers={[githubProvider, gitlabProvider, bitbucketProvider]}
+        providers={[githubProvider, gitlabProvider, vstsProvider]}
         onAddIntegration={jest.fn()}
       />
     );
@@ -31,13 +31,13 @@ describe('ConnectProviderDropdown', () => {
 
     expect(screen.getByRole('menuitemradio', {name: 'GitHub'})).toBeInTheDocument();
     expect(screen.getByRole('menuitemradio', {name: 'GitLab'})).toBeInTheDocument();
-    expect(screen.getByRole('menuitemradio', {name: 'Bitbucket'})).toBeInTheDocument();
+    expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
   });
 
   it('marks Seer-compatible providers with an additional icon', async () => {
     render(
       <ConnectProviderDropdown
-        providers={[githubProvider, bitbucketProvider]}
+        providers={[githubProvider, vstsProvider]}
         onAddIntegration={jest.fn()}
       />
     );
@@ -45,16 +45,16 @@ describe('ConnectProviderDropdown', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Connect new provider'}));
 
     const githubItem = screen.getByRole('menuitemradio', {name: 'GitHub'});
-    const bitbucketItem = screen.getByRole('menuitemradio', {name: 'Bitbucket'});
+    const vstsItem = screen.getByRole('menuitemradio', {name: 'Azure DevOps'});
 
     expect(within(githubItem).getAllByRole('img')).toHaveLength(2);
-    expect(within(bitbucketItem).getAllByRole('img')).toHaveLength(1);
+    expect(within(vstsItem).getAllByRole('img')).toHaveLength(1);
   });
 
   it('shows the Seer footer when at least one provider is Seer-compatible', async () => {
     render(
       <ConnectProviderDropdown
-        providers={[githubProvider, bitbucketProvider]}
+        providers={[githubProvider, vstsProvider]}
         onAddIntegration={jest.fn()}
       />
     );
@@ -70,10 +70,7 @@ describe('ConnectProviderDropdown', () => {
 
   it('hides the Seer footer when no provider is Seer-compatible', async () => {
     render(
-      <ConnectProviderDropdown
-        providers={[bitbucketProvider]}
-        onAddIntegration={jest.fn()}
-      />
+      <ConnectProviderDropdown providers={[vstsProvider]} onAddIntegration={jest.fn()} />
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Connect new provider'}));

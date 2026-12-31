@@ -12,6 +12,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods
 
 from sentry import options
+from sentry.auth.sign_in_verification import remember_browser
 from sentry.auth.twofactor import reset_2fa_rate_limits
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
@@ -292,7 +293,10 @@ def recover_confirm(
 
                 reset_2fa_rate_limits(user.id)
 
-            return login_redirect(request)
+            response = login_redirect(request)
+            # The link came from the account's email, so don't email a code as well.
+            remember_browser(response, user)
+            return response
     else:
         form = form_cls(user=user)
 

@@ -108,13 +108,12 @@ export function PromoCodeDetails() {
           help: isActive
             ? 'Disable this promo, preventing future claims'
             : 'Restore this promo, allowing it to be claimed',
-          onAction: () =>
+          onConfirm: () =>
             onUpdateMutation.mutate({status: isActive ? 'inactive' : 'active'}),
         },
         {
           key: 'edit-code',
           name: 'Edit',
-          skipConfirmModal: true,
           onAction: () => {
             openModal(deps => (
               <PromoCodeModal

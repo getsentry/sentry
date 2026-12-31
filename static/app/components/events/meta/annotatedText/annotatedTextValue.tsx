@@ -2,6 +2,7 @@ import styled from '@emotion/styled';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import type {Meta} from 'sentry/types/group';
 
 import {FilteredAnnotatedTextValue} from './filteredAnnotatedTextValue';
@@ -20,6 +21,7 @@ export function AnnotatedTextValue({value, meta}: Props) {
             return (
               <Tooltip
                 skipWrapper
+                aria-label={t('Data scrubbing')}
                 title={getTooltipText({rule_id: chunk.rule_id, remark: chunk.remark})}
                 key={index}
               >

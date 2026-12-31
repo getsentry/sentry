@@ -58,14 +58,14 @@ export function AnnotationsList({
         <Table aria-label={t('Annotations')} columns={COLUMNS} aria-busy={isUpdating}>
           {rows.length === 0 ? <Table.Empty>{empty}</Table.Empty> : null}
           {rows.map(item => {
-            const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
+            const {itemLabel, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
             return (
               <AnnotationRow key={item.id} pinned={item.pinned ?? false}>
                 <Table.RowCell>
-                  <Tooltip title={label} skipWrapper>
+                  <Tooltip title={itemLabel} skipWrapper>
                     <CategoryIcon
                       size="xs"
-                      aria-label={label}
+                      aria-label={itemLabel}
                       style={{color: colors[item.category]}}
                     />
                   </Tooltip>
@@ -109,13 +109,13 @@ interface AnnotationTextProps {
 }
 
 function AnnotationText({
-  item: {kind, title, description},
+  item: {category, title, description},
   onReleaseClick,
 }: AnnotationTextProps) {
   return (
     <Stack gap="2xs">
       <Text wordBreak="break-word">
-        {kind === 'release' ? (
+        {category === 'release' ? (
           <ReleaseLink version={title} onClick={onReleaseClick} />
         ) : (
           title
@@ -185,8 +185,4 @@ const AnnotationRow = styled(Table.Row, {shouldForwardProp: prop => prop !== 'pi
     css`
       background: ${p.theme.tokens.background.transparent.accent.muted};
     `}
-
-  &:hover {
-    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
-  }
 `;

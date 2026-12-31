@@ -22,6 +22,7 @@ import {capitalize} from 'sentry/utils/string/capitalize';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import type {MessageBubble} from 'sentry/views/explore/conversations/utils/conversationMessages';
 import {useTraceItemDetails} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {getNodeTimeBounds} from 'sentry/views/insights/pages/agents/components/aiSpanList';
 import {AiSpanStatusIcon} from 'sentry/views/insights/pages/agents/components/aiSpanStatusIcon';
@@ -37,6 +38,7 @@ import {
   isCodeModeNode,
 } from 'sentry/views/insights/pages/agents/utils/codeMode';
 import {
+  getAnswerLabels,
   getNodeEvaluation,
   type Evaluation,
 } from 'sentry/views/insights/pages/agents/utils/evaluation';
@@ -93,6 +95,11 @@ export const CONVERSATION_SPAN_DETAIL_TABS: readonly DetailTab[] = [
   'extraction',
   'attributes',
 ];
+
+export const MESSAGE_DETAIL_TAB: Record<MessageBubble, DetailTab> = {
+  user: 'input',
+  assistant: 'output',
+};
 
 /**
  * Decision and extraction spans show a single tab in place of Input and Output.
@@ -390,7 +397,7 @@ function SpanMetadata({
   });
 
   // Skip the row when no answer has a short label to show.
-  if (evaluation?.answers?.some(answer => answer.kind !== 'invalid')) {
+  if (evaluation?.answers && getAnswerLabels(evaluation.answers).length > 0) {
     rows.push({
       name: t('Result'),
       value: (

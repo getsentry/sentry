@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {useLocation} from 'react-router';
 import {keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconLink} from '@sentry/icons/link';
@@ -23,7 +24,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
@@ -53,7 +53,10 @@ import type {
   ToolLink,
   ToolResult,
 } from 'sentry/views/seerExplorer/types';
-import {getToolsStringFromBlock} from 'sentry/views/seerExplorer/utils';
+import {
+  getToolLinksByCallId,
+  getToolsStringFromBlock,
+} from 'sentry/views/seerExplorer/utils';
 
 import type {ToolUseBlockProps} from './shared';
 import {MessagePlaceholder, getBlockStatus, hasValidContent} from './shared';
@@ -256,29 +259,11 @@ function useToolLinks(block: Block) {
     projects,
   ]);
 
-  const toolLinkByCallId = useMemo(() => {
-    const map = new Map<string, Record<string, any> | undefined>();
-    (block.tool_results || []).forEach((result, idx) => {
-      if (result?.tool_call_id) {
-        map.set(result.tool_call_id, block.tool_links?.[idx]?.params);
-      }
-    });
-    return map;
-  }, [block.tool_links, block.tool_results]);
-
-  // The positional links as seer sent them, before getValidToolLinks drops errored/unbuildable
-  // ones. Used only to dedupe the bus against the positional channel: an errored link still has to
-  // suppress its bus twin even though it never renders as a row link itself.
-  const rawToolLinkByCallId = useMemo(() => {
-    const map = new Map<string, ToolLink>();
-    (block.tool_results || []).forEach((result, idx) => {
-      const link = block.tool_links?.[idx];
-      if (result?.tool_call_id && link) {
-        map.set(result.tool_call_id, link);
-      }
-    });
-    return map;
-  }, [block.tool_links, block.tool_results]);
+  // Keep failed links for labels, failure tooltips and deduplication.
+  const rawToolLinkByCallId = useMemo(
+    () => getToolLinksByCallId(block.tool_results, block.tool_links),
+    [block.tool_results, block.tool_links]
+  );
 
   // The links bus (code-mode-effects-registry): a tool result carries its own deep-links in
   // structuredContent.links as a {kind, params} list. Keyed by tool_call_id, so a result can hold
@@ -369,7 +354,6 @@ function useToolLinks(block: Block) {
   return {
     sortedToolLinks,
     toolCallToLinkIndexMap,
-    toolLinkByCallId,
     rawToolLinkByCallId,
     busLinksByCallId,
     structuredContentMarkdownByCallId,
@@ -404,7 +388,6 @@ export function ToolCallList({
   const {
     sortedToolLinks,
     toolCallToLinkIndexMap,
-    toolLinkByCallId,
     rawToolLinkByCallId,
     busLinksByCallId,
     structuredContentMarkdownByCallId,
@@ -415,7 +398,7 @@ export function ToolCallList({
     organization,
     projects,
   } = useToolLinks(block);
-  const toolsUsed = getToolsStringFromBlock(block);
+  const toolsUsed = getToolsStringFromBlock(block, rawToolLinkByCallId);
   const blockStatus = getBlockStatus(block);
   // Counts rows actually rendered, so the status tick lands on the first visible one rather than
   // on a Code Mode call that was suppressed.
@@ -428,9 +411,10 @@ export function ToolCallList({
     <Fragment>
       {block.message.tool_calls?.flatMap((toolCall, idx) => {
         const correspondingLinkIndex = toolCallToLinkIndexMap.get(idx);
-        const toolLinkParams = toolCall.id
-          ? toolLinkByCallId.get(toolCall.id)
+        const rawPositionalLink = toolCall.id
+          ? rawToolLinkByCallId.get(toolCall.id)
           : undefined;
+        const toolLinkParams = rawPositionalLink?.params;
         const hasLink = correspondingLinkIndex !== undefined;
         const positionalLink = hasLink
           ? sortedToolLinks[correspondingLinkIndex]
@@ -477,9 +461,6 @@ export function ToolCallList({
         // getValidToolLinks drops errored (and unbuildable) links, so a failed classic tool has no
         // `positionalLink` at all. Keying off that would leave its bus twin unmatched and render it
         // as a success link under a row that failed.
-        const rawPositionalLink = toolCall.id
-          ? rawToolLinkByCallId.get(toolCall.id)
-          : undefined;
         const positionalKey = rawPositionalLink ? linkKey(rawPositionalLink) : null;
         const navItems = (toolCall.id ? (busLinksByCallId.get(toolCall.id) ?? []) : [])
           .filter(link => link.params?.is_error !== true)

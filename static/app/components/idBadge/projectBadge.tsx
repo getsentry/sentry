@@ -1,6 +1,7 @@
 import {cloneElement, memo} from 'react';
 import styled from '@emotion/styled';
 
+import type {ProjectAvatar} from '@sentry/scraps/avatar';
 import type {LinkProps} from '@sentry/scraps/link';
 import {Link} from '@sentry/scraps/link';
 
@@ -19,6 +20,7 @@ export interface ProjectBadgeProps extends BaseBadgeProps {
    * Accessibility label for overriden badge link (Must set `to` prop)
    */
   ariaLabel?: LinkProps['aria-label'];
+  avatarProps?: Omit<React.ComponentProps<typeof ProjectAvatar>, 'project'>;
   /**
    * If true, this component will not be a link to project details page
    */

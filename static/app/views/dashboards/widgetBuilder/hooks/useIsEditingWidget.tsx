@@ -1,4 +1,4 @@
-import {useParams} from 'sentry/utils/useParams';
+import {useParams} from 'react-router';
 
 export function useIsEditingWidget() {
   const {widgetIndex} = useParams();

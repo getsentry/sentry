@@ -163,10 +163,7 @@ def verify_forge_invocation_token(token: str, *, app_ids: Sequence[str]) -> Forg
         module_key=(app.get("module") or {}).get("key"),
         principal=claims.get("principal"),
         issue_key=_issue_key(claims.get("context")),
-        workspace_id=(
-            _workspace_id(claims.get("context"))
-            or _installation_workspace_id(app.get("installation"))
-        ),
+        workspace_id=workspace_id_from_claims(claims),
     )
 
 
@@ -178,6 +175,16 @@ def _issue_key(context: object) -> str | None:
 
 
 BITBUCKET_WORKSPACE_ARI_PREFIX = "ari:cloud:bitbucket::workspace/"
+
+
+def workspace_id_from_claims(claims: Mapping[str, Any]) -> str | None:
+    """The UUID of the Bitbucket workspace a FIT's call was made for, or else the one the
+    app is installed in. Only use it on claims that have been verified.
+    """
+    app = claims.get("app") or {}
+    return _workspace_id(claims.get("context")) or _installation_workspace_id(
+        app.get("installation")
+    )
 
 
 def _workspace_id(context: object) -> str | None:

@@ -108,7 +108,12 @@ function NewTraceViewImpl({replay}: {replay: undefined | HydratedReplayRecord}) 
     },
     traceSlug: firstTrace?.traceSlug ?? '',
   });
-  const tree = useTraceTree({trace, replay: replay ?? null, webVitalMetrics});
+  const tree = useTraceTree({
+    trace,
+    traceSlug: firstTrace?.traceSlug,
+    replay: replay ?? null,
+    webVitalMetrics,
+  });
 
   useTraceStateAnalytics({
     trace,
@@ -137,7 +142,7 @@ function NewTraceViewImpl({replay}: {replay: undefined | HydratedReplayRecord}) 
     return (
       <BorderedSection>
         <EmptyState withIcon={false}>
-          <IconSad legacySize="54px" />
+          <IconSad size="2xl" />
           <p>{t('Unable to retrieve traces')}</p>
         </EmptyState>
       </BorderedSection>

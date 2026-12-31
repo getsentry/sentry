@@ -21,10 +21,6 @@ interface BreadcrumbDividerComboProps {
  */
 export function BreadcrumbDividerCombo({children, display}: BreadcrumbDividerComboProps) {
   return (
-    // flexShrink={999} makes parent crumbs give up width first, so the current
-    // page (a much lower shrink) truncates last. These wrappers keep the default
-    // min-width:auto (no min-width:0) so they can't collapse past the crumb's own
-    // floor — set on the item's outer Flex — down to 0 when the row is very tight.
     <Container as="li" display={display ?? 'flex'} flexShrink={999}>
       <Flex align="center" gap="xs">
         {children}

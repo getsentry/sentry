@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useState} from 'react';
+import {useLocation} from 'react-router';
 import {IconGithub} from '@sentry/icons/github';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -24,7 +25,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useLocation} from 'sentry/utils/useLocation';
 
 const GAMING_PLATFORMS = Object.values(ConsolePlatform);
 

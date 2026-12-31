@@ -2,7 +2,14 @@ import type {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 
 import type {Reservations} from 'getsentry/components/upgradeNowModal/types';
-import type {BillingConfig, OnDemandBudgets, Plan, Subscription} from 'getsentry/types';
+import type {
+  BillingConfig,
+  Invoice,
+  OnDemandBudgets,
+  Plan,
+  PreviewData,
+  Subscription,
+} from 'getsentry/types';
 
 type BaseCheckoutData = {
   plan: string;
@@ -20,6 +27,16 @@ export type CheckoutAPIData = BaseCheckoutData & {
   previewToken?: string;
   referrer?: string;
 } & Partial<Reservations>;
+
+export type CheckoutSubmitResult = {
+  nextQueryParams: string[];
+  /**
+   * The subscription as it was before this checkout changed it.
+   */
+  previousSubscription: Subscription;
+  invoice?: Invoice;
+  previewData?: PreviewData;
+};
 
 export type StepProps = {
   activePlan: Plan;

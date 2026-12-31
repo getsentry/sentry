@@ -156,7 +156,7 @@ def record_event_processed(project: Project, event: BaseEvent, **kwargs: object)
         platform=event.group.platform if event.group else event.platform,
         release=event.get_tag("sentry:release"),
         environment=event.get_tag("environment"),
-        user_keys=event.data.get("user", {}).keys(),
+        user_keys=(event.data.get("user") or {}).keys(),
         tag_keys={tag[0] for tag in event.tags},
         has_sourcemap=has_sourcemap(event),
         has_breadcrumbs=event.data.get("breadcrumbs"),

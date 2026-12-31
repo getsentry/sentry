@@ -140,6 +140,7 @@ export function FileInsightItemDiffTable({fileDiffItems}: FileInsightItemDiffTab
                 </Table.RowCell>
                 <Table.RowCell justify="start" style={{minWidth: 0}}>
                   <Tooltip
+                    aria-label={t('File path')}
                     title={
                       fileDiffItem.path ? (
                         <Flex align="start" gap="xs">

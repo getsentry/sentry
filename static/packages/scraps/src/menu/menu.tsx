@@ -431,6 +431,7 @@ export function MenuListItem<T extends React.ElementType = 'li'>({
   trailingActionRef,
   ...props
 }: MenuListItemProps<T>) {
+  const {t} = useTranslation();
   const [itemElement, setItemElement] = useState<HTMLElement | null>(null);
   const [returnFocusTarget, setReturnFocusTarget] = useState<HTMLElement | null>(null);
   const theme = useTheme();
@@ -514,6 +515,7 @@ export function MenuListItem<T extends React.ElementType = 'li'>({
             : tooltip
         }
         delay={500}
+        aria-label={t('Menu item details')}
         {...tooltipOptions}
       >
         <StyledInnerWrap

@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 
 import type {SelectOption} from '@sentry/scraps/compactSelect';
@@ -15,7 +16,6 @@ import {pick} from 'sentry/utils/object/pick';
 import {usePerformanceDisplayType} from 'sentry/utils/performance/contexts/performanceDisplayContext';
 import {encodeSort} from 'sentry/utils/queryString';
 import * as qs from 'sentry/utils/url/qs';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';

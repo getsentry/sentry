@@ -4,16 +4,12 @@ from typing import Any
 import msgspec
 
 from sentry.anomaly_detection.contracts import Signal
-from sentry.anomaly_detection.inputs.measurements import SeriesQuery
+from sentry.anomaly_detection.inputs.measurements import FiringSeries, SeriesQuery
 from sentry.exceptions import InvalidSearchQuery
 from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
 from sentry.snuba.dataset import Dataset
 
 logger = logging.getLogger(__name__)
-
-
-class FiringSeries(SeriesQuery, total=False):
-    dimension_value: str
 
 
 def _snuba_query(
@@ -68,6 +64,8 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
             "snubaQuery": query,
             "title": title,
         }
+        if incident_start := window["incident"].get("start"):
+            highlight["incidentStart"] = incident_start
         if per := series.get("per"):
             denominator = _snuba_query(per, source["environment"])
             if series["dataset"] == "errors" and per["dataset"] == "spans":

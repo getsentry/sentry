@@ -139,7 +139,7 @@ describe('useAnnotationBand', () => {
     expect(band.tooltipSection?.(bar(20))).toBeNull();
 
     const {unmount} = render(band.tooltipSection!(bar(5))!);
-    expect(screen.getByText('Release')).toBeInTheDocument();
+    expect(screen.getByText('Releases')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     unmount();
 
@@ -196,10 +196,10 @@ describe('useAnnotationBand', () => {
 
     render(result.current!.tooltipSection!(bar(5))!);
 
-    expect(screen.getByText('Release')).toBeInTheDocument();
+    expect(screen.getByText('Releases')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
     expect(screen.getByText('Feature flags')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.queryByText('Infrastructure change')).not.toBeInTheDocument();
+    expect(screen.queryByText('Infrastructure changes')).not.toBeInTheDocument();
   });
 });

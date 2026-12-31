@@ -7,10 +7,11 @@ from sentry.seer.models.workflow import SeerWorkflowStrategy
 from sentry.seer.workflows.base import AutomationDefinition
 from sentry.seer.workflows.breached_metrics import MetricAlertDefinition
 from sentry.seer.workflows.scheduled import ScheduleDefinition
+from sentry.seer.workflows.triggered import TriggeredDefinition
 
 DEFINITIONS: Mapping[SeerWorkflowStrategy, AutomationDefinition[Any]] = {
     definition.strategy: definition
-    for definition in (ScheduleDefinition(), MetricAlertDefinition())
+    for definition in (ScheduleDefinition(), MetricAlertDefinition(), TriggeredDefinition())
 }
 
 

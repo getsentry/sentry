@@ -8,7 +8,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {ANNOTATION_CATEGORIES} from './kinds';
+import {ANNOTATION_CATEGORY_ORDER} from './kinds';
 import {
   annotationTypeParam,
   DATASET_SCOPES,
@@ -16,9 +16,7 @@ import {
   timeseriesAnnotationToItem,
   type TimeseriesAnnotation,
 } from './timeseriesAnnotation';
-import type {AnnotationCategory, AnnotationCount, AnnotationItem} from './types';
-
-const CATEGORIES = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
+import type {AnnotationCount, AnnotationItem} from './types';
 
 type StatsCountKey = ReturnType<typeof annotationTypeParam>;
 
@@ -38,7 +36,7 @@ function selectAnnotationStats({
 }: ApiResponse<AnnotationStatsBucket[]>): AnnotationStats {
   return {
     counts: json.flatMap(bucket =>
-      CATEGORIES.flatMap(category => {
+      ANNOTATION_CATEGORY_ORDER.flatMap(category => {
         const count = bucket[annotationTypeParam(category)] ?? 0;
         return count > 0 ? [{category, count, start: bucket.bucketStart * 1000}] : [];
       })

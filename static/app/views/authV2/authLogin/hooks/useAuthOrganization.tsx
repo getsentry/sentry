@@ -12,6 +12,8 @@ export type AuthOrganization = {
   provider: {key: string; name: string} | null;
   ssoRequired: boolean;
   warnings: string[];
+  /** An owner who may continue without SSO, after they verify that it's them. */
+  canSkipSso?: boolean;
 };
 
 export function authOrganizationQueryOptions(organizationSlug?: string) {

@@ -1,6 +1,5 @@
 import pytest
 from django.test import override_settings
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.registry import TaskRegistry
 from taskbroker_client.retry import Retry
 
@@ -116,14 +115,12 @@ def test_instrumented_task_parameters() -> None:
         namespace=namespace,
         retry=Retry(times=3, on=(RuntimeError,)),
         processing_deadline_duration=60,
-        compression_type=CompressionType.ZSTD,
     )
     def hello_task() -> None:
         pass
 
     decorated = namespace.get("hello_task")
     assert decorated
-    assert decorated.compression_type == CompressionType.ZSTD
     assert decorated.retry
     assert decorated.retry._times == 3
     assert decorated.retry._allowed_exception_types == (RuntimeError,)

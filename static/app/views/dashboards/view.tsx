@@ -1,14 +1,13 @@
 import {useEffect} from 'react';
-import {useNavigate} from 'react-router';
+import {useLocation, useNavigate, useParams} from 'react-router';
 
 import {updateDashboardVisit} from 'sentry/actionCreators/dashboards';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {t} from 'sentry/locale';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {DashboardDetailWithInjectedProps as DashboardDetail} from './detail';
 import {OrgDashboards} from './orgDashboards';
@@ -17,7 +16,7 @@ import {DashboardState, type DashboardDetails} from './types';
 export default function ViewEditDashboard() {
   const api = useApi();
   const organization = useOrganization();
-  const {dashboardId} = useParams<{dashboardId: string}>();
+  const {dashboardId} = useParams<'dashboardId'>();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -46,7 +45,14 @@ export default function ViewEditDashboard() {
     <OrgDashboards initialDashboard={optimisticDashboard}>
       {({dashboard, error, onDashboardUpdate}) => {
         return error ? (
-          <NotFound />
+          <NotFoundPage
+            title={t('Unknown Dashboard')}
+            parent={t('Dashboards')}
+            returnTo={{
+              label: t('Go to dashboards'),
+              to: `/organizations/${organization.slug}/dashboards/`,
+            }}
+          />
         ) : dashboard ? (
           <ErrorBoundary>
             <DashboardDetail

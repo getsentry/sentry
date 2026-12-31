@@ -209,6 +209,8 @@ jobs:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
           persist-credentials: false
+          # The merge commit's first parent is the base, which --base-rev reads.
+          fetch-depth: 2
 
       - name: Get changed files
         id: changed
@@ -245,6 +247,7 @@ jobs:
             --coverage-db "$COVERAGE_DB" \
             --changed-files "$CHANGED_FILES" \
             --previous-filenames "$PREVIOUS_FILENAMES" \
+            --base-rev HEAD^1 \
             --output .artifacts/selected-tests.txt \
             --github-output
 
@@ -453,13 +456,14 @@ jobs:
             .artifacts/resource-usage-summary.json
           retention-days: 30
 
-      # `make api-response-baseline` records these in tests/apidocs/openapi-response-baseline.json
+      # the baseline bot records these in api_exceptions/exceptions.json. The v2 is REPORT_VERSION
+      # in openapi_responses.py, so the bot can skip runs from before a report shape change
       - name: Upload OpenAPI response check reports
         if: ${{ !cancelled() && hashFiles('.artifacts/openapi-response-check/report-*.json') != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: openapi-response-check-${{ github.run_id }}-${{ matrix.instance }}
+          name: openapi-response-check-v2-${{ github.run_id }}-${{ matrix.instance }}
           path: .artifacts/openapi-response-check/report-*.json
           retention-days: 30
 
@@ -478,6 +482,118 @@ jobs:
       - name: Inspect failure
         if: failure()
         run: .github/workflows/scripts/inspect-failure.sh
+
+  # Flags the S036/S037 findings this PR's tests got that its merge base's exceptions.json
+  # doesn't list, for the job below to comment. It only reads, so it runs the PR's code without
+  # a write token. A PR with no backend tests has no reports, which reads as no findings
+  api-findings-openapi-response:
+    name: API findings in test responses (report-only)
+    needs: backend-test
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # used to find and download master's response check reports
+    outputs:
+      outcome: ${{ steps.check.outcome }}
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          sparse-checkout: |
+            tools
+            .github/workflows/scripts
+            api_exceptions
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version-file: '.python-version'
+
+      # a pattern that matches nothing downloads nothing, i.e when no backend tests ran. Each
+      # shard's reports go in their own folder, since every shard names them report-gw0.json and on
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: openapi-response-check-v2-${{ github.run_id }}-*
+          path: .artifacts/openapi-response-check
+
+      # findings already on master aren't the PR's, even when exceptions.json doesn't have them
+      # yet. Some reports are enough, since a missing shard only means fewer are left out
+      - name: Find master's latest response check reports
+        id: master-reports
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {setLatestResponseCheckRun} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/latest-response-check-run.ts`
+            );
+            await setLatestResponseCheckRun({github, context, core, requireComplete: false});
+
+      # without them the check still runs, and says so in a notice
+      - name: Download master's response check reports
+        if: steps.master-reports.outputs.run-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: openapi-response-check-v2-*
+          path: .artifacts/openapi-response-check-master
+          run-id: ${{ steps.master-reports.outputs.run-id }}
+          github-token: ${{ github.token }}
+
+      - name: Find the PR's merge base
+        id: merge-base
+        # the check fails without it, which the PR comment reports
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {setMergeBase} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/merge-base.ts`
+            );
+            await setMergeBase({github, context, core});
+
+      # the check reads the merge base's exceptions.json with git show
+      - name: Fetch the merge base
+        if: steps.merge-base.outputs.sha != ''
+        continue-on-error: true
+        env:
+          MERGE_BASE: ${{ steps.merge-base.outputs.sha }}
+        run: timeout 300 git fetch --quiet --no-tags --depth=1 origin "$MERGE_BASE"
+
+      - name: Flag new API findings in test responses
+        id: check
+        continue-on-error: true
+        env:
+          MERGE_BASE: ${{ steps.merge-base.outputs.sha }}
+        run: python -m tools.api_guidelines.openapi_response
+
+      # api-findings-comment looks the rows up as api-findings-openapi-response
+      - name: Upload the new API findings
+        if: steps.check.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-findings-openapi-response
+          path: .artifacts/api-findings-openapi-response.json
+          include-hidden-files: true
+          # the check doesn't write the file when no backend tests ran
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Writes the openapi-response section of the API findings comment, in its own job so the job
+  # that runs the PR's code has no comment access. It runs after every PR's tests, or their
+  # absence, so the section never stays running
+  api-findings-openapi-response-comment:
+    needs: api-findings-openapi-response
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+      pull-requests: write # used to comment new API findings
+      checks: read # used to tell a tool that found nothing apart from one still running
+    uses: $/.github/workflows/api-findings-comment.yml
+    with:
+      tool: openapi-response
+      check-failed: ${{ needs.api-findings-openapi-response.result != 'success' || needs.api-findings-openapi-response.outputs.outcome == 'failure' }}
 
   backend-migration-tests:
     if: >-
@@ -593,25 +709,27 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 3
     steps:
-      - uses: getsentry/action-github-app-token@5c1e90706fe007857338ac1bfbd7a4177db2f789 # v4.0.0
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: token
         continue-on-error: true
         with:
-          app_id: ${{ vars.SENTRY_INTERNAL_APP_ID }}
-          private_key: ${{ secrets.SENTRY_INTERNAL_APP_PRIVATE_KEY }}
+          client-id: ${{ vars.SENTRY_INTERNAL_APP_ID }}
+          private-key: ${{ secrets.SENTRY_INTERNAL_APP_PRIVATE_KEY }}
+          permission-contents: write
 
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          version: '0.13.7'
+          python-version-file: '.python-version'
 
-      - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          cache-dependency-path: uv.lock
-          install-cmd: echo
+          version: '0.14.0'
+          # This job only locks, and would save a cache without any wheels.
+          enable-cache: false
 
       - name: check requirements
         run: |
@@ -635,11 +753,12 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     steps:
-      - uses: getsentry/action-github-app-token@5c1e90706fe007857338ac1bfbd7a4177db2f789 # v4.0.0
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: token
         with:
-          app_id: ${{ vars.SENTRY_INTERNAL_APP_ID }}
-          private_key: ${{ secrets.SENTRY_INTERNAL_APP_PRIVATE_KEY }}
+          client-id: ${{ vars.SENTRY_INTERNAL_APP_ID }}
+          private-key: ${{ secrets.SENTRY_INTERNAL_APP_PRIVATE_KEY }}
+          permission-contents: write
 
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -746,16 +865,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          version: '0.13.7'
-          # we just cache the venv-dir directly in action-setup-venv
-          enable-cache: false
+          python-version-file: '.python-version'
 
-      - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          cache-dependency-path: uv.lock
-          install-cmd: uv sync --frozen --active
+          version: '0.14.0'
+          activate-environment: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked --active
 
       - name: install sentry
         run: uv pip install --no-deps -e .
@@ -766,12 +886,13 @@ jobs:
       - run: PYTHONWARNINGS=error::RuntimeWarning mypy
         id: run
 
-      - uses: getsentry/action-github-app-token@5c1e90706fe007857338ac1bfbd7a4177db2f789 # v4.0.0
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: token
         continue-on-error: true
         with:
-          app_id: ${{ vars.SENTRY_INTERNAL_APP_ID }}
-          private_key: ${{ secrets.SENTRY_INTERNAL_APP_PRIVATE_KEY }}
+          client-id: ${{ vars.SENTRY_INTERNAL_APP_ID }}
+          private-key: ${{ secrets.SENTRY_INTERNAL_APP_PRIVATE_KEY }}
+          permission-contents: write
 
       # only if `mypy` succeeds should we try and trim the blocklist
       - run: python3 -m tools.mypy_helpers.make_module_ignores

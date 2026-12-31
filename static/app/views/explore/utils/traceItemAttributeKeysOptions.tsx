@@ -66,14 +66,9 @@ export function traceItemAttributeKeysOptions({
     (defined(projects) ? projects.map(project => project.id) : selection.projects);
 
   const substringMatch = search || undefined;
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
-  const attributeType =
-    Array.isArray(type) && !supportsArrays
-      ? type.filter(attrType => attrType !== 'array')
-      : type;
   const options: TraceItemAttributeKeyOptions = {
     itemType: traceItemType,
-    attributeType,
+    attributeType: type,
     project: projectIds?.map(String),
     environment: environments ?? selection.environments,
     query,

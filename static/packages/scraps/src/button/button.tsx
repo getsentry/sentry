@@ -38,7 +38,7 @@ export function Button({
   });
 
   return (
-    <Tooltip skipWrapper {...tooltipProps} title={tooltipProps?.title}>
+    <Tooltip skipWrapper {...(tooltipProps ?? {title: undefined})}>
       <StyledButton
         aria-label={accessibleLabel}
         aria-busy={busy}

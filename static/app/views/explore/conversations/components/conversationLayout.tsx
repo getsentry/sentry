@@ -1,8 +1,11 @@
 import type React from 'react';
+import {Fragment, useEffect, useState} from 'react';
 
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {BottomSheet} from '@sentry/scraps/bottomSheet';
+import {Container, Flex, Stack, useResponsivePropValue} from '@sentry/scraps/layout';
 import {SplitPanel} from '@sentry/scraps/splitPanel';
 
+import {t} from 'sentry/locale';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 
@@ -114,13 +117,15 @@ export function SpanDetailCard({
 export function ConversationContentLayout({
   left,
   right,
+  onCloseDetail,
   leftPadding = 'md',
   contentRef,
 }: {
   left: React.ReactNode;
+  onCloseDetail: () => void;
+  right: (isSheet: boolean) => React.ReactNode;
   contentRef?: React.Ref<HTMLDivElement>;
   leftPadding?: React.ComponentProps<typeof Container>['padding'];
-  right?: React.ReactNode;
 }) {
   return (
     <Flex flex="1" minWidth="0" minHeight="0" overflow="hidden">
@@ -134,7 +139,8 @@ export function ConversationContentLayout({
         >
           <Flex height="100%" width="100%" minHeight="0" minWidth="0">
             <MeasuredContentSplit
-              detail={right}
+              renderDetail={right}
+              onCloseDetail={onCloseDetail}
               content={
                 <Container
                   ref={contentRef}
@@ -162,51 +168,65 @@ export function ConversationContentLayout({
 
 function MeasuredContentSplit({
   content,
-  detail,
+  renderDetail,
+  onCloseDetail,
 }: {
   content: React.ReactNode;
-  detail?: React.ReactNode;
+  onCloseDetail: () => void;
+  renderDetail: (isSheet: boolean) => React.ReactNode;
 }) {
   const [storedSize, setStoredSize] = useLocalStorageState(
     SPLIT_LAYOUT_STORAGE_KEY,
     MAX_CONTENT_WIDTH
   );
+  const isSheet = useResponsivePropValue({zero: true, '2xl': false});
+  const [isMeasured, setIsMeasured] = useState(false);
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
+    setIsMeasured(true);
+  }, []);
+  const detail = renderDetail(isSheet);
 
   return (
-    <SplitPanel
-      orientation={{zero: 'vertical', '2xl': 'horizontal'}}
-      defaultSize={MAX_CONTENT_WIDTH}
-      initialSize={storedSize}
-      minSize={CONTENT_MIN_WIDTH}
-      maxSize={MAX_CONTENT_WIDTH}
-      fillMinSize={DETAIL_MIN_WIDTH}
-      onResizeEnd={({endSize}) => setStoredSize(endSize)}
-      sized={
-        <Stack
-          flex="1"
-          minWidth="0"
-          minHeight="0"
-          paddingRight={{zero: '0', '2xl': 'md'}}
-          paddingBottom={{zero: 'md', '2xl': '0'}}
-          maxWidth={`${MAX_CONTENT_WIDTH}px`}
-        >
-          {content}
-        </Stack>
-      }
-      fill={
-        detail ? (
+    <Fragment>
+      <SplitPanel
+        defaultSize={MAX_CONTENT_WIDTH}
+        initialSize={storedSize}
+        minSize={CONTENT_MIN_WIDTH}
+        maxSize={MAX_CONTENT_WIDTH}
+        fillMinSize={DETAIL_MIN_WIDTH}
+        onResizeEnd={({endSize}) => setStoredSize(endSize)}
+        sized={
           <Stack
             flex="1"
             minWidth="0"
             minHeight="0"
-            paddingLeft={{zero: '0', '2xl': 'md'}}
-            paddingTop={{zero: 'md', '2xl': '0'}}
+            paddingRight={{zero: '0', '2xl': 'md'}}
+            maxWidth={`${MAX_CONTENT_WIDTH}px`}
           >
-            {detail}
+            {content}
           </Stack>
-        ) : undefined
-      }
-    />
+        }
+        fill={
+          detail && !isSheet ? (
+            <Stack flex="1" minWidth="0" minHeight="0" paddingLeft="md">
+              {detail}
+            </Stack>
+          ) : undefined
+        }
+      />
+      <BottomSheet
+        aria-label={t('Span details')}
+        isOpen={isMeasured && isSheet && Boolean(detail)}
+        onOpenChange={isOpen => {
+          if (!isOpen) {
+            onCloseDetail();
+          }
+        }}
+      >
+        {detail}
+      </BottomSheet>
+    </Fragment>
   );
 }
 

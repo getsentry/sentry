@@ -33,37 +33,21 @@ describe('showNewSeer', () => {
 
       expect(showNewSeer(organization)).toBe(false);
     });
-
-    it('returns false even with launch flags when seer-added is present', () => {
-      const organization = OrganizationFixture({
-        features: ['seer-added', 'seer-user-billing-launch'],
-      });
-
-      expect(showNewSeer(organization)).toBe(false);
-    });
-  });
-
-  describe('seer-user-billing-launch flag', () => {
-    it('returns true when seer-user-billing-launch is present', () => {
-      const organization = OrganizationFixture({features: ['seer-user-billing-launch']});
-
-      expect(showNewSeer(organization)).toBe(true);
-    });
   });
 
   describe('no relevant features', () => {
-    it('returns false when no Seer-related features are present', () => {
+    it('returns true when no Seer-related features are present', () => {
       const organization = OrganizationFixture({features: []});
 
-      expect(showNewSeer(organization)).toBe(false);
+      expect(showNewSeer(organization)).toBe(true);
     });
 
-    it('returns false with unrelated features', () => {
+    it('returns true with unrelated features', () => {
       const organization = OrganizationFixture({
         features: ['some-other-feature', 'another-feature'],
       });
 
-      expect(showNewSeer(organization)).toBe(false);
+      expect(showNewSeer(organization)).toBe(true);
     });
   });
 });

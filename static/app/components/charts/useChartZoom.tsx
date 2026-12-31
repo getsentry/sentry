@@ -62,7 +62,9 @@ function hasZoomValues(payload: DataZoomRangePayload): payload is DataZoomRange 
   );
 }
 
-function getZoomRange(evt: Parameters<EChartDataZoomHandler>[0]): DataZoomRange | null {
+export function getZoomRange(
+  evt: Parameters<EChartDataZoomHandler>[0]
+): DataZoomRange | null {
   const payload = evt as DataZoomPayload;
   // Toolbox brush selections report their selected x-axis range in the first
   // batch item. Some restore/back actions report nullish values instead.

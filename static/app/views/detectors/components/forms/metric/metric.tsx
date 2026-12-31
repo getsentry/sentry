@@ -497,6 +497,7 @@ function CustomizeMetricSection({step}: {step?: number}) {
               }}
             />
             <Tooltip
+              aria-label={t('Transaction dataset deprecation')}
               title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
               disabled={!isTransactionsDataset}
             >
@@ -507,6 +508,7 @@ function CustomizeMetricSection({step}: {step?: number}) {
           </Grid>
         </Stack>
         <Tooltip
+          aria-label={t('Transaction dataset deprecation')}
           title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
           disabled={!isTransactionsDataset}
         >
@@ -517,6 +519,7 @@ function CustomizeMetricSection({step}: {step?: number}) {
         {canUseMetricsEquationsInAlerts(organization) &&
         dataset === DetectorDataset.METRICS ? null : (
           <Tooltip
+            aria-label={t('Transaction dataset deprecation')}
             title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
             disabled={!isTransactionsDataset}
           >
@@ -558,6 +561,7 @@ function DetectSection({step}: {step?: number}) {
             <WarningIcon
               id="thresholds-warning-icon"
               tooltipProps={{
+                'aria-label': t('Sampling and thresholds'),
                 title: tct(
                   'Your thresholds may need to be adjusted to take into account [samplingLink:sampling].',
                   {
@@ -727,7 +731,7 @@ function MigratedAlertWarningListener() {
 
 function WarningIcon({id, tooltipProps}: {id: string; tooltipProps?: TooltipProps}) {
   return (
-    <Tooltip title={tooltipProps?.title} skipWrapper {...tooltipProps}>
+    <Tooltip skipWrapper {...(tooltipProps ?? {title: undefined})}>
       <StyledIconWarning id={id} size="md" variant="warning" />
     </Tooltip>
   );

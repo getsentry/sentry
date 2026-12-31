@@ -317,6 +317,7 @@ function SubmittedTime({date}: {date: string}) {
       maxWidth={RELATIVE_TIME_MAX_WIDTH}
       monospace
       size="sm"
+      aria-label={t('Submission time')}
       title={<RelativeTime date={date} label={t('Submitted')} showSeconds />}
       variant="muted"
       wrap="nowrap"
@@ -341,6 +342,7 @@ function TimeBeforeFeedback({date, submittedAt}: {date: string; submittedAt: str
       monospace
       size="sm"
       maxWidth={RELATIVE_TIME_MAX_WIDTH}
+      aria-label={t('Tool call time')}
       title={<RelativeTime date={date} label={t('Tool call')} showSeconds />}
       variant="muted"
       wrap="nowrap"

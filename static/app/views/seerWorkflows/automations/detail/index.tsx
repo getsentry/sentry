@@ -1,5 +1,5 @@
 import {Fragment, useRef, useState} from 'react';
-import {Outlet} from 'react-router';
+import {Outlet, useLocation, useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconEdit} from '@sentry/icons/edit';
@@ -24,13 +24,12 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import type {AutomationConfig} from 'sentry/views/seerWorkflows/automations';
 import type {AutomationFormHandle} from 'sentry/views/seerWorkflows/automations/baseForm';
 import {
@@ -69,7 +68,7 @@ export default function AutomationDetail() {
     {ids: [automationId]},
     {refetchInterval: AUTO_REFRESH_INTERVAL}
   );
-  const config: AutomationConfig | undefined = data?.[0];
+  const config: AutomationConfig | undefined = data?.json.configs[0];
   const strategy = config?.strategy ?? '';
   const strategyMeta = Object.hasOwn(STRATEGY_META, strategy)
     ? STRATEGY_META[strategy as WorkflowStrategy]
@@ -100,11 +99,6 @@ export default function AutomationDetail() {
       node.scrollTop = 0;
     }
   };
-  // Show who last updated the automation, falling back to who created it
-  const displayUserId = config?.updatedBy || config?.createdBy;
-  const {data: displayUser} = useUserFromId({
-    id: displayUserId ? Number(displayUserId) : undefined,
-  });
 
   if (!automationsEnabled) {
     return <NotFound />;
@@ -124,11 +118,23 @@ export default function AutomationDetail() {
         ) : isError ? (
           <LoadingError onRetry={refetch} />
         ) : (
-          <NotFound />
+          <NotFoundPage
+            title={t('Unknown Automation')}
+            parent={t('Automations')}
+            returnTo={{
+              label: t('Go to automations'),
+              to: getAutomationsPath(organization.slug),
+            }}
+          />
         )}
       </Container>
     );
   }
+
+  // A new automation's updated time matches its created time, to the second
+  const wasUpdated =
+    Math.floor(new Date(config.dateUpdated).getTime() / 1000) !==
+    Math.floor(new Date(config.dateAdded).getTime() / 1000);
 
   const headerDetails = (
     <Stack direction="row" align="center" gap="md" wrap="wrap">
@@ -157,31 +163,16 @@ export default function AutomationDetail() {
             ? t('All projects')
             : tn('%s project', '%s projects', config.projects.length)}
       </Text>
-      {displayUserId && (
+      <Stack.Separator />
+      <UpdateTimestamp kind="created" userId={config.createdBy} date={config.dateAdded} />
+      {wasUpdated && (
         <Fragment>
           <Stack.Separator />
-          <Flex gap="xs" align="center">
-            <Text size="sm" variant="muted">
-              {config.updatedBy ? t('Last updated by') : t('Created by')}
-            </Text>
-            {displayUser ? (
-              <UserBadge
-                user={displayUser}
-                hideEmail
-                avatarSize={16}
-                avatarProps={{hasTooltip: true}}
-                displayName={
-                  <Text size="sm" variant="muted">
-                    {displayUser.name || displayUser.email}
-                  </Text>
-                }
-              />
-            ) : (
-              <Text size="sm" variant="muted">
-                {displayUserId}
-              </Text>
-            )}
-          </Flex>
+          <UpdateTimestamp
+            kind="updated"
+            userId={config.updatedBy}
+            date={config.dateUpdated}
+          />
         </Fragment>
       )}
     </Stack>
@@ -407,5 +398,55 @@ export default function AutomationDetail() {
         </Container>
       </Stack>
     </SentryDocumentTitle>
+  );
+}
+
+/**
+ * When the automation was created or last updated, and by whom if that user can be found.
+ */
+function UpdateTimestamp({
+  kind,
+  userId,
+  date,
+}: {
+  date: string;
+  kind: 'created' | 'updated';
+  userId: string | undefined;
+}) {
+  // userId can be NaN for bot updates
+  const id = Number(userId);
+  const {data: user, isLoading} = useUserFromId({id: Number.isNaN(id) ? undefined : id});
+
+  const hasUser = !!user || isLoading;
+  const label =
+    kind === 'created'
+      ? hasUser
+        ? t('Created by')
+        : t('Created')
+      : hasUser
+        ? t('Last updated by')
+        : t('Last updated');
+
+  return (
+    <Flex gap="xs" align="center">
+      <Text size="sm" variant="muted">
+        {label}
+      </Text>
+      {user && (
+        <UserBadge
+          user={user}
+          hideName
+          hideEmail
+          avatarSize={16}
+          avatarProps={{hasTooltip: true}}
+        />
+      )}
+      <Text size="sm" variant="muted">
+        <TimeSince
+          date={date}
+          tooltipPrefix={kind === 'created' ? t('Created') : t('Last updated')}
+        />
+      </Text>
+    </Flex>
   );
 }

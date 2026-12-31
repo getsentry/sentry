@@ -7,7 +7,6 @@ import type {Group} from 'sentry/types/group';
 import {IssueCategory} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
-import type {QueryValue} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 
@@ -108,21 +107,17 @@ export function createIssueLink({
   data,
   eventId,
   referrer,
-  pageQuery,
+  search,
   query,
 }: {
   data: Event | Group;
   organization: Organization;
-  pageQuery: Partial<
-    Record<
-      'environment' | 'project' | 'sort' | 'statsPeriod' | 'start' | 'end' | 'utc',
-      QueryValue
-    >
-  >;
+  search: string;
   eventId?: string;
   query?: string;
   referrer?: string;
 }): Pick<Path, 'pathname' | 'search'> {
+  const pageQuery = qs.parse(search);
   const {id, project} = data as Group;
   const {eventID: latestEventId, groupID} = data as Event;
 
@@ -146,27 +141,19 @@ export function createIssueLink({
     search: `?${qs.stringify({
       referrer: referrer || 'event-or-group-header',
       query,
-      // Add environment to the query if it was selected
-      ...(pageQuery.environment === undefined
-        ? {}
-        : {environment: pageQuery.environment}),
-      // This adds sort to the query if one was selected from the
-      // issues list page
-      ...(pageQuery.sort === undefined ? {} : {sort: pageQuery.sort}),
-      // Page filters only write the time range to the URL when the user picked or
-      // pinned one, so issue details keeps its "since first seen" default otherwise.
+      // Keep all selected environments, including repeated environment keys.
+      environment: pageQuery.environment,
+      // Carry over the sort order from the Issue List URL when present.
+      sort: pageQuery.sort,
+      // Preserve an explicitly selected time range for the issue details feed.
       statsPeriod,
       start,
       end,
       utc,
-      // This appends _allp to the URL parameters if they have no
-      // project selected ("all" projects included in results). This is
-      // so that when we enter the issue details page and lock them to
-      // a project, we can properly take them back to the issue list
-      // page with no project selected (and not the locked project
-      // selected)
-      ...(pageQuery.project === undefined ? {_allp: 1} : {}),
-      ...(project ? {project: project.id} : {}),
+      // Issue details locks the project filter to the issue's project. If the
+      // list URL had no project filter, _allp lets Back restore all projects.
+      _allp: pageQuery.project === undefined ? 1 : undefined,
+      project: project?.id,
     })}`,
   };
 }

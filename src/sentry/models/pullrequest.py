@@ -425,10 +425,11 @@ class PullRequest(Model):
         text = f"{self.message} {self.title}"
         return find_referenced_groups(text, self.organization_id)
 
-    def get_external_url(self) -> str | None:
+    def get_external_url(self, repository: Repository | None = None) -> str | None:
         from sentry.plugins.base import bindings
 
-        repository = Repository.objects.get(id=self.repository_id)
+        if repository is None:
+            repository = Repository.objects.get(id=self.repository_id)
 
         provider_id = repository.provider
         if not provider_id or not provider_id.startswith("integrations:"):

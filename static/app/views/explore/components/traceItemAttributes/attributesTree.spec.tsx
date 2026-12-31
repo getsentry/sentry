@@ -305,7 +305,7 @@ describe('attributesTree', () => {
     expect(
       await screen.findByText('The name of the logger that generated this event.')
     ).toBeInTheDocument();
-    expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+    expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
   });
 
   it('notes an attribute was scrubbed when its trace item meta carries a remark', async () => {

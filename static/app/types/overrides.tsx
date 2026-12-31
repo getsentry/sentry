@@ -313,7 +313,16 @@ type ReactHookOverrides = {
     options: UseReplayForCriticalFlowOptions
   ) => void;
   'react-hook:use-scm-feature-meta': () => UseScmFeatureMetaResult;
+  'react-hook:use-tracing-by-default-eligibility': () => TracingByDefaultEligibility;
 };
+
+export interface TracingByDefaultEligibility {
+  isEligible: boolean;
+  /**
+   * True until the organization's eligibility is known.
+   */
+  isPending: boolean;
+}
 
 /**
  * Callback overrides.
@@ -499,7 +508,7 @@ type IntegrationFeaturesProps = FeatureGateSharedProps & {
     /**
      * The translated reason that the integration is disabled.
      */
-    disabledReason: React.ReactNode;
+    disabledReason: string | null;
     /**
      * Features grouped based on specific gating criteria (for example, in
      * sentry.io this is features grouped by plans).

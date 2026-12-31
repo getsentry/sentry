@@ -29,6 +29,7 @@ function ReleaseOverflow({releases}: {releases: BaseRelease[]}) {
       as="span"
       density="comfortable"
       variant="muted"
+      aria-label={t('Releases')}
       title={
         <Stack gap="xs">
           {visibleReleases.map(release => (

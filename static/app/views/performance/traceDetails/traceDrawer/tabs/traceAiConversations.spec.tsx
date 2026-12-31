@@ -332,7 +332,13 @@ describe('TraceAiConversations', () => {
     await userEvent.click(screen.getByText('model-b answer'));
     expect(screen.getByRole('button', {name: 'Show full conversation'})).toHaveAttribute(
       'href',
-      expect.stringContaining('spanId=span-b')
+      expect.stringMatching(
+        /(?=.*spanId=span-b)(?=.*message=assistant)(?=.*detailTab=output)/
+      )
+    );
+    expect(await screen.findByRole('tab', {name: 'Output'})).toHaveAttribute(
+      'aria-selected',
+      'true'
     );
 
     await userEvent.click(screen.getByRole('tab', {name: 'Timeline'}));
@@ -349,7 +355,34 @@ describe('TraceAiConversations', () => {
     ).not.toHaveAttribute('href', expect.stringContaining('spanId='));
   });
 
-  it('offers conversation scope for a single conversation and resets scope on trace changes', async () => {
+  it('auto-selects the conversation and hides the dropdown when it covers all AI spans', async () => {
+    render(
+      <TraceAiConversations
+        traceSlug={TRACE_ID}
+        allAiNodes={[generationA]}
+        conversationIds={[CONVERSATION_A]}
+      />,
+      {organization}
+    );
+
+    expect(await screen.findByRole('button', {name: /model-a/})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: /Scope|Conversation/})
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('LLM Calls')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Show full conversation'})).toHaveAttribute(
+      'href',
+      expect.stringContaining(`/${CONVERSATION_A}/`)
+    );
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Transcript'}));
+    expect(await screen.findByText('model-a answer')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: /Scope|Conversation/})
+    ).not.toBeInTheDocument();
+  });
+
+  it('offers conversation scope for a single conversation with unassociated spans and resets scope on trace changes', async () => {
     const {rerender} = render(
       <TraceAiConversations
         traceSlug={TRACE_ID}
@@ -365,8 +398,21 @@ describe('TraceAiConversations', () => {
     ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', {name: 'Transcript'}));
     expect(await screen.findByText('model-a answer')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: /Conversation/})).not.toBeInTheDocument();
+    const conversationSelect = screen.getByRole('button', {
+      name: `Conversation ${CONVERSATION_A}`,
+    });
+    expect(conversationSelect).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(conversationSelect);
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    await userEvent.hover(conversationSelect);
+    expect(
+      await screen.findByText(/This trace has only one conversation/)
+    ).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole('tab', {name: 'Timeline'}));
+    expect(screen.getByRole('button', {name: /Scope/})).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Transcript'}));
     rerender(
       <TraceAiConversations
         traceSlug="new-trace"

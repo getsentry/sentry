@@ -217,7 +217,6 @@ export const BILLED_DATA_CATEGORY_INFO = {
   },
   [DataCategoryExact.SEER_USER]: {
     ...DEFAULT_BILLED_DATA_CATEGORY_INFO[DataCategoryExact.SEER_USER],
-    feature: 'seer-user-billing-launch',
     canProductTrial: false,
     freeEventsMultiple: 1,
     tallyType: 'seat',

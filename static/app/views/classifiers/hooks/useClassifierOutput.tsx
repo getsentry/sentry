@@ -1,9 +1,7 @@
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
-import {ALL_RESULTS} from 'sentry/views/classifiers/constants';
 import {getClassifierOutput} from 'sentry/views/classifiers/output';
 import type {TelemetryClassifier} from 'sentry/views/classifiers/types';
-import {getResultField} from 'sentry/views/classifiers/utils';
 import {useTableCursor} from 'sentry/views/insights/pages/agents/hooks/useTableCursor';
 
 export function useClassifierOutput(classifier: TelemetryClassifier) {
@@ -28,8 +26,6 @@ export function useClassifierOutput(classifier: TelemetryClassifier) {
     output,
     filter,
     setFilter,
-    isFiltered: filter !== ALL_RESULTS,
-    resultField: getResultField(classifier.resultAttribute),
     resultQuery: output.getResultQuery(classifier, filter),
   };
 }

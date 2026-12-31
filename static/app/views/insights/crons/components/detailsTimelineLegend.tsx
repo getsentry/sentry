@@ -58,6 +58,7 @@ export function DetailsTimelineLegend({
             {t('Unknown Status')}
             <InfoTip
               size="sm"
+              aria-label={t('Check-in status')}
               title={tct(
                 'Sentry was unable to determine the check-in status. [link:Learn More].',
                 {

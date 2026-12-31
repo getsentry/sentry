@@ -72,6 +72,11 @@ def _make_cache_value(key: Key, value: object) -> tuple[object, int, int]:
 LOGGING_SAMPLE_RATE = 0.0001
 
 
+def _require_self_hosted() -> None:
+    if not settings.SENTRY_SELF_HOSTED:
+        raise RuntimeError("The global option store is self-hosted only")
+
+
 class OptionsStore:
     """
     Abstraction for the Option storage logic that should be driven
@@ -95,6 +100,7 @@ class OptionsStore:
 
     @classmethod
     def model_cls(cls) -> type[Option] | type[ControlOption]:
+        _require_self_hosted()
         from sentry.models.options import ControlOption, Option
         from sentry.silo.base import SiloMode
 
@@ -168,6 +174,7 @@ class OptionsStore:
         This allows the OptionStore to pave over potential network hiccups
         by returning a stale value.
         """
+        _require_self_hosted()
         try:
             value, expires, grace = self._local_cache[key.cache_key]
         except KeyError:
@@ -284,6 +291,7 @@ class OptionsStore:
         )
 
     def set_cache(self, key: Key, value: object) -> bool | None:
+        _require_self_hosted()
         if self.cache is None:
             return None
 
@@ -315,6 +323,7 @@ class OptionsStore:
         self.model.objects.filter(key=key.name).delete()
 
     def delete_cache(self, key: Key) -> bool:
+        _require_self_hosted()
         cache_key = key.cache_key
         try:
             del self._local_cache[cache_key]

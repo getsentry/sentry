@@ -285,6 +285,7 @@ function _LowAccuracyFullTooltip({
 }) {
   return (
     <Tooltip
+      aria-label={t('Span sampling')}
       title={
         <div>
           {t(

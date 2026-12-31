@@ -320,10 +320,12 @@ def recover_option_cache(
     """Repair a failed eviction without replaying a possibly outdated option value."""
     validate_args(organization_id=organization_id, project_id=project_id)
     if organization_id is not None:
-        evicted = OrganizationOption.objects.evict_shared_cache(organization_id)
+        evicted = OrganizationOption.objects.evict_shared_cache(
+            organization_id, scope="organization"
+        )
     else:
         assert project_id is not None
-        evicted = ProjectOption.objects.evict_shared_cache(project_id)
+        evicted = ProjectOption.objects.evict_shared_cache(project_id, scope="project")
     if not evicted:
         raise RuntimeError("Could not evict cached options")
 

@@ -9,6 +9,7 @@ from django.utils.translation import gettext_lazy as _
 from sentry import features
 from sentry.identity.pipeline import IdentityPipeline
 from sentry.integrations.cursor_origin.pipeline import verify_receipt
+from sentry.integrations.github.install_session_views import handle_install_session_callback
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.organizations.absolute_url import generate_organization_url
@@ -118,6 +119,11 @@ class PipelineAdvancerView(BaseView):
     csrf_protect = False
 
     def handle(self, request: HttpRequest, provider_id: str) -> HttpResponseBase:
+        if provider_id == IntegrationProviderSlug.GITHUB.value:
+            install_session_response = handle_install_session_callback(request)
+            if install_session_response is not None:
+                return install_session_response
+
         pipeline = None
 
         for pipeline_cls in PIPELINE_CLASSES:

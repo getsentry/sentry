@@ -13,7 +13,6 @@ from collections.abc import MutableMapping, Sequence
 from typing import Any, cast
 
 import sentry_sdk
-from taskbroker_client.constants import CompressionType
 
 from sentry import options
 from sentry.killswitches import killswitch_matches_context
@@ -51,7 +50,6 @@ def _teapot_circuit_breaker() -> CircuitBreaker:
     namespace=gpu_crash_dump_tasks,
     processing_deadline_duration=120,
     silo_mode=SiloMode.CELL,
-    compression_type=CompressionType.ZSTD,
 )
 def symbolicate_gpu_crash_event(
     data: MutableMapping[str, Any] | None = None,

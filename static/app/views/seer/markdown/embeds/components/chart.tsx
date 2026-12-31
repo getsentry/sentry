@@ -174,7 +174,7 @@ export function ChartContent({
               )
             ).toISOString(),
             period: null,
-            utc: true,
+            utc: false,
           },
           environments: [],
           projects: [],

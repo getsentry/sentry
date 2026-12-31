@@ -9,6 +9,19 @@ export interface AnnotationBucket extends BandBucket {
 }
 
 /**
+ * The bucket holding `time`. `buckets` must be sorted by `start`, and `starts`
+ * are their starts, passed in so repeated lookups don't rebuild them.
+ */
+export function findBucket<T extends BandBucket>(
+  buckets: readonly T[],
+  starts: readonly number[],
+  time: number
+): T | undefined {
+  const bucket = buckets[sortedLastIndex(starts, time) - 1];
+  return bucket && time < bucket.end ? bucket : undefined;
+}
+
+/**
  * Puts each annotation in the chart bucket it starts in, so annotation buckets
  * line up with the other bands. `buckets` must be sorted by `start`. Every
  * bucket is returned, including those without annotations, and annotations
@@ -19,22 +32,18 @@ export function bucketAnnotations<T extends Pick<AnnotationItem, 'start'>>(
   buckets: readonly BandBucket[]
 ): Array<BandBucket & {items: T[]}> {
   const starts = buckets.map(bucket => bucket.start);
-  const itemsByBucket = new Map<number, T[]>();
+  const itemsByBucket = new Map<BandBucket, T[]>();
 
   for (const item of items) {
-    const index = sortedLastIndex(starts, item.start) - 1;
-    const bucket = buckets[index];
-    if (!bucket || item.start >= bucket.end) {
+    const bucket = findBucket(buckets, starts, item.start);
+    if (!bucket) {
       continue;
     }
 
-    const itemsInBucket = itemsByBucket.get(index) ?? [];
+    const itemsInBucket = itemsByBucket.get(bucket) ?? [];
     itemsInBucket.push(item);
-    itemsByBucket.set(index, itemsInBucket);
+    itemsByBucket.set(bucket, itemsInBucket);
   }
 
-  return buckets.map((bucket, index) => ({
-    ...bucket,
-    items: itemsByBucket.get(index) ?? [],
-  }));
+  return buckets.map(bucket => ({...bucket, items: itemsByBucket.get(bucket) ?? []}));
 }

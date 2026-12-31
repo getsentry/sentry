@@ -63,7 +63,7 @@ export function AttributeDetails({
       </Tooltip.Grid>
       {isAddedBySentry ? (
         <Tooltip.Footer leadingItems={<IconSentry size="xs" />}>
-          {t('Added by Sentry')}
+          {t('Sentry Attribute')}
         </Tooltip.Footer>
       ) : null}
     </Fragment>

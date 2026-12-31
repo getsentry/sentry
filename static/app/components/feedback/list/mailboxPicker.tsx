@@ -74,7 +74,9 @@ export function MailboxPicker({onChange, value}: Props) {
               <Tooltip disabled={!count} title={title}>
                 <Flex align="center" gap="sm">
                   {mailbox.tooltip ? (
-                    <Tooltip title={mailbox.tooltip}>{mailbox.label}</Tooltip>
+                    <Tooltip aria-label={t('Spam settings')} title={mailbox.tooltip}>
+                      {mailbox.label}
+                    </Tooltip>
                   ) : (
                     mailbox.label
                   )}

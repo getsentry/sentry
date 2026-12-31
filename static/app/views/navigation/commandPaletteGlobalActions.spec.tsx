@@ -301,7 +301,11 @@ describe('GlobalCommandPaletteActions - project settings ordering', () => {
 
 describe('GlobalCommandPaletteActions - search recall', () => {
   const organization = OrganizationFixture({
-    features: ['session-replay-ui', 'dashboards-prebuilt-insights-dashboards'],
+    features: [
+      'classifiers-ui',
+      'session-replay-ui',
+      'dashboards-prebuilt-insights-dashboards',
+    ],
   });
   const project = ProjectFixture({id: '1', slug: 'project-a', organization});
 
@@ -373,6 +377,7 @@ describe('GlobalCommandPaletteActions - search recall', () => {
       /Settings.*Personal Tokens/,
     ],
     ['source map', /Project Settings.*Source Maps/],
+    ['classifier', /Seer.*Classifiers/],
     ['codeowners', /Project Settings.*Ownership Rules/],
     ['inbound', /Project Settings.*Inbound Filters/],
     ['size', /Project Settings.*Mobile Builds/],

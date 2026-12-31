@@ -1,5 +1,5 @@
 import {useMemo} from 'react';
-import {useNavigate} from 'react-router';
+import {useLocation, useNavigate} from 'react-router';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
 
@@ -33,7 +33,6 @@ import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasAutofixPage, makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
 import {SectionKey} from 'sentry/views/issueDetails/context';
@@ -296,7 +295,7 @@ function AutofixPreviews({
   singleRunId,
 }: AutofixPreviewsProps) {
   const organization = useOrganization();
-  const location = useLocation();
+  const {search} = useLocation();
   const navigate = useNavigate();
   const openSingleRunChat = useOpenSingleRunChat();
   const hasRootCause =
@@ -366,13 +365,7 @@ function AutofixPreviews({
             defined(singleRunId)
               ? () => {
                   if (hasAutofixPage(organization)) {
-                    navigate(
-                      makeSeerLocation({
-                        organization,
-                        groupId: group.id,
-                        query: location.query,
-                      })
-                    );
+                    navigate(makeSeerLocation({organization, groupId: group.id, search}));
                   }
                   openSingleRunChat(singleRunId);
                 }

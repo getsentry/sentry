@@ -76,14 +76,7 @@ function AccountNotificationsByProject({
                 {field => (
                   <field.Layout.Row
                     padding="xl"
-                    label={
-                      <ProjectBadge
-                        project={project}
-                        avatarSize={20}
-                        avatarProps={{consistentWidth: true}}
-                        disableLink
-                      />
-                    }
+                    label={<ProjectBadge project={project} avatarSize={20} disableLink />}
                   >
                     <field.Select
                       value={field.state.value}

@@ -6,7 +6,6 @@ from django.db import models
 from django.db.models.functions import Now, TruncSecond
 from django.utils import timezone
 
-from sentry import roles
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import BoundedBigIntegerField, sane_repr
 from sentry.db.models.base import Model, control_silo_model
@@ -80,34 +79,6 @@ class OrganizationMapping(Model):
         ]
 
     __repr__ = sane_repr("organization_id", "slug", "cell_name", "verified")
-
-    @staticmethod
-    def find_expected_provisioned(user_id: int, slug: str) -> OrganizationMapping | None:
-        """
-        Attempts to find an already provisioned organization by the given slug that is owned by the user_id
-        Returns None if
-            1.  no organization mapping exists by the given slug
-            2.  no organization member mapping exists for the given org and user_id
-            3.  the organization member mapping for the given org and user_id is not the owner.
-        """
-        from sentry.models.organizationmembermapping import OrganizationMemberMapping
-
-        try:
-            mapping = OrganizationMapping.objects.get(slug=slug)
-        except OrganizationMapping.DoesNotExist:
-            return None
-
-        try:
-            member_mapping = OrganizationMemberMapping.objects.get(
-                organization_id=mapping.organization_id, user_id=user_id
-            )
-        except OrganizationMemberMapping.DoesNotExist:
-            return None
-
-        if member_mapping.role != roles.get_top_dog().id:
-            return None
-
-        return mapping
 
     @property
     def flags(self) -> RpcOrganizationMappingFlags:

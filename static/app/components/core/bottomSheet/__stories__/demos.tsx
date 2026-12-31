@@ -40,6 +40,7 @@ export function TooltipDemo() {
           <Text>
             Events are kept for{' '}
             <InfoText
+              aria-label="Plans"
               title={
                 <Fragment>
                   Your plan sets the retention period.{' '}

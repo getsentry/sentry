@@ -374,6 +374,11 @@ export function getSpacing(
     .join(' ');
 }
 
+export function getEdgeGutter(side: 'left' | 'right') {
+  return (size: SpaceSize | undefined, theme: Theme) =>
+    size && `max(${resolveSpacing(size, theme)}, var(--safe-area-${side}, 0px))`;
+}
+
 export function getMargin(margin: Shorthand<Margin, 4> | undefined, theme: Theme) {
   if (margin === undefined) {
     return;

@@ -8,9 +8,9 @@ import {IconWarning} from '@sentry/icons/warning';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Container, Flex, useResponsivePropValue} from '@sentry/scraps/layout';
+import {ProgressRing} from '@sentry/scraps/progressRing';
 import {Text} from '@sentry/scraps/text';
 
-import {ProgressRing} from 'sentry/components/progressRing';
 import {t, tct, tn} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';

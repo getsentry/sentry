@@ -29,15 +29,35 @@ type InboxUpdate =
 
 type InboxListData = InfiniteData<ApiResponse<InboxItem[]>>;
 
-export function inboxUnreadCountApiOptions(organization: Organization | null) {
+function shouldFetchInboxItems(filters: InboxFilters) {
+  return filters.eventType.length > 0 && filters.subjectType.length > 0;
+}
+
+function getInboxFilterQuery(filters: InboxFilters) {
+  return {
+    ...(filters.subjectType.length !== INBOX_SUBJECT_TYPES.length && {
+      subject_type: filters.subjectType,
+    }),
+    ...(filters.eventType.length !== INBOX_EVENT_TYPES.length && {
+      event_type: filters.eventType,
+    }),
+    ...(filters.recipient !== 'all' && {recipient: [filters.recipient]}),
+    ...(filters.status === 'unread' && {is_read: 'false'}),
+  };
+}
+
+export function inboxUnreadCountApiOptions(
+  organization: Organization,
+  filters: InboxFilters
+) {
   return {
     ...apiOptions.as<{count: number}>()(
       '/organizations/$organizationIdOrSlug/inbox/count/',
       {
-        path: organization?.features.includes('universal-inbox')
+        path: shouldFetchInboxItems(filters)
           ? {organizationIdOrSlug: organization.slug}
           : skipToken,
-        query: {is_read: 'false'},
+        query: getInboxFilterQuery({...filters, status: 'unread'}),
         staleTime: 0,
       }
     ),
@@ -54,19 +74,12 @@ export function inboxItemsApiOptions(organization: Organization, filters: InboxF
         query: {
           per_page: INBOX_ITEMS_PER_PAGE,
           ...(filters.archived && {is_archived: 'true'}),
-          ...(filters.subjectType.length !== INBOX_SUBJECT_TYPES.length && {
-            subject_type: filters.subjectType,
-          }),
-          ...(filters.eventType.length !== INBOX_EVENT_TYPES.length && {
-            event_type: filters.eventType,
-          }),
-          ...(filters.recipient !== 'all' && {recipient: [filters.recipient]}),
-          ...(filters.status === 'unread' && {is_read: 'false'}),
+          ...getInboxFilterQuery(filters),
         },
         staleTime: 30_000,
       }
     ),
-    enabled: filters.eventType.length > 0 && filters.subjectType.length > 0,
+    enabled: shouldFetchInboxItems(filters),
     refetchOnWindowFocus: 'always' as const,
   };
 }
@@ -125,7 +138,10 @@ export function updateInboxItemsMutationOptions({
     path,
     infinite: true,
   });
-  const counts = {queryKey: inboxUnreadCountApiOptions(organization).queryKey};
+  const counts = apiOptions.queryFilter(
+    '/organizations/$organizationIdOrSlug/inbox/count/',
+    {path}
+  );
   const mutationKey = ['inbox-updates', organization.id];
 
   return mutationOptions({

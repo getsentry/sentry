@@ -2357,6 +2357,17 @@ class E(Endpoint):
     assert _run_input(src, SHAPED) == []
 
 
+def test_S028_checking_the_type_with_hasattr_is_not_a_hand_off() -> None:
+    src = """\
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    def post(self, request) -> Response[X]:
+        return hasattr(request.data, "post")
+"""
+    assert _run_input(src, SHAPED) == []
+
+
 def test_S028_building_a_serializer_is_not_a_hand_off() -> None:
     src = """\
 class E(Endpoint):
@@ -2378,6 +2389,54 @@ class E(Endpoint):
         return serializer_cls(data=request.data)
 """
     assert _run_input(src, SHAPED) == []
+
+
+def test_serializer_picked_from_a_dict_by_a_name_is_skipped() -> None:
+    src = """\
+class E(Endpoint):
+    publish_status = {"PUT": ApiPublishStatus.PUBLIC}
+
+    def put(self, request) -> Response[X]:
+        return UPDATE_SERIALIZERS[kind](data=request.data)
+"""
+    assert _run_input(src, frozenset({"declared", "shaped"})) == []
+
+
+def test_serializer_picked_from_a_dict_by_an_attribute_is_skipped() -> None:
+    src = """\
+class E(Endpoint):
+    publish_status = {"PUT": ApiPublishStatus.PUBLIC}
+
+    def put(self, request) -> Response[X]:
+        return UPDATE_SERIALIZERS[config.kind](data=request.data)
+"""
+    assert _run_input(src, frozenset({"declared", "shaped"})) == []
+
+
+def test_validator_picked_from_a_dict_attribute_is_skipped() -> None:
+    src = """\
+class E(Endpoint):
+    publish_status = {"PUT": ApiPublishStatus.PUBLIC}
+
+    def put(self, request) -> Response[X]:
+        return self.validators[kind](data=request.data)
+"""
+    assert _run_input(src, frozenset({"declared", "shaped"})) == []
+
+
+def test_S025_class_picked_from_a_dict_not_named_for_serializers_is_reported() -> None:
+    src = """\
+class E(Endpoint):
+    publish_status = {"PUT": ApiPublishStatus.PUBLIC}
+
+    def put(self, request) -> Response[X]:
+        return HANDLERS[kind](data=request.data)
+"""
+    assert _run_input(src, frozenset({"declared", "shaped"})) == [
+        "t.py:5:15: S025 HANDLERS[kind] validates the request body but is not declared in "
+        "@extend_schema(request=...), so the schema does not document what this endpoint "
+        "accepts. Add it as request=."
+    ]
 
 
 def test_S028_serializer_class_attribute_is_not_a_hand_off() -> None:

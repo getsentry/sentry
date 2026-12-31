@@ -1,16 +1,16 @@
 import {useCallback, useMemo, useState} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {createSerializer, parseAsString, useQueryState} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {EmptyState} from '@sentry/scraps/emptyState';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 
-import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   ConversationDetailPanel,
@@ -107,11 +107,20 @@ export function TraceAiSpans({
   }
 
   if (nodes.length === 0) {
-    return <EmptyMessage>{t('No AI spans found')}</EmptyMessage>;
+    return <EmptyState title={t('No AI spans found')} padding="3xl" />;
   }
 
   return (
-    <Wrapper>
+    <Grid
+      columns="minmax(300px, 400px) 1fr"
+      rows="38px 1fr"
+      flex="1 1 100%"
+      minHeight="0"
+      overflowX="auto"
+      background="primary"
+      borderColor="primary"
+      radius="md"
+    >
       <HeaderCell>{t('Abbreviated Trace')}</HeaderCell>
       <HeaderCell align="right">
         <LinkButton
@@ -143,7 +152,7 @@ export function TraceAiSpans({
       >
         {selectedNode ? <AiSpanDetails node={selectedNode} traceId={traceSlug} /> : null}
       </Container>
-    </Wrapper>
+    </Grid>
   );
 }
 
@@ -161,7 +170,7 @@ export function AiSpansSplitView({
   const {selectedNode, handleSelectNode, isExplicitSelection} = useAiSpanSelection(nodes);
 
   if (nodes.length === 0) {
-    return <EmptyMessage>{t('No AI spans found')}</EmptyMessage>;
+    return <EmptyState title={t('No AI spans found')} padding="3xl" />;
   }
 
   return (
@@ -190,18 +199,6 @@ export function AiSpansSplitView({
     />
   );
 }
-
-const Wrapper = styled('div')`
-  display: grid;
-  grid-template-columns: minmax(300px, 400px) 1fr;
-  grid-template-rows: 38px 1fr;
-  flex: 1 1 100%;
-  min-height: 0;
-  overflow-x: auto;
-  background-color: ${p => p.theme.tokens.background.primary};
-  border-radius: ${p => p.theme.radius.md};
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-`;
 
 const SpansHeader = styled('h6')`
   font-size: ${p => p.theme.font.size.xl};

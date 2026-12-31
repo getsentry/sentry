@@ -212,7 +212,7 @@
       "path": "/settings/account/emails/"
     },
     {
-      "crumbs": "Settings → Account → Subscriptions",
+      "crumbs": "Settings → Account → Marketing Emails",
       "path": "/settings/account/subscriptions/"
     },
     {
@@ -302,16 +302,9 @@
               "flag": "token-billed-seer-enabled"
             },
             {
-              "all": [
-                {
-                  "not": {
-                    "flag": "seer-added"
-                  }
-                },
-                {
-                  "flag": "seer-user-billing-launch"
-                }
-              ]
+              "not": {
+                "flag": "seer-added"
+              }
             }
           ]
         }
@@ -329,16 +322,9 @@
             "flag": "token-billed-seer-enabled"
           },
           {
-            "all": [
-              {
-                "not": {
-                  "flag": "seer-added"
-                }
-              },
-              {
-                "flag": "seer-user-billing-launch"
-              }
-            ]
+            "not": {
+              "flag": "seer-added"
+            }
           }
         ]
       }
@@ -364,16 +350,9 @@
                 "flag": "token-billed-seer-enabled"
               },
               {
-                "all": [
-                  {
-                    "not": {
-                      "flag": "seer-added"
-                    }
-                  },
-                  {
-                    "flag": "seer-user-billing-launch"
-                  }
-                ]
+                "not": {
+                  "flag": "seer-added"
+                }
               }
             ]
           },
@@ -395,16 +374,9 @@
             "flag": "token-billed-seer-enabled"
           },
           {
-            "all": [
-              {
-                "not": {
-                  "flag": "seer-added"
-                }
-              },
-              {
-                "flag": "seer-user-billing-launch"
-              }
-            ]
+            "not": {
+              "flag": "seer-added"
+            }
           }
         ]
       }

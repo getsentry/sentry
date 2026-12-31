@@ -146,7 +146,6 @@ class IntegrationService(RpcService):
         provider: str,
         grace_period_end: datetime,
         status: int | None = ObjectStatus.ACTIVE,
-        skip_oldest: bool = False,
     ) -> list[RpcOrganizationIntegration]:
         """
         Start grace period for all OrganizationIntegrations of a given provider for an organization
@@ -156,7 +155,6 @@ class IntegrationService(RpcService):
             provider (str): The provider key - e.g. "github"
             grace_period_end (datetime): The grace period end date
             status (int, optional): The status of the OrganizationIntegrations. Defaults to ObjectStatus.ACTIVE. Put None to include all statuses.
-            skip_oldest (bool, optional): Flag for if we want to skip grace period for the oldest OrganizationIntegration per Integration. Defaults to False.
 
         Returns:
             list[RpcOrganizationIntegration]: The updated OrganizationIntegrations

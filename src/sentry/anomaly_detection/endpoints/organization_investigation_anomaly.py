@@ -1,0 +1,116 @@
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from sentry import features
+from sentry.anomaly_detection.endpoints.responses import (
+    AnomalyResponse,
+    evidence_response,
+    str_or_none,
+)
+from sentry.anomaly_detection.schedule import FEATURE
+from sentry.api.api_owners import ApiOwner
+from sentry.api.api_publish_status import ApiPublishStatus
+from sentry.api.base import cell_silo_endpoint
+from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.utils import to_valid_int_id
+from sentry.investigations.models import WorkflowRun
+from sentry.models.organization import Organization
+from sentry.notebooks.models import Notebook, NotebookSourceType
+from sentry.workflow_engine.models import Detector, DetectorState
+from sentry.workflow_engine.types import DetectorType
+
+
+class InvestigationAnomalyResponse(AnomalyResponse):
+    detectorId: str
+    investigationId: str
+    isOpen: bool | None
+    seriesQuery: dict[str, Any] | None
+
+
+@cell_silo_endpoint
+class OrganizationInvestigationAnomalyEndpoint(OrganizationEndpoint):
+    """The anomaly that triggered an investigation, or a 404 if none did."""
+
+    owner = ApiOwner.ISSUES
+    publish_status = {"GET": ApiPublishStatus.PRIVATE}
+
+    def get(self, request: Request, organization: Organization, notebook_id: str) -> Response:
+        if not features.has(FEATURE, organization, actor=request.user):
+            raise ResourceDoesNotExist
+
+        notebook = Notebook.objects.filter(
+            id=to_valid_int_id("notebook_id", notebook_id, raise_404=True),
+            organization=organization,
+            source_type=NotebookSourceType.DETECTOR,
+        ).get_or_none()
+        if notebook is None:
+            raise ResourceDoesNotExist
+        try:
+            occurrence_id = UUID(notebook.source_key or "")
+        except ValueError:
+            raise ResourceDoesNotExist
+
+        # The run started for the trigger: its request ID is the trigger's occurrence ID, and
+        # its input keeps the full anomaly (the notebook's snapshot keeps only a subset).
+        run = WorkflowRun.objects.filter(
+            organization=organization, request_id=occurrence_id
+        ).get_or_none()
+        anomaly = _anomaly_input(run, notebook)
+        project_ids = anomaly.get("project_ids")
+        detector_id = anomaly.get("detector_id")
+        if (
+            not isinstance(project_ids, list)
+            or len(project_ids) != 1
+            or not isinstance(detector_id, int)
+        ):
+            raise ResourceDoesNotExist
+        # Raises PermissionDenied without access to the project.
+        (project,) = self.get_projects(request, organization, project_ids={project_ids[0]})
+
+        detector = Detector.objects.filter(
+            id=detector_id, project=project, type=DetectorType.ANOMALY_DETECTION
+        ).get_or_none()
+        if detector is None:
+            raise ResourceDoesNotExist
+
+        group_key = anomaly.get("group_key")
+        is_open: bool | None = None
+        if isinstance(group_key, str):
+            state = DetectorState.objects.filter(
+                detector=detector, detector_group_key=group_key
+            ).get_or_none()
+            is_open = state.is_triggered if state else None
+
+        evidence = anomaly.get("evidence")
+        evidence = evidence if isinstance(evidence, dict) else {}
+        body: InvestigationAnomalyResponse = {
+            "groupKey": group_key if isinstance(group_key, str) else None,
+            "projectId": str(project.id),
+            "detectorId": str(detector.id),
+            "investigationId": str(notebook.id),
+            "environment": anomaly.get("environment") or "",
+            "urgency": str_or_none(anomaly.get("urgency")),
+            "isOpen": is_open,
+            "detectedAt": str_or_none(anomaly.get("detected_at")),
+            "evidence": evidence_response(evidence),
+            "seriesQuery": evidence.get("series")
+            if isinstance(evidence.get("series"), dict)
+            else None,
+        }
+        return Response(body)
+
+
+def _anomaly_input(run: WorkflowRun | None, notebook: Notebook) -> dict[str, Any]:
+    """The anomaly as Seer saved it (snake_case), falling back to the notebook's snapshot."""
+    if run is not None:
+        workflow_input = run.checkpoint.get("input")
+        if isinstance(workflow_input, dict) and workflow_input.get("type") == "anomaly":
+            return workflow_input
+    snapshot = notebook.source.get("snapshot")
+    return snapshot if isinstance(snapshot, dict) else {}

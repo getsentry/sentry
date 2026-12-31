@@ -8,7 +8,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {openAttributeBreakdownViewerModal} from 'sentry/actionCreators/modal';
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
 import type {AttributeBreakdownsComparison} from 'sentry/views/explore/hooks/useAttributeBreakdownComparison';
 import type {TooltipActions} from 'sentry/views/explore/hooks/useAttributeBreakdownsTooltip';
@@ -130,9 +130,10 @@ export function Chart({
           <AttributeBreakdownsComponent.PopulationIndicator color={cohort1Color}>
             <Tooltip
               showUnderline
-              title={tct('[percent] of selected cohort has this attribute populated', {
-                percent: percentageFormatter(populationPercentages.selected),
-              })}
+              title={t(
+                '%s of selected cohort has this attribute populated',
+                percentageFormatter(populationPercentages.selected)
+              )}
             >
               {percentageFormatter(populationPercentages.selected)}
             </Tooltip>
@@ -140,9 +141,10 @@ export function Chart({
           <AttributeBreakdownsComponent.PopulationIndicator color={cohort2Color}>
             <Tooltip
               showUnderline
-              title={tct('[percent] of baseline cohort has this attribute populated', {
-                percent: percentageFormatter(populationPercentages.baseline),
-              })}
+              title={t(
+                '%s of baseline cohort has this attribute populated',
+                percentageFormatter(populationPercentages.baseline)
+              )}
             >
               {percentageFormatter(populationPercentages.baseline)}
             </Tooltip>

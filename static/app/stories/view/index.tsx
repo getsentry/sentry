@@ -1,4 +1,5 @@
 import {type PropsWithChildren, useEffect, useState} from 'react';
+import {useLocation} from 'react-router';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQueryState} from 'nuqs';
@@ -9,7 +10,6 @@ import {Container, Grid, Stack, useResponsivePropValue} from '@sentry/scraps/lay
 import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {useLocation} from 'sentry/utils/useLocation';
 import {OrganizationContainer} from 'sentry/views/organizationContainer';
 import {RouteAnalyticsContextProvider} from 'sentry/views/routeAnalyticsContextProvider';
 
@@ -38,6 +38,12 @@ function StoriesLanding() {
         gap="xl"
         overflowY="auto"
         paddingBottom="3xl"
+        edgeGutter="0"
+        // Let the hero's background run under the iOS notch. The sidebar covers the left side.
+        style={{
+          marginLeft: 'calc(-1 * var(--safe-area-left, 0px))',
+          marginRight: 'calc(-1 * var(--safe-area-right, 0px))',
+        }}
       >
         <StoryLanding />
       </StoryMainContainer>
@@ -266,12 +272,17 @@ function GlobalStoryStyles() {
 
 const Layout = styled(Grid)`
   --stories-grid-space: 0;
+  padding-left: var(--safe-area-left, 0px);
+  padding-right: var(--safe-area-right, 0px);
 `;
 
 const HeaderContainer = styled('header')`
   grid-area: header;
   z-index: ${p => p.theme.zIndex.header};
   background: ${p => p.theme.tokens.background.primary};
+  /* Run the header under the iOS notch. Its edgeGutter keeps the content clear. */
+  margin-left: calc(-1 * var(--safe-area-left, 0px));
+  margin-right: calc(-1 * var(--safe-area-right, 0px));
 `;
 
 const StoryMainContainer = styled(Stack)`

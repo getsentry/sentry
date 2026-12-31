@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import type {Location} from 'history';
 
 import {Link} from '@sentry/scraps/link';
@@ -9,7 +10,6 @@ import {
   getFieldRenderer,
   type RenderFunctionBaggage,
 } from 'sentry/utils/discover/fieldRenderers';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {
   AttributesTree,
   type AttributesFieldRender,

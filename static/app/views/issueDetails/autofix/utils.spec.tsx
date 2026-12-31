@@ -52,7 +52,7 @@ describe('makeSeerLocation', () => {
       readSeerDestination({
         organization: withoutPage,
         groupId: '101',
-        query: {project: '1', referrer: 'inbox', extra: ['z', null, '', 'a b']},
+        search: '?project=1&referrer=inbox&extra=z&extra&extra=&extra=a+b',
       }).query
     ).toEqual({
       project: '1',
@@ -67,7 +67,7 @@ describe('makeSeerLocation', () => {
       readSeerDestination({
         organization: withPage,
         groupId: '101',
-        query: {project: '1', environment: 'prod', statsPeriod: '7d', seerDrawer: 'true'},
+        search: '?project=1&environment=prod&statsPeriod=7d&seerDrawer=true',
       })
     ).toEqual({
       pathname: '/organizations/org-slug/issues/101/autofix/',
@@ -81,7 +81,7 @@ describe('makeSeerLocation', () => {
         organization: withPage,
         groupId: '101',
         action: 'retry_code_changes',
-        query: {seerDrawerAction: 'something_else'},
+        search: '?seerDrawerAction=something_else',
       }).query
     ).toEqual({seerDrawerAction: 'retry_code_changes'});
   });

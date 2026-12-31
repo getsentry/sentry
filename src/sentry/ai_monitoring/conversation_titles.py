@@ -4,6 +4,7 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 from django.db.models import F
+from redis.exceptions import RedisError
 from sentry_conventions.attributes import ATTRIBUTE
 from sentry_sdk import traces
 
@@ -17,6 +18,7 @@ from sentry.models.organization import Organization
 from sentry.seer.oneshot import run_oneshot
 from sentry.spans.consumers.process_segments.types import attribute_value
 from sentry.utils import metrics
+from sentry.utils.redis import redis_clusters
 from sentry.utils.strings import truncatechars
 
 logger = logging.getLogger(__name__)
@@ -25,6 +27,7 @@ MAX_USER_MESSAGE_CHARS = 8 * 1024
 TITLE_MAX_LENGTH = 256
 TITLE_MAX_WORDS = 12
 UNTITLED = "Untitled conversation"
+TITLE_CACHE_TTL_SECONDS = 24 * 60 * 60
 # Matches AIConversationMetadata.conversation_id max_length.
 CONVERSATION_ID_MAX_LENGTH = 2048
 
@@ -153,8 +156,46 @@ def generate_title_with_seer(first_user_message: str, organization: Organization
     return _finalize_title(title)
 
 
+def _title_cache_key(first_user_message: str, organization: Organization) -> str:
+    digest = hashlib.sha256(clamp_user_message(first_user_message).encode()).hexdigest()
+    return f"ai-monitoring:conversation-title:title:{organization.id}:{digest}"
+
+
+def _get_cached_title(cache_key: str) -> str | None:
+    try:
+        title = redis_clusters.get("default").get(cache_key)
+    except RedisError:
+        logger.warning("ai_monitoring.conversation_title.cache_read_failed", exc_info=True)
+        metrics.incr("ai_monitoring.conversation_title.cache", tags={"result": "error"})
+        return None
+    metrics.incr(
+        "ai_monitoring.conversation_title.cache", tags={"result": "hit" if title else "miss"}
+    )
+    return title
+
+
+def _cache_title(cache_key: str, title: str) -> None:
+    try:
+        redis_clusters.get("default").set(cache_key, title, ex=TITLE_CACHE_TTL_SECONDS)
+    except RedisError:
+        # A failure here must not fail the calling task, because a retry would call Seer again.
+        logger.warning("ai_monitoring.conversation_title.cache_write_failed", exc_info=True)
+
+
 def generate_conversation_title(first_user_message: str, organization: Organization) -> str:
-    """Generate a title via Seer, falling back to truncated message text."""
-    return generate_title_with_seer(
-        first_user_message, organization
-    ) or fallback_title_from_message(first_user_message)
+    """Generate a title via Seer, falling back to truncated message text.
+
+    Scripted agents often open every conversation with the same message, so we reuse an
+    organization's recent title for it.
+    """
+    cache_key = _title_cache_key(first_user_message, organization)
+    if cached_title := _get_cached_title(cache_key):
+        return cached_title
+
+    title = generate_title_with_seer(first_user_message, organization)
+    if title is None:
+        # We don't cache the fallback, so the next conversation tries Seer again.
+        return fallback_title_from_message(first_user_message)
+
+    _cache_title(cache_key, title)
+    return title

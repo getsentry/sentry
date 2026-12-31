@@ -1152,6 +1152,48 @@ describe('SearchQueryBuilder', () => {
       expect(screen.getByRole('row', {name: 'browser.name:firefox'})).toBeInTheDocument();
     });
 
+    it.each([
+      [
+        'Backspace',
+        'browser.name:firefox (custom_tag_name:123) browser.name:chrome',
+        3,
+        'browser.name:chrome',
+      ],
+      [
+        'Delete',
+        'browser.name:firefox (custom_tag_name:123) browser.name:chrome',
+        2,
+        'browser.name:firefox',
+      ],
+      [
+        'Backspace',
+        '(browser.name:firefox (custom_tag_name:123) browser.name:chrome)',
+        3,
+        'custom_tag_name:123 browser.name:chrome',
+      ],
+    ])(
+      'removes the matching paren of each deleted paren with Ctrl+%s in %s',
+      async (key, initialQuery, inputIndex, expectedQuery) => {
+        const mockOnChange = jest.fn();
+        render(
+          <SearchQueryBuilder
+            {...defaultProps}
+            onChange={mockOnChange}
+            initialQuery={initialQuery}
+          />
+        );
+
+        await userEvent.click(
+          screen.getAllByRole('combobox', {name: 'Add a search term'})[inputIndex]!
+        );
+        await userEvent.keyboard(`{Control>}{${key}}{/Control}`);
+
+        await waitFor(() => {
+          expect(mockOnChange).toHaveBeenCalledWith(expectedQuery, expect.anything());
+        });
+      }
+    );
+
     it('clears the query with Ctrl+Backspace from an empty trailing input', async () => {
       const mockOnSearch = jest.fn();
       render(
@@ -1705,7 +1747,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('Error message or transaction name')
       ).toBeInTheDocument();
-      expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+      expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
     });
 
     it('shows attribute details when hovering over a filter key for a tag', async () => {
@@ -1720,7 +1762,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('A tag sent with one or more events')
       ).toBeInTheDocument();
-      expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
     });
 
     it('shows the tag details when hovering over an explicit tag key that shares a field name', async () => {
@@ -1742,7 +1784,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('A tag sent with one or more events')
       ).toBeInTheDocument();
-      expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
     });
 
     it('can remove a token by clicking the delete button', async () => {

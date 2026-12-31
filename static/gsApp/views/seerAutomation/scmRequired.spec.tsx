@@ -1,5 +1,6 @@
 import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -14,7 +15,7 @@ describe('SeerAutomationSCMRequired', () => {
   });
 
   it('allows free Autofix access without a paid or trial plan', async () => {
-    const organization = OrganizationFixture({features: ['seer-user-billing-launch']});
+    const organization = OrganizationFixture({features: []});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/setup-check/`,
       body: {
@@ -50,7 +51,7 @@ describe('SeerAutomationSCMRequired', () => {
   });
 
   it('does not grant free access to Code Review settings', async () => {
-    const organization = OrganizationFixture({features: ['seer-user-billing-launch']});
+    const organization = OrganizationFixture({features: []});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/setup-check/`,
       body: {
@@ -80,9 +81,7 @@ describe('SeerAutomationSCMRequired', () => {
   });
 
   it('asks token-billed orgs to connect a repository instead of starting a trial', async () => {
-    const organization = OrganizationFixture({
-      features: ['seer-user-billing-launch', 'token-billed-seer-enabled'],
-    });
+    const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/setup-check/`,
       body: {
@@ -121,9 +120,7 @@ describe('SeerAutomationSCMRequired', () => {
   });
 
   it('keeps Code Review gated for token-billed orgs without a repository', async () => {
-    const organization = OrganizationFixture({
-      features: ['seer-user-billing-launch', 'token-billed-seer-enabled'],
-    });
+    const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/setup-check/`,
       body: {
@@ -154,6 +151,10 @@ describe('SeerAutomationSCMRequired', () => {
 
   describe('Advanced settings', () => {
     function mockSeerRequests(slug: string, integrations: unknown[]) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${slug}/seer/chat-models/`,
+        body: SeerModelsFixture(),
+      });
       SubscriptionStore.set(
         slug,
         SubscriptionFixture({organization: OrganizationFixture({slug})})
@@ -173,9 +174,7 @@ describe('SeerAutomationSCMRequired', () => {
     }
 
     it('renders for token-billed orgs without a repository', async () => {
-      const organization = OrganizationFixture({
-        features: ['seer-user-billing-launch', 'token-billed-seer-enabled'],
-      });
+      const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
       mockSeerRequests(organization.slug, []);
 
       render(<SeerAutomationSCMRequired />, {
@@ -206,9 +205,7 @@ describe('SeerAutomationSCMRequired', () => {
     });
 
     it('shows code generation to token-billed orgs with a repository', async () => {
-      const organization = OrganizationFixture({
-        features: ['seer-user-billing-launch', 'token-billed-seer-enabled'],
-      });
+      const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
       mockSeerRequests(organization.slug, [GitHubIntegrationFixture()]);
 
       render(<SeerAutomationSCMRequired />, {
@@ -235,9 +232,7 @@ describe('SeerAutomationSCMRequired', () => {
     });
 
     it('asks seat-based orgs without a repository to connect one', async () => {
-      const organization = OrganizationFixture({
-        features: ['seer-user-billing-launch', 'seat-based-seer-enabled'],
-      });
+      const organization = OrganizationFixture({features: ['seat-based-seer-enabled']});
       mockSeerRequests(organization.slug, []);
 
       render(<SeerAutomationSCMRequired />, {

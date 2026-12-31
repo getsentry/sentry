@@ -51,6 +51,7 @@ function Token({
   const handleCopy = () => copy(formatSnippet({token, scale}));
   return (
     <Tooltip
+      aria-label="Token details"
       maxWidth={640}
       title={
         <Flex gap="md" align="baseline" wrap="wrap-reverse">

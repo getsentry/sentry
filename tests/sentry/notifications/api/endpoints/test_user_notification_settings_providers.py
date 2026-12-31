@@ -177,6 +177,64 @@ class UserNotificationSettingsProvidersPutTest(UserNotificationSettingsProviders
             values[ExternalProviderEnum.SLACK.value] == NotificationSettingsOptionEnum.NEVER.value
         )
 
+    def _inbox_providers(self) -> dict[str, str]:
+        return dict(
+            NotificationSettingProvider.objects.filter(
+                user_id=self.user.id, type=NotificationSettingEnum.INBOX.value
+            ).values_list("provider", "value")
+        )
+
+    def _save_workflow_providers(self, providers: list[str]) -> None:
+        self.get_success_response(
+            "me",
+            user_id=self.user.id,
+            scope_type="user",
+            scope_identifier=self.user.id,
+            type=NotificationSettingEnum.WORKFLOW.value,
+            status_code=status.HTTP_201_CREATED,
+            providers=providers,
+        )
+
+    def test_workflow_save_copies_to_inbox(self) -> None:
+        self.create_organization(owner=self.user)
+        self._save_workflow_providers(["email"])
+        assert self._inbox_providers() == {
+            "email": "always",
+            "slack": "never",
+            "slack_staging": "never",
+            "msteams": "never",
+        }
+
+        self._save_workflow_providers(["slack"])
+        assert self._inbox_providers()["email"] == "never"
+        assert self._inbox_providers()["slack"] == "always"
+
+    def test_workflow_save_leaves_inbox_alone_once_inbox_is_visible(self) -> None:
+        self.create_organization(owner=self.user)
+        NotificationSettingProvider.objects.create(
+            user_id=self.user.id,
+            scope_type=NotificationScopeEnum.USER.value,
+            scope_identifier=self.user.id,
+            type=NotificationSettingEnum.INBOX.value,
+            provider=ExternalProviderEnum.EMAIL.value,
+            value=NotificationSettingsOptionEnum.ALWAYS.value,
+        )
+        with self.feature("organizations:universal-inbox"):
+            self._save_workflow_providers(["slack"])
+        assert self._inbox_providers() == {"email": "always"}
+
+    def test_org_workflow_save_leaves_inbox_alone(self) -> None:
+        self.get_success_response(
+            "me",
+            user_id=self.user.id,
+            scope_type="organization",
+            scope_identifier=self.organization.id,
+            type=NotificationSettingEnum.WORKFLOW.value,
+            status_code=status.HTTP_201_CREATED,
+            providers=["email"],
+        )
+        assert self._inbox_providers() == {}
+
     def test_inbox_rejects_non_user_scope(self) -> None:
         response = self.get_error_response(
             "me",

@@ -191,11 +191,7 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
   const cta =
     primaryAction === 'setup' ? (
       <Tooltip
-        title={
-          <span data-test-id="setup-replays-tooltip">
-            {t('Select a supported project from the projects dropdown.')}
-          </span>
-        }
+        title={t('Select a supported project from the projects dropdown.')}
         disabled={!disabled} // we only want to show the tooltip when the button is disabled
       >
         <Button
@@ -209,11 +205,7 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
       </Tooltip>
     ) : (
       <Tooltip
-        title={
-          <span data-test-id="create-project-tooltip">
-            {t('You do not have permission to create a project.')}
-          </span>
-        }
+        title={t('You do not have permission to create a project.')}
         disabled={!disabled}
       >
         <LinkButton
@@ -253,6 +245,7 @@ export function SetupReplaysCTA({disabled, primaryAction}: SetupReplaysCTAProps)
           {t('FAQ')}
           <InfoTip
             size="xs"
+            aria-label={t('Replay FAQ')}
             title={tct('See a [link:full list of FAQs].', {
               link: (
                 <ExternalLink href="https://www.sentry.help/en/articles/13964404-session-replay-faq" />

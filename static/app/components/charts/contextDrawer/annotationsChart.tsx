@@ -1,7 +1,6 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useMemo, useRef, useState, type ReactNode} from 'react';
 import {parseAsInteger, useQueryStates} from 'nuqs';
 
-import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {
@@ -10,12 +9,9 @@ import {
 } from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
-  AnnotationClickHandler,
   AnnotationCount,
-  AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
-import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
@@ -131,17 +127,17 @@ interface AnnotationsChartProps {
   colors: AnnotationCategoryColors;
   counts: readonly AnnotationCount[];
   dataset: DiscoverDatasets;
+  empty: ReactNode;
   interval: string;
-  pinned: AnnotationItem[];
   source: DroppedDataAnalyticsSource;
   timeRange: TimeRange;
 }
 
 export function AnnotationsChart({
   counts,
-  pinned,
   colors,
   dataset,
+  empty,
   interval,
   source,
   timeRange,
@@ -163,20 +159,6 @@ export function AnnotationsChart({
     ({start, end}: TimeRange) =>
       void setFocusQuery({contextStart: start, contextEnd: end}),
     [setFocusQuery]
-  );
-  const focusMarker = useCallback<AnnotationClickHandler>(
-    (range, {categories, count}) => {
-      focusBucket(range);
-      trackAnalytics('explore.chart_context.annotation_chart_clicked', {
-        organization,
-        dataset,
-        source,
-        element: 'marker',
-        categories,
-        annotation_count: count,
-      });
-    },
-    [focusBucket, organization, dataset, source]
   );
   const [hoveredChip, setHoveredChip] = useState<number | null>(null);
 
@@ -278,8 +260,6 @@ export function AnnotationsChart({
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
             plottables={plottables}
-            pinnedAnnotations={pinned}
-            onAnnotationClick={focusMarker}
             showLegend="never"
             disableZoom
             cursor="crosshair"
@@ -287,10 +267,7 @@ export function AnnotationsChart({
           />
         ) : (
           <Flex height="100%" align="center">
-            <EmptyState
-              title={t('No annotation types selected.')}
-              description={t('Select a type in the menu below to see its annotations.')}
-            />
+            {empty}
           </Flex>
         )}
       </Container>

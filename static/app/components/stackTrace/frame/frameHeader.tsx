@@ -110,9 +110,14 @@ function FrameLocation({
   const frameLocationSuffix = formatFrameLocation('', frame.lineNo, frame.colNo);
 
   return (
-    <LocationWrapper
-      hasFunction={!!(frame.function ?? frame.rawFunction)}
-      isExpanded={isExpanded}
+    <Flex
+      as="span"
+      display="inline-flex"
+      align="baseline"
+      flex="0 1 auto"
+      minWidth="0"
+      maxWidth={!isExpanded && (frame.function ?? frame.rawFunction) ? '55%' : '100%'}
+      overflow="hidden"
     >
       {!isExpanded && leadsToApp ? (
         <LeadHint>
@@ -136,7 +141,7 @@ function FrameLocation({
           </span>
         </Path>
       </FrameLocationTooltip>
-    </LocationWrapper>
+    </Flex>
   );
 }
 
@@ -151,7 +156,17 @@ function FrameContext({frame, platform}: {frame: Frame; platform: PlatformKey}) 
   }
 
   return (
-    <ContextWrapper>
+    <Flex
+      as="span"
+      display="inline-flex"
+      align="baseline"
+      gap="sm"
+      flex="0 1 auto"
+      minWidth="0"
+      maxWidth="100%"
+      overflow="hidden"
+      whiteSpace="nowrap"
+    >
       {hasFrameFunction ? (
         <Flex
           as="span"
@@ -184,7 +199,7 @@ function FrameContext({frame, platform}: {frame: Frame; platform: PlatformKey}) 
           <PkgName>{frame.package}</PkgName>
         </Flex>
       ) : null}
-    </ContextWrapper>
+    </Flex>
   );
 }
 
@@ -207,6 +222,7 @@ function FrameLocationTooltip({
 
   return (
     <Tooltip
+      aria-label={t('Stack frame details')}
       title={
         <TooltipContent>
           {absPath ? (
@@ -285,15 +301,6 @@ const TrailingActions = styled('div')`
   margin-left: auto;
 `;
 
-const LocationWrapper = styled('span')<{hasFunction: boolean; isExpanded: boolean}>`
-  display: inline-flex;
-  align-items: baseline;
-  min-width: 0;
-  max-width: ${p => (!p.isExpanded && p.hasFunction ? '55%' : '100%')};
-  flex: 0 1 auto;
-  overflow: hidden;
-`;
-
 const LeadHint = styled('span')`
   font-size: inherit;
   line-height: inherit;
@@ -318,17 +325,6 @@ const Path = styled('span')`
     direction: ltr;
     unicode-bidi: isolate;
   }
-`;
-
-const ContextWrapper = styled('span')`
-  display: inline-flex;
-  align-items: baseline;
-  flex: 0 1 auto;
-  gap: ${p => p.theme.space.sm};
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
 `;
 
 const FuncName = styled('span')`

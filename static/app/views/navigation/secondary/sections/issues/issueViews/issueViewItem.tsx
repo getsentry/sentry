@@ -50,6 +50,7 @@ export function IssueViewItem({view, isActive}: IssueViewItemProps) {
           <IssueViewQueryCount view={view} isActive={isActive} />
           {isActive && hasUnsavedChanges && changedParams && (
             <Tooltip
+              aria-label={t('Unsaved filters')}
               title={constructUnsavedTooltipTitle(changedParams)}
               position="top"
               skipWrapper

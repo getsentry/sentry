@@ -8,6 +8,7 @@ from django.http import HttpRequest
 from django.urls import reverse
 
 import sentry.utils.auth
+from sentry.auth.authenticators.totp import TotpInterface
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.user import User
@@ -64,6 +65,23 @@ class EmailAuthBackendTest(TestCase):
     def test_does_not_authenticate_with_invalid_password(self) -> None:
         result = self.backend.authenticate(HttpRequest(), username="foo", password="pizza")
         self.assertEqual(result, None)
+
+    def test_hashes_password_without_a_password_to_check(self) -> None:
+        self.create_user(username="sso-only", email="sso@example.com").update(password="!")
+        for username in ("nobody", "nobody@example.com", "sso-only"):
+            with mock.patch("sentry.utils.auth.make_password") as make_password:
+                assert (
+                    self.backend.authenticate(HttpRequest(), username=username, password="pizza")
+                    is None
+                )
+            make_password.assert_called_once_with("pizza")
+
+    def test_does_not_hash_again_after_a_failed_check(self) -> None:
+        with mock.patch("sentry.utils.auth.make_password") as make_password:
+            assert (
+                self.backend.authenticate(HttpRequest(), username="foo", password="pizza") is None
+            )
+        make_password.assert_not_called()
 
     def test_suspended_user_can_authenticate_but_login_blocked(self) -> None:
         self.user.update(is_suspended=True)
@@ -205,6 +223,22 @@ class LoginTest(TestCase):
         assert login(request, self.user, organization_id=org.id)
         assert request.user == self.user
         assert f"{SsoSession.SSO_SESSION_KEY}:{org.id}" in request.session
+
+    def test_pending_2fa_keeps_organization(self) -> None:
+        org = self.create_organization(name="foo", owner=self.user)
+        TotpInterface().enroll(self.user)
+        request = self._make_request()
+        assert not login(request, self.user, organization_id=org.id)
+        assert login(request, self.user, passed_2fa=True)
+        assert SsoSession.django_session_key(org.id) in request.session
+
+    def test_pending_2fa_organization_is_dropped_for_another_user(self) -> None:
+        org = self.create_organization(name="foo", owner=self.user)
+        TotpInterface().enroll(self.user)
+        request = self._make_request()
+        assert not login(request, self.user, organization_id=org.id)
+        assert login(request, self.create_user())
+        assert SsoSession.django_session_key(org.id) not in request.session
 
     def test_with_nonce(self) -> None:
         self.user.refresh_session_nonce()

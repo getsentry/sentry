@@ -1,4 +1,4 @@
-import {Fragment, useCallback} from 'react';
+import {Fragment, useCallback, useState} from 'react';
 import {IconGithub} from '@sentry/icons/github';
 import {IconGoogle} from '@sentry/icons/google';
 import {IconVsts} from '@sentry/icons/vsts';
@@ -11,10 +11,15 @@ import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {AuthConfig} from 'sentry/types/auth';
-import type {EmailAuthResult} from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
+import {
+  type EmailAuthResult,
+  type EmailVerificationRequired,
+  submitEmailAuth,
+} from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
 import type {AuthenticatedResult, MfaMethod} from 'sentry/views/authV2/authLogin/types';
 
 import {EmailAuth} from './emailAuth';
+import {EmailVerification} from './emailVerification';
 import {SecondFactorAuth} from './secondFactorAuth';
 
 type AuthProviderLinkKey = keyof Pick<
@@ -51,9 +56,19 @@ function AccountAuthenticationRoot({
   onMfaRequired,
   showEmailAuth = true,
 }: AccountAuthenticationProps) {
+  const [emailVerification, setEmailVerification] = useState<EmailVerificationRequired>();
+  // Kept after going back, so the email doesn't have to be typed again.
+  const [enteredEmail, setEnteredEmail] = useState<string>();
   const handleAuthResult = useCallback(
-    (result: EmailAuthResult) => {
+    (result: EmailAuthResult | EmailVerificationRequired) => {
+      if (result.status === 'email-verification-required') {
+        setEmailVerification(result);
+        setEnteredEmail(result.credentials.email);
+        return;
+      }
+
       if (result.status === 'mfa-required') {
+        setEmailVerification(undefined);
         onMfaRequired(result.methods);
         return;
       }
@@ -69,6 +84,19 @@ function AccountAuthenticationRoot({
         methods={mfaMethods}
         onBack={onCancelMfa}
         onComplete={onAuthenticated}
+      />
+    );
+  }
+
+  if (emailVerification) {
+    return (
+      <EmailVerification
+        maskedEmail={emailVerification.maskedEmail}
+        requestCode={() =>
+          submitEmailAuth(emailVerification.credentials, organizationSlug)
+        }
+        onAuthResult={handleAuthResult}
+        onBack={() => setEmailVerification(undefined)}
       />
     );
   }
@@ -134,6 +162,7 @@ function AccountAuthenticationRoot({
 
         {showEmailAuth && (
           <EmailAuth
+            defaultEmail={enteredEmail}
             organizationSlug={organizationSlug}
             onAuthResult={handleAuthResult}
           />

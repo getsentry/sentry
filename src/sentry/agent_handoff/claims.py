@@ -20,6 +20,7 @@ from sentry.api.helpers.oauth_consent import (
     InvalidOrganizationSelection,
     persist_authorization,
     resolve_organization,
+    send_authorization_notice,
 )
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apisetupcode import ApiSetupCode
@@ -131,8 +132,8 @@ def _claim(handoff: AgentHandoff, *, same_ip: bool) -> ClaimedHandoff:
     try:
         flow_instructions = get_flow(handoff.flow).render(
             handoff.context,
-            user_id=user.id,
-            organization_id=context.organization.id,
+            user=user,
+            organization_context=context,
         )
     except InvalidHandoffContext:
         raise HandoffClaimFailed(ClaimFailureReason.SETUP_UNAVAILABLE)
@@ -158,7 +159,9 @@ def _claim(handoff: AgentHandoff, *, same_ip: bool) -> ClaimedHandoff:
 def _mint_setup_code(
     handoff: AgentHandoff, *, application: ApiApplication, organization_id: int | None
 ) -> str:
-    persist_authorization(application, handoff.user_id, handoff.scope_list, organization_id)
+    gained_access = persist_authorization(
+        application, handoff.user_id, handoff.scope_list, organization_id
+    )
     minted, setup_code = ApiSetupCode.mint(
         application=application,
         user_id=handoff.user_id,
@@ -174,4 +177,8 @@ def _mint_setup_code(
             flow=handoff.flow.value,
         )
     )
+    if gained_access:
+        # A setup code is only minted for a claim from the IP that created the handoff.
+        assert handoff.ip_address is not None
+        send_authorization_notice(application, handoff.user_id, handoff.ip_address)
     return setup_code

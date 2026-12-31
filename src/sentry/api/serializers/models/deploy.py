@@ -53,6 +53,14 @@ class OrganizationDeploySerializerResponse(DeploySerializerResponse):
             "projects still lists all of them"
         ),
     ]
+    userAgent: Annotated[
+        str | None,
+        ApiDescription(
+            "The `User-Agent` header of the request that created the deploy, which names "
+            "the client that reported it. Cut to 256 characters. An empty string if the "
+            "request sent no header, and `null` if it was not recorded"
+        ),
+    ]
 
 
 @register(Deploy)
@@ -139,4 +147,5 @@ class OrganizationDeploySerializer(DeploySerializer):
             **super().serialize(obj, attrs, user, **kwargs),
             "release": obj.release_version,  # type: ignore[attr-defined]
             "projects": attrs["projects"],
+            "userAgent": obj.user_agent,
         }

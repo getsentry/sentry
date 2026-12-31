@@ -66,6 +66,29 @@ CHECKOUT_DURATION_CONTEXT: TraceItemAttributeValueContextResponse = {
     "dateUpdated": datetime.fromisoformat("2026-09-01T12:00:00.000000Z"),
 }
 
+PAYMENT_PROVIDER_DETAILS = {
+    "name": "payment.provider",
+    "attributeType": "string",
+    "attributeSource": {"source_type": "user"},
+    "datasets": ["spans", "logs"],
+    "context": {
+        "isCustom": True,
+        "brief": "The payment processor that handled the checkout request.",
+        "details": ["Only set on spans emitted by the checkout service."],
+        "examples": ["stripe", "adyen", "paypal"],
+    },
+    "stats": {
+        "spans": {
+            "lastSeen": "2026-09-02T08:30:00+00:00",
+            "cardinality": 3,
+            "modifiedCount": 0,
+        },
+        "logs": {"lastSeen": "2026-09-02T08:29:12+00:00", "cardinality": 2},
+    },
+    "lastSeen": "2026-09-02T08:30:00+00:00",
+    "isEditable": True,
+}
+
 VALIDATED_ATTRIBUTES: TraceItemAttributeValidateResponse = {
     "attributes": {
         "span.duration": {"valid": True, "type": "number"},
@@ -169,6 +192,15 @@ class TraceItemAttributeExamples:
             value=CHECKOUT_DURATION_CONTEXT,
             response_only=True,
             status_codes=["200", "201"],
+        )
+    ]
+
+    RETRIEVE_TRACE_ITEM_ATTRIBUTE_DETAILS = [
+        OpenApiExample(
+            "Retrieve the details of a custom attribute",
+            value=PAYMENT_PROVIDER_DETAILS,
+            response_only=True,
+            status_codes=["200"],
         )
     ]
 

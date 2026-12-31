@@ -2,13 +2,13 @@ import styled from '@emotion/styled';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
 
-import {Grid} from '@sentry/scraps/layout';
+import {Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {DeviceName} from 'sentry/components/deviceName';
 import {Version} from 'sentry/components/version';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {percent} from 'sentry/utils';
 
 import type {GroupTag} from './useGroupTags';
@@ -32,7 +32,7 @@ interface TagDistributionPanelProps {
    * The row tooltip, e.g. "12 of 40 tagged events". Built by the caller so each
    * surface keeps its own copy as one whole sentence for translators.
    */
-  formatCount: (count: number, total: number) => React.ReactNode;
+  formatCount: (count: number, total: number) => string;
   title: string;
   /**
    * Everything the values were counted out of, including the ones the panel does
@@ -73,7 +73,7 @@ export function TagDistributionPanel({
         : `${otherPercentage.toFixed(0)}%`;
 
   return (
-    <TagPanel>
+    <Stack gap="xs" padding="md" borderColor="primary" radius="md">
       <TagHeader data-underline-on-hover="true">
         <Tooltip title={title} showOnlyOnOverflow skipWrapper>
           {title}
@@ -103,7 +103,12 @@ export function TagDistributionPanel({
 
           return (
             <TagValueRow key={tagValueIdx}>
-              <Tooltip delay={300} title={valueComponent} skipWrapper>
+              <Tooltip
+                delay={300}
+                aria-label={t('Tag value')}
+                title={valueComponent}
+                skipWrapper
+              >
                 <TagValue>{valueComponent}</TagValue>
               </Tooltip>
               <Tooltip title={formatCount(tagValue.count, totalValues)} skipWrapper>
@@ -130,7 +135,7 @@ export function TagDistributionPanel({
           </TagValueRow>
         )}
       </TagValueContent>
-    </TagPanel>
+    </Stack>
   );
 }
 
@@ -156,7 +161,7 @@ export function TagDistribution({tag}: {tag: GroupTag}) {
   return (
     <TagDistributionPanel
       formatCount={(count, total) =>
-        tct('[count] of [total] tagged events', {
+        t('%(count)s of %(total)s tagged events', {
           count: count.toLocaleString(),
           total: total.toLocaleString(),
         })
@@ -188,15 +193,6 @@ export function TagBar({
     </TagBarPlaceholder>
   );
 }
-
-const TagPanel = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.xs};
-  border-radius: ${p => p.theme.radius.md};
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  padding: ${p => p.theme.space.md};
-`;
 
 const TagHeader = styled('h5')`
   color: ${p => p.theme.tokens.content.primary};

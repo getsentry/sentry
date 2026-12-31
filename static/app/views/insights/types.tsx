@@ -562,13 +562,11 @@ type SpanResponseRaw = {
   [Property in SpanBooleanFields as `${Property}`]: boolean;
 } & Record<RegressionFunctions, number> &
   Record<SpanAnyFunction, string> & {
-    [
-      Property in ConditionalAggregate as
-        | `${Property}(${string})`
-        | `${Property}(${string},${string})`
-        | `${Property}(${string},${string},${string})`
-        | `${Property}(${string},${string},${string},${string})`
-    ]: number;
+    // `${string}` already matches comma-separated arguments, so separate
+    // patterns for each arity add type instantiations without narrowing the type.
+    [Property in ConditionalAggregate as `${Property}(${string})`]: number;
+  } & {
+    [Property in CounterConditionalAggregate as `${Property}(${string})`]: number;
     // TODO: We should allow a nicer way to define functions with multiple arguments and different arg types
     // Subset of SpanNumberFields that are actually used in division() queries.
     // Previously this was Record<`division(${SpanNumberFields},${SpanNumberFields})`, number>
@@ -586,25 +584,8 @@ type SpanResponseRaw = {
   } & CustomResponseFields & {
     [Property in SpanFields as `count_unique(${Property})`]: number;
   } & {
-    // EAP filter-first `_if` combinators: `count_if(\`span.op:db\`)`, `avg_if(\`span.op:db\`,span.duration)`.
-    [
-      Property in CounterConditionalAggregate as
-        | `${Property}(${string})`
-        | `${Property}(${string},${string})`
-    ]: number;
-  } & {
-    // TODO: The middle arg represents the operator, however adding this creastes too large of a map and tsc fails
-    // Discover-style / deprecated equals arity — keep until saved queries and formulas are migrated.
-    [
-      Property in SpanNumberFields as `${CounterConditionalAggregate}(${Property},${string},${string},${string})`
-    ]: number;
-  } & {
     [
       Property in SpanNumberFields as `avg_compare(${Property},${string},${string},${string})`
-    ]: number;
-  } & {
-    [
-      Property in SpanFields as `${SpanFunction.COUNT_IF}(${Property},${string},${string})`
     ]: number;
   };
 

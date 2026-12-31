@@ -186,6 +186,7 @@ export function GroupInsightItemDiffTable({
                 </Table.RowCell>
                 <Table.RowCell justify="start" style={{minWidth: 0}}>
                   <Tooltip
+                    aria-label={t('File path')}
                     title={
                       groupDiffItem.path ? (
                         <Flex align="start" gap="xs">

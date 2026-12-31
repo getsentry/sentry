@@ -555,7 +555,7 @@ describe('MetricsTabContent', () => {
         body: {timeSeries: [TimeSeriesFixture()]},
       });
       renderWithTwoPanels();
-      expect(await screen.findAllByText(/data points/)).toHaveLength(3);
+      await waitFor(() => expect(screen.getAllByText(/data points/)).toHaveLength(3));
       const initialCallCount = timeseriesMock.mock.calls.length;
       setMockDate(Date.now() + 24 * 60 * 60 * 1000);
 
@@ -583,7 +583,7 @@ describe('MetricsTabContent', () => {
       await waitFor(() => expect(timeseriesMock).toHaveBeenCalledTimes(2));
       setMockDate(Date.now() + 24 * 60 * 60 * 1000);
       releaseResponses();
-      expect(await screen.findAllByText(/data points/)).toHaveLength(3);
+      await waitFor(() => expect(screen.getAllByText(/data points/)).toHaveLength(3));
 
       await changeLastPanelAggregate();
 
@@ -666,7 +666,7 @@ describe('MetricsTabContent', () => {
         body: {timeSeries: [TimeSeriesFixture()]},
       });
       renderWithTwoPanels();
-      expect(await screen.findAllByText(/data points/)).toHaveLength(3);
+      await waitFor(() => expect(screen.getAllByText(/data points/)).toHaveLength(3));
       const initialCallCount = timeseriesMock.mock.calls.length;
 
       await changeLastPanelAggregate();
@@ -1102,7 +1102,11 @@ describe('MetricsTabContent', () => {
         {attributeType: 'string', key: 'test.region', name: 'test.region'},
         {attributeType: 'string', key: 'test.service', name: 'test.service'},
       ],
-      match: [MockApiClient.matchQuery({attributeType: ['string', 'number', 'boolean']})],
+      match: [
+        MockApiClient.matchQuery({
+          attributeType: ['string', 'number', 'boolean', 'array'],
+        }),
+      ],
     });
 
     const {router} = render(

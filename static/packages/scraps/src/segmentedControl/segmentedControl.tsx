@@ -73,7 +73,7 @@ interface SegmentedControlItemProps<Value extends string> {
    * Optional tooltip that appears when the use hovers over the segment. Avoid using
    * tooltips if there are other, more visible ways to display the same information.
    */
-  tooltip?: React.ReactNode;
+  tooltip?: string;
   /**
    * Additional props to be passed into <Tooltip />.
    */

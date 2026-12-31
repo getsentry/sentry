@@ -6,6 +6,8 @@ import type {Responsive} from '@sentry/scraps/layout';
 import {rc} from '@sentry/scraps/layout/styles';
 import type {HeadingSize} from '@sentry/scraps/theme';
 
+import type {RenderProps} from '../renderProps';
+
 import {getFontSize, getLineHeight, getTextDecoration} from './styles';
 import {type BaseTextProps} from './text';
 
@@ -28,9 +30,8 @@ export type HeadingProps = BaseHeadingProps & {
    */
   size?: Responsive<HeadingSize>;
   /**
-   * Deprecated in favor of the Text component API.
-   * If you have an is an unsupported use-case, please contact design engineering for support.
-   * @deprecated
+   * @deprecated Use the other `Heading` props instead, such as `size`, `variant`, or `density`.
+   * If they don't cover your use case, contact design engineering for support.
    */
   style?: React.CSSProperties;
 } & Omit<
@@ -40,25 +41,8 @@ export type HeadingProps = BaseHeadingProps & {
   ExclusiveHeadingEllipsisProps;
 
 export type HeadingPropsWithRenderFunction = BaseHeadingProps &
-  ExclusiveHeadingEllipsisProps & {
-    children: (props: {className: string}) => React.ReactNode | undefined;
-    as?: never;
-    ref?: never;
-    size?: Responsive<HeadingSize>;
-  } & Partial<
-    Record<
-      // HTMLAttributes extends from DOMAttributes which types children as React.ReactNode | undefined.
-      // Therefore, we need to exclude it from the map, or the children will produce a never type.
-      Exclude<
-        keyof React.DetailedHTMLProps<
-          React.HTMLAttributes<HTMLHeadingElement>,
-          HTMLHeadingElement
-        >,
-        'children'
-      >,
-      never
-    >
-  >;
+  ExclusiveHeadingEllipsisProps &
+  RenderProps & {size?: Responsive<HeadingSize>};
 
 export const Heading = styled(
   (props: (HeadingProps | HeadingPropsWithRenderFunction) & {className?: string}) => {

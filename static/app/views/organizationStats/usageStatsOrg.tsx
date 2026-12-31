@@ -155,6 +155,7 @@ export function getChartProps({
         {t('Project(s) Stats')}
         <InfoTip
           size="xs"
+          aria-label={t('Usage categories')}
           title={tct(
             'You can find more information about each category in our [link:docs]',
             {

@@ -8,10 +8,10 @@ import {skipToken, useQuery} from '@tanstack/react-query';
 import {Tag} from '@sentry/scraps/badge';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {ExternalLink} from 'sentry/components/links/externalLink';
 import {StructuredData} from 'sentry/components/structuredEventData';
 import {t, tct, tn} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -593,6 +593,7 @@ function HighlightedTokenAttributes({
     return (
       <InfoText
         variant="warning"
+        aria-label={t('Token counts')}
         title={tct(
           'Input and output token counts do not add up to the reported total. This may indicate an error in token reporting. [link:Learn more].',
           {link: <ExternalLink href={TOKEN_TROUBLESHOOTING_URL} />}
@@ -604,7 +605,7 @@ function HighlightedTokenAttributes({
   }
 
   return (
-    <InfoText title={breakdownTooltip}>
+    <InfoText aria-label={t('Token breakdown')} title={breakdownTooltip}>
       <TokenSummary>{tokenSummary}</TokenSummary>
     </InfoText>
   );
@@ -647,7 +648,11 @@ function HighlightedContextUtilization({
     </TokensTooltipTitle>
   );
 
-  return <InfoText title={tooltipContent}>{inlineText}</InfoText>;
+  return (
+    <InfoText aria-label={t('Context window')} title={tooltipContent}>
+      {inlineText}
+    </InfoText>
+  );
 }
 
 const TokenSummary = styled('span')`

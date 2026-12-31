@@ -367,14 +367,11 @@ class OrganizationCodeMappingsEndpoint(OrganizationEndpoint, OrganizationIntegra
 
         try:
             project = Project.objects.get(id=data["project_id"])
-        except ValueError as exc:
-            if "invalid literal for int() with base 10" in str(exc):
-                return self.respond(
-                    "Invalid projectId param. Expected an integer.",
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            else:
-                raise
+        except (ValueError, TypeError):
+            return self.respond(
+                "Invalid projectId param. Expected an integer.",
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         except (Project.DoesNotExist, KeyError):
             return self.respond("Could not find project", status=status.HTTP_404_NOT_FOUND)
 

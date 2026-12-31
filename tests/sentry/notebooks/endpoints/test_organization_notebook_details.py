@@ -137,27 +137,6 @@ class OrganizationNotebookDetailsTest(APITestCase):
             "detail": "Stop active block runs before archiving this investigation."
         }
 
-    def test_a_notebook_with_an_old_engine_run_can_be_renamed_and_archived(self) -> None:
-        notebook = self.create_notebook(organization=self.organization, created_by=self.user)
-        self.create_investigation_orchestration_run(investigation=notebook)
-
-        renamed = self.client.put(
-            self.details_url(notebook),
-            data={"notebookVersion": notebook.version, "title": "My incident title"},
-            format="json",
-        )
-        assert renamed.status_code == 200, renamed.data
-        archived = self.client.delete(
-            self.details_url(notebook),
-            data={"notebookVersion": renamed.data["version"]},
-            format="json",
-        )
-
-        assert archived.status_code == 204, archived.data
-        notebook.refresh_from_db()
-        assert notebook.title == "My incident title"
-        assert notebook.status == NotebookStatus.ARCHIVED
-
     def test_detail_includes_action_requests(self) -> None:
         detector = self.create_detector(project=self.project, type=MetricIssue.slug)
         notebook = self.create_notebook(

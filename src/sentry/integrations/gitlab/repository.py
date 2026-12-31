@@ -257,5 +257,6 @@ class GitlabRepositoryProvider(IntegrationRepositoryProvider["GitlabIntegration"
         return f"{repo.url}/merge_requests/{pull_request.key}"
 
     def repository_external_slug(self, repo: Repository) -> str | None:
-        project_id: str | None = repo.config["project_id"]
-        return project_id
+        # GitLab stores its project ID as an int.
+        project_id = repo.config["project_id"]
+        return str(project_id) if project_id is not None else None

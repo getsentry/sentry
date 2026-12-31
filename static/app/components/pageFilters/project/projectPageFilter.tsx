@@ -605,8 +605,8 @@ export function ProjectPageFilter({
             <Text>{t('Filter Projects')}</Text>
             <InfoTip
               size="xs"
-              title={tct(
-                '[rangeModifier] + click to select a range of projects or [multiModifier] + click to select multiple projects at once.',
+              title={t(
+                '%(rangeModifier)s + click to select a range of projects or %(multiModifier)s + click to select multiple projects at once.',
                 {
                   rangeModifier: t('Shift'),
                   multiModifier: isAppleDevice() ? t('Cmd') : t('Ctrl'),

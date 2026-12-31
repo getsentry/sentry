@@ -132,6 +132,7 @@ export function AssigneeSelector({
                 aria-label={t('Modify issue assignee')}
                 size="zero"
                 tooltipProps={{
+                  'aria-label': t('Issue assignment'),
                   title: assigneeLoading ? undefined : (
                     <AssigneeTooltip
                       assignedTo={group.assignedTo}

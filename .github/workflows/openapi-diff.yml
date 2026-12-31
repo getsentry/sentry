@@ -18,7 +18,7 @@ env:
   BASELINE_DIR: .artifacts/openapi-baseline
   # merge commit's workflow scripts
   MERGE_SCRIPTS: .artifacts/merge-scripts
-  # S039 rows, from api-breaking to api-breaking-comment, named the way
+  # S039-S040 rows, from api-breaking to api-breaking-comment, named the way
   # api-findings-comment.yml looks them up
   SCHEMA_DIFF_ARTIFACT: api-findings-schema-diff
   SCHEMA_DIFF_FINDINGS: .artifacts/api-findings-schema-diff.json
@@ -90,6 +90,13 @@ jobs:
         run: |
           "$MERGE_SCRIPTS/.github/workflows/scripts/openapi-diff.sh" baseline "$BASELINE_DIR"
 
+      # only adds links, so a failure here doesn't fail the schema diff
+      - name: Write the PR's .py diff
+        if: steps.changes.outputs.api_docs == 'true'
+        continue-on-error: true
+        run: |
+          "$MERGE_SCRIPTS/.github/workflows/scripts/openapi-diff.sh" pr-diff "$BASELINE_DIR"
+
       - name: Upload the schemas to compare
         if: steps.changes.outputs.api_docs == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -149,8 +156,8 @@ jobs:
       - name: Check RPC schema for breaking changes
         run: .github/workflows/scripts/openapi-diff.sh rpc-breaking "$BASELINE_DIR/rpc_method_schema.json" "$RPC_SCHEMA"
 
-  # Lists the response fields this PR removes without deprecating them first
-  # (API rule S039), for the job below to comment. It only reads, so it runs the PR's
+  # Lists the response fields and shapes this PR removes without deprecating them first
+  # (API rules S039-S040), for the job below to comment. It only reads, so it runs the PR's
   # code without a write token.
   api-breaking:
     name: Public API removed response fields
@@ -181,7 +188,7 @@ jobs:
       - name: Diff the public spec for removed response fields
         id: schema-diff
         continue-on-error: true
-        run: python -m tools.api_guidelines.schema_diff "$BASELINE_DIR/openapi-derefed.json" tests/apidocs/openapi-derefed.json "$SCHEMA_DIFF_FINDINGS" --kind-file "$BASELINE_DIR/kind"
+        run: python -m tools.api_guidelines.schema_diff "$BASELINE_DIR/openapi-derefed.json" tests/apidocs/openapi-derefed.json "$SCHEMA_DIFF_FINDINGS" --kind-file "$BASELINE_DIR/kind" --pr-diff "$BASELINE_DIR/pr_py.diff"
 
       - name: Upload the removed response fields
         if: steps.schema-diff.outcome == 'success'

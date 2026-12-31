@@ -39,7 +39,7 @@ interface UsePendingUserInputProps {
     options?: RespondToUserInputOptions
   ) => void;
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
-  userScrolledUpRef: React.MutableRefObject<boolean>;
+  userScrolledUpRef: React.RefObject<boolean>;
 }
 
 export function usePendingUserInput({

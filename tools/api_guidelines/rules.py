@@ -9,10 +9,10 @@ class ApiRule(StrEnum):
     Rule codes tracked by the API guidelines tooling, from every source in RuleSource
 
     The flake rules are defined, with their messages, in tools/flake8_plugin.py. S021-S023
-    and S034 are listed for reference: they're always enforced and have no baseline. Only
-    S025-S028 are baselined. S036-S037 come from the OpenAPI response check, whose findings
-    live in tests/apidocs/openapi-response-baseline.json. S039 comes from diffing the public spec
-    in tools/api_guidelines/schema_diff.py. Later stages add their codes here
+    and S034 are listed for reference: they're always enforced and have no baseline. S025-S028
+    and S036-S037 are baselined. S036-S037 come from the OpenAPI response check, whose reports
+    tools/api_guidelines/openapi_response.py reads. S039-S040 come from diffing the public spec in
+    tools/api_guidelines/schema_diff.py. Later stages add their codes here
     """
 
     S021 = "S021"
@@ -26,6 +26,7 @@ class ApiRule(StrEnum):
     S036 = "S036"
     S037 = "S037"
     S039 = "S039"
+    S040 = "S040"
 
 
 class RuleSource(StrEnum):
@@ -46,8 +47,8 @@ class RuleConfig:
     the same thing. The full messages are in the rule's source
     `source` where the rule's findings come from
     `baselined` whether existing findings are kept in exceptions.json as legacy debt. S021-S023 and
-    S034 are always enforced and have no baseline. Neither does S039, which only sees the PR's own
-    removals
+    S034 are always enforced and have no baseline. Neither do S039-S040, which only see the PR's
+    own removals
     `title` a plain-words heading for the PR comment, set for every rule the comment shows
     `fix` one line on how to fix it, shown under `title`
     `docs_url` a link to the docs on how to fix it, shown after `fix`
@@ -117,18 +118,41 @@ RULES: dict[ApiRule, RuleConfig] = {
     ApiRule.S036: RuleConfig(
         "a test got a status code the schema's responses don't document",
         source=RuleSource.OPENAPI_RESPONSE,
+        baselined=True,
+        title="Response status that isn't in the schema",
+        fix="Add the status to `responses` in `@extend_schema`.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S037: RuleConfig(
         "a test got a response body that doesn't match the schema",
         source=RuleSource.OPENAPI_RESPONSE,
+        baselined=True,
+        title="Response body that doesn't match the schema",
+        fix="Fix the response serializer in `@extend_schema`, or the endpoint.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S039: RuleConfig(
         "a response field is removed without being deprecated first",
         source=RuleSource.SCHEMA_DIFF,
         title="Response field removed without a deprecation",
-        fix="Put the field back and add a `DeprecatedField` for it to `deprecate=` on its `@sentry_schema_serializer`. Remove it after the brownouts.",
+        fix="Put the field back and mark it with `deprecate=` in `@sentry_schema_serializer` on its response TypedDict. Set a `date` to schedule its brownouts, and remove it after they're done.",
+        docs_url=DEPRECATION_DOCS,
+    ),
+    ApiRule.S040: RuleConfig(
+        "a response shape is removed from a union without being deprecated first",
+        source=RuleSource.SCHEMA_DIFF,
+        title="Response shape removed without a deprecation",
+        fix="If a request change removed this response shape, deprecate that request field first. Otherwise put the shape back and deprecate its fields.",
         docs_url=DEPRECATION_DOCS,
     ),
 }
 
 BASELINED_RULES = frozenset(rule for rule, config in RULES.items() if config.baselined)
+# baselined rules the flake8 scan finds. generate_baseline leaves the rest alone
+FLAKE8_BASELINED_RULES = frozenset(
+    rule for rule in BASELINED_RULES if RULES[rule].source == RuleSource.FLAKE8
+)
+# the rules the OpenAPI response check reports, read by tools/api_guidelines/openapi_response.py
+OPENAPI_RESPONSE_RULES = frozenset(
+    rule for rule, config in RULES.items() if config.source == RuleSource.OPENAPI_RESPONSE
+)

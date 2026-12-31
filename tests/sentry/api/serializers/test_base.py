@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Mapping, Sequence
 
 from sentry.api.serializers import Serializer, serialize
@@ -101,6 +102,15 @@ class BaseSerializerTest(TestCase):
         result = serialize(foo, serializer=ParentSerializer())
         assert result["parent"] == "something"
         assert result["child"] is None
+
+    def test_failure_log_leaves_out_the_object(self) -> None:
+        with self.assertLogs("sentry.api.serializers.base", logging.ERROR) as logs:
+            assert serialize(self.user, serializer=FailingChildSerializer()) is None
+
+        [record] = logs.records
+        assert record.__dict__["instance_type"] == "User"
+        assert record.__dict__["instance_id"] == self.user.id
+        assert self.user not in record.__dict__.values()
 
 
 class ActorSerializerTest(TestCase):

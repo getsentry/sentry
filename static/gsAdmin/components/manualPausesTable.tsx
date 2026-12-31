@@ -68,7 +68,7 @@ export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
 
   const confirmRemove = (pause: ManualPause) =>
     openConfirmModal({
-      header: 'Remove Pause',
+      title: 'Remove Pause',
       message: (
         <Text as="p">
           {pause.project === null ? (

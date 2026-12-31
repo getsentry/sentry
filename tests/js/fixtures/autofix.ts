@@ -78,6 +78,7 @@ export function ExplorerAutofixStateFixture(
 ): ExplorerAutofixState {
   return {
     blocks: [ExplorerAutofixBlockFixture()],
+    billing_feature: 1,
     run_id: 42,
     status: 'completed',
     updated_at: '2024-01-01T00:00:00Z',

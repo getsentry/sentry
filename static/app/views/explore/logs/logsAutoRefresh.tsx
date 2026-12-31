@@ -1,11 +1,11 @@
-import {Fragment, useEffect, type ReactNode} from 'react';
+import {Fragment, useEffect} from 'react';
 
 import {Container} from '@sentry/scraps/layout';
 import {Switch} from '@sentry/scraps/switch';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {AggregationKey} from 'sentry/utils/fields';
@@ -188,12 +188,12 @@ function getPreFlightDisableReason({
 
 function getTooltipMessage(
   reason: PreFlightDisableReason | AutoRefreshState | null
-): ReactNode {
+): string | null {
   switch (reason) {
     case 'rate_limit_initial':
-      return tct(
-        'Auto-refresh is disabled due to high data volume ([maxLogsPerSecond] logs per second). Try adding a filter to reduce the number of logs.',
-        {maxLogsPerSecond: MAX_LOGS_PER_SECOND}
+      return t(
+        'Auto-refresh is disabled due to high data volume (%s logs per second). Try adding a filter to reduce the number of logs.',
+        MAX_LOGS_PER_SECOND
       );
     case 'rate_limit':
       return t(

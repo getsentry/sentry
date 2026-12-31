@@ -80,6 +80,7 @@ function LinkedIssueRow({linkedIssue}: LinkedIssueRowProps) {
           overflow="hidden"
         >
           <Tooltip
+            aria-label={t('Linked issue')}
             title={
               <Text as="span" align="left" wordBreak="break-word">
                 {title}

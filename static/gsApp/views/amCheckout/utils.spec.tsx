@@ -255,7 +255,7 @@ describe('utils', () => {
         expect.objectContaining({method: 'PUT', data, query: {expand: 'invoice'}})
       );
       expect(onSuccess).toHaveBeenCalledWith(
-        expect.objectContaining({isSubmitted: true, invoice})
+        expect.objectContaining({invoice, previousSubscription: subscription})
       );
     });
 

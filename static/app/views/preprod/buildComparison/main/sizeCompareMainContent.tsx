@@ -1,5 +1,5 @@
 import {useMemo, useState} from 'react';
-import {useTheme} from '@emotion/react';
+import {useNavigate} from 'react-router';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconDownload} from '@sentry/icons/download';
 import {IconRefresh} from '@sentry/icons/refresh';
@@ -22,7 +22,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {parseApiError} from 'sentry/utils/parseApiError';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {BuildError} from 'sentry/views/preprod/components/buildError';
@@ -61,7 +60,6 @@ function getMainComparison(
 export function SizeCompareMainContent() {
   const organization = useOrganization();
   const navigate = useNavigate();
-  const theme = useTheme();
   const [isFilesExpanded, setIsFilesExpanded] = useState(true);
   const [hideSmallChanges, setHideSmallChanges] = useQueryState(
     'hideSmallChanges',
@@ -178,11 +176,7 @@ export function SizeCompareMainContent() {
 
   if (sizeComparisonQuery.isLoading || comparisonDataQuery.isLoading || isComparing) {
     return (
-      <Stack
-        align="center"
-        justify="center"
-        style={{minHeight: '60vh', padding: theme.space.md}}
-      >
+      <Stack align="center" justify="center" minHeight="60vh" padding="md">
         <LoadingIndicator />
       </Stack>
     );

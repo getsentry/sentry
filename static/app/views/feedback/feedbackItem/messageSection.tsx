@@ -1,7 +1,7 @@
 import styled from '@emotion/styled';
 
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
-import {Container, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {RevealOnHover} from '@sentry/scraps/revealOnHover';
 import {Text} from '@sentry/scraps/text';
 
@@ -35,18 +35,22 @@ export function MessageSection({eventData, feedbackItem}: Props) {
             maxWidth="74ch"
             minWidth={0}
           >
-            <Text as="p" size="md" density="comfortable" wrap="pre-wrap">
+            <Text as="p" size="md" density="comfortable" wrap="pre-wrap" trim={false}>
               {message}
             </Text>
           </FeedbackQuote>
           <RevealOnHover.Action>
-            <CopyToClipboardButton
-              aria-label={t('Copy feedback message')}
-              size="zero"
-              text={message}
-              tooltipProps={{title: t('Copy feedback message')}}
-              variant="transparent"
-            />
+            <Text size="md" density="comfortable">
+              <Flex as="span" align="center" height="1lh">
+                <CopyToClipboardButton
+                  aria-label={t('Copy feedback message')}
+                  size="zero"
+                  text={message}
+                  tooltipProps={{title: t('Copy feedback message')}}
+                  variant="transparent"
+                />
+              </Flex>
+            </Text>
           </RevealOnHover.Action>
         </RevealOnHover>
       )}

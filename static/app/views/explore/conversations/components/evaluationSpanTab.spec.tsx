@@ -92,7 +92,36 @@ describe('EvaluationTab', () => {
     expect(screen.getByText('No answer')).toBeInTheDocument();
   });
 
+  it('leaves out the evaluated content when the request has no state', () => {
+    render(
+      <EvaluationTab
+        evaluation={{
+          input: {questions: INPUT.questions},
+          answers: [{kind: 'boolean', key: 'authIssue', probability: 0.97}],
+          rawInput: RAW_INPUT,
+          rawOutput: RAW_OUTPUT,
+        }}
+      />
+    );
+
+    expect(screen.queryByText('Evaluated Content')).not.toBeInTheDocument();
+    expect(screen.getByText('Results')).toBeInTheDocument();
+    expect(screen.getByText('authIssue')).toBeInTheDocument();
+    expect(screen.getByRole('radio', {name: 'Raw'})).toBeInTheDocument();
+  });
+
   it.each([
+    {
+      name: 'there is no state, question or answer',
+      evaluation: {
+        input: {questions: []},
+        answers: [],
+        rawInput: RAW_INPUT,
+        rawOutput: RAW_OUTPUT,
+      },
+      input: /rawOnlyInputKey/,
+      output: /rawOnlyOutputKey/,
+    },
     {
       name: 'the input is unreadable',
       evaluation: {

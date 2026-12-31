@@ -16,7 +16,7 @@ from sentry.api.helpers.timeseries_transformations import parse_transformations
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.apidocs.omissions import sentry_schema_serializer
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.constants import ALL_ACCESS_PROJECTS, ObjectStatus
 from sentry.discover.arithmetic import ArithmeticError, categorize_columns
 from sentry.exceptions import InvalidSearchQuery
@@ -275,6 +275,13 @@ def get_widget_layout_height_error(display_type: int, layout: dict[str, Any] | N
     return f"Height must be at least {min_height} for {display_type_name} widgets."
 
 
+ON_DEMAND_EXTRACTION_DEPRECATION = DeprecatedField(
+    "Deprecated. Omit this setting from requests. It has no effect on dashboard queries.",
+    replacement=None,
+    no_replacement_reason="Dashboards no longer use on-demand metric extraction.",
+)
+
+
 class DashboardWidgetQueryOnDemandSerializer(CamelSnakeSerializer[Dashboard]):
     extraction_state = serializers.CharField(required=False)
     enabled = serializers.BooleanField(required=False)
@@ -321,6 +328,12 @@ def validate_transformation_indices(
         )
 
 
+@sentry_schema_serializer(
+    deprecate={
+        "on_demand_extraction": ON_DEMAND_EXTRACTION_DEPRECATION,
+        "on_demand_extraction_disabled": ON_DEMAND_EXTRACTION_DEPRECATION,
+    }
+)
 class DashboardWidgetQuerySerializer(CamelSnakeSerializer[Dashboard]):
     # Is a string because output serializers also make it a string.
     id = serializers.CharField(
@@ -408,8 +421,12 @@ class DashboardWidgetQuerySerializer(CamelSnakeSerializer[Dashboard]):
 
     is_hidden = serializers.BooleanField(required=False)
 
-    on_demand_extraction = DashboardWidgetQueryOnDemandSerializer(many=False, required=False)
-    on_demand_extraction_disabled = serializers.BooleanField(required=False)
+    on_demand_extraction = DashboardWidgetQueryOnDemandSerializer(
+        many=False, required=False, help_text=ON_DEMAND_EXTRACTION_DEPRECATION.reason
+    )
+    on_demand_extraction_disabled = serializers.BooleanField(
+        required=False, help_text=ON_DEMAND_EXTRACTION_DEPRECATION.reason
+    )
 
     selected_aggregate = serializers.IntegerField(required=False, allow_null=True)
     linked_dashboards = LinkedDashboardSerializer(many=True, required=False, allow_null=True)

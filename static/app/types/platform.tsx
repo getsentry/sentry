@@ -44,6 +44,7 @@ export type PlatformKey =
   | 'go-gin'
   | 'go-http'
   | 'go-iris'
+  | 'go-laravel'
   | 'go-martini'
   | 'go-negroni'
   | 'godot'

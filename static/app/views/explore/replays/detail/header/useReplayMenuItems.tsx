@@ -6,9 +6,9 @@ import {IconUpload} from '@sentry/icons/upload';
 import * as Sentry from '@sentry/react';
 
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
+import {ExternalLink} from '@sentry/scraps/link';
 import {toast} from '@sentry/scraps/toast';
 
-import {ExternalLink} from 'sentry/components/links/externalLink';
 import {useConfigureReplayMenuItem} from 'sentry/components/replays/header/configureReplayMenuItem';
 import {t, tct} from 'sentry/locale';
 import type {ReplayRecord} from 'sentry/types/replay';

@@ -55,6 +55,21 @@ class FilestoreProjectReplayRecordingSegmentIndexTestCase(TransactionTestCase):
             == close_streaming_response(response)
         )
 
+    def test_index_download_bounded_segment_reads(self) -> None:
+        for i in range(0, 3):
+            self.save_recording_segment(i, f'[{{"test":"hello {i}"}}]'.encode())
+
+        with self.feature(
+            ["organizations:session-replay", "organizations:replay-bounded-segment-reads"]
+        ):
+            response = self.client.get(self.url + "?download=true")
+
+        assert response.status_code == 200
+        assert (
+            b'[[{"test":"hello 0"}],[{"test":"hello 1"}],[{"test":"hello 2"}]]'
+            == close_streaming_response(response)
+        )
+
     def test_index_download_basic_compressed_over_chunk_size(self) -> None:
         self.save_recording_segment(1, b"a" * 5000)
 

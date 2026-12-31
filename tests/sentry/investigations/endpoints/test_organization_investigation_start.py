@@ -13,7 +13,6 @@ from rest_framework.response import Response
 import sentry.apidocs.extensions  # noqa: F401
 from sentry.apidocs.hooks import CustomGenerator
 from sentry.investigations.apidocs import PRIVATE_SCHEMA_SETTINGS
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services.workflow_runtime import create_run
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.notebooks.models import Notebook, NotebookWorkflowRun
@@ -92,9 +91,6 @@ class OrganizationInvestigationStartTest(APITestCase):
         assert binding.notebook.source == source
         assert not binding.preserve_title
         assert "workflowLaunch" not in response.data
-        assert not InvestigationOrchestrationRun.objects.filter(
-            investigation=binding.notebook
-        ).exists()
 
     def test_manual_workflow_requires_a_question_before_creating_notebook(self) -> None:
         response = self.client.post(

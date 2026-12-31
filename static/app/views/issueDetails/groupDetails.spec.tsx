@@ -351,6 +351,11 @@ describe('groupDetails', () => {
   });
 
   it('redirects legacy seerDrawer links to the autofix tab', async () => {
+    act(() => {
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: group.project.id, environments: ['qa', 'dev+test']}),
+      ]);
+    });
     jest
       .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
       .mockImplementation(MockComponent);
@@ -362,15 +367,12 @@ describe('groupDetails', () => {
     const {router} = createWrapper(
       {
         ...initialRouterConfig,
-        location: LocationFixture({
-          ...initialRouterConfig.location,
-          query: {
-            project: group.project.id,
-            extra: ['z', '', 'a b'],
-            seerDrawer: 'true',
-            seerDrawerAction: 'retry_code_changes',
-          },
-        }),
+        location: {
+          pathname:
+            `${initialRouterConfig.location.pathname}?project=${group.project.id}` +
+            '&environment=qa&environment=dev%2Btest&statsPeriod=7d' +
+            '&extra=z&extra&extra=&extra=a+b&seerDrawer=true&seerDrawerAction=retry_code_changes',
+        },
       },
       organization
     );
@@ -382,7 +384,9 @@ describe('groupDetails', () => {
     });
     expect(router.location.query).toEqual({
       project: group.project.id,
-      extra: ['z', '', 'a b'],
+      environment: ['qa', 'dev+test'],
+      statsPeriod: '7d',
+      extra: ['z', null, '', 'a b'],
       seerDrawerAction: 'retry_code_changes',
     });
     expect(router.historyAction).toBe('REPLACE');
@@ -444,9 +448,7 @@ describe('groupDetails', () => {
       expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument()
     );
 
-    expect(
-      await screen.findByText('The issue you were looking for was not found.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
   });
 
   it('retries the issue request after an initial load failure', async () => {

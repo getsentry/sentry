@@ -152,6 +152,13 @@ def get_client_kind(request: Request) -> ClientKind:
             return ClientKind.FRONTEND
         return ClientKind.UNKNOWN
 
+    # client_kind names the software, not the credential. sentry-cli can carry an
+    # OAuth or internal integration token, so check its user agent before the
+    # credential-based INTEGRATION branches, as MCP is above. Also checked before the
+    # SDK pattern, which matches the CLI too.
+    if SENTRY_CLI_USER_AGENT.match(user_agent):
+        return ClientKind.CLI
+
     # A SentryApp installation token authenticates as the app's proxy user.
     if getattr(user, "is_sentry_app", False):
         return ClientKind.INTEGRATION
@@ -165,9 +172,6 @@ def get_client_kind(request: Request) -> ClientKind:
     # What's left is a user token, org auth token or API key. Only the user
     # agent tells those apart, and it can be stripped or forged -- so everything
     # below this line is a medium-confidence guess.
-    # Checked before the SDK pattern, which also matches the CLI.
-    if SENTRY_CLI_USER_AGENT.match(user_agent):
-        return ClientKind.CLI
     if _SDK_USER_AGENT.match(user_agent):
         return ClientKind.SDK
     if _SCRIPT_USER_AGENT_PREFIX.match(user_agent) or _SCRIPT_USER_AGENT_ANYWHERE.search(

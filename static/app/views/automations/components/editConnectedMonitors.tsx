@@ -393,7 +393,7 @@ function EditConnectedMonitorsContent({
     ['specific', t('Alert on specific monitors')],
   ];
 
-  const disabledChoices: Array<[MonitorMode, React.ReactNode?]> = [];
+  const disabledChoices: Array<[MonitorMode, string?]> = [];
   monitorModeChoices.push(['allProjects', t('Alert on all issues in all projects')]);
 
   if (!canEditAllProjects) {

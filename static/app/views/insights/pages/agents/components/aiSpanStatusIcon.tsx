@@ -77,13 +77,44 @@ interface AiSpanStatusIconProps {
  */
 export function AiSpanStatusIcon({node}: AiSpanStatusIconProps) {
   const theme = useTheme();
-  const isCodeMode = isCodeModeNode(node);
-  const hasErrors = hasError(node);
-  const iconColor = getSpanColor(node, getTimelineColorByOpType(theme));
-
   return (
-    <Flex align="center" position="relative" style={{color: iconColor}} flexShrink={0}>
-      {isCodeMode ? <IconCode size="md" /> : operationTypeIcon(node)}
+    <StatusIcon
+      icon={isCodeModeNode(node) ? <IconCode size="md" /> : operationTypeIcon(node)}
+      color={getSpanColor(node, getTimelineColorByOpType(theme))}
+      hasErrors={hasError(node)}
+    />
+  );
+}
+
+/**
+ * The agent icon of `AiSpanStatusIcon`, for an agent that isn't one of the
+ * current spans, such as a sub-conversation's.
+ */
+export function AiAgentStatusIcon({hasError: hasErrors}: {hasError: boolean}) {
+  const theme = useTheme();
+  const colors = getTimelineColorByOpType(theme);
+  return (
+    <StatusIcon
+      icon={<IconBot size="md" />}
+      color={hasErrors ? colors.error : colors[GenAiOperationType.AGENT]}
+      hasErrors={hasErrors}
+    />
+  );
+}
+
+function StatusIcon({
+  icon,
+  color,
+  hasErrors,
+}: {
+  color: string;
+  hasErrors: boolean;
+  icon: React.ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <Flex align="center" position="relative" style={{color}} flexShrink={0}>
+      {icon}
       {hasErrors && (
         <Tooltip title={t('This span encountered an error')} skipWrapper>
           <Container

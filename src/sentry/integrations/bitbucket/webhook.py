@@ -3,7 +3,7 @@ import hmac
 import ipaddress
 import logging
 from abc import ABC
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import timezone
 from typing import Any, cast
 
@@ -22,6 +22,7 @@ from sentry.api.exceptions import SentryAPIException
 from sentry.api.utils import to_valid_int_id
 from sentry.integrations.base import IntegrationDomain
 from sentry.integrations.bitbucket.constants import BITBUCKET_IP_RANGES, BITBUCKET_IPS
+from sentry.integrations.bitbucket.forge.invocation import is_forge_integration
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.source_code_management.webhook import SCMWebhook
 from sentry.integrations.types import IntegrationProviderSlug
@@ -85,24 +86,63 @@ class BitbucketWebhook(SCMWebhook, ABC):
         that stops being a safe assumption.
         """
 
-        name_from_event = event["repository"]["full_name"]
-        # build the URL manually since it doesn't come back from the API in
-        # the form that we need
-        # see https://confluence.atlassian.com/bitbucket/event-payloads-740262817.html#EventPayloads-entity_repository
-        # and click on 'Repository property' underneath the table for example data
-        # (all entries are from the `api` subdomain, rather than bitbucket.org)
-        url_from_event = f"https://bitbucket.org/{name_from_event}"
+        update_repo_name(repo, event["repository"]["full_name"])
 
-        if (
-            repo.name != name_from_event
-            or repo.config.get("name") != name_from_event
-            or repo.url != url_from_event
-        ):
-            repo.update(
-                name=name_from_event,
-                url=url_from_event,
-                config=dict(repo.config, name=name_from_event),
-            )
+
+def update_repo_name(repo: Repository, full_name: str) -> None:
+    """Stores a repository's current `workspace/slug` name if it changed."""
+    # build the URL manually since it doesn't come back from the API in
+    # the form that we need
+    # see https://confluence.atlassian.com/bitbucket/event-payloads-740262817.html#EventPayloads-entity_repository
+    # and click on 'Repository property' underneath the table for example data
+    # (all entries are from the `api` subdomain, rather than bitbucket.org)
+    url = f"https://bitbucket.org/{full_name}"
+
+    if repo.name != full_name or repo.config.get("name") != full_name or repo.url != url:
+        repo.update(name=full_name, url=url, config=dict(repo.config, name=full_name))
+
+
+def store_commits(
+    repo: Repository, organization_id: int, commits: Iterable[Mapping[str, Any]]
+) -> None:
+    """Stores pushed commits and their authors, skipping commits already stored.
+
+    Each commit has the shape of a Bitbucket commit, in a webhook payload or from the
+    commits API: `hash`, `message`, `date` and `author.raw` (`Name <email>`).
+    """
+    authors: dict[str, CommitAuthor] = {}
+    for commit in commits:
+        if IntegrationRepositoryProvider.should_ignore_commit(commit["message"]):
+            continue
+
+        author_email = parse_email(commit["author"]["raw"])
+
+        # TODO(dcramer): we need to deal with bad values here, but since
+        # its optional, lets just throw it out for now
+        author: CommitAuthor | None
+        if author_email is None or len(author_email) > COMMIT_AUTHOR_EMAIL_LENGTH:
+            author = None
+        elif author_email not in authors:
+            authors[author_email] = author = CommitAuthor.objects.get_or_create(
+                organization_id=organization_id,
+                email=author_email,
+                defaults={"name": commit["author"]["raw"].split("<")[0].strip()[:128]},
+            )[0]
+        else:
+            author = authors[author_email]
+        try:
+            with transaction.atomic(router.db_for_write(Commit)):
+                Commit.objects.create(
+                    repository_id=repo.id,
+                    organization_id=organization_id,
+                    key=commit["hash"],
+                    message=commit["message"],
+                    author=author,
+                    date_added=parse_date(commit["date"]).astimezone(timezone.utc),
+                )
+
+        except IntegrityError:
+            pass
 
 
 class PushEventWebhook(BitbucketWebhook):
@@ -113,8 +153,6 @@ class PushEventWebhook(BitbucketWebhook):
         return IntegrationWebhookEventType.PUSH
 
     def __call__(self, event: Mapping[str, Any], **kwargs: object) -> None:
-        authors = {}
-
         repo = cast(Repository, kwargs.get("repo"))
         if not repo:
             raise ValueError("Missing repo")
@@ -125,38 +163,11 @@ class PushEventWebhook(BitbucketWebhook):
         # while we're here, make sure repo data is up to date
         self.update_repo_data(repo, event)
 
-        for change in event["push"]["changes"]:
-            for commit in change.get("commits", []):
-                if IntegrationRepositoryProvider.should_ignore_commit(commit["message"]):
-                    continue
-
-                author_email = parse_email(commit["author"]["raw"])
-
-                # TODO(dcramer): we need to deal with bad values here, but since
-                # its optional, lets just throw it out for now
-                if author_email is None or len(author_email) > COMMIT_AUTHOR_EMAIL_LENGTH:
-                    author = None
-                elif author_email not in authors:
-                    authors[author_email] = author = CommitAuthor.objects.get_or_create(
-                        organization_id=organization.id,
-                        email=author_email,
-                        defaults={"name": commit["author"]["raw"].split("<")[0].strip()},
-                    )[0]
-                else:
-                    author = authors[author_email]
-                try:
-                    with transaction.atomic(router.db_for_write(Commit)):
-                        Commit.objects.create(
-                            repository_id=repo.id,
-                            organization_id=organization.id,
-                            key=commit["hash"],
-                            message=commit["message"],
-                            author=author,
-                            date_added=parse_date(commit["date"]).astimezone(timezone.utc),
-                        )
-
-                except IntegrityError:
-                    pass
+        store_commits(
+            repo,
+            organization.id,
+            (commit for change in event["push"]["changes"] for commit in change.get("commits", [])),
+        )
 
 
 @cell_silo_endpoint
@@ -254,6 +265,15 @@ class BitbucketWebhookEndpoint(Endpoint):
         )
         if integration is None:
             raise Http404()
+
+        # The Forge app receives pushes through its own trigger, not repository webhooks.
+        # Deliveries to this endpoint for a Forge integration are skipped.
+        if is_forge_integration(integration):
+            logger.info(
+                "integrations:bitbucket.webhook.forge_integration",
+                extra={"organization_id": organization.id, "integration_id": integration.id},
+            )
+            return HttpResponse(status=204)
 
         if "webhook_secret" in integration.metadata:
             secret = integration.metadata["webhook_secret"]

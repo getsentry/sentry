@@ -2,6 +2,7 @@ from collections.abc import Generator
 
 import pytest
 from click.testing import CliRunner
+from django.test import override_settings
 
 from sentry import options
 from sentry.options.manager import FLAG_AUTOMATOR_MODIFIABLE, FLAG_IMMUTABLE, UpdateChannel
@@ -35,6 +36,13 @@ class ConfigOptionsTest(CliTestCase):
         options.unregister("readonly_option")
         options.unregister("int_option")
         options.unregister("str_option")
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_saas_rejects_writes_before_prompting(self) -> None:
+        for action in ("set", "delete"):
+            result = self.invoke(action, "int_option")
+            assert result.exit_code == 1
+            assert "requires a self-hosted installation" in result.output
 
     def test_dump(self) -> None:
         options.set("int_option", 30, channel=UpdateChannel.APPLICATION)

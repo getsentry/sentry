@@ -1,4 +1,5 @@
 import {useEffect, useImperativeHandle} from 'react';
+import {useNavigate} from 'react-router';
 import {IconAdd} from '@sentry/icons/add';
 import {IconClose} from '@sentry/icons/close';
 import {IconFire} from '@sentry/icons/fire';
@@ -28,7 +29,6 @@ import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   allDetectorListsQueryKey,
@@ -54,6 +54,7 @@ import {
   getMonitorScopeProjects,
   getServiceAccountProjectIds,
   getServiceAccountProjectSelection,
+  REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   ServiceAccountPermissions,
   ServiceAccountProjects,
   ServiceAccountSummary,
@@ -144,7 +145,7 @@ export function MetricAutomationForm(props: Props) {
     ...defaultFormOptions,
     ...(props.mode === 'edit' ? {formId: props.formId} : {}),
     defaultValues: {
-      enabled: props.mode === 'edit' ? props.config.enabled : false,
+      enabled: props.mode === 'edit' ? props.config.enabled : true,
       name:
         props.mode === 'create'
           ? t('Breached Metric Investigation')
@@ -416,6 +417,9 @@ export function MetricAutomationForm(props: Props) {
                                       value={field.state.value}
                                       disabled={readOnly}
                                       onChange={field.handleChange}
+                                      requiredScopes={
+                                        REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES
+                                      }
                                     />
                                   </Stack>
                                 )}

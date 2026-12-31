@@ -1,0 +1,77 @@
+# Lint rule: orgCiGuardrails.grantsCiScopeToRepositoryContent
+name: org-ci-guardrails-has-ci-scope-on-repository-content
+severity: warning
+tags: [security, permissions, scopes, org-ci, decision-lint]
+
+why: |
+  `org:ci` tokens sit in the CI settings of many repositories. They exist to
+  create releases and upload commit data, source maps, and debug files. If one
+  leaks, it should not let anyone read a customer's source code.
+
+detect: |
+  Look for a GET handler that returns source-control or repository content, and
+  that an `org:ci` token can call.
+
+  Repository content is pull request files, diffs, and patches, the contents of a
+  file, blob, or tree, and commit diffs.
+
+  An `org:ci` token can call it when either is true:
+    - Its `scope_map` lists "org:ci" for GET. The scopes of a method are
+      alternatives, so one is enough.
+    - Its `permission_classes` has a class that grants `org:ci` on GET:
+      OrganizationIntegrationsLoosePermission,
+      OrganizationCodeMappingsBulkPermission, OrganizationReleasePermission, or
+      ProjectReleasePermission.
+
+  Flag the `permission_classes` or `scope_map` line of that endpoint. If a comment
+  or docstring on it says that `org:ci` access is intended, still flag it, with
+  low confidence, and quote the comment in the explanation. It is an accepted
+  exception that somebody should check again.
+
+  Do NOT flag:
+    - Endpoints that manage releases, deploys, or artifact uploads, including
+      lists of commits without their diffs.
+    - Endpoints that list repositories, code mappings, or paths without contents.
+    - Permissions whose GET scopes leave out `org:ci`, such as
+      OrganizationIntegrationsPermission and OrganizationPermission.
+    - The permission classes themselves.
+
+fix: |
+  Choose one:
+
+    - Use a permission class whose GET scopes leave out `org:ci`, such as
+      `OrganizationIntegrationsPermission`.
+    - If CI needs the endpoint, add a comment on it that says why.
+
+    1. Check whether sentry-cli or a GitHub Action calls the endpoint before you
+       remove access. A customer's build fails if it does.
+    2. Do not remove `org:ci` from a shared permission class. Release uploads use
+       it.
+    3. Add a test that an `org:ci` token gets a 403.
+
+  If content is exposed that should not be, treat it as a vulnerability. Report it
+  to the security team, and do not describe it in a public pull request.
+
+examples:
+  bad:
+    - |
+      class PullRequestFilesEndpoint(OrganizationEndpoint):
+          permission_classes = (OrganizationIntegrationsLoosePermission,)
+
+          def get(self, request, organization, repo, number):
+              return Response(client.get_pull_request_files(repo, number))
+  good:
+    - |
+      class PullRequestFilesEndpoint(OrganizationEndpoint):
+          permission_classes = (OrganizationIntegrationsPermission,)
+
+search:
+  match: '\borg:ci\b|\b(OrganizationIntegrationsLoosePermission|OrganizationCodeMappingsBulkPermission|OrganizationReleasePermission|ProjectReleasePermission)\b'
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - 'src/sentry/new_migrations/**'
+    - 'src/sentry/conf/**'

@@ -1,6 +1,7 @@
 import 'echarts/lib/chart/heatmap';
 
 import {Fragment, useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import type {ECharts} from 'echarts';
@@ -31,7 +32,6 @@ import type {EChartChartReadyHandler, ReactEchartsRef} from 'sentry/types/echart
 import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {NO_PLOTTABLE_VALUES} from 'sentry/views/dashboards/widgets/common/settings';
 import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {WidgetLoadingPanel} from 'sentry/views/dashboards/widgets/common/widgetLoadingPanel';

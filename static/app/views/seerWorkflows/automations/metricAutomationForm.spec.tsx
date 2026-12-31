@@ -184,6 +184,10 @@ describe('MetricAutomationForm', () => {
     await userEvent.click(screen.getByRole('option', {name: 'payments-worker'}));
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('button', {name: 'Remove payments-worker'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Seer permission'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     await userEvent.click(screen.getByRole('button', {name: 'Issue & Event permission'}));
     expect(screen.getByRole('option', {name: 'Admin'})).toHaveAttribute(
       'aria-disabled',
@@ -208,7 +212,7 @@ describe('MetricAutomationForm', () => {
         data: {
           strategy: 'breached_metric_investigation',
           name: 'Checkout errors',
-          enabled: false,
+          enabled: true,
           monitorIds: [1],
           slackChannel: {integrationId: '15', channelName: '#deploys'},
           serviceAccount: {

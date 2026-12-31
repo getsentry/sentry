@@ -1445,7 +1445,6 @@ class OrganizationEventsStatsEndpointTest(APITestCase, SnubaTestCase, SearchIssu
             data,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
@@ -1454,7 +1453,6 @@ class OrganizationEventsStatsEndpointTest(APITestCase, SnubaTestCase, SearchIssu
         assert kwargs["attributes"] == {
             "org_id": self.organization.id,
             "org_slug": self.organization.slug,
-            "is_blocked": True,
             # no dataset param was passed, so the requested value is empty
             "requested_dataset": "",
             # but the default dataset is used
@@ -1477,7 +1475,6 @@ class OrganizationEventsStatsEndpointTest(APITestCase, SnubaTestCase, SearchIssu
             data,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
@@ -1485,28 +1482,6 @@ class OrganizationEventsStatsEndpointTest(APITestCase, SnubaTestCase, SearchIssu
         _, kwargs = mock_sdk_logger.warning.call_args
         assert kwargs["attributes"]["effective_dataset"] == "transactions"
         assert kwargs["attributes"]["requested_dataset"] == "transactions"
-
-    @mock.patch("sentry.api.endpoints.organization_events_stats.sdk_logger")
-    def test_legacy_dataset_log_fires_for_allowlisted_org(
-        self, mock_sdk_logger: mock.MagicMock
-    ) -> None:
-        data = {
-            "start": self.day_ago,
-            "end": self.day_ago + timedelta(hours=2),
-            "interval": "1h",
-            "project": [self.project.id],
-        }
-        self._api_token_request(
-            data,
-            features={
-                "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": False,
-            },
-        )
-
-        mock_sdk_logger.warning.assert_called_once()
-        _, kwargs = mock_sdk_logger.warning.call_args
-        assert kwargs["attributes"]["is_blocked"] is False
 
     @mock.patch("sentry.api.endpoints.organization_events_stats.sdk_logger")
     def test_legacy_dataset_log_not_fired_for_non_external_request(
@@ -1523,7 +1498,6 @@ class OrganizationEventsStatsEndpointTest(APITestCase, SnubaTestCase, SearchIssu
             data,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
@@ -1544,7 +1518,6 @@ class OrganizationEventsStatsEndpointTest(APITestCase, SnubaTestCase, SearchIssu
             data,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 

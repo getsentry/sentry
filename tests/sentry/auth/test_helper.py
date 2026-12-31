@@ -7,12 +7,16 @@ from unittest.mock import MagicMock
 from urllib.parse import urlencode
 
 import pytest
+from django.contrib import messages
+from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.messages.storage.base import Message
 from django.core import mail
 from django.db import IntegrityError, models, router, transaction
 from django.http import HttpRequest, HttpResponseRedirect, QueryDict
 from django.http.response import HttpResponseBase
-from django.test import Client, RequestFactory
+from django.template.loader import render_to_string
+from django.test import Client, RequestFactory, override_settings
 from django.urls import reverse
 
 from sentry import audit_log
@@ -32,6 +36,7 @@ from sentry.auth.helper import (
 from sentry.auth.idpmigration import SSO_VERIFICATION_KEY
 from sentry.auth.provider import MigratingIdentityId
 from sentry.auth.providers.dummy import DummyProvider
+from sentry.auth.sign_in_verification import PENDING_SESSION_KEY, is_verification_required
 from sentry.auth.store import FLOW_LOGIN, FLOW_SETUP_PROVIDER, AuthHelperSessionStore
 from sentry.hybridcloud.models.outbox import ControlOutbox, outbox_context
 from sentry.hybridcloud.outbox.category import OutboxCategory
@@ -381,6 +386,21 @@ class HandleExistingIdentityTest(AuthIdentityHandlerTest, HybridCloudTestMixin):
         assert login_request == self.request
         assert login_user == user
 
+    @override_options({"auth.sign-in-verification.rollout-rate": 1.0})
+    @override_settings(SENTRY_SMTP_DISABLED_BACKENDS=frozenset())
+    def test_unknown_browser_is_logged_in_without_emailed_code(self) -> None:
+        user, auth_identity = self.set_up_user_identity()
+        self.request.user = AnonymousUser()
+        # The same browser would need a code to sign in with a password.
+        assert is_verification_required(self.request, user)
+
+        with self.tasks():
+            self.handler.handle_existing_identity(self.state, auth_identity)
+
+        assert self.request.session.get(SESSION_KEY) == str(user.id)
+        assert PENDING_SESSION_KEY not in self.request.session
+        assert mail.outbox == []
+
     @mock.patch("sentry.auth.helper.auth")
     def test_no_invite_members_flag(self, mock_auth: mock.MagicMock) -> None:
         with mock.patch("sentry.features.has", return_value=False) as features_has:
@@ -642,6 +662,100 @@ class HandleAttachIdentityTest(AuthIdentityHandlerTest, HybridCloudTestMixin):
         assert not AuthIdentity.objects.filter(
             auth_provider=self.auth_provider_inst, ident=identity["id"]
         ).exists()
+
+
+@control_silo_test
+class AttachIdentityPendingInviteTest(AuthIdentityHandlerTest, HybridCloudTestMixin):
+    invited_email = "invited@example.com"
+
+    def setUp(self) -> None:
+        super().setUp()
+        messages_patch = mock.patch("sentry.auth.helper.messages")
+        messages_patch.start()
+        self.addCleanup(messages_patch.stop)
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.invite = self.create_member(
+                organization=self.organization,
+                email=self.invited_email,
+                role="owner",
+                token="abc",
+            )
+
+    def _set_up_user_with_email(self, email: str, *, verified: bool) -> User:
+        user = self.create_user(email=email)
+        UserEmail.objects.filter(user=user, email=email).update(is_verified=verified)
+        self.request.user = user
+        return user
+
+    def _membership_for(self, user: User) -> OrganizationMember:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return OrganizationMember.objects.get(organization=self.organization, user_id=user.id)
+
+    def _invite_is_pending(self) -> bool:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return OrganizationMember.objects.get(id=self.invite.id).user_id is None
+
+    def test_unverified_account_email_does_not_claim_invite(self) -> None:
+        # The IdP asserts a different address than the one on the pending invite.
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+
+        self.handler.handle_attach_identity()
+
+        member = self._membership_for(user)
+        assert member.id != self.invite.id
+        assert member.role == self.organization.default_role
+        assert self._invite_is_pending()
+
+    def test_unverified_invite_request_is_not_consumed(self) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.invite.update(invite_status=InviteStatus.REQUESTED_TO_BE_INVITED.value)
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+
+        self.handler.handle_attach_identity()
+
+        assert self._membership_for(user).id != self.invite.id
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert OrganizationMember.objects.filter(id=self.invite.id).exists()
+
+    def test_verified_account_email_claims_invite(self) -> None:
+        user = self._set_up_user_with_email(self.invited_email, verified=True)
+
+        self.handler.handle_attach_identity()
+
+        member = self._membership_for(user)
+        assert member.id == self.invite.id
+        assert member.role == "owner"
+
+    def test_idp_email_matching_invite_claims_invite(self) -> None:
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+        identity = {**self.identity, "email": self.invited_email.upper()}
+
+        self._handler_with(identity).handle_attach_identity()
+
+        assert self._membership_for(user).id == self.invite.id
+
+    def test_invite_token_in_session_claims_invite(self) -> None:
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+        self.request.session["invite_member_id"] = self.invite.id
+        self.request.session["invite_token"] = self.invite.token
+        self.request.session["invite_organization_id"] = self.organization.id
+        self.save_session()
+
+        self.handler.handle_attach_identity()
+
+        assert self._membership_for(user).id == self.invite.id
+
+    def test_wrong_invite_token_in_session_does_not_claim_invite(self) -> None:
+        user = self._set_up_user_with_email(self.invited_email, verified=False)
+        self.request.session["invite_member_id"] = self.invite.id
+        self.request.session["invite_token"] = "not-the-token"
+        self.request.session["invite_organization_id"] = self.organization.id
+        self.save_session()
+
+        self.handler.handle_attach_identity()
+
+        assert self._membership_for(user).id != self.invite.id
+        assert self._invite_is_pending()
 
 
 @control_silo_test
@@ -1000,6 +1114,33 @@ class HandleUnknownIdentityTest(AuthIdentityHandlerTest):
 
         assert response is mock_render.return_value
         mock_auth.login.assert_called_once()
+
+    @mock.patch("sentry.auth.helper.messages")
+    @mock.patch("sentry.auth.helper.auth")
+    @mock.patch("sentry.auth.helper.render_to_response")
+    @override_options({"auth.sign-in-verification.rollout-rate": 1.0})
+    @override_settings(SENTRY_SMTP_DISABLED_BACKENDS=frozenset())
+    def test_login_from_unknown_browser_is_not_logged_in(
+        self,
+        mock_render: mock.MagicMock,
+        mock_auth: mock.MagicMock,
+        mock_messages: mock.MagicMock,
+    ) -> None:
+        user = self.create_user(email=self.email)
+        self.request.session.set_test_cookie()
+
+        self.request.POST = _post_data(
+            {"op": "login", "username": user.username, "password": "admin"}
+        )
+        response = self.handler.handle_unknown_identity(self.state)
+
+        assert response is mock_render.return_value
+        mock_auth.login.assert_not_called()
+        mock_messages.add_message.assert_called_once()
+        message = Message(messages.ERROR, mock_messages.add_message.call_args.args[2])
+        alerts = render_to_string("sentry/partial/alerts.html", {"messages": [message]})
+        assert '<a href="/auth/login/">' in alerts
+        assert '<a href="/account/recover/">' in alerts
 
     @mock.patch("sentry.auth.helper.auth")
     @mock.patch("sentry.auth.helper.render_to_response")

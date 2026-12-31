@@ -2,6 +2,7 @@ from datetime import timedelta
 from typing import Any
 from unittest import mock
 
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.authentication import BaseAuthentication
@@ -10,6 +11,9 @@ from rest_framework.request import Request
 from sentry import audit_log
 from sentry.auth.access import RpcBackedAccess
 from sentry.auth.services.auth import AuthenticatedToken
+from sentry.models.apidevicecode import ApiDeviceCode, DeviceCodeStatus
+from sentry.models.apigrant import ApiGrant
+from sentry.models.apitoken import ApiToken
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.seer.agent_token import AGENT_TOKEN_KIND
 from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
@@ -33,6 +37,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
 class ServiceAccountTokenTestCase(APITestCase):
@@ -104,6 +109,19 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
             "dateCreated": newer.date_added,
             "dateLastUsed": None,
             "dateExpires": None,
+            "application": None,
+        }
+
+    def test_list_includes_oauth_tokens(self) -> None:
+        application = self.create_api_application(name="Sentry MCP")
+        self.create_token(name="Sentry MCP", application=application)
+
+        response = self.get_success_response(self.organization.slug, self.service_account.id)
+
+        assert response.data[0]["application"] == {
+            "id": str(application.id),
+            "clientId": application.client_id,
+            "name": "Sentry MCP",
         }
 
     def test_member_can_list(self) -> None:
@@ -147,6 +165,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
             "dateCreated": token.date_added,
             "dateLastUsed": None,
             "dateExpires": token.date_expires,
+            "application": None,
             "token": plaintext,
         }
 
@@ -320,6 +339,42 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
             status_code=201,
         )
 
+    def test_user_token_cannot_create(self) -> None:
+        # A service account token outlives whoever minted it, so it is created only from a
+        # browser session. A bearer token, even a manager's holding service_account:write,
+        # cannot mint one.
+        token = ApiToken.objects.create(
+            user=self.user, scope_list=["service_account:write", "org:read"]
+        )
+        self.get_error_response(
+            self.organization.slug,
+            self.service_account.id,
+            method="post",
+            name="deploys",
+            scopes=["project:read"],
+            status_code=403,
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+        )
+        assert not ServiceAccountToken.objects.filter(service_account=self.service_account).exists()
+
+    @override_settings(SEER_API_SHARED_SECRET="viewer-secret")
+    def test_user_viewer_context_cannot_list(self) -> None:
+        # A viewer context acting for a user (e.g. a Seer agent) is signed in as a session,
+        # but it is not a browser session, so it cannot read a service account's tokens.
+        self.create_token()
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+                organization_id=self.organization.id,
+            ),
+            key="viewer-secret",
+        )
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug, self.service_account.id]),
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+        assert response.status_code == 403, response.content
+
     def test_limited_caller_cannot_create_for_account_with_hidden_projects(self) -> None:
         team = self.create_team(organization=self.organization)
         with assume_test_silo_mode(SiloMode.CELL):
@@ -484,6 +539,22 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
         super().setUp()
         self.token = self.create_token()
 
+    def test_user_token_cannot_revoke(self) -> None:
+        # Service account tokens are managed only from a browser session. A bearer token,
+        # even a manager's holding service_account:write, cannot revoke one.
+        token = ApiToken.objects.create(
+            user=self.user, scope_list=["service_account:write", "org:read"]
+        )
+        self.get_error_response(
+            self.organization.slug,
+            self.service_account.id,
+            self.token.id,
+            status_code=403,
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+        )
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is None
+
     def test_revoke(self) -> None:
         self.get_success_response(
             self.organization.slug, self.service_account.id, self.token.id, status_code=204
@@ -506,6 +577,41 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
             "service_account_id": self.service_account.id,
             "service_account_name": "ci",
         }
+
+    def test_revoke_oauth_token_drops_unexchanged_approvals(self) -> None:
+        application = self.create_api_application()
+        token = self.create_token(name="Sentry MCP", application=application)
+        grant = ApiGrant.objects.create(
+            user=self.user,
+            application=application,
+            redirect_uri="https://example.com",
+            organization_id=self.organization.id,
+            service_account_id=self.service_account.id,
+        )
+        device_code = ApiDeviceCode.objects.create(
+            application=application,
+            status=DeviceCodeStatus.APPROVED,
+            user=self.user,
+            organization_id=self.organization.id,
+            service_account_id=self.service_account.id,
+        )
+        # The approver's own approval for the same application isn't the account's.
+        own_grant = ApiGrant.objects.create(
+            user=self.user,
+            application=application,
+            redirect_uri="https://example.com",
+            organization_id=self.organization.id,
+        )
+
+        self.get_success_response(
+            self.organization.slug, self.service_account.id, token.id, status_code=204
+        )
+
+        token.refresh_from_db()
+        assert token.date_deactivated is not None
+        assert not ApiGrant.objects.filter(id=grant.id).exists()
+        assert not ApiDeviceCode.objects.filter(id=device_code.id).exists()
+        assert ApiGrant.objects.filter(id=own_grant.id).exists()
 
     def test_revoke_succeeds_when_outbox_flush_fails(self) -> None:
         with (

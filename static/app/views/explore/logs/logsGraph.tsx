@@ -245,15 +245,7 @@ function Graph({
   ]);
 
   const plottables = useChartVisualizationPlottables(chartInfo);
-  const {
-    droppedData,
-    annotationCounts,
-    pinnedAnnotations,
-    isAnnotationsLoading,
-    layerControl,
-    onAnnotationClick,
-    showConfidence,
-  } = useChartLayers({
+  const {droppedData, annotations, layerControl, showConfidence} = useChartLayers({
     dataset: DiscoverDatasets.OURLOGS,
     interval: chartInterval,
     plottables,
@@ -282,11 +274,10 @@ function Graph({
     />
   );
 
-  const samplingWarningReason = getSamplingWarningReason(
-    aggregate,
-    chartInfo.series,
-    chartInfo.dataScanned
-  );
+  // The confidence flag replaces sampling warnings with `LowConfidenceTimeSeriesBadge`
+  const samplingWarningReason = hasExtrapolationConfidenceFooter
+    ? null
+    : getSamplingWarningReason(aggregate, chartInfo.series, chartInfo.dataScanned);
   const TitleBadges =
     samplingWarningReason || showLowConfidenceTimeSeriesBadge ? (
       <Fragment>
@@ -377,10 +368,7 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
-              annotationCounts={annotationCounts}
-              pinnedAnnotations={pinnedAnnotations}
-              isAnnotationsLoading={isAnnotationsLoading}
-              onAnnotationClick={onAnnotationClick}
+              annotations={annotations}
               showConfidence={showConfidence}
             />
           )

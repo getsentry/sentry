@@ -175,6 +175,7 @@ export function SizeCompareItemDiffTable({
               </Table.RowCell>
               <Table.RowCell justify="start" style={{minWidth: 0}}>
                 <Tooltip
+                  aria-label={t('File path')}
                   title={
                     diffItem.path ? (
                       <Flex align="center" gap="xs">

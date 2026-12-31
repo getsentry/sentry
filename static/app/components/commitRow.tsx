@@ -17,6 +17,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {Divider} from 'sentry/views/issueDetails/divider';
 
+import {InviteCtaViewTracker} from './modals/inviteMembersModal/inviteCtaViewTracker';
 import {CommitLink} from './commitLink';
 import {TextOverflow} from './textOverflow';
 import {TimeSince} from './timeSince';
@@ -85,24 +86,30 @@ export function CommitRow({
         {commit.author ? <UserAvatar size={16} user={commit.author} /> : null}
         <Meta>
           <Tooltip
-            title={tct(
-              'The email [actorEmail] is not a member of your organization. [inviteUser:Invite] them or link additional emails in [accountSettings:account settings].',
-              {
-                actorEmail: <BoldEmail>{commit.author?.email}</BoldEmail>,
-                accountSettings: (
-                  <StyledLink
-                    to="/settings/account/emails/"
-                    onClick={() =>
-                      trackAnalytics('issue_details.suspect_commits.missing_user', {
-                        organization,
-                        link: 'account_settings',
-                      })
-                    }
-                  />
-                ),
-                inviteUser: <StyledLink to="" onClick={handleInviteClick} />,
-              }
-            )}
+            aria-label={t('Commit author')}
+            title={
+              <Fragment>
+                {tct(
+                  'The email [actorEmail] is not a member of your organization. [inviteUser:Invite] them or link additional emails in [accountSettings:account settings].',
+                  {
+                    actorEmail: <BoldEmail>{commit.author?.email}</BoldEmail>,
+                    accountSettings: (
+                      <StyledLink
+                        to="/settings/account/emails/"
+                        onClick={() =>
+                          trackAnalytics('issue_details.suspect_commits.missing_user', {
+                            organization,
+                            link: 'account_settings',
+                          })
+                        }
+                      />
+                    ),
+                    inviteUser: <StyledLink to="" onClick={handleInviteClick} />,
+                  }
+                )}
+                <InviteCtaViewTracker source="suspect_commit" />
+              </Fragment>
+            }
             disabled={!commit.author || commit.author.id !== undefined}
             maxWidth={350}
             skipWrapper

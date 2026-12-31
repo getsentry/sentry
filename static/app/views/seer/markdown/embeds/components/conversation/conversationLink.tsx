@@ -1,8 +1,8 @@
 import {IconChat} from '@sentry/icons/chat';
 
 import {t} from 'sentry/locale';
-import {getConversationHref} from 'sentry/utils/url/conversationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 import {
   ResourceLink,
   type ResourceLinkFormatProps,
@@ -22,7 +22,13 @@ export function ConversationLink({data, format}: ConversationLinkProps) {
     <ResourceLink
       format={format}
       icon={IconChat}
-      href={getConversationHref(data, organization.slug)}
+      href={getConversationDetailUrl(organization.slug, {
+        conversationId: data.id,
+        start: data.start,
+        end: data.end,
+        projects: data.projects,
+        referrer: 'seer-conversation-embed',
+      })}
       title={data.title ?? t('Conversation %s', data.id)}
     />
   );

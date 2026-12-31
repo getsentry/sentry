@@ -21,7 +21,11 @@ from sentry.replays.usecases.ingest.event_parser import (
 from sentry.replays.usecases.ingest.event_parser import (
     get_timestamp_ms as get_replay_event_timestamp_ms,
 )
-from sentry.replays.usecases.reader import fetch_segments_metadata, iter_segment_data
+from sentry.replays.usecases.reader import (
+    fetch_segments_metadata,
+    has_bounded_segment_reads,
+    iter_segment_data,
+)
 from sentry.search.events.types import SnubaParams
 from sentry.seer.sentry_data_models import ReplaySummaryLogsResponse
 from sentry.services.eventstore.models import Event
@@ -643,7 +647,9 @@ def rpc_get_replay_summary_logs(
 
     # Download segment data.
     segment_md = fetch_segments_metadata(project.id, replay_id, 0, num_segments)
-    segment_data = iter_segment_data(segment_md)
+    segment_data = iter_segment_data(
+        segment_md, bounded=has_bounded_segment_reads(project.organization)
+    )
 
     # Combine replay and error data and parse into logs.
     logs = get_summary_logs(

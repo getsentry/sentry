@@ -4,7 +4,6 @@ import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {TimeseriesAnnotation} from 'sentry/components/charts/annotations/timeseriesAnnotation';
-import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
@@ -14,7 +13,6 @@ const organization = OrganizationFixture({
   features: ['timeseries-annotations-usecase-feature-flag-change'],
 });
 const LIST_URL = `/organizations/${organization.slug}/timeseries-annotations/`;
-const ALL_KINDS: AnnotationKind[] = ['release', 'flag', 'timeseriesAnnotation'];
 
 function flagChange(id: string): TimeseriesAnnotation {
   return {
@@ -39,15 +37,12 @@ function flagChange(id: string): TimeseriesAnnotation {
   };
 }
 
-function renderListRows({
-  annotationKinds = ALL_KINDS,
-  query = {},
-}: {annotationKinds?: AnnotationKind[]; query?: Record<string, string>} = {}) {
+function renderListRows(query: Record<string, string> = {}) {
   return renderHookWithProviders(
     () =>
       useAnnotationListRows({
-        annotationKinds,
         dataset: DiscoverDatasets.SPANS,
+        enabled: true,
         focus: null,
         interval: '1h',
       }),
@@ -87,30 +82,23 @@ describe('useAnnotationListRows', () => {
     expect(query).not.toHaveProperty('releaseCursor');
   });
 
-  it('requests only the shown layers, the selected types and the sort', async () => {
+  it('requests only the selected types and the sort', async () => {
     const request = MockApiClient.addMockResponse({url: LIST_URL, body: {data: []}});
 
-    renderListRows({
-      annotationKinds: ['release', 'flag'],
-      query: {
-        contextTypes: 'feature_flag_change',
-        contextSort: 'kind',
-        contextSortDir: 'asc',
-      },
-    });
+    renderListRows({contextTypes: 'feature_flag_change', contextSortDir: 'asc'});
 
     await waitFor(() => expect(request).toHaveBeenCalled());
     const {query} = request.mock.calls[0][1];
     expect(query).toMatchObject({
       annotationType: ['feature_flag_change'],
-      sort: 'annotationType',
+      sort: 'timestamp',
     });
   });
 
   it('requests nothing when no type is left to list', () => {
     const request = MockApiClient.addMockResponse({url: LIST_URL, body: {data: []}});
 
-    const {result} = renderListRows({annotationKinds: ['timeseriesAnnotation']});
+    const {result} = renderListRows({contextTypes: 'custom'});
 
     expect(request).not.toHaveBeenCalled();
     expect(result.current.rows).toEqual([]);
@@ -132,7 +120,7 @@ describe('useAnnotationListRows', () => {
     act(() => result.current.goToPage(1));
     await waitFor(() => expect(result.current.hasPrevious).toBe(true));
 
-    act(() => result.current.setSort('time', 'asc'));
+    act(() => result.current.setDirection('asc'));
 
     await waitFor(() => expect(router.location.query.contextSortDir).toBe('asc'));
     expect(result.current.hasPrevious).toBe(false);
@@ -140,7 +128,7 @@ describe('useAnnotationListRows', () => {
       expect(result.current.rows).toEqual([expect.objectContaining({id: 'flag:1'})])
     );
 
-    act(() => result.current.setSort('time', 'desc'));
+    act(() => result.current.setDirection('desc'));
 
     await waitFor(() => expect(router.location.query.contextSortDir).toBeUndefined());
     expect(result.current.hasPrevious).toBe(false);

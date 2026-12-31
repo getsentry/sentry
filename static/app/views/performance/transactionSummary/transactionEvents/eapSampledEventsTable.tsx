@@ -419,6 +419,7 @@ function renderOperationDurationCell(row: Record<string, any>, theme: Theme) {
         return (
           <div key={operationName} style={{width: toPercent(widthPercentage || 0)}}>
             <Tooltip
+              aria-label={t('Operation duration')}
               title={
                 <Fragment>
                   {operationName}
@@ -440,7 +441,7 @@ function renderOperationDurationCell(row: Record<string, any>, theme: Theme) {
         );
       })}
       <div key="other" style={{width: toPercent(Math.max(otherPercentage, 0))}}>
-        <Tooltip title={<div>{t('Other')}</div>} containerDisplayMode="block">
+        <Tooltip title={t('Other')} containerDisplayMode="block">
           <OtherRelativeOpsBreakdown />
         </Tooltip>
       </div>

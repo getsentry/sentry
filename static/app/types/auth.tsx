@@ -209,7 +209,7 @@ export enum UserIdentityStatus {
   NEEDED_FOR_ORG_AUTH = 'needed_for_org_auth',
 }
 
-type UserIdentityProvider = {key: string; name: string};
+type UserIdentityProvider = {key: string; name: string; iconUrl?: string | null};
 
 /**
  * UserIdentityConfig is used in Account Identities

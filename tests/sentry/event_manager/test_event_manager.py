@@ -2573,7 +2573,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
                 self.tasks(),
                 pytest.raises(HashDiscarded),
             ):
-                manager.save(self.project.id, cache_key=cache_key, attachments=[a1, a2])
+                manager.save(self.project.id, attachments=[a1, a2])
 
             assert mock_track_outcome.call_count == 3
 
@@ -2621,7 +2621,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
             ):
                 with self.feature("organizations:event-attachments"):
                     with self.tasks():
-                        manager.save(self.project.id, cache_key=cache_key, attachments=[a1, a2])
+                        manager.save(self.project.id, attachments=[a1, a2])
 
         # The first minidump should be accepted, since the limit is 1
         # Event outcome goes through aggregator (1 call), attachments go through direct track_outcome (2 calls)
@@ -2650,9 +2650,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
             ):
                 with self.feature("organizations:event-attachments"):
                     with self.tasks():
-                        event = manager.save(
-                            self.project.id, cache_key=cache_key, attachments=[a1, a2]
-                        )
+                        event = manager.save(self.project.id, attachments=[a1, a2])
 
         assert event.data["metadata"]["stripped_crash"] is True
 
@@ -2682,7 +2680,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
             cache_key = cache_key_for_event(manager.get_data())
             attachment_cache.set(cache_key, attachments=[attachment], timeout=300)
             with self.feature("organizations:event-attachments"), self.tasks():
-                return manager.save(self.project.id, cache_key=cache_key, attachments=[attachment])
+                return manager.save(self.project.id, attachments=[attachment])
 
         event = save_event("a" * 32)
         assert event.group_id is not None
@@ -2731,7 +2729,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
                 mock_track_outcome_aggregated,
             ):
                 with self.feature("organizations:event-attachments"):
-                    manager.save(self.project.id, cache_key=cache_key, attachments=[a1, a3])
+                    manager.save(self.project.id, attachments=[a1, a3])
 
         # Event outcome goes through aggregator (1 call), attachments through direct track_outcome (2 calls)
         assert mock_track_outcome_aggregated.call_count == 1
@@ -2767,7 +2765,7 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
                 mock_track_outcome_aggregated,
             ):
                 with self.feature("organizations:event-attachments"):
-                    manager.save(self.project.id, cache_key=cache_key, attachments=[a1, a3])
+                    manager.save(self.project.id, attachments=[a1, a3])
 
         # Event outcome goes through aggregator (1 call), attachments through direct track_outcome (2 calls)
         assert mock_track_outcome_aggregated.call_count == 1
@@ -4798,7 +4796,6 @@ class SaveAttachmentTest(TestCase):
             mock.patch("sentry.models.eventattachment.EventAttachment.objects.create"),
         ):
             save_attachment(
-                cache_key=None,
                 attachment=attachment,
                 project=self.project,
                 event_id="a" * 32,

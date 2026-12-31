@@ -444,6 +444,63 @@ const frontend = {
         },
       ],
     },
+    addsCustomRenderHelper: {
+      files: ['static/**/*.spec.ts', 'static/**/*.spec.tsx'],
+      // the suite ignores specs, so this includes them again
+      ignores: ['!**/*.spec.ts', '!**/*.spec.tsx'],
+      context: {diff},
+      prompt:
+        "Does the test file declare a local function, such as function renderComponent(props) or const renderFoo = () => ..., whose only job is to call render, renderGlobalModal, or renderHookWithProviders from sentry-test/reactTestingLibrary with fixed JSX or a fixed hook? The JSX is fixed when the function's parameters are only spread into props, choose between a few prop values, or are unused. A helper does not count if it also does other setup (registers MockApiClient responses, seeds stores, builds fixtures, or advances timers), returns extra handles such as a jest.fn() next to the render result, or takes the element to render as a parameter. Components and render props that return JSX without calling render do not count either. " +
+        CAUSED_BY_THIS_CHANGE,
+      values: [
+        {
+          value: 'INTRODUCED',
+          description:
+            'This change adds a helper that only forwards to a shared render function with fixed JSX or a fixed hook. When diff says No diff available., this is the answer for any such helper.',
+          severity: 'warn',
+          report:
+            'Tests should call the shared `render()` directly. Move the fixed JSX, props, and providers from this helper into a small `ExampleFoo` component and call `render(<ExampleFoo />)` in each test. For a hook, call `renderHookWithProviders` in each test.',
+        },
+        {
+          value: 'PREEXISTING',
+          description:
+            'The helper already existed: its declaration is not added in diff, or appears as both removed and added. Never the answer when diff says No diff available.',
+        },
+        {
+          value: 'NONE',
+          description:
+            'The file declares no such helper, or its helpers do more than render fixed JSX or a fixed hook.',
+        },
+      ],
+    },
+    addsDeprecationWithoutReplacement: {
+      files: ['static/**/*.ts', 'static/**/*.tsx'],
+      ignores: ['**/__fixtures__/**', '**/__mocks__/**', '**/*.test.*', '**/test/**'],
+      context: {diff},
+      prompt:
+        'Does an @deprecated JSDoc tag on a declaration fail to tell callers what to do next? A tag is fine if it names a specific replacement (a symbol, hook, component, import path, or option), or if it says that the symbol is going away and what callers should do, for example "delete usages; there is no replacement" or "remove once the API returns corrected timestamps". A tag fails if it has no text, only forbids use ("Do not use this"), only announces removal ("will be removed in new UI"), or gives a direction without a specific target ("use a hook instead"). Comments about the tag itself, @deprecated inside strings, and re-exports or type aliases that forward a deprecation documented elsewhere do not count. ' +
+        CAUSED_BY_THIS_CHANGE,
+      values: [
+        {
+          value: 'INTRODUCED',
+          description:
+            'This change adds an @deprecated tag that gives callers no specific next step, or removes the next step from an existing one. When diff says No diff available., this is the answer for any such tag.',
+          severity: 'warn',
+          report:
+            'An `@deprecated` note should say what to do instead. Name the replacement, for example "Use `useProjects()` instead.", or say that there is none and what callers should do.',
+        },
+        {
+          value: 'PREEXISTING',
+          description:
+            'The tag already lacked a next step before this change, which only moves it or edits code near it. Never the answer when diff says No diff available.',
+        },
+        {
+          value: 'NONE',
+          description:
+            'Every @deprecated tag gives a specific next step, or the code has no such tag.',
+        },
+      ],
+    },
   },
 } satisfies Suite;
 

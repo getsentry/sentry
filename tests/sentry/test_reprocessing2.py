@@ -15,7 +15,7 @@ from sentry.testutils.pytest.fixtures import django_db_all
 
 
 @django_db_all
-def test_reprocessing_passes_payload_inline(
+def test_reprocessing_passes_payload(
     default_project: Project,
 ) -> None:
     event_id = "a" * 32

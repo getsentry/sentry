@@ -41,6 +41,7 @@ function getReplayTabs({
         <Flex align="center" gap="sm">
           <InfoText
             variant="inherit"
+            aria-label={t('AI privacy')}
             title={tct(
               'Powered by generative AI. Learn more about our [link:AI privacy principles].',
               {

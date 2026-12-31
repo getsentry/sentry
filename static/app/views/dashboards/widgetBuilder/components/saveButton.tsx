@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useParams} from 'react-router';
 
 import {Button} from '@sentry/scraps/button';
 import {toast} from '@sentry/scraps/toast';
@@ -12,7 +13,6 @@ import {isEquation} from 'sentry/utils/discover/fields';
 import {DatasetSource} from 'sentry/utils/discover/types';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
 import {type Widget, WidgetType} from 'sentry/views/dashboards/types';
 import {flattenErrors} from 'sentry/views/dashboards/utils';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';

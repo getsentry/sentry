@@ -4,6 +4,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import type {StatusCodeOpTreeNode} from 'sentry/views/detectors/components/uptime/assertions/assertionFailure/models/statusCodeOpTreeNode';
 import {COMPARISON_OPTIONS} from 'sentry/views/detectors/components/uptime/assertions/comparisonOptions';
 
@@ -34,6 +35,7 @@ export function StatusCodeOpRow({node}: {node: StatusCodeOpTreeNode}) {
 
   return (
     <InfoText
+      aria-label={t('Status code check')}
       title={<Text variant="muted">{content}</Text>}
       mode="overflowOnly"
       variant="muted"

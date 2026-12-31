@@ -1,5 +1,6 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
+import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -110,4 +111,60 @@ describe('AgentsTable', () => {
       })
     );
   });
+});
+
+describe('AgentsTable onboarding', () => {
+  afterEach(() => {
+    MockApiClient.clearMockResponses();
+  });
+
+  it.each([
+    {
+      features: ['agent-handoff-empty-states-agent-tracing'],
+      waiting: "Waiting for this project's first conversation",
+    },
+    {features: [], waiting: 'Listening for your first conversation...'},
+  ])(
+    'shows "$waiting" on the Conversations tab without conversations',
+    async ({features, waiting}) => {
+      const flaggedOrganization = OrganizationFixture({features});
+      const nodeProject = ProjectFixture({id: '2', slug: 'node-app', platform: 'node'});
+      ProjectsStore.loadInitialData([nodeProject]);
+      PageFiltersStore.onInitializeUrlState({
+        projects: [Number(nodeProject.id)],
+        environments: [],
+        datetime: {period: '14d', start: null, end: null, utc: null},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${flaggedOrganization.slug}/events/`,
+        body: {data: []},
+      });
+      MockApiClient.addMockResponse({
+        url: `/projects/${flaggedOrganization.slug}/${nodeProject.slug}/keys/`,
+        body: ProjectKeysFixture(),
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${flaggedOrganization.slug}/sdks/`,
+        body: {},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${flaggedOrganization.slug}/sdk-updates/`,
+        body: [],
+      });
+
+      render(
+        <AgentsTable
+          activeTab="conversations"
+          conversations={conversationsResult}
+          hasAgenticSpans
+          hasConversations={false}
+          onConversationOnboardingDismiss={jest.fn()}
+          onTabChange={jest.fn()}
+        />,
+        {organization: flaggedOrganization}
+      );
+
+      expect(await screen.findByText(waiting)).toBeInTheDocument();
+    }
+  );
 });

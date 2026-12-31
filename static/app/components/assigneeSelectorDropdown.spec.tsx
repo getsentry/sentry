@@ -15,6 +15,7 @@ import type {Group} from 'sentry/types/group';
 import type {Team} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
+import {trackAnalytics} from 'sentry/utils/analytics';
 
 import {
   AssigneeSelectorDropdown,
@@ -22,6 +23,7 @@ import {
 } from './assigneeSelectorDropdown';
 
 jest.mock('sentry/actionCreators/modal', () => ({openInviteMembersModal: jest.fn()}));
+jest.mock('sentry/utils/analytics');
 
 describe('AssigneeSelectorDropdown', () => {
   let USER_1: User;
@@ -595,6 +597,47 @@ describe('AssigneeSelectorDropdown', () => {
     expect(openInviteMembersModal).toHaveBeenCalled();
     expect(screen.queryByRole('button', {name: 'Invite Member'})).not.toBeInTheDocument();
     jest.mocked(ConfigStore.get).mockRestore();
+  });
+
+  it('sends one invite view event each time the menu opens', async () => {
+    render(
+      <AssigneeSelectorDropdown
+        group={GROUP_1}
+        loading={false}
+        memberList={[USER_1, USER_2]}
+        onAssign={newAssignee => updateGroup(GROUP_1, newAssignee)}
+      />
+    );
+
+    const inviteViews = () =>
+      jest
+        .mocked(trackAnalytics)
+        .mock.calls.filter(([eventKey]) => eventKey === 'growth.invite_cta_viewed');
+
+    await openMenu();
+    expect(
+      await screen.findByRole('button', {name: 'Invite Member'})
+    ).toBeInTheDocument();
+    expect(inviteViews()).toEqual([
+      [
+        'growth.invite_cta_viewed',
+        expect.objectContaining({source: 'assignee_selector'}),
+      ],
+    ]);
+
+    await userEvent.click(screen.getByTestId('assignee-selector'));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', {name: 'Invite Member'})
+      ).not.toBeInTheDocument()
+    );
+    expect(inviteViews()).toHaveLength(1);
+
+    await openMenu();
+    expect(
+      await screen.findByRole('button', {name: 'Invite Member'})
+    ).toBeInTheDocument();
+    expect(inviteViews()).toHaveLength(2);
   });
 
   it('renders unassigned', async () => {

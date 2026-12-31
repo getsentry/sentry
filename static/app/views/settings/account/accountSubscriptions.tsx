@@ -67,7 +67,7 @@ export default function AccountSubscriptions() {
 
   subGroups.sort(([a], [b]) => a[0]?.localeCompare(b[0]!)!);
 
-  const subscriptionText = t('Subscriptions');
+  const subscriptionText = t('Marketing Emails');
   return (
     <div>
       <SentryDocumentTitle title={subscriptionText} />

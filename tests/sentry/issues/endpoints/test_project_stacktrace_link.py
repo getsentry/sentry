@@ -11,6 +11,7 @@ from sentry.integrations.example.integration import ExampleIntegration
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.issues.endpoints.project_stacktrace_link import StacktraceLinkResponse
+from sentry.shared_integrations.exceptions import ApiRateLimitedError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode
@@ -220,6 +221,73 @@ class ProjectStacktraceLinkTest(BaseProjectStacktraceLink):
             qs_params={"file": self.filepath, "commitId": "abc123", "fileRevision": "12345"},
         )
         assert mock_get_stacktrace_link.call_args.args[3] == "12345"
+
+    @patch.object(ExampleIntegration, "get_stacktrace_link")
+    def test_rate_limited_provider_returns_429(self, mock_get_stacktrace_link: MagicMock) -> None:
+        mock_get_stacktrace_link.side_effect = ApiRateLimitedError("", retry_after=30)
+        self._create_code_mapping(stack_root="usr/src/", source_root="")
+        self._create_code_mapping(stack_root="usr/src/getsentry/", source_root="")
+
+        response = self.get_error_response(
+            self.organization.slug,
+            self.project.slug,
+            qs_params={"file": self.filepath},
+            status_code=429,
+        )
+
+        assert response["Retry-After"] == "30"
+        # The second code mapping uses the same integration, so it isn't tried.
+        assert mock_get_stacktrace_link.call_count == 1
+
+    def _create_code_mapping_on_other_integration(self) -> RepositoryProjectPathConfig:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            _, other_oi = self.create_provider_integration_for(
+                self.organization, self.user, provider="example", external_id="other"
+            )
+        return self.create_code_mapping(
+            organization_integration=other_oi,
+            project=self.project,
+            repo=self.create_repo(project=self.project, name="getsentry/other"),
+            stack_root="usr/src/",
+            source_root="",
+        )
+
+    @patch.object(
+        ExampleIntegration,
+        "get_stacktrace_link",
+        side_effect=[ApiRateLimitedError(""), "https://sourceurl.com/"],
+    )
+    def test_rate_limited_provider_does_not_block_other_integrations(
+        self, mock_get_stacktrace_link: MagicMock
+    ) -> None:
+        other_mapping = self._create_code_mapping_on_other_integration()
+        self._create_code_mapping(stack_root="usr/src/getsentry/", source_root="")
+
+        response = self.get_success_response(
+            self.organization.slug, self.project.slug, qs_params={"file": self.filepath}
+        )
+
+        assert response.data["config"]["id"] == str(other_mapping.id)
+        assert response.data["sourceUrl"] == "https://sourceurl.com/"
+        assert response.data["error"] is None
+
+    @patch.object(
+        ExampleIntegration, "get_stacktrace_link", side_effect=[ApiRateLimitedError(""), None]
+    )
+    def test_rate_limited_and_not_found_elsewhere_returns_429(
+        self, mock_get_stacktrace_link: MagicMock
+    ) -> None:
+        self._create_code_mapping_on_other_integration()
+        self._create_code_mapping(stack_root="usr/src/getsentry/", source_root="")
+
+        self.get_error_response(
+            self.organization.slug,
+            self.project.slug,
+            qs_params={"file": self.filepath},
+            status_code=429,
+        )
+
+        assert mock_get_stacktrace_link.call_count == 2
 
     @patch.object(ExampleIntegration, "get_stacktrace_link")
     def test_file_no_stack_root_match(self, mock_integration: MagicMock) -> None:

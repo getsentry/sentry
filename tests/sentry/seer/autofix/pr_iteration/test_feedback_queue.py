@@ -19,6 +19,7 @@ from sentry.seer.autofix.pr_iteration.queue import (
     _parse_queued_item,
     clear_queued_autofix_feedback,
     enqueue_autofix_feedback,
+    peek_queued_and_in_flight_autofix_feedback,
     peek_queued_autofix_feedback,
     pop_queued_autofix_feedback,
     requeue_autofix_feedback,
@@ -252,6 +253,7 @@ class TryEnqueueAutofixFeedbackTest(TestCase):
             "second",
             "newer",
         ]
+        assert peek_queued_and_in_flight_autofix_feedback(5050)[1] == []
 
     def test_clear_empties_the_queue(self) -> None:
         feedback = Feedback(source=UserUIFeedbackSource(user_id=1, user_feedback="fix it"))

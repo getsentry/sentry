@@ -1,4 +1,5 @@
 import {useCallback, useEffect} from 'react';
+import {useLocation} from 'react-router';
 
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {
@@ -7,7 +8,6 @@ import {
 } from 'sentry/stores/onboardingDrawerStore';
 import type {PlatformKey} from 'sentry/types/platform';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 const FLAG_HASH = '#flag-sidequest';

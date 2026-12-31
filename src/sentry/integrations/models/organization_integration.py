@@ -17,6 +17,9 @@ from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.outbox.base import ControlOutboxProducingManager, ReplicatedControlModel
 from sentry.hybridcloud.outbox.category import OutboxCategory
 
+# Registers the integration cell RPC in every silo: a cell only serves services it has imported.
+from sentry.integrations.services.cell import integration_cell_service  # noqa: F401
+
 
 @control_silo_model
 class OrganizationIntegration(ReplicatedControlModel):

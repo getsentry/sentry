@@ -15,7 +15,7 @@ import {ALL_DATE_TIME_QUERY_KEYS} from 'sentry/components/pageFilters/constants'
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
 import {Version} from 'sentry/components/version';
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
@@ -360,6 +360,7 @@ function FilteredTooltip({
   if (isAppendingTemplate) {
     return (
       <Tooltip
+        aria-label={t('Scrubbed data')}
         title={tct(
           'The log message was entirely filtered by a data scrubbing rule, its template is also been shown to help identify what was filtered. If necessary, you can turn data scrubbing off in your [settings].',
           {
@@ -382,6 +383,7 @@ function FilteredTooltip({
 
   return (
     <Tooltip
+      aria-label={t('Scrubbed data')}
       title={tct(
         "This field contains content scrubbed by our [filters] to protect your users' privacy. If necessary, you can turn this off in your [settings].",
         {

@@ -137,6 +137,26 @@ describe('DetectorEdit', () => {
       const trail = monitorsCrumb.closest('ol')!;
       expect(within(trail).queryByText(mockDetector.name)).not.toBeInTheDocument();
     });
+
+    it('keeps the rename modal open when the name is blank', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
+        body: mockDetector,
+      });
+
+      render(<DetectorEdit />, {organization, initialRouterConfig});
+      renderGlobalModal();
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.clear(within(dialog).getByRole('textbox', {name: 'Name'}));
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+      expect(
+        await screen.findByText('Please set a name for this monitor')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
   });
 
   describe('EditDetectorActions', () => {
@@ -448,15 +468,14 @@ describe('DetectorEdit', () => {
 
       await screen.findAllByText(name);
 
-      // Find the editable name field and change it
-      const nameInput = screen.getByTestId('editable-text-label');
-      expect(nameInput).toHaveTextContent(name);
-      // Input appears on click
-      await userEvent.click(nameInput);
-
-      const nameInputField = await screen.findByRole('textbox', {name: /monitor name/i});
+      renderGlobalModal();
+      await userEvent.click(screen.getByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      const nameInputField = within(dialog).getByRole('textbox', {name: 'Name'});
+      expect(nameInputField).toHaveValue(name);
       await userEvent.clear(nameInputField);
       await userEvent.type(nameInputField, 'Updated Detector Name');
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
       const descriptionField = await screen.findByRole('textbox', {name: 'description'});
       await userEvent.type(descriptionField, 'This is the description');
@@ -1135,10 +1154,14 @@ describe('DetectorEdit', () => {
       });
 
       // Make a change to trigger save
-      const nameInput = screen.getByTestId('editable-text-label');
-      await userEvent.click(nameInput);
-      const nameInputField = await screen.findByRole('textbox', {name: /monitor name/i});
-      await userEvent.type(nameInputField, ' Updated');
+      renderGlobalModal();
+      await userEvent.click(screen.getByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(
+        within(dialog).getByRole('textbox', {name: 'Name'}),
+        ' Updated'
+      );
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 

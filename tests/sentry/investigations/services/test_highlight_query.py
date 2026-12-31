@@ -60,3 +60,29 @@ def test_invalid_firing_series_is_observable() -> None:
     warning.assert_called_once_with(
         "investigations.highlight_query.invalid", extra={"error_type": "ValidationError"}
     )
+
+
+def test_detector_highlight_keeps_the_start_of_the_incident_window() -> None:
+    firing = series_query(
+        SeriesKey(7, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "GET /orders")
+    )
+    source = {
+        "project_ids": [7],
+        "environment": "prod",
+        "query_windows": {
+            "baseline": {"start": "2026-01-01T09:00:00Z", "end": "2026-01-01T10:00:00Z"},
+            "incident": {"start": "2026-01-01T10:00:00Z", "end": "2026-01-01T10:05:00Z"},
+        },
+        "evidence": {
+            "signal": Signal.ENDPOINTS,
+            "metric": Metric.P95_DURATION,
+            "change_type": "slowdown",
+        },
+        "firing_series": {**firing, "dimension_value": "GET /orders"},
+    }
+
+    highlight = anomaly_highlight(source, [7])
+
+    assert highlight is not None
+    assert highlight["incidentStart"] == "2026-01-01T10:00:00Z"
+    assert highlight["end"] == "2026-01-01T10:05:00Z"

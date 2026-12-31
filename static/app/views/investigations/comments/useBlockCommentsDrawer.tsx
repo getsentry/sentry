@@ -1,11 +1,11 @@
 import {useCallback, useEffect, useRef} from 'react';
+import {useLocation} from 'react-router';
 import {createLoader, useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 
 import {t} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
 import {getBlockElementId} from 'sentry/views/investigations/detail/block';
 
 import {BlockCommentsDrawer} from './blockCommentsDrawer';

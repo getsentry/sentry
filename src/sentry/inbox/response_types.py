@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal, TypedDict
 
+from sentry.api.serializers.models.group import GroupStatusStr
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.inbox.event_data import InboxEventDataResponse
 from sentry.users.api.serializers.user import SerializedAvatarFields
@@ -45,6 +46,7 @@ class InboxSubjectProjectResponse(TypedDict):
 
 class InboxIssueSubjectMetadataResponse(TypedDict):
     shortId: Annotated[str, ApiDescription("The issue's short ID, such as PROJECT-1A")]
+    status: Annotated[GroupStatusStr, ApiDescription("The issue's current status")]
     project: Annotated[InboxSubjectProjectResponse, ApiDescription("The issue's project")]
 
 

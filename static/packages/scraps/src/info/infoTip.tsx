@@ -4,25 +4,23 @@ import {IconInfo} from '@sentry/icons/info';
 import {IconLock} from '@sentry/icons/lock';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
-import {Tooltip, type TooltipProps} from '@sentry/scraps/tooltip';
+import {Tooltip, type TooltipProps, type TooltipTitleProps} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
-interface InfoTooltipProps extends SVGIconProps {
-  title: React.ReactNode;
-  position?: TooltipProps['position'];
-}
+import {splitTooltipTitle} from '../tooltip/tooltipTitle';
 
-function IconWithTooltip({
-  title,
-  position,
-  icon: Icon,
-  'aria-label': ariaLabel,
-  ...props
-}: InfoTooltipProps & {icon: React.ComponentType<SVGIconProps>}) {
+type InfoTooltipProps = SVGIconProps &
+  TooltipTitleProps & {position?: TooltipProps['position']};
+
+function IconWithTooltip(
+  props: InfoTooltipProps & {icon: React.ComponentType<SVGIconProps>; iconLabel: string}
+) {
+  const {tooltipProps, rest} = splitTooltipTitle(props);
+  const {position, icon: Icon, iconLabel, ...iconProps} = rest;
   return (
-    <Tooltip title={title} skipWrapper position={position}>
-      <StyledIconWrapper tabIndex={0} role="img" aria-label={ariaLabel}>
-        <Icon {...props} aria-hidden />
+    <Tooltip {...tooltipProps} skipWrapper position={position}>
+      <StyledIconWrapper tabIndex={0} role="img" aria-label={iconLabel}>
+        <Icon {...iconProps} aria-hidden />
       </StyledIconWrapper>
     </Tooltip>
   );
@@ -46,7 +44,7 @@ export function InfoTip({variant = 'primary', ...props}: InfoTooltipProps) {
       {...props}
       variant={variant}
       icon={IconInfo}
-      aria-label={t('More information')}
+      iconLabel={t('More information')}
     />
   );
 }
@@ -58,5 +56,5 @@ function LockIcon(props: SVGIconProps) {
 export function DisabledTip(props: InfoTooltipProps) {
   const {t} = useTranslation();
 
-  return <IconWithTooltip {...props} icon={LockIcon} aria-label={t('Disabled')} />;
+  return <IconWithTooltip {...props} icon={LockIcon} iconLabel={t('Disabled')} />;
 }

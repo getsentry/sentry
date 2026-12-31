@@ -14,7 +14,6 @@ from rest_framework.test import APIClient
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services.orchestration import breached_metric_orchestration_source
 from sentry.investigations.services.workflow_runtime import create_run
 from sentry.issues.action_log.types import GroupActionActor, InvestigationStartedAction
@@ -192,26 +191,6 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             "items": [{"status": "investigate", "workflowInvestigationId": launched.data["id"]}]
         }
 
-    def test_an_old_engine_notebook_does_not_block_a_new_investigation(self) -> None:
-        group, open_period = self.create_metric_open_period()
-        source = {
-            "type": "metric_open_period",
-            "ref": {"groupId": str(group.id), "openPeriodId": str(open_period.id)},
-        }
-        notebook = self.create_notebook(
-            organization=self.organization,
-            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source=source,
-            source_key=f"metric_open_period:{group.id}:{open_period.id}",
-            source_revision=1,
-        )
-        self.create_investigation_orchestration_run(investigation=notebook)
-
-        response = self.client.post(self.candidates_url, {"sources": [source]}, format="json")
-
-        assert response.status_code == 200
-        assert response.data == {"items": [{"status": "investigate"}]}
-
     def test_workflow_start_reopens_its_own_notebook(self) -> None:
         group, period = self.create_metric_open_period()
         end = timezone.now() - timedelta(minutes=1)
@@ -349,7 +328,6 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         assert response.status_code == 200, response.data
         assert response.data["id"] == str(notebook.id)
         start.assert_not_called()
-        assert not InvestigationOrchestrationRun.objects.filter(investigation=notebook).exists()
 
     def test_retry_keeps_the_prepared_notebook_and_request_id(self) -> None:
         group, period = self.create_metric_open_period()
@@ -474,9 +452,6 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         assert launched.data["source"]["ref"] == source["ref"]
         investigation = Notebook.objects.get(id=launched.data["id"])
         assert investigation.source_type == NotebookSourceType.METRIC_OPEN_PERIOD
-        assert not InvestigationOrchestrationRun.objects.filter(
-            investigation=investigation
-        ).exists()
 
         duplicate = self.client.post(self.start_url, {"source": source}, format="json")
         assert duplicate.status_code == 200, duplicate.data

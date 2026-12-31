@@ -192,6 +192,7 @@ def run_detector(now: float) -> None:
         metrics.incr("outage_detector.detector.bad_window")
         return
     failure_outcomes = load_failure_outcomes()
+    exclude_chronic_orgs = options.get("outage_detector.exclude_chronic_orgs")
     for client_class in CLIENT_CLASSES:
         tags = {"class": client_class.name}
         lock = locks.get(
@@ -207,7 +208,12 @@ def run_detector(now: float) -> None:
                 load_settings(client_class.thresholds_option, defaults), window_seconds, defaults
             )
             detector = ClassDetector(
-                client, client_class, settings, window_seconds, failure_outcomes
+                client,
+                client_class,
+                settings,
+                window_seconds,
+                failure_outcomes,
+                exclude_chronic_orgs=exclude_chronic_orgs,
             )
             with lock.acquire(), metrics.timer("outage_detector.detector.cycle", tags=tags):
                 detector.score_ready_windows(now)
@@ -226,6 +232,7 @@ class ClassDetector:
     window_seconds: int
     failure_outcomes: frozenset[Outcome]
     sample: Callable[[], float] = random.random
+    exclude_chronic_orgs: bool = False
 
     def score_ready_windows(self, now: float) -> None:
         """Score ready windows oldest first, and stop at the first that isn't ready."""
@@ -411,13 +418,13 @@ class ClassDetector:
             window = window.spans_only()
         settings = self.settings
         chronic = chronic_orgs(window, run.failure_rates.get(dependency, {}), settings)
-        excluded = chronic if settings.exclude_chronic_orgs else frozenset()
+        excluded = chronic if self.exclude_chronic_orgs else frozenset()
         all_active = window.active_orgs(settings)
         active = window.active_orgs(settings, excluded)
         failing = window.failing_orgs(settings, excluded)
-        # Chronic orgs still count toward min_active_orgs.
-        usual_active = max(baseline.recent_active_orgs or 0, all_active)
-        score = score_window(failing, active, baseline.failing_share, usual_active, settings)
+        score = score_window(
+            failing, active, baseline.failing_share, baseline.recent_active_orgs, settings
+        )
         checks = run_checks(
             self.client_class.window_checks,
             window,

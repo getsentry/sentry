@@ -8,6 +8,7 @@ import {DisabledTip, InfoText} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
+import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {useFieldId, useHintTextId, useLabelId} from './fieldIds';
 import {useGroupContext} from './groupContext';
@@ -35,9 +36,12 @@ function Label(props: {
   const hintTextId = useHintTextId();
   const labelId = useLabelId();
   const isGroup = useGroupContext();
+  const {t} = useTranslation();
 
   const labelContent = props.description ? (
-    <InfoText title={props.description}>{props.children}</InfoText>
+    <InfoText title={props.description} aria-label={t('Field description')}>
+      {props.children}
+    </InfoText>
   ) : (
     props.children
   );
@@ -75,9 +79,11 @@ function FieldStatus({disabled, error}: {disabled?: boolean | string; error?: st
 
   if (errorMessage) {
     return (
-      <Tooltip position="bottom" title={errorMessage} forceVisible skipWrapper>
-        <IconWarning variant="danger" size="sm" />
-      </Tooltip>
+      <Flex flexShrink={0}>
+        <Tooltip position="bottom" title={errorMessage} forceVisible skipWrapper>
+          <IconWarning variant="danger" size="sm" />
+        </Tooltip>
+      </Flex>
     );
   }
 

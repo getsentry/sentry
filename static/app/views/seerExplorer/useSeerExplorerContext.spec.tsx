@@ -91,7 +91,10 @@ describe('openChatPrompt', () => {
     MockApiClient.addMockResponse({
       url: `${chatUrl}1/`,
       method: 'GET',
-      body: {session: {run_id: 1, blocks: [], status: 'completed', updated_at: ''}},
+      body: {
+        billing_feature: 1,
+        session: {run_id: 1, blocks: [], status: 'completed', updated_at: ''},
+      },
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/runs/`,
@@ -201,6 +204,7 @@ describe('openChatPrompt', () => {
         url: `${chatUrl}7/`,
         method: 'GET',
         body: {
+          billing_feature: 1,
           session: {
             run_id: 7,
             blocks: [
@@ -300,6 +304,7 @@ describe('openChatPrompt', () => {
         url: `${chatUrl}8/`,
         method: 'GET',
         body: {
+          billing_feature: 1,
           session: {
             run_id: 8,
             owner_user_id: 2,

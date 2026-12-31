@@ -25,7 +25,7 @@ import {
 import type {SelectKey, SelectOptionOrSectionWithKey} from '@sentry/scraps/compactSelect';
 import {matchesKeyboardEvent} from '@sentry/scraps/hotkey';
 import {Input, useAutosizeInput} from '@sentry/scraps/input';
-import {Flex, Container} from '@sentry/scraps/layout';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {focusMenuItemDetails} from '@sentry/scraps/menu';
 import {Overlay} from '@sentry/scraps/overlay';
 import {flipOverlay, shiftOverlay} from '@sentry/scraps/overlayPositioning';
@@ -698,10 +698,10 @@ export function SearchQueryBuilderCombobox<
   return (
     <Flex align="stretch" width="100%" height="100%" position="relative">
       {renderInputValue ? (
-        <HighlightStack>
+        <Grid columns="minmax(max-content, 1fr)" flexGrow="1">
           {input}
           <HighlightedValue aria-hidden>{renderInputValue(inputValue)}</HighlightedValue>
-        </HighlightStack>
+        </Grid>
       ) : (
         input
       )}
@@ -760,12 +760,6 @@ const UnstyledInput = styled(Input)`
 
 // The input and its highlighted value share one grid cell at least as wide as the value's
 // text, so the input never scrolls its own text out from under the highlighting.
-const HighlightStack = styled('div')`
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr);
-  flex-grow: 1;
-`;
-
 // WebKit doesn't kern across the highlighted value's token spans, so neither side kerns.
 const HighlightedInput = styled(UnstyledInput)`
   grid-area: 1 / 1;
@@ -785,6 +779,10 @@ const HighlightedValue = styled('div')`
   font-family: ${p => p.theme.font.family.sans};
   font-weight: ${p => p.theme.font.weight.sans.regular};
   font-size: ${p => p.theme.form.md.fontSize};
+  /* Match the 16px that Input uses on touch screens. */
+  @media (hover: none) and (pointer: coarse) {
+    font-size: ${p => p.theme.font.size.lg};
+  }
   font-kerning: none;
   font-variant-ligatures: none;
 `;

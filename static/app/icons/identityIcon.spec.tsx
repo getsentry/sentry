@@ -21,4 +21,24 @@ describe('IdentityIcon', () => {
 
     expect(container.firstElementChild).toHaveClass('custom-icon');
   });
+
+  it('uses the provider icon URL instead of the bundled logo', () => {
+    const {container} = render(
+      <IdentityIcon providerId="saml2" iconUrl="https://example.com/logo.svg" />
+    );
+    const icon = container.firstElementChild?.firstElementChild;
+
+    // The global getComputedStyle stub only reads inline styles, so read the
+    // background from the generated rules that match the icon.
+    const backgroundImages = Array.from(document.styleSheets)
+      .flatMap(sheet => Array.from(sheet.cssRules))
+      .filter(
+        (rule): rule is CSSStyleRule =>
+          rule instanceof CSSStyleRule && icon?.matches(rule.selectorText) === true
+      )
+      .map(rule => rule.style.getPropertyValue('background-image'))
+      .filter(Boolean);
+
+    expect(backgroundImages).toEqual(['url("https://example.com/logo.svg")']);
+  });
 });

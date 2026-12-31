@@ -16,18 +16,9 @@ export interface SliderProps
   extends
     Omit<AriaSliderProps, 'minValue' | 'maxValue' | 'isDisabled'>,
     Pick<AriaSliderThumbOptions, 'autoFocus' | 'onFocus' | 'onBlur' | 'onFocusChange'> {
-  /**
-   * (This prop is now deprecated - slider ranges need to have consistent, evenly
-   * spaced values. Use `min`/`max`/`step` instead.)
-   *
-   * Custom array of selectable values on the track. If specified, the `min`/`max`/`step`
-   * props will be ignored. Make sure the array is sorted.
-   * @deprecated
-   */
-  allowedValues?: number[];
   className?: string;
   disabled?: boolean;
-  disabledReason?: React.ReactNode;
+  disabledReason?: string;
   error?: boolean;
   /**
    * Apply custom formatting to output/tick labels. If only units are needed, use the
@@ -88,7 +79,6 @@ export function Slider({
   showThumbLabels = false,
   formatLabel,
   formatOptions,
-  allowedValues,
   className,
 
   // Thumb props
@@ -99,42 +89,13 @@ export function Slider({
   ref,
   ...props
 }: SliderProps) {
-  const {label, value, defaultValue, onChange, onChangeEnd} = props;
+  const {label} = props;
   const ariaProps: AriaSliderProps = {
     ...props,
     step,
     minValue: min,
     maxValue: max,
     isDisabled: disabled,
-    // Backward compatibility support for `allowedValues` prop. Since range sliders only
-    // accept evenly spaced values (specified with `min`/`max`/`step`), we need to create
-    // a custom set of internal values that act as indices for the `allowedValues` array.
-    // For example, if `allowedValues` is [1, 2, 4, 8], then the corresponding internal
-    // values are [0, 1, 2, 3]. If the first value (index 0) is selected, then onChange()
-    // will be called with `onChange(allowedValues[0])`, i.e. `onChange(1)`.
-    ...(allowedValues && {
-      minValue: 0,
-      maxValue: allowedValues.length - 1,
-      step: 1,
-      value: Array.isArray(value)
-        ? value.map(allowedValues.indexOf)
-        : allowedValues.indexOf(value ?? 0),
-      defaultValue: Array.isArray(defaultValue)
-        ? defaultValue.map(allowedValues.indexOf)
-        : allowedValues.indexOf(defaultValue ?? 0),
-      onChange: indexValue =>
-        onChange?.(
-          Array.isArray(indexValue)
-            ? indexValue.map(i => allowedValues[i]!)
-            : allowedValues[indexValue]!
-        ),
-      onChangeEnd: indexValue =>
-        onChangeEnd?.(
-          Array.isArray(indexValue)
-            ? indexValue.map(i => allowedValues[i]!)
-            : allowedValues[indexValue]!
-        ),
-    }),
   };
 
   const trackRef = useRef<HTMLDivElement>(null);
@@ -181,17 +142,9 @@ export function Slider({
 
   const getFormattedValue = useCallback(
     (val: number) => {
-      // Special formatting when `allowedValues` is specified, in which case `val` acts
-      // like an index for `allowedValues`.
-      if (allowedValues) {
-        return formatLabel
-          ? formatLabel(allowedValues[val]!)
-          : state.getFormattedValue(allowedValues[val]);
-      }
-
       return formatLabel ? formatLabel(val) : state.getFormattedValue(val);
     },
-    [formatLabel, state, allowedValues]
+    [formatLabel, state]
   );
 
   const selectedRange =

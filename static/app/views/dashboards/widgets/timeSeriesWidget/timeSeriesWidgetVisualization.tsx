@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {mergeRefs} from '@react-aria/utils';
 import {IconWarning} from '@sentry/icons/warning';
 import * as Sentry from '@sentry/react';
@@ -15,11 +16,7 @@ import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import type {
-  AnnotationClickHandler,
-  AnnotationCount,
-  AnnotationItem,
-} from 'sentry/components/charts/annotations/types';
+import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {BAND_Y_AXIS, type BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {useBandTooltips} from 'sentry/components/charts/bands/bandTooltip';
@@ -55,8 +52,7 @@ import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {getTimestampOfEChartsData} from 'sentry/utils/timeSeries/getTimestampOfEChartsData';
 import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useWidgetSyncContext} from 'sentry/views/dashboards/contexts/widgetSyncContext';
 import {getAxisRange, type AxisRange} from 'sentry/views/dashboards/utils/axisRange';
 import {NO_PLOTTABLE_VALUES} from 'sentry/views/dashboards/widgets/common/settings';
@@ -99,11 +95,10 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   plottables: Plottable[];
 
   /**
-   * How many releases, flag changes, and other annotations start in each chart
-   * bucket, drawn as a band under the plot that marks each bucket with
-   * annotations.
+   * Releases, flag changes, and other annotations, drawn as a band under the
+   * plot and as pinned markers.
    */
-  annotationCounts?: AnnotationCount[];
+  annotations?: ChartAnnotations;
 
   /**
    * Seer anomaly detection results. Includes both the predicted band and anomalies.
@@ -148,12 +143,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   droppedData?: DroppedDataProps;
 
   /**
-   * Keeps the annotations band's space, as an empty track, until
-   * `annotationCounts` arrive.
-   */
-  isAnnotationsLoading?: boolean;
-
-  /**
    * Controls rendered at the end of the legend row. They render even when the legend is hidden.
    */
   legendActions?: React.ReactNode;
@@ -164,12 +153,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   legendSelection?: LegendSelection;
 
   /**
-   * Called with a bucket's range when it's clicked in the annotations band or
-   * on a pinned marker.
-   */
-  onAnnotationClick?: AnnotationClickHandler;
-
-  /**
    * Callback that returns an updated `LegendSelection` after a user manipulations the selection via the legend
    */
   onLegendSelectionChange?: (selection: LegendSelection) => void;
@@ -178,11 +161,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Callback that returns an updated ECharts zoom selection. If omitted, the default behavior is to update the URL with updated `start` and `end` query parameters.
    */
   onZoom?: EChartDataZoomHandler;
-
-  /**
-   * Annotations that get a marker on the plot, at the bucket they start in.
-   */
-  pinnedAnnotations?: AnnotationItem[];
 
   ref?: React.Ref<ReactEchartsRef>;
 
@@ -616,9 +594,9 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const releaseGridBottom = 'bottom' in releaseBubbleGrid ? releaseBubbleGrid.bottom : 0;
 
   const hasAnnotations =
-    props.isAnnotationsLoading ||
-    (props.annotationCounts?.length ?? 0) > 0 ||
-    (props.pinnedAnnotations?.length ?? 0) > 0;
+    props.annotations?.isLoading ||
+    (props.annotations?.counts?.length ?? 0) > 0 ||
+    (props.annotations?.pinned?.length ?? 0) > 0;
   const bandBuckets = useMemo(
     () => (hasAnnotations ? getBandBuckets(props.plottables) : []),
     [hasAnnotations, props.plottables]
@@ -631,15 +609,15 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const annotationBand = useAnnotationBand({
     buckets: bandBuckets,
     barsPerBucket: barsPerAnnotationBucket,
-    counts: props.annotationCounts,
-    isLoading: props.isAnnotationsLoading,
-    onClick: props.onAnnotationClick,
+    counts: props.annotations?.counts,
+    isLoading: props.annotations?.isLoading,
+    onClick: props.annotations?.onClick,
   });
   const annotationMarkers = useAnnotationMarkers({
     buckets: bandBuckets,
     chartRef,
-    items: props.pinnedAnnotations,
-    onClick: props.onAnnotationClick,
+    items: props.annotations?.pinned,
+    onClick: props.annotations?.onClick,
     utc,
   });
   const annotationMarkerSeries = annotationMarkers
@@ -663,13 +641,12 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             theme,
             props.releases,
             function onReleaseClick(release: Release) {
-              navigate(
-                makeReleaseDrawerPathname({
-                  query: location.query,
-                  release: release.version,
-                  source: 'time-series-widget',
-                })
-              );
+              const {query} = makeReleaseDrawerPathname({
+                query: qs.parse(location.search),
+                release: release.version,
+                source: 'time-series-widget',
+              });
+              navigate({search: qs.stringifySearch(query)});
             },
             utc ?? false
           )

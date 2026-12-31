@@ -36,7 +36,7 @@ export function useDeleteIntegration({onSuccess}: UseDeleteIntegrationOptions = 
 
   return (integration: Integration) => {
     openConfirmModal({
-      header: t('Uninstall integration'),
+      title: t('Uninstall integration'),
       message: t(
         "Sentry will lose access to linked repositories, external issues, team mappings, and notifications from this integration will stop. Your data in %s isn't affected. You can reinstall anytime.",
         integration.provider.name

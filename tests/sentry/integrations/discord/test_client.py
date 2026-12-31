@@ -85,17 +85,19 @@ class DiscordClientTest(TestCase):
         assert guild_name == "Cool server"
 
     @responses.activate
-    def test_get_access_token(self) -> None:
+    def test_exchange_code(self) -> None:
         responses.add(
             responses.POST,
             url=f"{DISCORD_BASE_URL}/oauth2/token",
             json={
                 "access_token": "access_token",
+                "guild": {"id": self.integration.external_id},
             },
         )
 
-        access_token = self.discord_client.get_access_token("auth_code", "url")
+        access_token, guild_id = self.discord_client.exchange_code("auth_code", "url")
         assert access_token == "access_token"
+        assert guild_id == self.integration.external_id
 
     @responses.activate
     def test_get_user_id(self) -> None:

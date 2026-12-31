@@ -54,15 +54,17 @@ def supports_login(identity: Identity) -> bool:
 class UserIdentityProvider:
     key: str
     name: str
+    icon_url: str | None = None
 
     @classmethod
     def adapt(cls, provider: PipelineProvider[Any]) -> Self:
-        return cls(provider.key, provider.name)
+        return cls(provider.key, provider.name, provider.get_icon_url())
 
 
 class UserIdentityProviderSerializerResponse(TypedDict):
     key: str
     name: str
+    iconUrl: str | None
 
 
 @dataclass(eq=True, frozen=True)
@@ -190,7 +192,11 @@ class UserIdentityConfigSerializer(Serializer[UserIdentityConfigSerializerRespon
         return {
             "category": obj.category,
             "id": str(obj.id),
-            "provider": {"key": obj.provider.key, "name": obj.provider.name},
+            "provider": {
+                "key": obj.provider.key,
+                "name": obj.provider.name,
+                "iconUrl": obj.provider.icon_url,
+            },
             "name": obj.name,
             "status": obj.status.value,
             "isLogin": obj.is_login,

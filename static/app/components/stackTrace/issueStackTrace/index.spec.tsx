@@ -14,8 +14,10 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
+import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {StacktraceType} from 'sentry/types/stacktrace';
+import {StacktraceOrder} from 'sentry/types/user';
 
 type StacktraceWithFrames = StacktraceType & {
   frames: NonNullable<StacktraceType['frames']>;
@@ -434,6 +436,35 @@ describe('IssueStackTrace', () => {
     await userEvent.click(await screen.findByRole('option', {name: 'Full Stack Trace'}));
 
     expect(await screen.findAllByTestId('core-stacktrace-frame-row')).toHaveLength(10);
+  });
+
+  it.each([
+    [StacktraceOrder.MOST_RECENT_LAST, ['RootError', 'LeafError']],
+    [StacktraceOrder.MOST_RECENT_FIRST, ['LeafError', 'RootError']],
+  ])('respects the user stack trace order %s on initial render', (order, expected) => {
+    const user = ConfigStore.get('user');
+    ConfigStore.set('user', {
+      ...user,
+      options: {...user.options, stacktraceOrder: order},
+    });
+    try {
+      const {event, stacktrace} = makeCopyTestData();
+      render(
+        <IssueStackTrace
+          event={event}
+          values={['RootError', 'LeafError'].map(type =>
+            ExceptionValueFixture({type, stacktrace})
+          )}
+        />
+      );
+
+      const headings = screen.getAllByRole('heading', {level: 5});
+      expected.forEach((type, index) => {
+        expect(headings[index]).toHaveTextContent(type);
+      });
+    } finally {
+      ConfigStore.set('user', user);
+    }
   });
 
   it('renders chained exceptions in newest-first order by default and reverses on sort toggle', async () => {

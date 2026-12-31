@@ -8,7 +8,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {getBadgeProperties} from 'sentry/components/group/inboxBadges/statusBadge';
 import {UnhandledTag} from 'sentry/components/group/inboxBadges/unhandledTag';
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {getTitle} from 'sentry/utils/events';
@@ -38,6 +38,7 @@ export function GroupStatusSubtitle({group, project}: GroupStatusSubtitleProps) 
       )}
       {statusProps?.status && (
         <Tooltip
+          aria-label={t('Issue status')}
           title={tct('[tooltip] [link:Learn more]', {
             tooltip: statusProps.tooltip,
             link: (

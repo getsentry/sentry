@@ -116,7 +116,7 @@ class OrganizationOptionManager(OptionManager["OrganizationOption"]):
         if transaction.get_autocommit(using):
             evicted = False
             try:
-                evicted = self.evict_shared_cache(organization_id)
+                evicted = self.evict_shared_cache(organization_id, scope="organization")
             finally:
                 invalidate_relay_config(evicted=evicted)
             return
@@ -130,7 +130,7 @@ class OrganizationOptionManager(OptionManager["OrganizationOption"]):
                 "update_reason": update_reason,
             }
             try:
-                evicted = self.evict_shared_cache(organization_id)
+                evicted = self.evict_shared_cache(organization_id, scope="organization")
             except Exception:
                 evicted = False
                 logger.exception("organizationoption.cache_eviction_failed", extra=log_context)
@@ -188,7 +188,7 @@ class OrganizationOption(Model):
         db_table = "sentry_organizationoptions"
         unique_together = (("organization", "key"),)
 
-    __repr__ = sane_repr("organization_id", "key", "value")
+    __repr__ = sane_repr("organization_id", "key")
 
 
 def get_option(

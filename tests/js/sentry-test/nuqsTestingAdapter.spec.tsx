@@ -1,4 +1,5 @@
 import {useLayoutEffect, useReducer, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {parseAsString, useQueryState, useQueryStates} from 'nuqs';
 
 import {SentryNuqsTestingAdapter} from 'sentry-test/nuqsTestingAdapter';
@@ -15,7 +16,6 @@ import {
 import {Button} from '@sentry/scraps/button';
 
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 
 jest.mock('sentry/views/explore/hooks/useTraceItemAttributes');

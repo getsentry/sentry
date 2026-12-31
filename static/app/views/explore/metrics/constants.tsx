@@ -39,6 +39,7 @@ export const AlwaysPresentTraceMetricFields: TraceMetricFieldKey[] = [
   TraceMetricKnownFieldKey.METRIC_TYPE,
   TraceMetricKnownFieldKey.METRIC_NAME,
   TraceMetricKnownFieldKey.TIMESTAMP,
+  TraceMetricKnownFieldKey.ORIGIN,
 ];
 
 /**
@@ -268,6 +269,8 @@ export const GROUPED_OPTIONS_BY_TYPE: Record<string, Array<SelectSection<string>
 
 // The samples (exemplars) of an OTLP metric are stored with their own metric type
 export const EXEMPLAR_METRIC_TYPE = 'exemplar';
+
+export const OTLP_METRICS_ORIGIN = 'auto.otlp.metrics';
 
 export const DEFAULT_YAXIS_BY_TYPE: Record<string, string> = {
   counter: 'sum',

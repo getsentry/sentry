@@ -1,3 +1,5 @@
+import {useNavigate} from 'react-router';
+
 import {useDateTimeFormatter} from '@sentry/scraps/dateTime';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
@@ -6,7 +8,6 @@ import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {ReleaseMetaBasic} from 'sentry/types/release';
 import {escape} from 'sentry/utils';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';

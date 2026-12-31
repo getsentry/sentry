@@ -1,4 +1,5 @@
 import {useLayoutEffect, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {IconClose} from '@sentry/icons/close';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -13,9 +14,8 @@ import {SEER_AGENTS_PROJECT_ID} from 'sentry/constants';
 import {tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {mergeGlobalFilters} from './globalFilter/utils';
@@ -53,13 +53,21 @@ export function PrebuiltDashboardRenderer({
   storageNamespace,
 }: PrebuiltDashboardRendererProps) {
   const organization = useOrganization();
-  const location = useLocation();
+  const {search} = useLocation();
   const navigate = useNavigate();
   const prebuiltDashboard = getPrebuiltDashboardConfig(prebuiltId, organization);
   const {dashboard: populatedPrebuiltDashboard, isLoading} =
     useGetPrebuiltDashboard(prebuiltId);
 
   const dashboardId = populatedPrebuiltDashboard?.id;
+  const dashboardUrl = dashboardId
+    ? qs.stringifyUrl({
+        url: normalizeUrl(
+          `/organizations/${organization.slug}/dashboard/${dashboardId}/`
+        ),
+        query: {...extractSelectionParameters(qs.parse(search))},
+      })
+    : '';
 
   const insightsToDashboardsEnabled = organization.features.includes(
     'insights-to-dashboards-ui-rollout'
@@ -74,20 +82,14 @@ export function PrebuiltDashboardRenderer({
       dashboard_id: dashboardId,
       prebuilt_id: prebuiltId,
     });
-    navigate(
-      normalizeUrl({
-        pathname: `/organizations/${organization.slug}/dashboard/${dashboardId}/`,
-        query: extractSelectionParameters(location.query),
-      }),
-      {replace: true}
-    );
+    navigate(dashboardUrl, {replace: true});
   }, [
     dashboardId,
     insightsToDashboardsEnabled,
     organization,
     prebuiltId,
     navigate,
-    location.query,
+    dashboardUrl,
   ]);
 
   const {title, filters} = prebuiltDashboard;
@@ -130,16 +132,7 @@ export function PrebuiltDashboardRenderer({
         <Alert variant="info" showIcon>
           {tct(
             'Insights pages are moving to Dashboards. Same functionality you love with more customization (and a less cheesy name). [link:View this page on Dashboards]',
-            {
-              link: (
-                <Link
-                  to={{
-                    pathname: `/organizations/${organization.slug}/dashboard/${dashboardId}/`,
-                    query: extractSelectionParameters(location.query),
-                  }}
-                />
-              ),
-            }
+            {link: <Link to={dashboardUrl} />}
           )}
         </Alert>
       ) : null}

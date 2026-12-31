@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {IconSeer} from '@sentry/icons/seer';
 
@@ -11,7 +12,6 @@ import {
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
 
@@ -21,7 +21,7 @@ interface IssueSeerBadgeProps {
 
 export function IssueSeerBadge({group}: IssueSeerBadgeProps) {
   const organization = useOrganization();
-  const location = useLocation();
+  const {search} = useLocation();
 
   const autofixRunExists = getAutofixRunExists(group);
   const seerFixable = isIssueQuickFixable(group);
@@ -43,9 +43,7 @@ export function IssueSeerBadge({group}: IssueSeerBadgeProps) {
 
   return (
     <Tooltip title={seerTitle} skipWrapper>
-      <SeerLink
-        to={makeSeerLocation({organization, groupId: group.id, query: location.query})}
-      >
+      <SeerLink to={makeSeerLocation({organization, groupId: group.id, search})}>
         <IconSeer size="xs" />
         {seerFixable && <span>{t('Quick Fix')}</span>}
       </SeerLink>

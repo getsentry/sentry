@@ -294,6 +294,16 @@ class FeatureAdoptionTest(TestCase, SnubaTestCase):
         )
         assert feature_complete is None
 
+    def test_no_user_tracking_for_null_user(self) -> None:
+        event = self.store_event(data={}, project_id=self.project.id)
+        event.data["user"] = None
+        event_processed.send(project=self.project, event=event, sender=type(self.project))
+
+        feature_complete = FeatureAdoption.objects.get_by_slug(
+            organization=self.organization, slug="user_tracking"
+        )
+        assert feature_complete is None
+
     def test_no_env_tracking(self) -> None:
         envless_event = self.store_event(
             data={"platform": "javascript"}, project_id=self.project.id

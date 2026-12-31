@@ -15,11 +15,11 @@ from sentry.api.event_search import (
     parse_search_query,
 )
 from sentry.exceptions import InvalidSearchQuery
-from sentry.investigations.models.orchestration import (
+from sentry.investigations.services.workflow_report import notebook_report
+from sentry.investigations.statuses import (
     InvestigationOrchestrationPhase,
     InvestigationOrchestrationStatus,
 )
-from sentry.investigations.services.workflow_report import notebook_report
 from sentry.issues.issue_search import issue_search_config
 from sentry.notebooks.models import Notebook, NotebookActionRequest
 from sentry.notebooks.services.action_requests import LIVE_STATES

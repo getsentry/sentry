@@ -206,7 +206,7 @@ function ExtraDetails({
 
   return (
     <Fragment>
-      <Tooltip title={tooltipDesc}>
+      <Tooltip aria-label={t('Debug file upload')} title={tooltipDesc}>
         <Grid columns="max-content 1fr" align="center" gap="xs">
           {displayIcon && <IconWarning variant="danger" size="xs" />}
           <Text size="sm" tabular variant="muted">

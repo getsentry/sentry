@@ -13,7 +13,7 @@ import {updateEnvironments} from 'sentry/components/pageFilters/actions';
 import {useGetPageFilterSelection} from 'sentry/components/pageFilters/useGetPageFilterSelection';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
@@ -254,8 +254,8 @@ export function EnvironmentPageFilter({
           <Text>{t('Filter Environments')}</Text>
           <InfoTip
             size="xs"
-            title={tct(
-              '[rangeModifier] + click to select a range of environments or [multiModifier] + click to select multiple environments at once.',
+            title={t(
+              '%(rangeModifier)s + click to select a range of environments or %(multiModifier)s + click to select multiple environments at once.',
               {
                 rangeModifier: t('Shift'),
                 multiModifier: isAppleDevice() ? t('Cmd') : t('Ctrl'),

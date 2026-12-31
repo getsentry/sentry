@@ -77,8 +77,6 @@ def register_permanent_features(manager: FeatureManager) -> None:
         ),
         # Enable interface functionality to receive event hooks.
         "organizations:integrations-event-hooks": FlagpoleFeature(default=True, api_expose=True),
-        # Enable GitHub multi-org for users to connect many Sentry orgs to a single GitHub org.
-        "organizations:integrations-scm-multi-org": FlagpoleFeature(default=True, api_expose=True),
         # Allow orgs to automatically create Tickets in Issue Alerts
         "organizations:integrations-ticket-rules": FlagpoleFeature(default=True, api_expose=True),
         # Enable issue view endpoints and UI

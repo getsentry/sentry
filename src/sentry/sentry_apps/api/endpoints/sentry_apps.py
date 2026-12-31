@@ -21,7 +21,7 @@ from sentry.constants import SentryAppStatus
 from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcOrganization
-from sentry.sentry_apps.api.bases.sentryapps import SentryAppsBaseEndpoint
+from sentry.sentry_apps.api.bases.sentryapps import SentryAppsBaseEndpoint, meets_sso_requirement
 from sentry.sentry_apps.api.parsers.sentry_app import SentryAppParser
 from sentry.sentry_apps.api.serializers.sentry_app import (
     SentryAppSerializer as ResponseSentryAppSerializer,
@@ -57,11 +57,11 @@ class SentryAppsEndpoint(SentryAppsBaseEndpoint):
         elif status == "unpublished":
             queryset = SentryApp.objects.filter(status=SentryAppStatus.UNPUBLISHED)
             if not elevated_user:
-                queryset = self._filter_queryset_for_user(queryset, require_user(request).id)
+                queryset = self._filter_queryset_for_user(request, queryset)
         elif status == "internal":
             queryset = SentryApp.objects.filter(status=SentryAppStatus.INTERNAL)
             if not elevated_user:
-                queryset = self._filter_queryset_for_user(queryset, require_user(request).id)
+                queryset = self._filter_queryset_for_user(request, queryset)
         else:
             if elevated_user:
                 queryset = SentryApp.objects.all()
@@ -74,7 +74,10 @@ class SentryAppsEndpoint(SentryAppsBaseEndpoint):
             order_by="-date_added",
             paginator_cls=OffsetPaginator,
             on_results=lambda x: serialize(
-                x, request.user, access=request.access, serializer=ResponseSentryAppSerializer()
+                x,
+                request.user,
+                access=request.access,
+                serializer=ResponseSentryAppSerializer(request=request),
             ),
         )
 
@@ -178,14 +181,20 @@ class SentryAppsEndpoint(SentryAppsBaseEndpoint):
         return Response(serializer.errors, status=400)
 
     def _filter_queryset_for_user(
-        self, queryset: BaseQuerySet[SentryApp, SentryApp], user_id: int
+        self, request: Request, queryset: BaseQuerySet[SentryApp, SentryApp]
     ) -> BaseQuerySet[SentryApp, SentryApp]:
+        user_id = require_user(request).id
         owner_ids = []
         for o in user_service.get_organizations(user_id=user_id, only_visible=True):
             org_context = organization_service.get_access_context(
                 organization_id=o.id, user_id=user_id
             )
-            if org_context and org_context.member and "org:read" in org_context.member.scopes:
+            if (
+                org_context
+                and org_context.member
+                and "org:read" in org_context.member.scopes
+                and meets_sso_requirement(request, org_context)
+            ):
                 owner_ids.append(o.id)
 
         return queryset.filter(owner_id__in=owner_ids)

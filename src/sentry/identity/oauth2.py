@@ -550,9 +550,9 @@ class OAuth2CallbackView:
             if not state or not stored_state or not constant_time_compare(state, stored_state):
                 extra = {
                     "error": "invalid_state",
-                    "state": state,
-                    "pipeline_state": stored_state,
-                    "code": code,
+                    "has_state": bool(state),
+                    "has_pipeline_state": bool(stored_state),
+                    "has_code": bool(code),
                 }
                 lifecycle.record_failure(
                     IntegrationPipelineErrorReason.TOKEN_EXCHANGE_MISMATCHED_STATE, extra=extra

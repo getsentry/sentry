@@ -297,6 +297,7 @@ export function ArchiveActions({
             : {
                 delay: 1000,
                 disabled,
+                'aria-label': t('Archive notifications'),
                 title: tct(
                   'We’ll nag you with a notification if the issue gets worse. All archived issues can be found in the Archived tab. [docs:Read the docs]',
                   {

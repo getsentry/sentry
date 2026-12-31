@@ -17,6 +17,7 @@ from sentry.backup.dependencies import (
     PrimaryKeyMap,
     dependencies,
     get_model_name,
+    skip_global_option,
     sorted_dependencies,
 )
 from sentry.backup.helpers import Filter, Printer
@@ -182,6 +183,8 @@ def _export(
             continue
 
         model_name = get_model_name(model)
+        if skip_global_option(model_name):
+            continue
         model_relations = dependencies().get(model_name)
         if not model_relations:
             continue

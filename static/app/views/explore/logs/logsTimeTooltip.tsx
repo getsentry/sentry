@@ -148,6 +148,7 @@ export function LogsTimestampTooltip({
 
   return (
     <Tooltip
+      aria-label={t('Log timestamp')}
       title={
         <TimestampTooltipBody
           timestamp={timestamp}

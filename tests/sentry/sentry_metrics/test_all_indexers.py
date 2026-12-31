@@ -8,6 +8,7 @@ the mock indexer actually behaves the same as the postgres indexer.
 
 from collections.abc import Generator, Mapping
 from typing import cast
+from unittest import mock
 
 import pytest
 
@@ -516,3 +517,34 @@ def test_bulk_reverse_resolve(indexer: StringIndexer) -> None:
         actual_result = static_indexer.bulk_reverse_resolve(use_case_id, org_id, indexes)
 
         assert actual_result == expected_result
+
+
+def test_bulk_resolve(
+    indexer: StringIndexer, indexer_cache: StringIndexerCache, use_case_id: UseCaseID
+) -> None:
+    with override_options(
+        {
+            "sentry-metrics.indexer.read-new-cache-namespace": False,
+            "sentry-metrics.indexer.write-new-cache-namespace": False,
+            "sentry-metrics.indexer.disable-memcache-replenish-rollout": 0.0,
+        }
+    ):
+        org_id = 7
+        a = indexer.record(use_case_id, org_id, "aaa")
+        b = indexer.record(use_case_id, org_id, "bbb")
+        # the same string has another ID in another organization
+        indexer.record(use_case_id, 999, "aaa")
+        indexer.record(use_case_id, 999, "other-org")
+
+        caching_indexer = CachingIndexer(indexer_cache, indexer)
+        # cache one of the two strings, so that the first call reads both layers
+        assert caching_indexer.resolve(use_case_id, org_id, "aaa") == a
+
+        strings = ["aaa", "bbb", "not-indexed", "other-org", "aaa"]
+        expected = {"aaa": a, "bbb": b}
+        assert caching_indexer.bulk_resolve(use_case_id, org_id, strings) == expected
+
+        # strings that were found are cached, and only the missing ones are looked up again
+        with mock.patch.object(indexer, "bulk_resolve", return_value={}) as uncached:
+            assert caching_indexer.bulk_resolve(use_case_id, org_id, strings) == expected
+        assert set(uncached.call_args.args[2]) == {"not-indexed", "other-org"}

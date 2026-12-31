@@ -80,6 +80,7 @@ function ArtifactsTableRow({
       </AlignedRightColumn>
       <Table.RowCell justify="end">
         <Tooltip
+          aria-label={t('Source map permissions')}
           title={tct(
             'Artifacts can only be downloaded by users with organization [downloadRole] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
             {

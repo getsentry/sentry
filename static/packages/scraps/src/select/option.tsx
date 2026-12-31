@@ -20,7 +20,6 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
   option,
   size,
   multiple,
-  virtualized,
   showDividers,
   showCreateOptionIcon,
   OptionLabel,
@@ -33,7 +32,6 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
   row: VirtualRow<unknown>;
   size: FormSize;
   state: ListState<unknown>;
-  virtualized: boolean;
   OptionLabel?: SelectComponents<TOption>['OptionLabel'];
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
@@ -48,11 +46,7 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
     isFocused,
     isPressed,
     isDisabled,
-  } = useOption(
-    {key: row.node.key, isVirtualized: virtualized, shouldUseVirtualFocus: true},
-    state,
-    ref
-  );
+  } = useOption({key: row.node.key}, state, ref);
   const leading =
     typeof option?.leadingItems === 'function'
       ? option.leadingItems({disabled: isDisabled, isFocused, isSelected})

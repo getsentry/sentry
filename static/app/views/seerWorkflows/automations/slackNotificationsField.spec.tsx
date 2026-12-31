@@ -97,6 +97,9 @@ describe('SlackNotificationsField', () => {
     const recipient = screen.getByRole('textbox', {name: 'Slack channel or user ID'});
     expect(recipient).toHaveValue('');
     await userEvent.type(recipient, 'U456');
+    await userEvent.keyboard('{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
     await waitFor(() =>
@@ -106,7 +109,7 @@ describe('SlackNotificationsField', () => {
     );
   });
 
-  it('accepts a channel name on its own', async () => {
+  it('keeps the channel name unsaved on Enter until Save is clicked', async () => {
     MockApiClient.addMockResponse({
       url: integrationsUrl,
       body: [OrganizationIntegrationsFixture({id: '1', name: 'Engineering'})],
@@ -118,6 +121,9 @@ describe('SlackNotificationsField', () => {
       await screen.findByRole('textbox', {name: 'Slack channel or user name'}),
       '#deploys'
     );
+    await userEvent.keyboard('{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
     expect(onSubmit).toHaveBeenCalledWith({
       slackChannel: {integrationId: '1', channelName: '#deploys', channelId: ''},
@@ -166,13 +172,15 @@ describe('SlackNotificationsField', () => {
       {organization}
     );
 
-    expect(
-      await screen.findByRole('textbox', {name: 'Slack channel or user name'})
-    ).toHaveValue('deploys');
+    const nameInput = await screen.findByRole('textbox', {
+      name: 'Slack channel or user name',
+    });
+    expect(nameInput).toHaveValue('deploys');
+    expect(nameInput).toHaveAttribute('data-1p-ignore');
     await userEvent.click(screen.getByRole('button', {name: 'Use a Slack ID'}));
-    expect(screen.getByRole('textbox', {name: 'Slack channel or user ID'})).toHaveValue(
-      'C123'
-    );
+    const idInput = screen.getByRole('textbox', {name: 'Slack channel or user ID'});
+    expect(idInput).toHaveValue('C123');
+    expect(idInput).toHaveAttribute('data-1p-ignore');
     await userEvent.click(screen.getByRole('button', {name: 'Use a Slack name'}));
     expect(screen.getByRole('textbox', {name: 'Slack channel or user name'})).toHaveValue(
       'deploys'

@@ -110,19 +110,21 @@ class UserRoutingStrategy(NotificationStrategy):
 class InboxUserRoutingStrategy(NotificationStrategy):
     """
     Routes Inbox notifications by a user's personal Inbox settings. The organization only picks
-    which members to notify and which Slack workspace to use; project-specific email addresses and
-    project or organization setting overrides are ignored.
+    which members to notify and which Slack workspace to use; project or organization setting
+    overrides are ignored. When the subject belongs to a project, emails go to each user's
+    project-specific email address, if they set one.
     """
 
     organization_id: int
     user_ids: list[int]
     settings_key: NotificationSettingEnum
+    project: Project | None = None
 
     def get_targets(self) -> list[NotificationTarget]:
         recipients = _get_member_actors(self.organization_id, self.user_ids)
         participant_map = _get_inbox_participant_map(recipients, self.settings_key)
         return get_targets_from_participant_map(
-            participant_map, organization_id=self.organization_id
+            participant_map, organization_id=self.organization_id, project=self.project
         )
 
 

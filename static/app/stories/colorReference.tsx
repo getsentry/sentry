@@ -97,6 +97,7 @@ function ColorToken({
   const handleCopy = () => copy(formatSnippet({token, scale}));
   return (
     <Tooltip
+      aria-label="Color details"
       maxWidth={480}
       skipWrapper
       title={

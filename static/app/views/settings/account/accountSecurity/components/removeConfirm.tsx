@@ -8,7 +8,7 @@ export function RemoveConfirm(props: Props) {
   return (
     <Confirm
       {...props}
-      header={t('Do you want to remove this method?')}
+      title={t('Do you want to remove this method?')}
       message={t(
         'Removing the last authentication method will disable two-factor authentication completely.'
       )}

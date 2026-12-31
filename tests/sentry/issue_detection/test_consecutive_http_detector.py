@@ -363,6 +363,62 @@ class ConsecutiveHTTPSpansDetectorTest(TestCase):
         assert problem_2.fingerprint == "1-1009-515a42c2614f98fa886b6d9ad1ddfe1929329f53"
         assert problem_1.fingerprint == problem_2.fingerprint
 
+    def create_graphql_spans(self, span_data: list[dict[str, str]]) -> list[Span]:
+        span_duration = 2000
+        url = "https://api.example.com/graphql"
+        return [
+            modify_span_start(
+                create_span(
+                    "http.client", span_duration, f"POST {url}", f"hash{i}", {"url": url, **data}
+                ),
+                span_duration * i,
+            )
+            for i, data in enumerate(span_data)
+        ]
+
+    def test_fingerprint_unchanged_for_graphql_spans_without_operation(self) -> None:
+        spans = self.create_graphql_spans([{}, {}, {}])
+
+        [problem] = self.find_problems(create_event(spans))
+
+        assert problem.fingerprint == "1-1009-370387a28101c54732aba985d8fe5d432377a671"
+
+    def test_fingerprints_differ_for_different_graphql_operations(self) -> None:
+        query_heartbeat = {"graphql.operation.name": "Heartbeat", "graphql.operation.type": "query"}
+        query_issues = {"graphql.operation.name": "RepoIssues", "graphql.operation.type": "query"}
+        mutation_heartbeat = {
+            "graphql.operation.name": "Heartbeat",
+            "graphql.operation.type": "mutation",
+        }
+        persisted_heartbeat = {"graphql.operation.name": "Heartbeat"}
+
+        fingerprints = {
+            self.find_problems(create_event(self.create_graphql_spans([data] * 3)))[0].fingerprint
+            for data in [query_heartbeat, query_issues, mutation_heartbeat, persisted_heartbeat, {}]
+        }
+
+        assert len(fingerprints) == 5
+
+    def test_fingerprints_match_for_same_graphql_operations(self) -> None:
+        query_issues = {"graphql.operation.name": "RepoIssues", "graphql.operation.type": "query"}
+        mutation_close = {
+            "graphql.operation.name": "CloseIssue",
+            "graphql.operation.type": "mutation",
+        }
+
+        [problem_1] = self.find_problems(
+            create_event(self.create_graphql_spans([query_issues, mutation_close, query_issues]))
+        )
+        [problem_2] = self.find_problems(
+            create_event(
+                self.create_graphql_spans(
+                    [mutation_close, query_issues, mutation_close, query_issues]
+                )
+            )
+        )
+
+        assert problem_1.fingerprint == problem_2.fingerprint
+
     def test_respects_project_option(self) -> None:
         project = self.create_project()
         event = self.create_issue_event()

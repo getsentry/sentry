@@ -6,6 +6,8 @@ import responses
 
 from fixtures.vsts import WORK_ITEM_RESPONSE
 from sentry.integrations.example.integration import ExampleIntegration
+from sentry.integrations.gitlab.client import GitLabApiClient
+from sentry.integrations.mixins.issues import add_user_attribution
 from sentry.integrations.models import Integration
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.services.integration import integration_service
@@ -20,12 +22,14 @@ from sentry.shared_integrations.exceptions import (
     IntegrationConfigurationError,
     IntegrationError,
     IntegrationFormError,
+    ProxiedApiHostError,
 )
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.factories import EventType
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.skips import requires_snuba
 from sentry.types.activity import ActivityType
+from sentry.users.models.user import User
 from sentry.users.services.user_option import get_option_from_list, user_option_service
 from sentry.utils.http import absolute_uri
 from sentry.utils.locking.lock import Lock
@@ -912,6 +916,130 @@ class GroupIntegrationDetailsTest(APITestCase):
                 IntegrationConfigurationError,
                 "Repository has no issue tracker.",
             )
+
+    def _post_gitlab_issue_with_error(self, error: ApiError) -> None:
+        self.login_as(self.user)
+        integration, _, _, _ = self.create_identity_integration(
+            user=self.user,
+            organization=self.organization,
+            integration_params={
+                "provider": "gitlab",
+                "external_id": "gitlab.example.com:group",
+                "metadata": {
+                    "base_url": "https://gitlab.example.com",
+                    "domain_name": "gitlab.example.com/group",
+                    "verify_ssl": True,
+                },
+            },
+            identity_params={
+                "external_id": "gitlab123",
+                "data": {"access_token": "access-token"},
+            },
+        )
+        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
+        with (
+            self.feature("organizations:integrations-issue-basic"),
+            mock.patch.object(GitLabApiClient, "create_issue", side_effect=error),
+        ):
+            response = self.client.post(
+                path, data={"project": "1", "title": "title", "description": "description"}
+            )
+        assert response.status_code == 400, response.content
+
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_post_gitlab_host_unreachable_halts(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._post_gitlab_issue_with_error(
+            ProxiedApiHostError(
+                "Unable to reach host: gitlab.example.com",
+                url="https://gitlab.example.com/api/v4/projects/1/issues",
+            )
+        )
+
+        mock_record_failure.assert_not_called()
+        mock_record_halt.assert_called_once_with(
+            mock.ANY, extra={"broken_integration_reason": "host_unreachable"}
+        )
+
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_post_gitlab_server_error_fails(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._post_gitlab_issue_with_error(ApiError("Internal Server Error", code=500))
+
+        mock_record_halt.assert_not_called()
+        self.assert_metric_recorded(mock_record_failure, IntegrationError)
+
+    def _create_issue_description(self, user: User, description: str) -> str:
+        """Create an external issue as the user and return the description the provider got."""
+        self.login_as(user)
+        integration = self.create_integration(
+            organization=self.organization, provider="example", external_id="example:1"
+        )
+        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
+        issue = {"key": "APP-123", "title": "title", "description": "description"}
+        with (
+            self.feature("organizations:integrations-issue-basic"),
+            mock.patch.object(ExampleIntegration, "create_issue", return_value=issue) as create,
+        ):
+            response = self.client.post(path, data={"description": description})
+
+        assert response.status_code == 201, response.content
+        return create.call_args.args[0]["description"]
+
+    def test_post_attributes_issue_to_user(self) -> None:
+        user = self.create_user(name="Jane  Doe\n")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+
+        assert self._create_issue_description(user, "Something broke") == (
+            "Something broke\n\n_Created by Sentry on behalf of Jane Doe_"
+        )
+
+    def test_post_does_not_expose_email_of_user_without_name(self) -> None:
+        user = self.create_user(email="jane@example.com", name="")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+
+        assert self._create_issue_description(user, "Something broke") == "Something broke"
+
+    def test_post_does_not_expose_email_stored_as_name(self) -> None:
+        user = self.create_user(email="jane@example.com", name="jane@example.com")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+
+        assert self._create_issue_description(user, "Something broke") == "Something broke"
+
+    def test_user_attribution_with_null_name(self) -> None:
+        # The test database rejects a null name, so set it only in memory.
+        user = self.create_user()
+        with mock.patch.object(user, "name", None):
+            assert add_user_attribution("Something broke", user) == "Something broke"
+
+    def test_post_leaves_empty_description_for_provider_to_validate(self) -> None:
+        user = self.create_user(name="Jane Doe")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+
+        assert self._create_issue_description(user, "") == ""
+
+    @mock.patch.object(ExampleIntegration, "after_link_issue")
+    def test_put_attributes_comment_to_user(self, mock_after_link: mock.MagicMock) -> None:
+        user = self.create_user(name="Jane Doe")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+        self.login_as(user)
+        integration = self.create_integration(
+            organization=self.organization, provider="example", external_id="example:1"
+        )
+        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
+        with self.feature("organizations:integrations-issue-basic"):
+            response = self.client.put(
+                path, data={"externalIssue": "APP-123", "comment": "Same bug"}
+            )
+
+        assert response.status_code == 201, response.content
+        assert mock_after_link.call_args.kwargs["data"]["comment"] == (
+            "Same bug\n\n_Created by Sentry on behalf of Jane Doe_"
+        )
 
     def test_post_feature_disabled(self) -> None:
         self.login_as(user=self.user)

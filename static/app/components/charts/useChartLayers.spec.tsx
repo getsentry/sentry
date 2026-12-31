@@ -154,7 +154,6 @@ describe('useChartLayers', () => {
     };
     const changeAnnotation: AnnotationItem = {
       id: 'timeseriesAnnotation:7',
-      kind: 'timeseriesAnnotation',
       start: new Date('2026-11-03T14:00:00Z').getTime(),
       end: 'ongoing',
       title: 'localhost updated',
@@ -201,7 +200,7 @@ describe('useChartLayers', () => {
     it('draws the annotations band from the stats endpoint alone, counting every enabled type in the dataset scope', async () => {
       const {result} = renderAnnotationsHook({countRows: [emptyCountRow, countRow]});
 
-      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      await waitFor(() => expect(result.current.annotations?.counts).toEqual(counts));
       expect(statsRequest).toHaveBeenCalledWith(
         `/organizations/${annotationsOrganization.slug}/timeseries-annotations/stats/`,
         expect.objectContaining({
@@ -223,7 +222,7 @@ describe('useChartLayers', () => {
         dataset: DiscoverDatasets.ERRORS,
       });
 
-      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      await waitFor(() => expect(result.current.annotations?.counts).toEqual(counts));
       expect(statsRequest).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
@@ -256,8 +255,8 @@ describe('useChartLayers', () => {
       });
 
       await waitFor(() =>
-        expect(result.current.pinnedAnnotations).toEqual([
-          expect.objectContaining({id: 'flag:1', kind: 'flag', pinned: true}),
+        expect(result.current.annotations?.pinned).toEqual([
+          expect.objectContaining({id: 'flag:1', pinned: true}),
           changeAnnotation,
         ])
       );
@@ -265,10 +264,10 @@ describe('useChartLayers', () => {
 
     it('opens the drawer on the Annotations tab, focused on a clicked bucket, and tracks what was clicked', async () => {
       const {result, router} = renderAnnotationsHook({countRows: [countRow]});
-      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      await waitFor(() => expect(result.current.annotations?.counts).toEqual(counts));
 
       act(() =>
-        result.current.onAnnotationClick(
+        result.current.annotations?.onClick?.(
           {start: 1000, end: 2000},
           {element: 'marker', categories: ['release', 'custom'], count: 3}
         )
@@ -293,17 +292,17 @@ describe('useChartLayers', () => {
     it('marks annotations as loading until the stats arrive', async () => {
       const {result} = renderAnnotationsHook({countRows: [countRow]});
 
-      expect(result.current.isAnnotationsLoading).toBe(true);
+      expect(result.current.annotations?.isLoading).toBe(true);
 
-      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
-      expect(result.current.isAnnotationsLoading).toBe(false);
+      await waitFor(() => expect(result.current.annotations?.counts).toEqual(counts));
+      expect(result.current.annotations?.isLoading).toBe(false);
     });
 
     it('draws no annotations band when the range has none', async () => {
       const {result} = renderAnnotationsHook({countRows: []});
 
-      await waitFor(() => expect(result.current.annotationCounts).toEqual([]));
-      expect(result.current.pinnedAnnotations).toBeUndefined();
+      await waitFor(() => expect(result.current.annotations?.counts).toEqual([]));
+      expect(result.current.annotations?.pinned).toBeUndefined();
     });
 
     it.each([
@@ -321,7 +320,7 @@ describe('useChartLayers', () => {
         {organization: annotationsOrganization}
       );
 
-      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      await waitFor(() => expect(result.current.annotations?.counts).toEqual(counts));
       expect(statsRequest).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({

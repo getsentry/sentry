@@ -79,7 +79,7 @@ describe('useConfigureReplayMenuItem', () => {
       );
     });
 
-    it.each(['sentry.cocoa.dotnet', 'sentry.java.android.dotnet'])(
+    it.each(['sentry.dotnet', 'sentry.cocoa.dotnet', 'sentry.java.android.dotnet'])(
       'disables documentation links without logging for %s',
       sdkName => {
         const item = renderMenuItem({sdkName, isMobile: true});

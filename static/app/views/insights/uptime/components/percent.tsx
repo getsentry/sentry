@@ -58,6 +58,7 @@ export function UptimePercent({summary, note, size}: UptimePercentProps) {
       tabular
       size={size}
       variant={percent > 99 ? 'success' : percent > 95 ? 'warning' : 'danger'}
+      aria-label={t('Percentage breakdown')}
       title={tooltip}
     >
       {`${percent}%`}

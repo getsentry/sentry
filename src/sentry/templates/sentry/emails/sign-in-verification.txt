@@ -1,0 +1,13 @@
+Enter this code to sign in to Sentry as {{ email }}:
+
+{{ code }}
+
+It expires in {{ minutes_valid }} minutes and only works in the browser where you're signing in.
+
+Sign-in attempt from:
+
+IP address: {{ ip_address }}
+Date: {{ datetime|date:"N j, Y, P e" }}
+
+Not you? Someone has your password. Don't share this code, and reset your password now:
+{{ recover_url }}

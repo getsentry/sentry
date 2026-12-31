@@ -7,6 +7,7 @@ import {ActorAvatar, TeamAvatar} from '@sentry/scraps/avatar';
 import {MenuComponents} from '@sentry/scraps/compactSelect';
 
 import {openIssueOwnershipRuleModal} from 'sentry/actionCreators/modal';
+import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import type {AssignmentDetails} from 'sentry/components/assigneeTooltip';
 import {CMDKAction} from 'sentry/components/commandPalette/ui/cmdk';
 import {
@@ -130,31 +131,33 @@ export function GroupHeaderAssigneeSelector({
   );
 
   return (
-    <AssigneeSelector
-      group={group}
-      owners={event ? owners : undefined}
-      assigneeLoading={assigneeLoading}
-      handleAssigneeChange={handleAssigneeChange}
-      assignmentDetails={assignmentDetails}
-      showLabel={showLabel}
-      useOwnerAssignmentDetails={false}
-      additionalMenuFooterItems={
-        <MenuComponents.CTAButton
-          onClick={() => {
-            openIssueOwnershipRuleModal({
-              project,
-              organization,
-              issueId: group.id,
-              eventData: event!,
-              theme,
-            });
-          }}
-          icon={<IconSettings />}
-        >
-          {t('Ownership')}
-        </MenuComponents.CTAButton>
-      }
-    />
+    <AnalyticsArea name="header">
+      <AssigneeSelector
+        group={group}
+        owners={event ? owners : undefined}
+        assigneeLoading={assigneeLoading}
+        handleAssigneeChange={handleAssigneeChange}
+        assignmentDetails={assignmentDetails}
+        showLabel={showLabel}
+        useOwnerAssignmentDetails={false}
+        additionalMenuFooterItems={
+          <MenuComponents.CTAButton
+            onClick={() => {
+              openIssueOwnershipRuleModal({
+                project,
+                organization,
+                issueId: group.id,
+                eventData: event!,
+                theme,
+              });
+            }}
+            icon={<IconSettings />}
+          >
+            {t('Ownership')}
+          </MenuComponents.CTAButton>
+        }
+      />
+    </AnalyticsArea>
   );
 }
 

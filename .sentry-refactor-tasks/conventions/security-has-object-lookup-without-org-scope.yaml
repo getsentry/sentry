@@ -1,0 +1,74 @@
+# Lint rule: security.looksUpObjectWithoutOrgScope
+name: security-has-object-lookup-without-org-scope
+severity: warning
+tags: [security, idor, permissions, decision-lint]
+
+why: |
+  IDs are easy to guess. When an endpoint fetches an object by an ID from the
+  request and does not check which organization it belongs to, anyone with an
+  account can read or change another organization's data by sending a different
+  number.
+
+detect: |
+  Look for endpoint code that fetches an object with an ID from the request
+  (`request.data`, `request.GET`, `request.query_params`, or a serializer's
+  `validated_data`), through `Model.objects.get(...)`, `.filter(...)`, or
+  `get_object_or_404`, and does not also limit it to the caller's organization or
+  project. Example: `Project.objects.get(id=request.data["project_id"])`.
+
+  Follow the ID through local variables. Flag the line of the lookup.
+
+  Do NOT flag:
+    - Lookups that also filter by organization or project:
+      `organization_id=organization.id`, `project__organization=organization`,
+      `project_id__in=...`.
+    - IDs checked through `self.get_projects()` or a similar helper that checks
+      access.
+    - Objects checked after they are fetched, with `has_project_access`,
+      `check_object_permissions`, or a comparison of the organization.
+    - Objects that the endpoint's base class resolved from the URL, such as
+      organization, project, team, and group.
+    - The caller's own user, and rows filtered by the caller's own user.
+    - Endpoints that only staff, superusers, or internal services can call.
+
+fix: |
+  Put the organization into the query:
+
+    Monitor.objects.get(id=monitor_id, organization_id=organization.id)
+
+  For projects, use the helper, which also checks team membership:
+
+    projects = self.get_projects(request, organization, project_ids={project_id})
+
+    1. Return 404 for an object in another organization, the same as for one that
+       does not exist. A 403 tells the caller that the ID is real.
+    2. Being in the organization is not always enough. When the object belongs to
+       a project, check `request.access.has_project_access(project)` too.
+    3. In a serializer, validate the ID against `self.context["organization"]`.
+    4. For a list of IDs, compare the number of rows found with the number sent.
+    5. Test with an object from a second organization.
+
+  A real finding is a vulnerability. Report it to the security team, and do not
+  describe it in a public pull request.
+
+examples:
+  bad:
+    - 'project = Project.objects.get(id=request.data["project_id"])'
+    - |
+      rule_id = serializer.validated_data["rule_id"]
+      rule = Rule.objects.get(id=rule_id)
+  good:
+    - 'project = Project.objects.get(id=request.data["project_id"], organization_id=organization.id)'
+    - 'projects = self.get_projects(request, organization, project_ids={project_id})'
+
+search:
+  match: '\b(request\.(data|GET|query_params)|validated_data|validated|data|serializer\.object)(\[|\.get\(|\.getlist\()\s*["'']\w*([iI]ds?|_pk)["'']|\bget_object_or_404\('
+  include:
+    - 'src/sentry/**/endpoints/**/*.py'
+    - 'src/sentry/api/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - 'src/sentry/new_migrations/**'
+  excerpt: 35

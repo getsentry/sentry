@@ -23,7 +23,12 @@ export function PathMappingDeleteButton({
       aria-label={t('Delete path mapping')}
       disabled={hasCodeOwner}
       tooltipProps={
-        hasCodeOwner ? {title: <CodeOwnerMessage projectSlug={projectSlug} />} : undefined
+        hasCodeOwner
+          ? {
+              'aria-label': t('Code owner settings'),
+              title: <CodeOwnerMessage projectSlug={projectSlug} />,
+            }
+          : undefined
       }
       onClick={onDelete}
     />

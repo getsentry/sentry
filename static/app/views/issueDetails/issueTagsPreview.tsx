@@ -138,7 +138,12 @@ function TagPreviewProgressBar({tag, groupId}: {groupId: string; tag: GroupTag})
   );
 
   return (
-    <Tooltip title={tooltipContent} skipWrapper maxWidth={420}>
+    <Tooltip
+      aria-label={t('Tag distribution')}
+      title={tooltipContent}
+      skipWrapper
+      maxWidth={420}
+    >
       <TagPreviewGrid
         replace
         to={makeDistributionsDrawerLocation({location, tagKey: tag.key})}

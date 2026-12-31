@@ -28,8 +28,6 @@ export function BreadcrumbItemLink({label, to, leadingGraphic}: BreadcrumbItemLi
   return (
     <Flex as="span" align="center" gap="sm" height="32px" minWidth="32px">
       {leadingGraphic && <BreadcrumbLeadingSlot>{leadingGraphic}</BreadcrumbLeadingSlot>}
-      {/* The visible-width floor lives on the outer Flex above (min-width: 32px).
-            Here the label just fills that floored space and ellipsizes within it. */}
       <Container minWidth={0}>
         {styleProps => (
           <Link

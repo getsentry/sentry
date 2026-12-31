@@ -4,12 +4,6 @@ import {AgentSelector} from './agentSelector';
 
 const AGENTS = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
 
-function renderSelector(query: Record<string, string | string[]> = {}) {
-  return render(<AgentSelector referrer="test" />, {
-    initialRouterConfig: {location: {pathname: '/', query}},
-  });
-}
-
 async function openMenu() {
   await userEvent.click(await screen.findByRole('button', {name: /Agent/}));
   await screen.findByRole('row', {name: 'Alpha'});
@@ -32,7 +26,7 @@ describe('AgentSelector', () => {
   });
 
   it('selects a single agent on a plain click', async () => {
-    const {router} = renderSelector();
+    const {router} = render(<AgentSelector referrer="test" />);
     await openMenu();
 
     await userEvent.click(screen.getByRole('row', {name: 'Bravo'}));
@@ -41,7 +35,7 @@ describe('AgentSelector', () => {
   });
 
   it('stages multiple agents via checkboxes and applies them', async () => {
-    const {router} = renderSelector();
+    const {router} = render(<AgentSelector referrer="test" />);
     await openMenu();
 
     await userEvent.click(screen.getByRole('checkbox', {name: 'Select Alpha'}));
@@ -54,7 +48,7 @@ describe('AgentSelector', () => {
   });
 
   it('selects a range with shift+click', async () => {
-    const {router} = renderSelector();
+    const {router} = render(<AgentSelector referrer="test" />);
     await openMenu();
 
     await userEvent.click(screen.getByRole('checkbox', {name: 'Select Alpha'}));
@@ -68,7 +62,9 @@ describe('AgentSelector', () => {
   });
 
   it('clears the filter with the All Agents checkbox', async () => {
-    const {router} = renderSelector({agent: 'Alpha,Bravo'});
+    const {router} = render(<AgentSelector referrer="test" />, {
+      initialRouterConfig: {location: {pathname: '/', query: {agent: 'Alpha,Bravo'}}},
+    });
     await openMenu();
 
     const allAgents = screen.getByRole('checkbox', {name: 'Select All Agents'});
@@ -83,7 +79,9 @@ describe('AgentSelector', () => {
   });
 
   it('clears the filter with the Reset button', async () => {
-    const {router} = renderSelector({agent: 'Alpha'});
+    const {router} = render(<AgentSelector referrer="test" />, {
+      initialRouterConfig: {location: {pathname: '/', query: {agent: 'Alpha'}}},
+    });
     await openMenu();
 
     await userEvent.click(screen.getByRole('button', {name: 'Reset'}));
@@ -92,7 +90,11 @@ describe('AgentSelector', () => {
   });
 
   it('does not touch the URL when the menu is dismissed without changes', async () => {
-    const {router} = renderSelector({agent: 'Alpha', tableCursor: 'abc'});
+    const {router} = render(<AgentSelector referrer="test" />, {
+      initialRouterConfig: {
+        location: {pathname: '/', query: {agent: 'Alpha', tableCursor: 'abc'}},
+      },
+    });
     await openMenu();
 
     await userEvent.click(document.body);
@@ -102,7 +104,9 @@ describe('AgentSelector', () => {
   });
 
   it('keeps the committed label on the trigger while changes are staged', async () => {
-    renderSelector({agent: 'Alpha,Bravo'});
+    render(<AgentSelector referrer="test" />, {
+      initialRouterConfig: {location: {pathname: '/', query: {agent: 'Alpha,Bravo'}}},
+    });
     await openMenu();
 
     await userEvent.click(screen.getByRole('checkbox', {name: 'Select All Agents'}));

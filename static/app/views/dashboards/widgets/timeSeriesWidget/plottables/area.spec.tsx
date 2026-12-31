@@ -207,7 +207,7 @@ describe('Area', () => {
           },
           style: expect.objectContaining({
             fill: 'transparent',
-            decal: expect.objectContaining({color: '#310086', dashArrayY: [1, 5]}),
+            decal: expect.objectContaining({color: '#140042', dashArrayY: [1, 5]}),
           }),
         })
       );

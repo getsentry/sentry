@@ -71,7 +71,13 @@ export function Avatar({
   });
 
   return (
-    <Tooltip title={tooltip} disabled={!hasTooltip} {...tooltipOptions} skipWrapper>
+    <Tooltip
+      aria-label={name}
+      title={tooltip}
+      disabled={!hasTooltip}
+      {...tooltipOptions}
+      skipWrapper
+    >
       <AvatarContainer
         ref={ref}
         data-test-id={testId ?? `${type}-avatar`}

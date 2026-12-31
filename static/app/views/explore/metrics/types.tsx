@@ -19,6 +19,7 @@ export enum TraceMetricKnownFieldKey {
   METRIC_TYPE = 'metric.type',
   METRIC_VALUE = 'value',
   METRIC_UNIT = 'metric.unit',
+  ORIGIN = 'origin',
 
   PAYLOAD_SIZE = 'payload_size',
 

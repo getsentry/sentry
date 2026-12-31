@@ -212,6 +212,7 @@ class IssueMergeOperation(BaseIssueOperation):
             self.project,
             self.destination_group_id,
             retained,
+            operation_id=self.id,
             referrer=Referrer.ISSUES_MERGE_COMPLETION,
         )
 
@@ -249,6 +250,7 @@ class IssueUnmergeOperation(BaseIssueOperation):
                 self.project,
                 self.destination_group_id,
                 list(samples.values()),
+                operation_id=self.id,
                 referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
             )
 

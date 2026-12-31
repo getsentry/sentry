@@ -144,6 +144,24 @@ describe('OrganizationMemberDetail', () => {
       );
     });
 
+    it('links back to members when the member is missing', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/members/999/`,
+        statusCode: 404,
+      });
+      render(<OrganizationMemberDetail />, {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/settings/${organization.slug}/members/999/`},
+          route: '/settings/:orgId/members/:memberId/',
+        },
+      });
+
+      expect(
+        await screen.findByRole('button', {name: 'Go to members'})
+      ).toBeInTheDocument();
+    });
+
     it('renders the member teams in column order', async () => {
       render(<OrganizationMemberDetail />, {
         organization,

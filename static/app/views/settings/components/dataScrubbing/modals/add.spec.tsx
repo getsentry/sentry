@@ -852,7 +852,7 @@ describe('Add Modal with ourlogs-enabled', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     MockApiClient.addMockResponse({
-      url: `/organizations/${organizationSlug}/trace-items/attributes/`,
+      url: `/organizations/${organization.slug}/trace-items/attributes/`,
       method: 'GET',
       body: createMockTraceItemAttributesResponse(),
     });
@@ -883,14 +883,37 @@ describe('Add Modal with ourlogs-enabled', () => {
     expect(screen.getByText('Logs')).toBeInTheDocument();
   });
 
-  it('shows attribute field when logs dataset is selected', async () => {
+  it.each([
+    ['message', '$log.body'],
+    ['message.parameters.0', "$log.attributes.'message.parameters.0'.value"],
+    [
+      'sentry.message.parameters.0',
+      "$log.attributes.'sentry.message.parameters.0'.value",
+    ],
+  ])('saves the exact log selector for %s', async (key, selector) => {
     const handleCloseModal = jest.fn();
 
     // Mock the trace-items attributes API call that happens when switching to logs dataset
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/trace-items/attributes/`,
       method: 'GET',
-      body: createMockTraceItemAttributesResponse(),
+      body: [
+        {
+          attributeType: 'string',
+          key: 'message.parameters.0',
+          name: 'message.parameters.0',
+        },
+        {
+          attributeType: 'string',
+          key: 'sentry.message.parameters.0',
+          name: 'message.parameters.0',
+        },
+      ],
+    });
+    const put = MockApiClient.addMockResponse({
+      url: endpoint,
+      method: 'PUT',
+      body: {relayPiiConfig: '{}'},
     });
 
     render(
@@ -913,12 +936,23 @@ describe('Add Modal with ourlogs-enabled', () => {
     await userEvent.click(screen.getByLabelText('Logs'));
 
     expect(screen.getByText('Attribute')).toBeInTheDocument();
-    await userEvent.click(screen.getByLabelText('Attribute'));
-    expect(await screen.findByText('user.email')).toBeInTheDocument();
+    const input = await screen.findByRole('textbox', {name: 'Attribute'});
+    await userEvent.click(input);
+    expect(await screen.findByText('message.parameters.0')).toBeInTheDocument();
     expect(screen.queryByText('Source')).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', {name: 'Use event ID for auto-completion'})
     ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByText(key));
+    expect(input).toHaveValue(key);
+    await userEvent.click(screen.getByRole('button', {name: 'Save Rule'}));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    const config = JSON.parse(put.mock.calls[0][1].data.relayPiiConfig);
+    expect(config.applications).toEqual({
+      ...relayPiiConfig.applications,
+      [selector]: ['3'],
+    });
   });
 
   it('shows source field when default dataset is selected', async () => {
@@ -984,7 +1018,43 @@ describe('Add Modal with ourlogs-enabled', () => {
     );
   });
 
-  it('clears source when switching datasets', async () => {
+  it('rejects a pasted log selector when pressing Enter without blurring', async () => {
+    const put = MockApiClient.addMockResponse({
+      url: endpoint,
+      method: 'PUT',
+      body: {relayPiiConfig: '{}'},
+    });
+    const closeModal = jest.fn();
+    render(
+      <Add
+        Header={makeClosableHeader(closeModal)}
+        Body={ModalBody}
+        Footer={ModalFooter}
+        closeModal={closeModal}
+        projectId={projectId}
+        savedRules={rules}
+        api={api}
+        endpoint={endpoint}
+        orgSlug={organizationSlug}
+        onSubmitSuccess={jest.fn()}
+      />,
+      {organization}
+    );
+
+    await userEvent.click(screen.getByRole('radio', {name: 'Logs'}));
+    const attribute = await screen.findByRole('textbox', {name: 'Attribute'});
+    await userEvent.click(attribute);
+    await userEvent.paste("$log.attributes.'user.email'.value");
+    expect(attribute).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(
+      await screen.findByText('Enter an attribute name without single quotes.')
+    ).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('clears source and validation errors when switching datasets', async () => {
     const handleCloseModal = jest.fn();
 
     // Mock the trace-items attributes API call that happens when switching to logs dataset
@@ -1016,6 +1086,17 @@ describe('Add Modal with ourlogs-enabled', () => {
 
     await userEvent.click(screen.getByLabelText('Logs'));
 
-    expect(screen.getByPlaceholderText('Select or type attribute')).toHaveValue('');
+    const attribute = await screen.findByRole('textbox', {name: 'Attribute'});
+    expect(attribute).toHaveValue('');
+    await userEvent.type(attribute, "can't");
+    await userEvent.tab();
+    expect(
+      await screen.findByText('Enter an attribute name without single quotes.')
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText('Errors, Transactions, Attachments'));
+    const source = screen.getByRole('textbox', {name: 'Source'});
+    expect(source).toHaveValue('');
+    expect(source).not.toBeInvalid();
   });
 });

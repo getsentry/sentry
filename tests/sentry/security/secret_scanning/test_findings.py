@@ -522,24 +522,131 @@ class LiveSourceFilterTest(TestCase):
         self.public = self.create_exposed_token_partner_finding(
             partner=findings.PUBLIC_PARTNER, finding_id="pub", received_at=NOW - timedelta(days=1)
         )
+        self.github = self.create_exposed_token_partner_finding(
+            partner=findings.GITHUB_PARTNER, finding_id="gh", received_at=NOW - timedelta(days=1)
+        )
 
-    def stale(self, *, partners_dry: bool, public_dry: bool) -> set[int]:
+    def stale(self, *, partners_dry: bool, public_dry: bool, github_dry: bool) -> set[int]:
         with override_options(
             {
                 "secret-scanning.partners.dry-run": partners_dry,
                 "secret-scanning.public.dry-run": public_dry,
+                "secret-scanning.github.dry-run": github_dry,
             }
         ):
             return set(findings.stale_finding_ids(NOW))
 
-    def test_both_live_sweeps_both(self) -> None:
-        assert self.stale(partners_dry=False, public_dry=False) == {self.partner.id, self.public.id}
+    def test_all_live_sweeps_all(self) -> None:
+        assert self.stale(partners_dry=False, public_dry=False, github_dry=False) == {
+            self.partner.id,
+            self.public.id,
+            self.github.id,
+        }
 
-    def test_both_dry_sweeps_neither(self) -> None:
-        assert self.stale(partners_dry=True, public_dry=True) == set()
+    def test_all_dry_sweeps_none(self) -> None:
+        assert self.stale(partners_dry=True, public_dry=True, github_dry=True) == set()
 
-    def test_partner_live_public_dry_sweeps_partner_only(self) -> None:
-        assert self.stale(partners_dry=False, public_dry=True) == {self.partner.id}
+    def test_partners_live_special_sources_dry_sweeps_partners_only(self) -> None:
+        assert self.stale(partners_dry=False, public_dry=True, github_dry=True) == {self.partner.id}
 
-    def test_public_live_partner_dry_sweeps_public_only(self) -> None:
-        assert self.stale(partners_dry=True, public_dry=False) == {self.public.id}
+    def test_github_live_others_dry_sweeps_github_only(self) -> None:
+        assert self.stale(partners_dry=True, public_dry=True, github_dry=False) == {self.github.id}
+
+    def test_public_live_others_dry_sweeps_public_only(self) -> None:
+        assert self.stale(partners_dry=True, public_dry=False, github_dry=True) == {self.public.id}
+
+    def test_only_github_dry_sweeps_the_rest(self) -> None:
+        assert self.stale(partners_dry=False, public_dry=False, github_dry=True) == {
+            self.partner.id,
+            self.public.id,
+        }
+
+    def test_only_public_dry_sweeps_the_rest(self) -> None:
+        assert self.stale(partners_dry=False, public_dry=True, github_dry=False) == {
+            self.partner.id,
+            self.github.id,
+        }
+
+    def test_only_partners_dry_sweeps_the_rest(self) -> None:
+        assert self.stale(partners_dry=True, public_dry=False, github_dry=False) == {
+            self.public.id,
+            self.github.id,
+        }
+
+
+@control_silo_test
+class GithubFindingsTest(TestCase):
+    """GitHub findings share the pipeline but have their own dry-run flag."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(freeze_time(NOW))
+        self.owner = self.create_user(email="owner@example.com")
+        self.organization = self.create_organization(owner=self.owner)
+
+    def create_github_org_finding(self) -> ExposedTokenPartnerFinding:
+        plaintext = generate_token(self.organization.slug, "https://us.sentry.io")
+        with outbox_runner():
+            self.create_org_auth_token(
+                organization_id=self.organization.id,
+                name="deploy-pipeline",
+                token_hashed=hash_token(plaintext),
+                token_last_characters=plaintext[-4:],
+                scope_list=["org:ci"],
+            )
+        return self.create_exposed_token_partner_finding(
+            partner=findings.GITHUB_PARTNER, hashes=[hash_token(plaintext)], received_at=NOW
+        )
+
+    def test_parse_github_findings_keeps_recognized_tokens_with_their_location(self) -> None:
+        plaintext = generate_token(self.organization.slug, "https://us.sentry.io")
+        alerts = [
+            {"token": plaintext, "type": "sentry_org_token", "source": "commit", "url": "u"},
+            # Duplicate of the first, collapses to one finding.
+            {"token": plaintext, "type": "sentry_org_token", "source": "wiki", "url": "u2"},
+            # Not shaped like a Sentry token: dropped, not stored.
+            {"token": "not-a-token", "type": "x", "source": "commit", "url": "u3"},
+        ]
+
+        parsed = findings.parse_github_findings(alerts)
+
+        assert len(parsed) == 1
+        assert parsed[0].token_type == "sntrys_"
+        assert parsed[0].hashes == frozenset({hash_token(plaintext)})
+        assert parsed[0].source == "commit"
+        assert parsed[0].url == "u"
+
+    def test_live_github_revokes_under_a_github_reference(self) -> None:
+        finding = self.create_github_org_finding()
+
+        with (
+            override_options({"secret-scanning.github.dry-run": False}),
+            outbox_runner(),
+        ):
+            findings.process_findings([finding.id])
+
+        assert OrgAuthToken.objects.get().date_deactivated is not None
+        record = ExposedTokenRevocation.objects.get()
+        assert record.reference == "partner:github:2024-03-01"
+        finding.refresh_from_db()
+        assert finding.outcome == PartnerFindingOutcome.REVOKED
+
+    def test_github_dry_run_is_independent_of_the_partner_flag(self) -> None:
+        # Partners live, GitHub still a dry run: the GitHub token is left alone.
+        finding = self.create_github_org_finding()
+
+        with (
+            override_options(
+                {
+                    "secret-scanning.partners.dry-run": False,
+                    "secret-scanning.github.dry-run": True,
+                }
+            ),
+            outbox_runner(),
+        ):
+            findings.process_findings([finding.id])
+
+        assert not ExposedTokenRevocation.objects.exists()
+        assert OrgAuthToken.objects.get().date_deactivated is None
+        finding.refresh_from_db()
+        assert finding.status == PartnerFindingStatus.PENDING

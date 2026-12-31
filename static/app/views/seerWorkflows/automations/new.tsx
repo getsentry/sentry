@@ -17,15 +17,15 @@ import {
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
 
+import {InvestigationAutomationForm} from './investigationAutomationForm';
 import {MetricAutomationForm} from './metricAutomationForm';
-import {ScheduledInvestigationForm} from './scheduledInvestigationForm';
 
 const STARTING_POINTS = ['custom', 'breached_metrics', 'agentic_triage'] as const;
 
 const startParser = parseAsStringLiteral(STARTING_POINTS).withOptions({history: 'push'});
 
 const SUBTITLES: Record<(typeof STARTING_POINTS)[number], string> = {
-  custom: t('Give Seer a prompt to run on a schedule.'),
+  custom: t('Give Seer a prompt to run on a schedule or a trigger.'),
   agentic_triage: t('Seer triages and fixes your most fixable issues on a schedule.'),
   breached_metrics: t(
     'Connect metric monitors so Seer can investigate what caused a breach.'
@@ -64,11 +64,11 @@ export default function NewAutomationPage() {
               <TemplateCard
                 title={t('Custom automation')}
                 description={t(
-                  'Write a prompt for Seer to run against your projects on a schedule.'
+                  'Write a prompt for Seer to run against your projects on a schedule or a trigger.'
                 )}
                 trigger={
                   <Tag variant="muted" icon={<IconClock />}>
-                    {t('Runs on your schedule')}
+                    {t('Runs on a schedule or a trigger')}
                   </Tag>
                 }
                 onClick={() => setStart('custom')}
@@ -117,7 +117,7 @@ export default function NewAutomationPage() {
             {start === 'breached_metrics' ? (
               <MetricAutomationForm mode="create" />
             ) : (
-              <ScheduledInvestigationForm mode="create" kind={start} />
+              <InvestigationAutomationForm mode="create" kind={start} />
             )}
           </Stack>
         )}

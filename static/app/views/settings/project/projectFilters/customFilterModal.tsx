@@ -161,17 +161,31 @@ type DataTypeSpec = {
   // type. Offering a data type without it lets the user build a filter the API
   // rejects on save, so mirror the gating here.
   feature?: string;
+  // Says what the filter drops, where the label alone does not: one data type
+  // covers several kinds of data.
+  hint?: string;
   // Shown in the filter table, whose data type column already says "Data Type".
   tableLabel?: string;
 };
 
 // Declaration order is the order of the data type dropdown.
 const DATA_TYPES: Record<FilterDataType, DataTypeSpec> = {
-  all: {label: t('All Data Types'), tableLabel: t('All')},
-  error: {label: t('Errors')},
+  all: {
+    label: t('All Data Types'),
+    tableLabel: t('All'),
+    hint: t(
+      'Applies to every data type Sentry ingests. Only conditions that every data type carries are available.'
+    ),
+  },
+  error: {
+    label: t('Errors'),
+    hint: t(
+      'Applies to errors, messages, security reports, user feedback and sessions. It does not apply to transactions, replays or profiles.'
+    ),
+  },
   metric: {label: t('Metrics'), feature: 'tracemetrics-ingestion'},
   log: {label: t('Logs'), feature: 'ourlogs-ingestion'},
-  span: {label: t('Spans')},
+  span: {label: t('Spans'), hint: t('Applies to spans and transactions.')},
   replay: {label: t('Replays')},
 };
 
@@ -1250,13 +1264,7 @@ function CustomFilterModal({
                     <queryField.Layout.Stack
                       label={t('Conditions')}
                       required
-                      hintText={
-                        dataType === 'all'
-                          ? t(
-                              'This filter applies to every data type Sentry ingests, including ones added later. Only conditions that every data type carries are available.'
-                            )
-                          : undefined
-                      }
+                      hintText={DATA_TYPES[dataType].hint}
                     >
                       <queryField.Base<HTMLDivElement>>
                         {({disabled, onBlur}) => (

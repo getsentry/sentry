@@ -101,7 +101,7 @@ export function DataConditionNodeList({
         label: conditionLabel || handler.type,
         ...(WarningMessage && {
           trailingItems: (
-            <Tooltip title={<WarningMessage />}>
+            <Tooltip aria-label={t('Filter restrictions')} title={<WarningMessage />}>
               <IconWarning />
             </Tooltip>
           ),

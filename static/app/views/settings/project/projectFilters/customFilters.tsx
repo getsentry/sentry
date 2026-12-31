@@ -149,6 +149,7 @@ function ValueTag({value}: {value: string}) {
     <Tag variant="muted">
       <InfoText
         mode="overflowOnly"
+        aria-label={t('Filter value')}
         title={<ValueText value={value} />}
         maxWidth={VALUE_TOOLTIP_WIDTH}
         monospace
@@ -204,6 +205,7 @@ function ConditionSummary({
             <InfoText
               size="sm"
               maxWidth={VALUE_TOOLTIP_WIDTH}
+              aria-label={t('Filter values')}
               title={
                 <ValueList
                   values={hidden.slice(0, MAX_TOOLTIP_VALUES)}
@@ -687,6 +689,7 @@ export function CustomFilters({project}: {project: Project}) {
                       <InfoText
                         ellipsis
                         maxWidth={VALUE_TOOLTIP_WIDTH}
+                        aria-label={t('Filter notes')}
                         title={<NoteTooltip note={filter.notes} canWrite={canWrite} />}
                       >
                         {filter.name}

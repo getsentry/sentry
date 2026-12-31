@@ -1,6 +1,8 @@
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
+import {Flex, type FlexProps} from '@sentry/scraps/layout';
+
 export const Row = styled('div', {
   shouldForwardProp: prop => prop !== 'collapsed' && prop !== 'withBorder',
 })<{collapsed?: boolean; withBorder?: boolean}>`
@@ -72,13 +74,10 @@ export const Row = styled('div', {
   }
 `;
 
-export const GridCell = styled('div')`
-  display: flex;
-  align-items: center;
-  position: relative;
-  height: 100%;
-`;
+export function GridCell(props: FlexProps) {
+  return <Flex align="center" position="relative" height="100%" {...props} />;
+}
 
-export const LeftGridCell = styled(GridCell)`
-  padding-left: ${p => p.theme.space.xs};
-`;
+export function LeftGridCell(props: FlexProps) {
+  return <GridCell paddingLeft="xs" {...props} />;
+}

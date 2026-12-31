@@ -21,6 +21,9 @@ SLASH_COMMANDS = {
     "set org <organization_slug>": "Set your default Sentry organization for this Slack Workspace.",
     "unset org": "Clear your default Sentry organization for this Slack Workspace.",
 }
+MODEL_SELECTION_COMMANDS = {
+    "model <model> [effort]": "Choose the model new Seer Agent threads you start run on. Leave out the model to see the list.",
+}
 HELP_COMMANDS = {
     "support": "Get support resources.",
     "docs": "View documentation resources.",
@@ -36,9 +39,13 @@ DOCS_HEADER_MESSAGE = "Want to view documentation? Check out these resources:"
 DOCS_OPTIONS_MESSAGE = "• <https://docs.sentry.io/organization/integrations/|General Sentry integration docs> \n• <https://docs.sentry.io/organization/integrations/notification-incidents/slack/|Sentry Slack integration docs> \n• <https://sentry.slack.com/apps/A011MFBJEUU-sentry|Sentry Slack app>"
 
 
-def list_commands(commands: Mapping[str, str]) -> str:
+def get_slash_command(is_staging: bool) -> str:
+    return "/sentry-staging" if is_staging else "/sentry"
+
+
+def list_commands(commands: Mapping[str, str], prefix: str = "/sentry") -> str:
     return "\n".join(
-        (f"`/sentry {command}`: {description}" for command, description in tuple(commands.items()))
+        (f"`{prefix} {command}`: {description}" for command, description in tuple(commands.items()))
     )
 
 
@@ -47,10 +54,16 @@ HELP_COMMANDS_MESSAGE = list_commands(HELP_COMMANDS)
 
 
 class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
-    def __init__(self, command: str | None = None, integration_id: int | None = None) -> None:
+    def __init__(
+        self,
+        command: str | None = None,
+        integration_id: int | None = None,
+        is_staging: bool = False,
+    ) -> None:
         super().__init__()
         self.command = command
         self.integration_id = integration_id
+        self.is_staging = is_staging
 
     def get_header_blocks(self) -> Sequence[SlackBlock]:
         blocks = []
@@ -64,10 +77,15 @@ class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
         return blocks
 
     def get_help_message(self) -> SlackBlock:
+        commands_message = (
+            COMMANDS_MESSAGE
+            + "\n"
+            + list_commands(MODEL_SELECTION_COMMANDS, prefix=get_slash_command(self.is_staging))
+        )
         return self._build_blocks(
             *self.get_header_blocks(),
             self.get_markdown_block(COMMANDS_HEADER),
-            self.get_markdown_block(COMMANDS_MESSAGE),
+            self.get_markdown_block(commands_message),
             self.get_markdown_block(HELP_COMMANDS_HEADER),
             self.get_markdown_block(HELP_COMMANDS_MESSAGE),
             self.get_markdown_block(CONTACT_HEADER),

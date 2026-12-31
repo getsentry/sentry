@@ -159,11 +159,7 @@ function InstallationConfigStep({
               )}
               required
             >
-              <field.Input
-                value={field.state.value}
-                onChange={field.handleChange}
-                type="password"
-              />
+              <field.Secret value={field.state.value} onChange={field.handleChange} />
             </field.Layout.Stack>
           )}
         </form.AppField>
@@ -199,11 +195,7 @@ function InstallationConfigStep({
         <form.AppField name="clientSecret">
           {field => (
             <field.Layout.Stack label={t('OAuth Client Secret')} required>
-              <field.Input
-                value={field.state.value}
-                onChange={field.handleChange}
-                type="password"
-              />
+              <field.Secret value={field.state.value} onChange={field.handleChange} />
             </field.Layout.Stack>
           )}
         </form.AppField>

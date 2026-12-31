@@ -1,0 +1,81 @@
+# Lint rule: api.returnsUnpaginatedList
+name: api-has-unpaginated-list
+severity: info
+tags: [api, pagination, decision-lint]
+
+why: |
+  A list endpoint without pagination works until one organization has thousands
+  of rows. Then it is slow, uses a lot of memory, and times out for the largest
+  customers first. List endpoints should paginate with `self.paginate(...)` and
+  a `cursor` parameter.
+
+detect: |
+  Look for a `get()` method on an endpoint that returns a list of objects that
+  can keep growing, such as an organization's projects, members, issues,
+  releases, or monitors, with nothing that paginates or limits it. A list inside
+  a response object, such as `Response({"data": [...]})`, counts too.
+
+  Flag the line that returns the list.
+
+  Do NOT flag:
+    - Lists returned through `self.paginate(...)` or a paginator class.
+    - Lists with a small fixed limit, such as a `[:100]` slice or a `LIMIT`.
+    - Lists of fixed choices, enum values, feature names, or configuration.
+    - Rows of one time series or aggregate query that has its own limit.
+    - Single objects.
+    - Lists that are only used internally and never returned.
+    - A handler where the visible code does not show what the list holds.
+
+fix: |
+  Do NOT add pagination to an endpoint that already has callers. They would get
+  only the first page and have no sign that the rest is missing.
+
+  First find out who calls it. Check `publish_status` on the endpoint, the
+  frontend, the CLI, and the MCP server.
+
+    - Callers outside this repository, or a published endpoint: leave the
+      response as it is. The owning team can add a paginated endpoint or a new
+      version and move callers over.
+    - Only our own frontend calls it: teach the frontend to follow the `Link`
+      header first, and paginate the backend after that is deployed. They are
+      not deployed together, so use two pull requests.
+    - The list is limited in practice: add a comment that says what limits it.
+
+  Paginated shape:
+
+    return self.paginate(
+        request=request,
+        queryset=queryset,
+        order_by="-date_added",
+        paginator_cls=OffsetPaginator,
+        on_results=lambda rows: serialize(rows, request.user),
+    )
+
+examples:
+  bad:
+    - |
+      def get(self, request, organization):
+          monitors = Monitor.objects.filter(organization_id=organization.id)
+          return Response(serialize(list(monitors), request.user))
+  good:
+    - |
+      def get(self, request, organization):
+          return self.paginate(
+              request=request,
+              queryset=Monitor.objects.filter(organization_id=organization.id),
+              paginator_cls=OffsetPaginator,
+              on_results=lambda rows: serialize(rows, request.user),
+          )
+    - |
+      def get(self, request, organization):
+          return Response([choice.value for choice in Priority])
+
+search:
+  match: '\breturn (self\.respond|Response)\(\s*($|serialize\(|\[|list\(|\{(?!["'']detail|\})|(?!status)\w+\)\s*$)(?!.*status=[45])'
+  include:
+    - 'src/sentry/**/endpoints/**/*.py'
+    - 'src/sentry/api/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+  excerpt: 20

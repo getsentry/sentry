@@ -80,7 +80,6 @@ def trace_func(name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
 @trace_func(name="ingest_consumer.process_event")
 @metrics.wraps("ingest_consumer.process_event")
 def process_event(
-    consumer_type: str,
     message: IngestMessage,
     project: Project,
     reprocess_only_events_not_in_nodestore: bool = False,
@@ -254,7 +253,6 @@ def process_event(
                 preprocess_kwargs: dict[str, Any] = {
                     "data": data,
                     "start_time": start_time,
-                    "event_id": event_id,
                     "project": project,
                     "has_attachments": bool(attachments),
                 }
@@ -348,7 +346,6 @@ def process_individual_attachment(message: IngestMessage, project: Project) -> N
 
     if attachment_type in ("event.attachment", "event.view_hierarchy"):
         save_attachment(
-            cache_key,
             attachment,
             project,
             event_id,

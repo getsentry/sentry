@@ -1276,6 +1276,7 @@ describe('useExplorerAutofix - createPR', () => {
         body: {
           autofix: {
             run_id: 42,
+            billing_feature: 1,
             blocks: [],
             status: 'completed',
             updated_at: '2026-01-01T00:00:00Z',
@@ -1348,6 +1349,7 @@ describe('useExplorerAutofix - startStep pr_iteration', () => {
   const AUTOFIX_URL = `/organizations/org-slug/issues/${GROUP_ID}/autofix/`;
   const baseState = {
     run_id: 42,
+    billing_feature: 1,
     blocks: [],
     status: 'processing' as const,
     updated_at: '2026-01-01T00:00:00Z',
@@ -1360,6 +1362,74 @@ describe('useExplorerAutofix - startStep pr_iteration', () => {
       method: 'GET',
       body: {autofix: baseState},
     });
+  });
+
+  it.each([42, 'f00dcafe-0000-0000-0000-000000000000'])(
+    'prevents every continuation action for an unattributed run addressed as %s',
+    async runId => {
+      MockApiClient.clearMockResponses();
+      MockApiClient.addMockResponse({
+        url: AUTOFIX_URL,
+        method: 'GET',
+        body: {
+          autofix: {
+            ...baseState,
+            billing_feature: null,
+            sentry_run_id: 'f00dcafe-0000-0000-0000-000000000000',
+          },
+        },
+      });
+      const mockPost = MockApiClient.addMockResponse({
+        url: AUTOFIX_URL,
+        method: 'POST',
+        body: {},
+      });
+
+      const {result} = renderHookWithProviders(() => useExplorerAutofix(MOCK_GROUP));
+      await waitFor(() => expect(result.current.runState?.run_id).toBe(42));
+
+      await act(async () => {
+        await result.current.startStep('solution', {runId});
+        await result.current.createPR(runId);
+        await result.current.triggerCodingAgentHandoff(runId, {
+          id: '7',
+          name: 'Coding agent',
+          provider: 'claude_code',
+        });
+      });
+
+      expect(mockPost).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledTimes(3);
+      expect(toast.error).toHaveBeenLastCalledWith(
+        'Start a new Autofix run to continue.'
+      );
+    }
+  );
+
+  it('refuses continuation when billing attribution is absent', async () => {
+    MockApiClient.clearMockResponses();
+    const legacyState: ExplorerAutofixState = {
+      ...baseState,
+      sentry_run_id: 'f00dcafe-0000-0000-0000-000000000000',
+    };
+    delete legacyState.billing_feature;
+    MockApiClient.addMockResponse({
+      url: AUTOFIX_URL,
+      method: 'GET',
+      body: {autofix: legacyState},
+    });
+    const mockPost = MockApiClient.addMockResponse({
+      url: AUTOFIX_URL,
+      method: 'POST',
+      body: {},
+    });
+    const {result} = renderHookWithProviders(() => useExplorerAutofix(MOCK_GROUP));
+    await waitFor(() => expect(result.current.runState?.run_id).toBe(42));
+
+    await act(() => result.current.createPR('f00dcafe-0000-0000-0000-000000000000'));
+
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('Start a new Autofix run to continue.');
   });
 
   it('sends the POST with user_context', async () => {
@@ -1655,6 +1725,7 @@ describe('useExplorerAutofix - startStep errors', () => {
   const AUTOFIX_URL = `/organizations/org-slug/issues/${GROUP_ID}/autofix/`;
   const existingRun = {
     run_id: 42,
+    billing_feature: 1,
     blocks: [
       {
         id: 'block-1',

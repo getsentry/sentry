@@ -1,15 +1,27 @@
-import {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import {parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
+import {Button, LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
+import {Text} from '@sentry/scraps/text';
 
 import type {CollapsibleExpandAll} from 'sentry/components/ai/chat/collapsibleContent';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {decodeScalar} from 'sentry/utils/queryString';
 import {parseAsUtcDateTime} from 'sentry/utils/url/parseAsUtcDateTime';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -25,15 +37,22 @@ import {
 import {ExpandAllButton} from './components/expandAllButton';
 import {ExportTranscriptButton} from './components/exportTranscriptButton';
 import {useConversation} from './hooks/useConversation';
+import {useSubConversations} from './hooks/useSubConversations';
 import {
+  attachSubConversations,
   extractMessagesFromNodes,
   hasCapturedMessageContent,
+  MESSAGE_BUBBLES,
+  type MessageBubble,
 } from './utils/conversationMessages';
+import {parseConversationTree} from './utils/conversationTree';
+import {getConversationsListUrl} from './utils/urlParams';
 
 function useConversationDetailQueryState() {
   return useQueryStates(
     {
       spanId: parseAsString,
+      message: parseAsStringLiteral(MESSAGE_BUBBLES),
       focusedTool: parseAsString,
       start: parseAsUtcDateTime,
       end: parseAsUtcDateTime,
@@ -58,8 +77,31 @@ export default function ConversationDetailPage() {
     () => ({conversationId, startTimestamp, endTimestamp}),
     [conversationId, startTimestamp, endTimestamp]
   );
-  const {classifiers, stats, nodes, nodeTraceMap, isLoading, hasNextPage, title, user} =
-    useConversation({...conversation, autoFetchAll: false});
+  const {
+    classifiers,
+    conversationTree,
+    stats,
+    nodes,
+    nodeTraceMap,
+    isLoading,
+    hasNextPage,
+    title,
+    user,
+  } = useConversation({...conversation, autoFetchAll: false});
+  const tree = useMemo(
+    () => parseConversationTree(conversationTree, conversationId),
+    [conversationTree, conversationId]
+  );
+  const projectId = useMemo(
+    () => nodes.find(node => node.projectId !== undefined)?.projectId,
+    [nodes]
+  );
+  const subConversations = useSubConversations({
+    tree: tree?.tree,
+    projectId,
+    startTimestamp: stats?.startTimestamp,
+    endTimestamp: stats?.endTimestamp,
+  });
   const [expandAll, setExpandAll] = useState<CollapsibleExpandAll | null>(null);
   // The page stays mounted when moving to another conversation.
   const [expandAllConversationId, setExpandAllConversationId] = useState(conversationId);
@@ -70,7 +112,15 @@ export default function ConversationDetailPage() {
   const toggleExpandAll = () =>
     setExpandAll(previous => ({requestId: Symbol('expand-all'), open: !previous?.open}));
 
-  const messages = useMemo(() => extractMessagesFromNodes(nodes), [nodes]);
+  const messages = useMemo(
+    () =>
+      attachSubConversations(
+        extractMessagesFromNodes(nodes),
+        subConversations.subConversations,
+        nodes
+      ),
+    [nodes, subConversations.subConversations]
+  );
   const isInitialLoading = isLoading && nodes.length === 0;
 
   // Without an explicit tab, open the transcript only when the SDK captured
@@ -104,20 +154,47 @@ export default function ConversationDetailPage() {
     ? (projects.find(p => p.slug === projectSlug) ?? {slug: projectSlug})
     : undefined;
 
+  const location = useLocation();
+  const referrer = decodeScalar(location.query.referrer) ?? null;
+  const trackPageView = useEffectEvent(() =>
+    trackAnalytics('conversations.detail.page-view', {organization, referrer})
+  );
   useEffect(() => {
-    trackAnalytics('conversations.detail.page-view', {organization});
+    trackPageView();
+    // Once per conversation, not again when its URL changes otherwise.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [organization, conversationId]);
+  }, [conversationId]);
+
+  // Once per conversation in a tree, when its sub-conversations are known: how many
+  // conversations use trees, and how deep and wide they get.
+  const isTreeLoaded =
+    tree !== null && !subConversations.isLoading && !subConversations.isError;
+  const trackTreeView = useEffectEvent(() => {
+    if (tree) {
+      trackAnalytics('conversations.detail.tree-view', {
+        organization,
+        depth: tree.ancestorIds.length,
+        child_count: subConversations.subConversations.length,
+        has_more_children: subConversations.hasMore,
+      });
+    }
+  });
+  useEffect(() => {
+    if (isTreeLoaded) {
+      trackTreeView();
+    }
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [conversationId, isTreeLoaded]);
 
   const handleSelectSpan = useCallback(
-    (spanId: string) => {
-      setQueryState({spanId, focusedTool: null});
+    (spanId: string, message?: MessageBubble) => {
+      setQueryState({spanId, message: message ?? null, focusedTool: null});
     },
     [setQueryState]
   );
 
   const handleDeselectSpan = useCallback(() => {
-    setQueryState({spanId: null, focusedTool: null});
+    setQueryState({spanId: null, message: null, focusedTool: null});
   }, [setQueryState]);
 
   const handleTabChange = useCallback(
@@ -140,7 +217,11 @@ export default function ConversationDetailPage() {
 
   return (
     <ViewportConstrainedPage background="secondary">
-      <ConversationsBreadcrumbs conversationId={conversationId} />
+      <ConversationsBreadcrumbs
+        conversationId={conversationId}
+        ancestorIds={tree?.ancestorIds}
+        projectId={projectId}
+      />
       <ConversationSummary
         classifiers={classifiers}
         stats={stats}
@@ -173,11 +254,36 @@ export default function ConversationDetailPage() {
           )}
           {activeTab === 'transcript' && messages.length > 0 && (
             <Flex align="center" gap="sm">
+              {subConversations.isError && (
+                <Fragment>
+                  <Text size="sm" variant="muted">
+                    {t('Failed to load sub-conversations.')}
+                  </Text>
+                  <Button size="xs" onClick={() => subConversations.refetch()}>
+                    {t('Retry')}
+                  </Button>
+                </Fragment>
+              )}
+              {subConversations.hasMore && subConversations.search && (
+                <LinkButton
+                  size="xs"
+                  to={getConversationsListUrl(organization.slug, {
+                    ...subConversations.search,
+                    projects: projectId === undefined ? undefined : [projectId],
+                    referrer: 'conversation-tree-children',
+                  })}
+                >
+                  {t('All sub-conversations')}
+                </LinkButton>
+              )}
               <ExpandAllButton
                 isExpanded={expandAll?.open ?? false}
                 onToggle={toggleExpandAll}
               />
-              <ExportTranscriptButton conversation={conversation} />
+              <ExportTranscriptButton
+                conversation={conversation}
+                subConversations={subConversations.subConversations}
+              />
             </Flex>
           )}
         </Flex>
@@ -192,6 +298,7 @@ export default function ConversationDetailPage() {
               messages={messages}
               activeTab={activeTab}
               selectedSpanId={queryState.spanId}
+              selectedMessage={queryState.message}
               onSelectSpan={handleSelectSpan}
               onDeselectSpan={handleDeselectSpan}
               onViewTimeline={handleViewTimeline}

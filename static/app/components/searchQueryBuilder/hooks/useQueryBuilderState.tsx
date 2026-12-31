@@ -271,13 +271,24 @@ function deleteToCursor(
   const {token, cursorPosition, inputValue, direction} = action;
   const deleteBefore = direction === 'before';
 
+  const unmatchedPartners = getUnmatchedParenPartners(
+    parseQuery(state.query) ?? [],
+    deleteBefore ? 0 : token.location.end.offset,
+    deleteBefore ? token.location.start.offset : state.query.length
+  );
+
   const newQuery = deleteBefore
     ? removeExcessWhitespaceFromParts(
         inputValue.slice(cursorPosition),
-        state.query.substring(token.location.end.offset)
+        sliceQueryWithout(
+          state.query,
+          token.location.end.offset,
+          state.query.length,
+          unmatchedPartners
+        )
       )
     : removeExcessWhitespaceFromParts(
-        state.query.substring(0, token.location.start.offset),
+        sliceQueryWithout(state.query, 0, token.location.start.offset, unmatchedPartners),
         inputValue.slice(0, cursorPosition)
       );
 
@@ -623,6 +634,25 @@ function getOutOfRangeParenPartners(
   return {openingPartners, closingPartners};
 }
 
+function getUnmatchedParenPartners(
+  parsedQuery: ParseResult,
+  start: number,
+  end: number,
+  insertedParenBalance = 0
+) {
+  const keptTokens = parsedQuery.filter(token => !isTokenInRange(token, start, end));
+  const imbalance = insertedParenBalance + getParenBalance(keptTokens);
+  const {openingPartners, closingPartners} = getOutOfRangeParenPartners(
+    parsedQuery,
+    start,
+    end
+  );
+
+  return imbalance > 0
+    ? openingPartners.slice(-imbalance)
+    : closingPartners.slice(0, -imbalance);
+}
+
 function sliceQueryWithout(
   query: string,
   start: number,
@@ -660,18 +690,12 @@ function getQueryAroundTokens(
 
   const start = firstToken.location.start.offset;
   const end = lastToken.location.end.offset;
-  const parsedQuery = parseQuery(query) ?? [];
-  const keptTokens = parsedQuery.filter(token => !isTokenInRange(token, start, end));
-  const imbalance = getParenBalance(parseQuery(text) ?? []) + getParenBalance(keptTokens);
-  const {openingPartners, closingPartners} = getOutOfRangeParenPartners(
-    parsedQuery,
+  const unmatchedPartners = getUnmatchedParenPartners(
+    parseQuery(query) ?? [],
     start,
-    end
+    end,
+    getParenBalance(parseQuery(text) ?? [])
   );
-  const unmatchedPartners =
-    imbalance > 0
-      ? openingPartners.slice(-imbalance)
-      : closingPartners.slice(0, -imbalance);
 
   let before = sliceQueryWithout(query, 0, start, unmatchedPartners);
   let after = sliceQueryWithout(query, end, query.length, unmatchedPartners);

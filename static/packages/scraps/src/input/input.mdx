@@ -162,9 +162,25 @@ Always pair inputs with labels for accessibility:
 ```jsx
 <label>
   Email Address
-  <Input type="email" name="email" required />
+  <Input type="email" name="email" autoComplete="email" required />
 </label>
 ```
+
+### Autofill
+
+Password managers ignore inputs by default, so they don't offer to fill fields like a dashboard name. If a field asks people for their own details or credentials, set `autoComplete` to the matching [autofill value](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete) so they can fill it.
+
+```jsx
+// Ignored by password managers
+<Input name="name" placeholder="Dashboard name" />
+
+// Can be filled
+<Input name="name" autoComplete="name" />
+<Input type="email" name="email" autoComplete="email" />
+<Input type="password" name="password" autoComplete="current-password" />
+```
+
+Without `autoComplete`, browsers can still offer their own suggestions. Set `autoComplete="off"` to discourage those too. `type="search"` inputs are always ignored by password managers.
 
 ### Controlled Inputs
 

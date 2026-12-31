@@ -273,6 +273,7 @@ function OverviewAction({
           <HoverOverlayGroupProvider>
             <Tooltip
               disabled={failedChecks.length === 0}
+              aria-label={t('Failing checks')}
               title={
                 <Stack gap="xs" align="start">
                   <Text size="sm" bold align="left">

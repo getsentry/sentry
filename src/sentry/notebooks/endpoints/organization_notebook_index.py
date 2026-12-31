@@ -39,6 +39,11 @@ from sentry.notebooks.endpoints.serializers import (
     NotebookSerializer,
     NotebookSerializerResponse,
 )
+from sentry.notebooks.endpoints.serializers.trigger import (
+    TRIGGER_TYPES,
+    AutomationTrigger,
+    trigger_type,
+)
 from sentry.notebooks.endpoints.validators import NotebookCreateValidator
 from sentry.notebooks.models import (
     Notebook,
@@ -52,43 +57,29 @@ from sentry.notebooks.services.producer import known_run_statuses
 from sentry.notebooks.services.producer_sources import ProducerSource
 from sentry.notebooks.telemetry import record_notebook_started
 from sentry.seer.models.workflow import SeerWorkflowStrategy
-from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 
 SORT_ORDER = {"dateUpdated": "-date_updated", "dateCreated": "-date_added"}
-TRIGGERS = ("me", "user", "automation")
+TRIGGERS = ("me", *TRIGGER_TYPES)
 
 
 def filter_by_trigger(
     notebooks: QuerySet[Notebook],
-    organization: Organization,
     trigger: str | None,
     strategy: str | None,
     viewer_id: int | None,
 ) -> QuerySet[Notebook]:
     if trigger == "me":
         return notebooks.filter(created_by_id=viewer_id)
-    if trigger == "user":
-        return notebooks.filter(created_by_id__isnull=False)
-    if trigger != "automation" and strategy is None:
-        return notebooks
-    # Matches the list's trigger attribution: an investigation a user created belongs to that
-    # user even when an automation later reuses it, and the earliest run link is the one that
-    # started it.
-    first_run_strategy = (
-        SeerWorkflowOutputLink.objects.filter(
-            notebook_id=OuterRef("id"),
-            execution__run__organization_id=organization.id,
-            execution__run__workflow_config__isnull=False,
-        )
-        .order_by("id")
-        .values("execution__run__workflow_config__strategy")[:1]
-    )
-    notebooks = notebooks.filter(created_by_id__isnull=True).annotate(
-        trigger_strategy=Subquery(first_run_strategy)
-    )
     if strategy is not None:
-        return notebooks.filter(trigger_strategy=strategy)
-    return notebooks.filter(trigger_strategy__isnull=False)
+        trigger = AutomationTrigger.type
+    if trigger is None:
+        return notebooks
+    notebooks = notebooks.annotate(trigger_type=trigger_type()).filter(trigger_type=trigger)
+    if strategy is not None:
+        return notebooks.annotate(trigger_strategy=AutomationTrigger.strategy()).filter(
+            trigger_strategy=strategy
+        )
+    return notebooks
 
 
 @extend_schema(tags=["Investigations"])
@@ -138,7 +129,7 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
         trigger = request.GET.get("trigger") or None
         if trigger is not None and trigger not in TRIGGERS:
             return Response(
-                {"detail": "trigger must be me, user, or automation."},
+                {"detail": f"trigger must be one of {', '.join(TRIGGERS)}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         strategy = request.GET.get("strategy") or None
@@ -147,7 +138,7 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
                 return Response(
                     {"detail": "Unknown automation strategy."}, status=status.HTTP_400_BAD_REQUEST
                 )
-            if trigger in ("me", "user"):
+            if trigger not in (None, AutomationTrigger.type):
                 return Response(
                     {"detail": "strategy only applies to investigations an automation started."},
                     status=status.HTTP_400_BAD_REQUEST,
@@ -194,7 +185,7 @@ class OrganizationNotebookIndexEndpoint(OrganizationNotebooksBaseEndpoint):
         query = request.GET.get("query")
         if query:
             notebooks = notebooks.filter(title__icontains=query)
-        notebooks = filter_by_trigger(notebooks, organization, trigger, strategy, viewer_id)
+        notebooks = filter_by_trigger(notebooks, trigger, strategy, viewer_id)
         can_read_workflow = (
             not isinstance(request.access, ServiceAccountAccess) or request.access.has_all_projects
         )
