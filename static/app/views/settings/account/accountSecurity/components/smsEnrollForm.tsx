@@ -117,7 +117,7 @@ export function SmsEnrollForm({
                 value={field.state.value}
                 onChange={field.handleChange}
                 disabled={isSubmitting || isCodeSent}
-                autoComplete="off"
+                autoComplete="tel"
                 maxLength={PHONE_MAX_LENGTH}
               />
             </field.Layout.Row>
@@ -134,7 +134,7 @@ export function SmsEnrollForm({
                 <field.Input
                   value={field.state.value}
                   onChange={field.handleChange}
-                  autoComplete="off"
+                  autoComplete="one-time-code"
                   maxLength={OTP_MAX_LENGTH}
                 />
               </field.Layout.Row>

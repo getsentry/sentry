@@ -94,7 +94,6 @@ export function OrganizationSlugInput({onCancel, onSelect}: OrganizationSlugInpu
           autoCapitalize="none"
           autoComplete="off"
           autoFocus
-          data-1p-ignore
           placeholder={t('Organization Slug')}
           readOnly={isLocating}
           spellCheck={false}

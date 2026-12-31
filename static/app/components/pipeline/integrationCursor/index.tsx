@@ -46,8 +46,7 @@ function CursorApiKeyStep({
         <form.AppField name="apiKey">
           {field => (
             <field.Layout.Stack label={t('Cursor API Key')} required>
-              <field.Input
-                type="password"
+              <field.Secret
                 value={field.state.value}
                 onChange={field.handleChange}
                 placeholder="crsr_..."
