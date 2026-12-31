@@ -9,7 +9,7 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {useApi} from 'sentry/utils/useApi';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {useParams} from 'sentry/utils/useParams';
 
 import {DetailLabel} from 'admin/components/detailLabel';
@@ -24,7 +24,6 @@ export function PromoCodeDetails() {
   const {openModal} = useModal();
 
   const {codeId} = useParams<{codeId: string}>();
-  const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
   const ENDPOINT = getApiUrl('/promocodes/$code/', {path: {code: codeId}});
 
@@ -37,7 +36,7 @@ export function PromoCodeDetails() {
 
   const onUpdateMutation = useMutation({
     mutationFn: (updatedData: Record<string, any>) => {
-      return api.requestPromise(ENDPOINT, {method: 'PUT', data: updatedData});
+      return fetchMutation<PromoCode>({url: ENDPOINT, method: 'PUT', data: updatedData});
     },
     onMutate: () => {
       toast.loading('Saving Changes...');
