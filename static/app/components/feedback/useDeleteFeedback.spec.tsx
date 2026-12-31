@@ -29,21 +29,19 @@ function DeleteFeedbackButton() {
   return <button onClick={deleteFeedback}>Delete feedback</button>;
 }
 
-function renderDeleteFeedback() {
-  return render(
+function ExampleDeleteFeedback() {
+  return (
     <Fragment>
       <GlobalModal />
       <DeleteFeedbackButton />
-    </Fragment>,
-    {
-      organization,
-      initialRouterConfig: {
-        location: {pathname: initialPath},
-        route: '/organizations/:orgId/issues/feedback/:feedbackId/',
-      },
-    }
+    </Fragment>
   );
 }
+
+const initialRouterConfig = {
+  location: {pathname: initialPath},
+  route: '/organizations/:orgId/issues/feedback/:feedbackId/',
+};
 
 async function confirmDelete() {
   await userEvent.click(screen.getByRole('button', {name: 'Delete feedback'}));
@@ -64,7 +62,10 @@ describe('useDeleteFeedback', () => {
       method: 'DELETE',
       body: {},
     });
-    const {router} = renderDeleteFeedback();
+    const {router} = render(<ExampleDeleteFeedback />, {
+      organization,
+      initialRouterConfig,
+    });
 
     await confirmDelete();
 
@@ -82,7 +83,10 @@ describe('useDeleteFeedback', () => {
       method: 'DELETE',
       statusCode: 500,
     });
-    const {router} = renderDeleteFeedback();
+    const {router} = render(<ExampleDeleteFeedback />, {
+      organization,
+      initialRouterConfig,
+    });
 
     await confirmDelete();
 
