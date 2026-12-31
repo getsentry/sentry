@@ -6,6 +6,7 @@ from django.urls import Resolver404, URLPattern, URLResolver, get_resolver, reso
 from django.utils.regex_helper import normalize
 
 from sentry.api.base import Endpoint
+from sentry.api.exceptions import UserRequired
 from sentry.models.apitoken import ApiToken
 from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.testutils.cases import APITestCase
@@ -131,7 +132,10 @@ class TokenOrganizationUrlsTest(APITestCase):
         )
         if response.get("WWW-Authenticate") == 'Bearer error="token_organization_required"':
             return True
-        # The endpoint doesn't take tokens at all.
         data = getattr(response, "data", None)
         detail = data.get("detail") if isinstance(data, dict) else None
+        # The endpoint refuses personal tokens, but takes a browser session.
+        if isinstance(detail, dict) and detail.get("code") == UserRequired.code:
+            return True
+        # The endpoint doesn't take tokens at all.
         return getattr(detail, "code", None) == "not_authenticated"
