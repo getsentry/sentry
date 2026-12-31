@@ -17,11 +17,23 @@ import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 
 import {EnhancedOrganizationStats} from './enhancedIndex';
 
-describe('EnhancedOrganizationStats', () => {
-  const selection = PageFiltersFixture({
-    datetime: {start: null, end: null, period: DEFAULT_STATS_PERIOD, utc: false},
-  });
+const location = LocationFixture();
+const selection = PageFiltersFixture({
+  datetime: {start: null, end: null, period: DEFAULT_STATS_PERIOD, utc: false},
+});
 
+function ExampleEnhancedOrganizationStats({organization}: {organization: Organization}) {
+  return (
+    <EnhancedOrganizationStats
+      location={location}
+      navigate={jest.fn()}
+      organization={organization}
+      selection={selection}
+    />
+  );
+}
+
+describe('EnhancedOrganizationStats', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     PageFiltersStore.init();
@@ -35,18 +47,6 @@ describe('EnhancedOrganizationStats', () => {
     });
   });
 
-  function renderStats(organization: Organization) {
-    render(
-      <EnhancedOrganizationStats
-        location={LocationFixture()}
-        navigate={jest.fn()}
-        organization={organization}
-        selection={selection}
-      />,
-      {organization}
-    );
-  }
-
   it('shows Transactions when the plan bills for transactions', async () => {
     // AM3-tier orgs have spans-usage-tracking, even when their plan still bills
     // for transactions.
@@ -56,7 +56,9 @@ describe('EnhancedOrganizationStats', () => {
       SubscriptionFixture({organization, plan: 'am1_business'})
     );
 
-    renderStats(organization);
+    render(<ExampleEnhancedOrganizationStats organization={organization} />, {
+      organization,
+    });
     await userEvent.click(await screen.findByText('Category'));
 
     expect(screen.getByRole('option', {name: 'Transactions'})).toBeInTheDocument();
@@ -69,7 +71,9 @@ describe('EnhancedOrganizationStats', () => {
       SubscriptionFixture({organization, plan: 'am3_business'})
     );
 
-    renderStats(organization);
+    render(<ExampleEnhancedOrganizationStats organization={organization} />, {
+      organization,
+    });
     await userEvent.click(await screen.findByText('Category'));
 
     expect(screen.queryByRole('option', {name: 'Transactions'})).not.toBeInTheDocument();
