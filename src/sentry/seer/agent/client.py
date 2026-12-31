@@ -339,11 +339,6 @@ class SeerAgentClient:
         self.max_iterations = max_iterations
         self.enable_embeds = enable_embeds
         self.enable_streaming = enable_streaming
-        self.enable_assisted_query_code_mode = features.has(
-            "organizations:seer-agent-enable-assisted-query-code-mode",
-            organization,
-            actor=user,
-        )
 
         if enable_coding and not organization.get_option("sentry:enable_seer_coding", True):
             raise SeerPermissionError("Seer coding is not enabled for this organization")
@@ -710,7 +705,7 @@ class SeerAgentClient:
 
         opts = AgentRunOptions()
 
-        opts["enable_assisted_query_code_mode"] = self.enable_assisted_query_code_mode
+        opts["enable_assisted_query_code_mode"] = True
 
         if random.random() < options.get("seer.explorer.context-engine-rollout"):
             opts["is_context_engine_enabled"] = True
@@ -826,7 +821,7 @@ class SeerAgentClient:
             "enable_automation_tools": self.enable_automation_tools,
             "enable_scm_connect_prompt": self.enable_scm_connect_prompt,
             "code_mode_read_only": self.code_mode_read_only,
-            "enable_assisted_query_code_mode": self.enable_assisted_query_code_mode,
+            "enable_assisted_query_code_mode": True,
         }
 
         chat_body: AgentChatRequest = AgentChatRequest(
