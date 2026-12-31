@@ -537,9 +537,12 @@ class SeerEmbeddingDeletionTest(TestCase):
             deletions.exec_sync_many(groups)
 
         assert not Group.objects.filter(id__in=group_ids).exists()
-        mock_delete_embeddings.assert_called_once_with(
-            self.organization.id, self.project.id, group_ids
-        )
+        # Group deletion queries have no ORDER BY, so the batch order isn't guaranteed.
+        mock_delete_embeddings.assert_called_once()
+        organization_id, project_id, deleted_group_ids = mock_delete_embeddings.call_args.args
+        assert organization_id == self.organization.id
+        assert project_id == self.project.id
+        assert sorted(deleted_group_ids) == sorted(group_ids)
 
     @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
     def test_defers_embedding_cleanup_until_commit(self, mock_delete_embeddings: mock.Mock) -> None:
