@@ -200,5 +200,5 @@ const CursorLabel = styled(Overlay)<{
 `;
 
 const StickyLabel = styled(Sticky)`
-  z-index: 2;
+  z-index: 3;
 `;
