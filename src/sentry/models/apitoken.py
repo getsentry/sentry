@@ -214,7 +214,7 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
         app_label = "sentry"
         db_table = "sentry_apitoken"
 
-    __repr__ = sane_repr("user_id", "token", "application_id")
+    __repr__ = sane_repr("user_id", "application_id")
 
     def __str__(self) -> str:
         return f"token_id={force_str(self.id)}"
@@ -648,6 +648,9 @@ def exchange_grant[T](
             try:
                 # Issue the credential and delete the grant atomically
                 with outbox_context(transaction.atomic(router.db_for_write(ApiGrant))):
+                    # The user can revoke the application at any time, which deletes the grant.
+                    if not ApiGrant.objects.select_for_update().filter(id=grant.id).exists():
+                        raise InvalidGrantError("grant no longer exists")
                     issued = issue(grant)
 
                     # Remove the ApiGrant from the database to prevent reuse of the same

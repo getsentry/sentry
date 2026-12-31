@@ -56,7 +56,10 @@ describe('GHE InstallationConfigStep', () => {
     expect(screen.getByLabelText('Webhook Secret')).toBeInTheDocument();
     expect(screen.getByRole('textbox', {name: 'Private Key'})).toBeInTheDocument();
     expect(screen.getByRole('textbox', {name: 'OAuth Client ID'})).toBeInTheDocument();
-    expect(screen.getByLabelText('OAuth Client Secret')).toBeInTheDocument();
+    expect(screen.getByLabelText('OAuth Client Secret')).toHaveAttribute(
+      'type',
+      'password'
+    );
     expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
   });
 

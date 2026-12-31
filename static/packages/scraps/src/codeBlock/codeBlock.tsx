@@ -7,7 +7,7 @@ import Prism from 'prismjs';
 
 import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
-import {darkTheme} from '@sentry/scraps/theme';
+import {useInvertedTheme} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
 
 import {useDiagnostics} from '../diagnostics/context';
@@ -104,6 +104,7 @@ export function CodeBlock({
   const {t} = useTranslation();
   const ref = useRef<HTMLModElement | null>(null);
   const theme = useTheme();
+  const invertedTheme = useInvertedTheme();
   const {logger} = useDiagnostics();
 
   const [lineHighlightLoaded, setLineHighlightLoaded] = useState(false);
@@ -237,9 +238,13 @@ export function CodeBlock({
     </Wrapper>
   );
 
-  // Override theme provider when in dark mode to provider dark theme to
-  // components
-  return <ThemeProvider theme={dark ? darkTheme : theme}>{snippet}</ThemeProvider>;
+  // `dark` only changes light themes. Dark themes keep their own variant so the
+  // block background stays distinct from the page.
+  return (
+    <ThemeProvider theme={dark && theme.type === 'light' ? invertedTheme : theme}>
+      {snippet}
+    </ThemeProvider>
+  );
 }
 
 const Wrapper = styled('div')<{

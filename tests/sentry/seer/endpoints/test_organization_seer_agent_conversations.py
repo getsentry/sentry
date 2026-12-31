@@ -5,6 +5,7 @@ from django.test import override_settings
 from urllib3 import HTTPResponse
 from urllib3.exceptions import TimeoutError
 
+from sentry.seer import agent_token
 from sentry.seer.agent import agent_registry
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
@@ -103,6 +104,51 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         self.organization.flags.allow_joinleave = False
         self.organization.save()
         self.get_error_response(self.organization.slug, AGENT, status_code=403)
+        mock_request.assert_not_called()
+
+    @patch(REQUEST_PATH)
+    def test_post_with_user_token_is_refused(self, mock_request: MagicMock) -> None:
+        """Creating a conversation requires a browser session, not a personal token."""
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization, role="member")
+        token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+        response = self.get_error_response(
+            self.organization.slug,
+            AGENT,
+            method="post",
+            status_code=403,
+            extra_headers={
+                "HTTP_AUTHORIZATION": f"Bearer {token.token}",
+                "HTTP_IDEMPOTENCY_KEY": "conv-1",
+            },
+        )
+        assert response.data["detail"]["code"] == "user-required"
+        mock_request.assert_not_called()
+
+    @with_feature("organizations:seer-agent-token-flow")
+    @override_settings(SEER_API_SHARED_SECRET="test-seer-api-shared-secret-thirty-two")
+    @patch(REQUEST_PATH)
+    def test_post_with_agent_token_is_refused(self, mock_request: MagicMock) -> None:
+        """Creating a conversation refuses a Seer agent token, like a personal token."""
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization, role="member")
+        token, _ = agent_token.encode_agent_token(
+            user_id=member.id,
+            organization_id=self.organization.id,
+            scopes=["org:read"],
+            session_id="s1",
+        )
+        response = self.get_error_response(
+            self.organization.slug,
+            AGENT,
+            method="post",
+            status_code=403,
+            extra_headers={
+                "HTTP_AUTHORIZATION": f"Bearer {token}",
+                "HTTP_IDEMPOTENCY_KEY": "conv-1",
+            },
+        )
+        assert response.data["detail"]["code"] == "user-required"
         mock_request.assert_not_called()
 
     @patch(REQUEST_PATH)
@@ -391,11 +437,6 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
     def test_disabled_ai_features_deny_assisted_query(self, mock_request: MagicMock) -> None:
         self.organization.update_option("sentry:hide_ai_features", True)
         self.create_query({"projectIds": [self.project.id]}, 403)
-        mock_request.assert_not_called()
-
-    @patch(REQUEST_PATH)
-    def test_issues_requires_feature(self, mock_request: MagicMock) -> None:
-        self.create_query({"projectIds": [self.project.id], "strategy": "Issues"}, 403)
         mock_request.assert_not_called()
 
 

@@ -21,7 +21,12 @@ from sentry.types.cell import (
 )
 from sentry.utils.http import is_using_customer_domain, query_string
 from sentry.web.client_config import get_client_config
-from sentry.web.frontend.base import BaseView, ControlSiloOrganizationView, control_silo_view
+from sentry.web.frontend.base import (
+    BaseView,
+    ControlSiloOrganizationView,
+    control_silo_view,
+    is_api_caller,
+)
 from sentry.web.helpers import render_to_response
 
 logger = logging.getLogger(__name__)
@@ -207,7 +212,7 @@ class ReactPageView(ControlSiloOrganizationView, ReactMixin):
     def handle_auth_required(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         # If user is a superuser (but not active, because otherwise this method would never be called)
         # Then allow client to handle the route and respond to any API request errors
-        if request.user.is_superuser:
+        if request.user.is_superuser and not is_api_caller(request):
             return self.handle_react(request)
 
         # For normal users, let parent class handle (e.g. redirect to login page)

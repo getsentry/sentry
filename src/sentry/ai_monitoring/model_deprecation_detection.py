@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -13,8 +13,11 @@ from sentry.ai_monitoring.model_deprecations import (
     find_host,
     parse_model_id,
 )
+from sentry.issues.ingest import hash_fingerprint
 from sentry.issues.issue_occurrence import IssueEvidence, IssueOccurrence
 from sentry.issues.producer import PayloadType, produce_occurrence_to_kafka
+from sentry.models.group import GroupStatus
+from sentry.models.grouphash import GroupHash
 from sentry.models.project import Project
 from sentry.search.eap.types import SearchResolverConfig
 from sentry.search.events.types import SnubaParams
@@ -63,6 +66,7 @@ class DeprecatedModelUsage:
     reported_model: str
     span_count: int
     trace_id: str | None
+    last_call: datetime
 
 
 def find_ai_model_calls(projects: list[Project], now: datetime) -> list[dict[str, Any]]:
@@ -75,6 +79,7 @@ def find_ai_model_calls(projects: list[Project], now: datetime) -> list[dict[str
             "gen_ai.provider.name",
             "count()",
             "any(trace)",
+            "max(timestamp)",
         ],
         orderby=["-count()"],
         offset=0,
@@ -103,6 +108,7 @@ def find_deprecated_model_usages(
                 reported_model=model,
                 span_count=int(row["count()"]),
                 trace_id=row["any(trace)"] or None,
+                last_call=datetime.fromtimestamp(row["max(timestamp)"], UTC),
             )
         )
     return usages
@@ -110,6 +116,32 @@ def find_deprecated_model_usages(
 
 def build_fingerprint(deprecation: Deprecation) -> list[str]:
     return [f"deprecated-ai-model:{deprecation.platform}:{deprecation.model_id}"]
+
+
+def find_recent_resolutions(
+    usages: list[DeprecatedModelUsage], since: datetime
+) -> dict[tuple[int, str], datetime | None]:
+    hashes = {hash_fingerprint(build_fingerprint(usage.deprecation))[0] for usage in usages}
+    rows = GroupHash.objects.filter(
+        project_id__in={usage.project.id for usage in usages},
+        hash__in=hashes,
+        group__status=GroupStatus.RESOLVED,
+        group__resolved_at__gt=since,
+    ).values_list("project_id", "hash", "group__resolved_at")
+    return {(project_id, hash): resolved_at for project_id, hash, resolved_at in rows}
+
+
+def keep_usages_after_resolution(
+    usages: list[DeprecatedModelUsage], now: datetime
+) -> list[DeprecatedModelUsage]:
+    resolutions = find_recent_resolutions(usages, now - LOOKBACK)
+    kept = []
+    for usage in usages:
+        key = (usage.project.id, hash_fingerprint(build_fingerprint(usage.deprecation))[0])
+        resolved_at = resolutions.get(key)
+        if resolved_at is None or usage.last_call > resolved_at:
+            kept.append(usage)
+    return kept
 
 
 def get_severity(deprecation: Deprecation, today: date) -> tuple[PriorityLevel, str]:
@@ -121,16 +153,13 @@ def get_severity(deprecation: Deprecation, today: date) -> tuple[PriorityLevel, 
     return PriorityLevel.LOW, "warning"
 
 
-def build_title_and_subtitle(deprecation: Deprecation, today: date) -> tuple[str, str]:
-    shutdown = deprecation.shutdown.isoformat()
-    days = (deprecation.shutdown - today).days
-    title = (
-        f"Agent calls {deprecation.model_id} through {deprecation.provider}, "
-        f"which shuts down on {shutdown}"
-    )
-    subtitle = f"It shuts down on {shutdown}, in {days} day{'' if days == 1 else 's'}."
+def build_title_and_subtitle(deprecation: Deprecation) -> tuple[str, str]:
+    provider = deprecation.provider
+    shutdown = deprecation.shutdown
+    title = f"{deprecation.model_id} shuts down on {shutdown:%b} {shutdown.day}, {shutdown.year}"
+    subtitle = f"{provider} requests to this model will fail after that date."
     if deprecation.replacement:
-        subtitle += f" Recommended replacement: {deprecation.replacement}."
+        subtitle += f" Switch to {deprecation.replacement}, {provider}'s recommended replacement."
     return title, subtitle
 
 
@@ -165,7 +194,7 @@ def send_deprecated_model_occurrence(usage: DeprecatedModelUsage, now: datetime)
     deprecation = usage.deprecation
     today = now.date()
     priority, level = get_severity(deprecation, today)
-    title, subtitle = build_title_and_subtitle(deprecation, today)
+    title, subtitle = build_title_and_subtitle(deprecation)
 
     event_id = uuid4().hex
     event_data: dict[str, Any] = {

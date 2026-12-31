@@ -2,6 +2,7 @@ import {useState} from 'react';
 import styled from '@emotion/styled';
 
 import {DateTime} from '@sentry/scraps/dateTime';
+import {Grid} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Duration} from 'sentry/components/duration';
@@ -44,7 +45,7 @@ export function DowntimeDuration({group}: {group: Group}) {
     <Tooltip
       aria-label={t('Downtime duration')}
       title={
-        <DowntimeTooltipTitle>
+        <Grid columns="max-content 1fr" gap="0 md" justifyItems="start">
           <DowntimeLabel>{t('From:')}</DowntimeLabel>
           <DateTime date={startDate} showTimezone />
           <DowntimeLabel>{t('To:')}</DowntimeLabel>
@@ -53,7 +54,7 @@ export function DowntimeDuration({group}: {group: Group}) {
           ) : (
             t('Now')
           )}
-        </DowntimeTooltipTitle>
+        </Grid>
       }
       showUnderline
     >
@@ -61,13 +62,6 @@ export function DowntimeDuration({group}: {group: Group}) {
     </Tooltip>
   );
 }
-
-const DowntimeTooltipTitle = styled('div')`
-  display: grid;
-  column-gap: ${p => p.theme.space.md};
-  grid-template-columns: max-content 1fr;
-  justify-items: start;
-`;
 
 const DowntimeLabel = styled('div')`
   font-weight: ${p => p.theme.font.weight.sans.medium};

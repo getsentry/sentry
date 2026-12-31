@@ -15,12 +15,12 @@ Core components provide consistent styling, responsive design, and better mainta
 
 For the complete list of supported props and their types, refer to the implementation files:
 
-- **Layout Components**: `/static/app/components/core/layout/`
+- **Layout Components**: `/static/packages/scraps/src/layout/`
   - `container.tsx` - Base container with all layout props
   - `flex.tsx` - Flex layout primitive
   - `grid.tsx` - Grid layout primitive
   - `stack.tsx` - Stack layout primitive (Flex with column direction by default)
-- **Typography Components**: `/static/app/components/core/text/`
+- **Typography Components**: `/static/packages/scraps/src/text/`
   - `text.tsx` - Text primitive
   - `heading.tsx` - Heading primitive
 
@@ -179,6 +179,8 @@ const Component = styled('div')`
 ### Text
 
 Use `<Text>` for all text content. Never use raw `<p>`, `<span>`, or `<div>` elements with text styling.
+
+`Text` trims its `text-box` to the glyph bounds, so migrating to it can shift the layout slightly. Accept the shift, unless the layout is highly sensitive and you can't migrate all of it at once.
 
 **Key Props** (see `text.tsx` for complete list):
 
@@ -422,19 +424,10 @@ container. It replaces width-based `useMedia`.
 viewport (`screen:`) keys in app code. Don't add new ones.
 
 **Existing viewport behavior.** Responsive props also accept `screen:`-prefixed
-keys (`{'screen:md': …}`), which resolve against the viewport. App code uses them
-only where a container query would change behavior that has to follow the
-viewport, with a suppression that says why:
-
-```tsx
-// Hide by viewport width; a container query would change where first seen appears.
-// oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
-display={{zero: 'none', 'screen:md': 'flex'}}
-```
-
-Leave existing suppressed `screen:` keys as they are. Don't copy them as a
-pattern for new code, and don't add a suppression just to avoid choosing a
-container breakpoint.
+keys (`{'screen:md': …}`), which resolve against the viewport. A few places in app
+code use them, with a suppression, where the behavior has to follow the viewport.
+Leave those as they are and don't copy them. If new code seems to need one, ask the
+user instead of adding a suppression.
 
 ### 2. Prefer Gap/Padding Over Margin
 
@@ -478,12 +471,12 @@ const Component = styled('div')`
 
 The implementation files contain the complete, up-to-date list of supported props with TypeScript types. When in doubt:
 
-- Read `/static/app/components/core/layout/container.tsx` for base layout props
-- Read `/static/app/components/core/layout/flex.tsx` for Flex-specific props
-- Read `/static/app/components/core/layout/grid.tsx` for Grid-specific props
-- Read `/static/app/components/core/layout/stack.tsx` for Stack-specific props
-- Read `/static/app/components/core/text/text.tsx` for Text props
-- Read `/static/app/components/core/text/heading.tsx` for Heading props
+- Read `/static/packages/scraps/src/layout/container.tsx` for base layout props
+- Read `/static/packages/scraps/src/layout/flex.tsx` for Flex-specific props
+- Read `/static/packages/scraps/src/layout/grid.tsx` for Grid-specific props
+- Read `/static/packages/scraps/src/layout/stack.tsx` for Stack-specific props
+- Read `/static/packages/scraps/src/text/text.tsx` for Text props
+- Read `/static/packages/scraps/src/text/heading.tsx` for Heading props
 
 ## Token Reference
 
@@ -494,6 +487,8 @@ Use these for `gap`, `padding`:
 - `"0"`, `"2xs"`, `"xs"`, `"sm"`, `"md"`, `"lg"`, `"xl"`, `"2xl"`, `"3xl"`
 - Multiple values: `"md lg"` (vertical horizontal)
 - Responsive: `{{xs: "sm", md: "lg"}}`
+
+When you migrate hardcoded spacing that has no matching token, round it to the nearest token, and round ties down (`10px` → `"md"`, 8px). The `no-raw-values` section of the `lint-fix` skill's `references/fix-patterns.md` lists the exceptions.
 
 ### Border Tokens (BorderVariant)
 
@@ -641,7 +636,7 @@ function Component(){
 import {CustomIcon} from "./customIcon"
 
 // ✅ Import icon from our icon set
-import {IconExclamation} from "@sentry/icons/exclamation"
+import {IconWarning} from "@sentry/icons/warning"
 ```
 
 All images belong inside `static/images` and must be imported via the `sentry-images` alias (defined in `rsbuild.config.ts`), never referenced by static path.

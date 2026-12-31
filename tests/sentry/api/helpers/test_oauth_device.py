@@ -67,9 +67,12 @@ class DeviceRequestTest(TestCase):
         assert get_prepared_device_request(session, other.user_code, self.user.id).id == other.id
 
     def test_decision_is_terminal(self) -> None:
-        assert complete_device_request(self.device.id, self.user.id, "deny") == "denied"
+        assert (
+            complete_device_request(self.device.id, self.user.id, "deny", ip_address="127.0.0.1")
+            == "denied"
+        )
         with pytest.raises(InvalidDeviceRequest):
-            complete_device_request(self.device.id, self.user.id, "approve")
+            complete_device_request(self.device.id, self.user.id, "approve", ip_address="127.0.0.1")
         self.device.refresh_from_db()
         assert self.device.status == DeviceCodeStatus.DENIED
 
@@ -78,13 +81,18 @@ class DeviceRequestTest(TestCase):
             "sentry.api.helpers.oauth_device.persist_authorization", side_effect=RuntimeError
         ):
             with pytest.raises(RuntimeError):
-                complete_device_request(self.device.id, self.user.id, "approve")
+                complete_device_request(
+                    self.device.id, self.user.id, "approve", ip_address="127.0.0.1"
+                )
         self.device.refresh_from_db()
         assert self.device.status == DeviceCodeStatus.PENDING
 
     def test_saves_authorization_with_approval(self) -> None:
         self.device.update(scope_list=["project:read"])
-        assert complete_device_request(self.device.id, self.user.id, "approve") == "approved"
+        assert (
+            complete_device_request(self.device.id, self.user.id, "approve", ip_address="127.0.0.1")
+            == "approved"
+        )
         self.device.refresh_from_db()
         assert self.device.user_id == self.user.id
         assert ApiAuthorization.objects.get(

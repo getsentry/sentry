@@ -171,7 +171,7 @@ describe('MetricToolbar', () => {
       expect.objectContaining({
         query: expect.objectContaining({
           itemType: 'tracemetrics',
-          attributeType: ['string', 'number', 'boolean'],
+          attributeType: ['string', 'number', 'boolean', 'array'],
         }),
       })
     );
@@ -725,9 +725,7 @@ describe('Filter', () => {
     });
 
     render(<Filter traceMetric={{name: 'test_metric', type: 'distribution'}} />, {
-      organization: OrganizationFixture({
-        features: ['tracemetrics-enabled', 'trace-item-array-query-support'],
-      }),
+      organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
       additionalWrapper: ({children}: {children: ReactNode}) => (
         <Wrapper queryParams={queryParams}>{children}</Wrapper>
       ),
@@ -780,36 +778,7 @@ describe('Filter', () => {
     );
   });
 
-  it('surfaces array attributes when the array flag is enabled', async () => {
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/trace-items/attributes/',
-      body: [
-        {
-          key: 'tags[error.messages,array]',
-          name: 'error.messages',
-          attributeType: 'array',
-        },
-      ],
-    });
-
-    render(<Filter traceMetric={{name: 'test_metric', type: 'distribution'}} />, {
-      organization: OrganizationFixture({
-        features: ['tracemetrics-enabled', 'trace-item-array-query-support'],
-      }),
-      additionalWrapper: ({children}: {children: ReactNode}) => (
-        <Wrapper queryParams={queryParams}>{children}</Wrapper>
-      ),
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
-        'data-array-attributes',
-        expect.stringContaining('tags[error.messages,array]')
-      );
-    });
-  });
-
-  it('omits array attributes when the array flag is disabled', async () => {
+  it('surfaces array attributes', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/trace-items/attributes/',
       body: [
@@ -830,13 +799,9 @@ describe('Filter', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
-        'data-disabled',
-        'false'
+        'data-array-attributes',
+        expect.stringContaining('tags[error.messages,array]')
       );
     });
-    expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
-      'data-array-attributes',
-      ''
-    );
   });
 });

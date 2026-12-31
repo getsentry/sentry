@@ -1,6 +1,7 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 
+import {Flex, Grid} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
@@ -24,7 +25,7 @@ type Props = {
 export function BreakdownBars({data}: Props) {
   const total = data.reduce((sum, point) => point.value + sum, 0);
   return (
-    <BreakdownGrid>
+    <Grid columns="min-content auto" gap="md">
       {data.map((point, i) => {
         const bar = (
           <Fragment>
@@ -38,39 +39,26 @@ export function BreakdownBars({data}: Props) {
         return (
           <Fragment key={`${i}:${point.label}`}>
             <Percentage>{formatPercentage(point.value / total, 0)}</Percentage>
-            <BarContainer
+            <Flex
+              align="center"
+              position="relative"
+              padding="0 md"
               data-test-id={`status-${point.label}`}
               cursor={point.onClick ? 'pointer' : 'default'}
               onClick={point.onClick}
             >
               {point.tooltip ? <Tooltip title={point.tooltip}>{bar}</Tooltip> : bar}
-            </BarContainer>
+            </Flex>
           </Fragment>
         );
       })}
-    </BreakdownGrid>
+    </Grid>
   );
 }
-
-const BreakdownGrid = styled('div')`
-  display: grid;
-  grid-template-columns: min-content auto;
-  column-gap: ${p => p.theme.space.md};
-  row-gap: ${p => p.theme.space.md};
-`;
 
 const Percentage = styled('div')`
   font-size: ${p => p.theme.font.size.xl};
   text-align: right;
-`;
-
-const BarContainer = styled('div')<{cursor: 'pointer' | 'default'}>`
-  padding-left: ${p => p.theme.space.md};
-  padding-right: ${p => p.theme.space.md};
-  position: relative;
-  cursor: ${p => p.cursor};
-  display: flex;
-  align-items: center;
 `;
 
 const Label = styled('span')`

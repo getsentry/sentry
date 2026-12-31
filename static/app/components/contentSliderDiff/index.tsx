@@ -3,7 +3,7 @@ import styled from '@emotion/styled';
 import {IconGrabbable} from '@sentry/icons/grabbable';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
-import {Container} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 
 import {NegativeSpaceContainer} from 'sentry/components/container/negativeSpaceContainer';
 import {useDimensions, type Dimensions} from 'sentry/utils/useDimensions';
@@ -116,14 +116,30 @@ function Sides({onDragHandleMouseDown, viewDimensions, before, after}: SideProps
   return (
     <SidesContainer ref={containerRef} onMouseDown={handleContainerMouseDown}>
       <Cover style={{width}} data-test-id="after-content">
-        <Placement style={{width}}>
+        <Flex
+          position="absolute"
+          top="0"
+          left="0"
+          align="center"
+          justify="center"
+          height="100%"
+          style={{width}}
+        >
           <FullHeightContainer>{after}</FullHeightContainer>
-        </Placement>
+        </Flex>
       </Cover>
       <Cover ref={beforeElemRef} data-test-id="before-content">
-        <Placement style={{width}}>
+        <Flex
+          position="absolute"
+          top="0"
+          left="0"
+          align="center"
+          justify="center"
+          height="100%"
+          style={{width}}
+        >
           <FullHeightContainer>{before}</FullHeightContainer>
-        </Placement>
+        </Flex>
       </Cover>
       <DragHandle
         data-test-id="drag-handle"
@@ -255,16 +271,6 @@ const Cover = styled('div')`
     border-color: ${p => p.theme.tokens.border.danger.moderate};
     border-right-width: 0;
   }
-`;
-
-const Placement = styled('div')`
-  display: flex;
-  height: 100%;
-  justify-content: center;
-  position: absolute;
-  left: 0;
-  top: 0;
-  place-items: center;
 `;
 
 export const ContentSliderDiff = {Body, Header};

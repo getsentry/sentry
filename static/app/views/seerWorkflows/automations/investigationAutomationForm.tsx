@@ -62,6 +62,7 @@ import {
   getServiceAccountProjectIds,
   getServiceAccountProjectSelection,
   ProjectSelector,
+  REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   ServiceAccountPermissions,
   ServiceAccountSummary,
   useHasAllProjectsAccess,
@@ -444,7 +445,6 @@ export function InvestigationAutomationForm(
                         value={field.state.value}
                         onChange={field.handleChange}
                         placeholder={t('e.g. Investigate checkout errors')}
-                        data-1p-ignore
                         maxLength={64}
                       />
                     </field.Layout.Stack>
@@ -638,6 +638,9 @@ export function InvestigationAutomationForm(
                                       value={field.state.value}
                                       disabled={readOnly}
                                       onChange={field.handleChange}
+                                      requiredScopes={
+                                        REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES
+                                      }
                                     />
                                   </Stack>
                                 )}

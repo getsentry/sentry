@@ -36,7 +36,6 @@ export function DemoHeader() {
       height="53px"
       justify="between"
       align="center"
-      paddingRight="xl"
       gap="md"
       background="primary"
       whiteSpace="nowrap"
@@ -98,6 +97,7 @@ export function DemoHeader() {
 
 // Note many of the colors don't come from the theme as they come from the marketing site
 const Wrapper = styled(Flex)`
+  padding-right: max(${p => p.theme.space.xl}, var(--safe-area-right, 0px));
   z-index: ${p => p.theme.zIndex.sidebarPanel - 1};
   box-shadow: 0px 10px 15px -3px rgba(0, 0, 0, 0.05);
 `;
@@ -105,7 +105,7 @@ const Wrapper = styled(Flex)`
 const StyledLogoSentry = styled(LogoSentry)`
   margin-top: auto;
   margin-bottom: auto;
-  margin-left: 20px;
+  margin-left: max(20px, var(--safe-area-left, 0px));
   margin-right: auto;
   width: 130px;
   height: 30px;

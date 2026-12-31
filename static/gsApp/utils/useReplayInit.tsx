@@ -6,6 +6,29 @@ import {getClient} from '@sentry/react';
 import {isStaticString} from 'sentry/locale';
 import {useUser} from 'sentry/utils/useUser';
 
+// These are substring matchers for request URLs, not URLs to request.
+/* eslint-disable @sentry/no-relative-api-url */
+const NETWORK_DETAIL_ALLOW_URLS = ['/api/0/'];
+export const NETWORK_DETAIL_DENY_URLS = [
+  '/api/0/customers/',
+  '/api/0/invoices/',
+  // Bodies with passwords, tokens, client secrets, or two-factor secrets.
+  '/api/0/auth/',
+  '/api/0/auth-v2/',
+  '/api/0/staff-auth/',
+  '/api/0/api-applications/',
+  '/api/0/api-tokens/',
+  '/api/0/authenticators/',
+  '/api/0/sentry-apps/',
+  /* eslint-enable @sentry/no-relative-api-url */
+  /\/api\/0\/users\/[^/]*\/(authenticators|password)\//,
+  /\/api\/0\/organizations\/[^/]*\/(agent\/token|api-keys|auth-provider|flags\/signing-secrets|org-auth-tokens|sentry-apps|service-accounts)\//,
+  /\/api\/0\/organizations\/[^/]*\/seer\/monitoring-[^/]*\/[^/]*\/token\//,
+  /\/api\/0\/projects\/[^/]*\/[^/]*\/(keys|releases\/token|tempest-credentials)\//,
+  /\/api\/0\/sentry-app-installations\/[^/]*\/authorizations\//,
+  /\/api\/0\/projects\/[^/]*\/[^/]*\/replays\/[^/]*\/recording-segments\//,
+];
+
 /**
  * Masking function for rrweb text nodes.
  *
@@ -92,15 +115,8 @@ export function useReplayInit(): boolean {
         replayRef = replayIntegration({
           maskAllText: true,
           _experiments: {captureExceptions: true, traceInternals: true},
-          // These are substring matchers for request URLs, not URLs to request.
-          /* eslint-disable @sentry/no-relative-api-url */
-          networkDetailAllowUrls: ['/api/0/'],
-          networkDetailDenyUrls: [
-            '/api/0/customers/',
-            '/api/0/invoices/',
-            /* eslint-enable @sentry/no-relative-api-url */
-            /\/api\/0\/projects\/[^/]*\/[^/]*\/replays\/[^/]*\/recording-segments\//,
-          ],
+          networkDetailAllowUrls: NETWORK_DETAIL_ALLOW_URLS,
+          networkDetailDenyUrls: NETWORK_DETAIL_DENY_URLS,
           networkRequestHeaders: ['sentry-trace', 'origin'],
           networkResponseHeaders: [
             'access-control-allow-headers',

@@ -7,12 +7,14 @@ from rest_framework.response import Response
 from sentry import audit_log
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
+from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import control_silo_endpoint
 from sentry.api.bases.organization import (
     ControlSiloOrganizationEndpoint,
     OrganizationAdminPermission,
 )
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.permissions import DisallowViewerContextUser
 from sentry.api.serializers import serialize
 from sentry.api.utils import to_valid_int_id
 from sentry.conf.server import SENTRY_SCOPES
@@ -42,8 +44,13 @@ class OrganizationApiKeyDetailsEndpoint(ControlSiloOrganizationEndpoint):
         "GET": ApiPublishStatus.PRIVATE,
         "PUT": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (OrganizationAdminPermission,)
-    # Keys show their secret and take any scope, so a service account could exceed its own.
+    # An org API key is bound to the organization, not to the caller, so it keeps working
+    # after the caller's own credentials are revoked. Its secret is also shown in full and it
+    # may hold any scope. Managing one is therefore limited to a browser session: a token
+    # (even a privileged user token) cannot read, modify, or delete these long-lived keys. A
+    # viewer context (a service acting for a user) is signed in as a session, so it is refused too.
+    authentication_classes = (SessionNoAuthTokenAuthentication,)
+    permission_classes = (OrganizationAdminPermission, DisallowViewerContextUser)
     requires_user = True
 
     def convert_args(

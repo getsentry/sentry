@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CursorApiKeyMetadata(BaseModel):
@@ -22,7 +22,7 @@ class CursorAgentSource(BaseModel):
 
 class CursorAgentLaunchRequestWebhook(BaseModel):
     url: str
-    secret: str | None = None
+    secret: str | None = Field(repr=False, default=None)
 
 
 class CursorAgentLaunchRequestTarget(BaseModel):

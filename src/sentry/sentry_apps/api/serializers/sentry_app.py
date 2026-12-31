@@ -4,6 +4,7 @@ from typing import Annotated, Any, NotRequired, TypedDict, cast
 
 from django.contrib.auth.models import AnonymousUser
 from django.utils import timezone
+from rest_framework.request import Request
 
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.apidocs.descriptions import ApiDescription
@@ -18,6 +19,7 @@ from sentry.integrations.models.integration_feature import IntegrationFeature, I
 from sentry.models.apiapplication import ApiApplication
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcUserOrganizationContext
+from sentry.sentry_apps.api.bases.sentryapps import meets_sso_requirement
 from sentry.sentry_apps.api.serializers.sentry_app_avatar import (
     SentryAppAvatarSerializer as ResponseSentryAppAvatarSerializer,
 )
@@ -139,6 +141,14 @@ class SentryAppSerializerResponse(TypedDict):
 
 @register(SentryApp)
 class SentryAppSerializer(Serializer):
+    def __init__(self, request: Request | None = None) -> None:
+        """
+        Pass ``request`` when the caller has not enforced the owner organization's SSO,
+        as with published apps that anyone can read. Owner fields are then left out until
+        the viewer completes it.
+        """
+        self.request = request
+
     def get_attrs(
         self, item_list: Sequence[SentryApp], user: User | RpcUser | AnonymousUser, **kwargs: Any
     ) -> MutableMapping[Any, Any]:
@@ -175,6 +185,9 @@ class SentryAppSerializer(Serializer):
                 organization_id=owner_id, user_id=user_id
             )
             if owner_context:
+                if self.request and not meets_sso_requirement(self.request, owner_context):
+                    user_org_ids.discard(owner_id)
+                    continue
                 owner_contexts[owner_id] = owner_context
 
         return {

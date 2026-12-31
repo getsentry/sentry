@@ -22,7 +22,11 @@ from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.agent_access_rules import BaseAgentAccessRules
 from sentry.seer.agent.agent_registry import AGENT_ACCESS_RULES
-from sentry.seer.endpoints.utils import refuse_service_account_token
+from sentry.seer.endpoints.utils import (
+    refuse_agent_token,
+    refuse_service_account_token,
+    refuse_user_token,
+)
 from sentry.seer.signed_seer_api import (
     SeerViewerContext,
     make_agent_conversations_request,
@@ -47,6 +51,8 @@ class OrganizationSeerAgentConversationPermission(OrganizationPermission):
     def has_permission(self, request: Request, view: Any) -> bool:
         if request.method == "POST":
             refuse_service_account_token(request)
+            refuse_user_token(request)
+            refuse_agent_token(request)
         return super().has_permission(request, view)
 
 

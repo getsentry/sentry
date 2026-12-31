@@ -19,12 +19,14 @@ from sentry.ai_monitoring.conversation_aggregates import (
 )
 from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.utils import (
+    CONVERSATION_TREE_COLUMN,
     MAX_RETENTION_DAYS,
     ConversationClassifier,
     ConversationProject,
     fetch_conversation_classifiers,
     get_conversation_url,
     get_time_range_error,
+    record_returned_conversation_trees,
     serialize_conversation_project,
 )
 from sentry.api.api_owners import ApiOwner
@@ -259,6 +261,7 @@ class AIConversationQueryResult(TypedDict):
     # GenericOffsetPaginator requires the paginated list under this key.
     data: list[SpanRow]
     stats: AIConversationStats | None
+    conversationTree: str | None
 
 
 @sentry_schema_serializer(
@@ -275,6 +278,14 @@ class AIConversationDetailsResponse(TypedDict):
         list[ConversationProject], ApiDescription("Projects the conversation's spans belong to")
     ]
     webUrl: Annotated[Url, ApiDescription("URL of the conversation in Sentry")]
+    conversationTree: Annotated[
+        str | None,
+        ApiDescription(
+            "The conversation's `gen_ai.conversation.tree`: conversation IDs from the root "
+            "conversation to this one, joined by `~`. Only returned on the first page; null "
+            "on later pages and when its spans don't set it"
+        ),
+    ]
     spans: Annotated[
         list[dict[str, Any]],
         ApiDescription("Spans recorded for the conversation, in start-time order"),
@@ -417,10 +428,10 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         `stats.inputTokens` includes cache-read and cache-write tokens. In `stats.usageByModel`,
         `inputCost` includes cache-read and cache-write costs, and `outputCost` includes
         reasoning cost. These cost breakdowns are not added to `totalCost`.
-        Stats are returned on the first page only. Without an explicit range, Sentry widens
-        the search to the last 30 days. Ranges that reach further back, including a
-        `statsPeriod` longer than 30 days, return a 400. A missing conversation returns an
-        empty `spans` list.
+        Stats and `conversationTree` are returned on the first page only. Without an explicit
+        range, Sentry widens the search to the last 30 days. Ranges that reach further back,
+        including a `statsPeriod` longer than 30 days, return a 400. A missing conversation
+        returns an empty `spans` list.
         """
         try:
             snuba_params = self.get_snuba_params(request, organization)
@@ -469,9 +480,14 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                     "webUrl": absolute_url(
                         get_conversation_url(organization, conversation_id, project_id)
                     ),
+                    "conversationTree": query_result["conversationTree"],
                     "spans": spans,
                     "stats": query_result["stats"],
                 }
+                if query_result["conversationTree"]:
+                    record_returned_conversation_trees(
+                        request, organization, "details", [project_id]
+                    )
                 if features.has("organizations:classifiers-ui", organization, actor=request.user):
                     response["classifiers"] = fetch_conversation_classifiers(
                         resolved_params, [conversation_id]
@@ -716,7 +732,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             SearchResolverConfig(
                 auto_fields=True,
                 disable_aggregate_extrapolation=True,
-                fields_acl=FieldsACL(functions={"collect_unique_if"}),
+                fields_acl=FieldsACL(functions={"collect_unique_if", "first_if"}),
             ),
         )
         queries = [
@@ -741,6 +757,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                         *CONVERSATION_AGGREGATE_COLUMNS,
                         *MODEL_USAGE_COLUMNS,
                         "collect_unique_if(`gen_ai.operation.type:tool has:span.status !span.status:[ok,cancelled,unknown]`,gen_ai.tool.name) as error_tool_names",
+                        CONVERSATION_TREE_COLUMN,
                     ],
                     orderby=None,
                     offset=0,
@@ -756,11 +773,23 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         results = Spans.run_bulk_table_queries(queries, snuba_params.debug)
         aggregate_result = results.get("aggregates")
         stats: AIConversationStats | None = None
+        conversation_tree: str | None = None
         if aggregate_result is not None:
-            stats = _parse_grouped_stats(aggregate_result.get("data", []))
+            aggregate_rows = aggregate_result.get("data", [])
+            stats = _parse_grouped_stats(aggregate_rows)
+            # Rows are grouped by model pair. A conversation's spans are expected to share
+            # one tree, so take any row's.
+            conversation_tree = next(
+                (
+                    row["conversation_tree"]
+                    for row in aggregate_rows
+                    if row.get("conversation_tree")
+                ),
+                None,
+            )
         spans = results["spans"].get("data", [])
         _move_meta_columns(spans)
-        return {"data": spans, "stats": stats}
+        return {"data": spans, "stats": stats, "conversationTree": conversation_tree}
 
     @traces.trace
     def _conversation_exists(self, snuba_params: SnubaParams, conversation_id: str) -> bool:

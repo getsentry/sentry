@@ -1,17 +1,7 @@
-FROM scratch AS odiff-amd64
-ADD --chmod=755 \
-    --checksum=sha256:2c17e6bcf92a58e6668f19f17f4a27fa4b1d70840994f31bd837b55bb6b297d7 \
-    https://github.com/dmtrKovalenko/odiff/releases/download/v4.3.2/odiff-linux-x64 \
-    /odiff
-
-FROM scratch AS odiff-arm64
-ADD --chmod=755 \
-    --checksum=sha256:d65f748c463a6aa78fa7bcdd31acd797eaed5160867e7769a3b291cfea42c9a0 \
-    https://github.com/dmtrKovalenko/odiff/releases/download/v4.3.2/odiff-linux-arm64 \
-    /odiff
-
-ARG TARGETARCH
-FROM odiff-${TARGETARCH} AS odiff
+# Keep the version in sync with odiff-bin in package.json.
+FROM scratch AS odiff
+ADD --unpack --checksum=sha256:cf5a344223fdbbdd6367a08a412410a0c9e98fea65c9b14efbc745c42f054fb3 \
+    https://registry.npmjs.org/odiff-bin/-/odiff-bin-4.3.8.tgz /
 
 FROM ghcr.io/getsentry/image-mirror-library-python:3.13.18-slim-trixie AS application
 
@@ -34,7 +24,9 @@ RUN : \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=odiff /odiff /usr/local/bin/odiff
+ARG TARGETARCH
+COPY --from=odiff --chmod=755 \
+    /package/raw_binaries/odiff-linux-${TARGETARCH/amd64/x64} /usr/local/bin/odiff
 
 WORKDIR /usr/src/sentry
 
@@ -42,7 +34,7 @@ ENV PATH="/.venv/bin:$PATH" UV_PROJECT_ENVIRONMENT=/.venv \
     PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 \
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f \
     /uv /usr/local/bin/uv
 
 # We don't want uv-managed python, we want to use python from the image.
@@ -62,7 +54,7 @@ COPY uv.lock pyproject.toml .
 RUN set -x \
   # --no-build: every locked dependency ships a wheel, so fail rather than
   # silently compile from source (the image has no compiler).
-  && uv sync --frozen --quiet --no-install-project --no-build \
+  && uv sync --locked --quiet --no-install-project --no-build \
   # Fully verify that the C extension is correctly installed, it unfortunately
   # requires a full check into maxminddb.extension.Reader
   && python -c 'import maxminddb.extension; maxminddb.extension.Reader' \

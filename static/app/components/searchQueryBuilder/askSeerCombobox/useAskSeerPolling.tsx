@@ -139,7 +139,6 @@ export function useAskSeerPolling<T extends QueryTokensProps>(
         const usesHarnessV2AssistedQuery =
           features.includes('enable-harness-v2') &&
           features.includes('use-harness-v2-for-assisted-query') &&
-          (options.strategy !== 'Issues' || features.includes('gen-ai-issues-search')) &&
           options.projectIds.length > 0 &&
           options.projectIds.every(id => Number.isInteger(id) && id > 0) &&
           options.options?.model_name === undefined;

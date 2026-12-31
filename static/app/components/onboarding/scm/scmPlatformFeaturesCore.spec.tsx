@@ -72,7 +72,6 @@ function defaultProps(overrides: Partial<Record<string, unknown>> = {}) {
     selectedRepository: undefined,
     selectedPlatform: pythonPlatform,
     onPlatformChange: jest.fn(),
-    onFeaturesChange: jest.fn(),
     ...overrides,
   };
 }
@@ -248,16 +247,13 @@ describe('ScmPlatformFeaturesCore', () => {
 
   it('clears the selected platform from the manual picker', async () => {
     const onPlatformChange = jest.fn();
-    const onFeaturesChange = jest.fn();
-    render(
-      <ScmPlatformFeaturesCore {...defaultProps({onPlatformChange, onFeaturesChange})} />,
-      {organization}
-    );
+    render(<ScmPlatformFeaturesCore {...defaultProps({onPlatformChange})} />, {
+      organization,
+    });
 
     await userEvent.click(await screen.findByTestId('icon-close'));
 
     expect(onPlatformChange).toHaveBeenCalledWith(undefined);
-    expect(onFeaturesChange).toHaveBeenCalledWith(undefined);
   });
 
   it('moves focus with the view when switching between detected and manual pickers', async () => {
@@ -356,7 +352,7 @@ describe('ScmPlatformFeaturesCore', () => {
   });
 
   it('keeps a non-default detected selection when returning to the recommended view', async () => {
-    const onFeaturesChange = jest.fn();
+    const onPlatformChange = jest.fn();
     const repository = RepositoryFixture({
       id: '123',
       provider: {id: 'integrations:github', name: 'GitHub'},
@@ -382,8 +378,10 @@ describe('ScmPlatformFeaturesCore', () => {
           analyticsFlow="onboarding"
           selectedRepository={repository}
           selectedPlatform={platform}
-          onPlatformChange={setPlatform}
-          onFeaturesChange={onFeaturesChange}
+          onPlatformChange={newPlatform => {
+            onPlatformChange(newPlatform);
+            setPlatform(newPlatform);
+          }}
         />
       );
     }
@@ -395,18 +393,18 @@ describe('ScmPlatformFeaturesCore', () => {
     await userEvent.click(
       screen.getByRole('button', {name: "Not what you're building? Pick another"})
     );
-    onFeaturesChange.mockClear();
+    onPlatformChange.mockClear();
 
     // Returning keeps the chosen detected platform: it is already detected, so
     // nothing is reset and the card stays selected.
     await userEvent.click(screen.getByRole('button', {name: 'Back to what we found'}));
 
     expect(await screen.findByRole('radio', {name: 'Browser JavaScript'})).toBeChecked();
-    expect(onFeaturesChange).not.toHaveBeenCalled();
+    expect(onPlatformChange).not.toHaveBeenCalled();
   });
 
   it('does not reset state when returning without a change', async () => {
-    const onFeaturesChange = jest.fn();
+    const onPlatformChange = jest.fn();
     const repository = RepositoryFixture({
       id: '123',
       provider: {id: 'integrations:github', name: 'GitHub'},
@@ -422,7 +420,7 @@ describe('ScmPlatformFeaturesCore', () => {
         {...defaultProps({
           selectedRepository: repository,
           selectedPlatform: pythonPlatform,
-          onFeaturesChange,
+          onPlatformChange,
         })}
       />,
       {organization}
@@ -435,13 +433,12 @@ describe('ScmPlatformFeaturesCore', () => {
     );
     await userEvent.click(screen.getByRole('button', {name: 'Back to what we found'}));
 
-    expect(onFeaturesChange).not.toHaveBeenCalled();
+    expect(onPlatformChange).not.toHaveBeenCalled();
   });
 
   it('reverts a manual pick to the detected platform on return, recording it', async () => {
     const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
     const onPlatformChange = jest.fn();
-    const onFeaturesChange = jest.fn();
     const repository = RepositoryFixture({
       id: '123',
       provider: {id: 'integrations:github', name: 'GitHub'},
@@ -459,7 +456,6 @@ describe('ScmPlatformFeaturesCore', () => {
           selectedRepository: repository,
           selectedPlatform: javascriptPlatform,
           onPlatformChange,
-          onFeaturesChange,
         })}
       />,
       {organization}

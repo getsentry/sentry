@@ -17,6 +17,7 @@ from rest_framework.request import Request
 
 from sentry import analytics, options
 from sentry.analytics.events.oauth_setup_code import OAuthSetupCodeRedeemedEvent
+from sentry.db.models.utils import fits_ascii_column
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
 from sentry.locks import locks
 from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
@@ -25,7 +26,11 @@ from sentry.models.apigrant import ApiGrant, ExpiredGrantError, InvalidGrantErro
 from sentry.models.apisetupcode import ApiSetupCode, hash_setup_code
 from sentry.models.apitoken import ApiToken, TokenRefreshError, exchange_grant
 from sentry.ratelimits import backend as ratelimiter
-from sentry.sentry_apps.token_exchange.util import GrantTypes
+from sentry.sentry_apps.models.sentry_app import SentryApp
+from sentry.sentry_apps.token_exchange.util import (
+    GrantTypes,
+    internal_integration_token_exchange_blocked,
+)
 from sentry.service_accounts.identity import serialize_service_account_as_user
 from sentry.service_accounts.oauth import IssuedOAuthToken, issue_oauth_token, refresh_oauth_token
 from sentry.service_accounts.tokens import SERVICE_ACCOUNT_TOKEN_PREFIX
@@ -271,7 +276,7 @@ class OAuthTokenView(View):
             # For authorization_code, invalidate the grant per RFC 6749 §10.5
             if grant_type == GrantTypes.AUTHORIZATION:
                 code = request.POST.get("code")
-                if code:
+                if code and fits_ascii_column(ApiGrant, "code", code):
                     # Use unguarded_write because deleting the grant triggers SET_NULL on
                     # SentryAppInstallation.api_grant, which is a cross-model write
                     with unguarded_write(using=router.db_for_write(ApiGrant)):
@@ -279,7 +284,9 @@ class OAuthTokenView(View):
             # For device_code, invalidate the device code
             elif grant_type == GrantTypes.DEVICE_CODE:
                 device_code_value = request.POST.get("device_code")
-                if device_code_value:
+                if device_code_value and fits_ascii_column(
+                    ApiDeviceCode, "device_code", device_code_value
+                ):
                     ApiDeviceCode.objects.filter(
                         application=application, device_code=device_code_value
                     ).delete()
@@ -316,6 +323,21 @@ class OAuthTokenView(View):
                 reason="client_id mismatch",
                 status=401,
             )
+
+        if grant_type in (GrantTypes.AUTHORIZATION, GrantTypes.REFRESH):
+            try:
+                sentry_app: SentryApp | None = application.sentry_app
+            except SentryApp.DoesNotExist:
+                sentry_app = None
+            if internal_integration_token_exchange_blocked(
+                sentry_app, grant_type, endpoint="oauth_token"
+            ):
+                return self.error(
+                    request=request,
+                    name="invalid_grant",
+                    reason="internal integration token exchange is disabled",
+                    status=403,
+                )
 
         if grant_type == GrantTypes.AUTHORIZATION:
             token_data = self.get_access_tokens(request=request, application=application)
@@ -426,6 +448,9 @@ class OAuthTokenView(View):
 
     def get_access_tokens(self, request: Request, application: ApiApplication) -> _TokenGrantResult:
         code = request.POST.get("code")
+        if code is None or not fits_ascii_column(ApiGrant, "code", code):
+            return {"error": "invalid_grant", "reason": "invalid grant"}
+
         try:
             grant = ApiGrant.objects.get(application=application, code=code)
         except ApiGrant.DoesNotExist:
@@ -524,6 +549,9 @@ class OAuthTokenView(View):
                 return {"error": "invalid_grant", "reason": "invalid request"}
             return {"service_account_token": issued}
 
+        if not fits_ascii_column(ApiToken, "refresh_token", refresh_token_code):
+            return {"error": "invalid_grant", "reason": "invalid request"}
+
         try:
             refresh_token = ApiToken.objects.get(
                 application=application, refresh_token=refresh_token_code
@@ -561,6 +589,13 @@ class OAuthTokenView(View):
                 request=request,
                 name="invalid_request",
                 reason="missing device_code",
+            )
+
+        if not fits_ascii_column(ApiDeviceCode, "device_code", device_code_value):
+            return self.error(
+                request=request,
+                name="invalid_grant",
+                reason="invalid device_code",
             )
 
         # Rate limit polling per device_code (RFC 8628 §3.5)
@@ -688,6 +723,15 @@ class OAuthTokenView(View):
                     # token creation succeeds. The outbox_context is just to flag
                     # that this is an outbox-producing operation.
                     with outbox_context(transaction.atomic(router.db_for_write(ApiToken))):
+                        # The user can revoke the application at any time, which deletes the
+                        # code.
+                        if not (
+                            ApiDeviceCode.objects.select_for_update()
+                            .filter(id=device_code.id)
+                            .exists()
+                        ):
+                            raise InvalidGrantError("invalid device_code")
+
                         # Create the access token for the device flow
                         token = ApiToken.objects.create(
                             application=application,
@@ -698,6 +742,8 @@ class OAuthTokenView(View):
 
                         # Delete the device code (one-time use)
                         device_code.delete()
+                except InvalidGrantError as e:
+                    return self.error(request=request, name="invalid_grant", reason=str(e))
                 except (OutboxDatabaseError, OutboxFlushError):
                     if token is None:
                         raise

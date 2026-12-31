@@ -154,11 +154,10 @@ function PerforceInstallationConfigStep({
         <form.AppField name="password">
           {field => (
             <field.Layout.Stack label={t('Password / Ticket')} required>
-              <field.Input
+              <field.Secret
                 value={field.state.value}
                 onChange={field.handleChange}
                 placeholder={t('Password or P4 ticket')}
-                type="password"
               />
             </field.Layout.Stack>
           )}

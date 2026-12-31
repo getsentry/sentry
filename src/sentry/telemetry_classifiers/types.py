@@ -83,6 +83,8 @@ class ResolvedDefinition:
     output_type: TelemetryClassifierOutputType
     binary_threshold: float | None
     processor: Processor
+    # Only set for custom classifiers. Prebuilt classifiers have their question in Seer.
+    question: dict[str, Any] | None = None
 
 
 # A JSON-serializable telemetry item to classify. Datasets decide what it contains.

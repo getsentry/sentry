@@ -1,14 +1,18 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
+import responses
 import sentry_sdk
 from django.core import mail
+from django.core.cache import cache
 from django.db import DatabaseError
 from django.http import HttpResponse
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from sentry_sdk.types import Event
 
+from sentry.api.endpoints.secret_scanning.github import GITHUB_KEYS_URL, MAX_BODY_BYTES
 from sentry.models.apitoken import ApiToken
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.security.models.exposedtokenpartnerfinding import (
@@ -22,6 +26,7 @@ from sentry.service_accounts.tokens import generate_token as generate_service_ac
 from sentry.service_accounts.tokens import stored_token_fields
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import override_options
+from sentry.testutils.helpers.secret_scanning import publish_keys
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import control_silo_test
 from sentry.types.token import AuthTokenType
@@ -30,10 +35,33 @@ from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
 
 LIVE = {"secret-scanning.github.pipeline-enabled": True, "secret-scanning.github.dry-run": False}
 
+# GitHub's sample delivery and the key list that verifies it, from
+# https://docs.github.com/en/code-security/secret-scanning/secret-scanning-partner-program
+GITHUB_KEY_ID = "bcb53661c06b4728e59d897fb6165d5c9cda0fd9cdf9d09ead458168deb7518c"
+GITHUB_KEYS: list[dict[str, object]] = [
+    {
+        "key_identifier": "90a421169f0a406205f1563a953312f0be898d3c7b6c06b681aa86a874555f4a",
+        "key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9MJJHnMfn2+H4xL4YaPDA4RpJqUq\nkCmRCBnYERxZanmcpzQSXs1X/AljlKkbJ8qpVIW4clayyef9gWhFbNHWAA==\n-----END PUBLIC KEY-----\n",
+        "is_current": False,
+    },
+    {
+        "key_identifier": GITHUB_KEY_ID,
+        "key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYAGMWO8XgCamYKMJS6jc/qgvSlAd\nAjPuDPRcXU22YxgBrz+zoN19MzuRyW87qEt9/AmtoNP5GrobzUvQSyJFVw==\n-----END PUBLIC KEY-----\n",
+        "is_current": True,
+    },
+]
+SIGNED_PAYLOAD = b"""[{"source":"commit","token":"some_token","type":"some_type","url":"https://example.com/base-repo-url/"}]"""
+SIGNATURE = "MEQCIQDaMKqrGnE27S0kgMrEK0eYBmyG0LeZismAEz/BgZyt7AIfXt9fErtRS4XaeSt/AO1RtBY66YcAdjxji410VQV4xg=="
+
 
 @control_silo_test
 class SecretScanningGitHubTest(TestCase):
     path = reverse("sentry-api-0-secret-scanning-github")
+
+    def setUp(self) -> None:
+        super().setUp()
+        cache.clear()
+        self.addCleanup(cache.clear)
 
     def test_invalid_content_type(self) -> None:
         response = self.client.post(self.path, content_type="application/x-www-form-urlencoded")
@@ -44,6 +72,89 @@ class SecretScanningGitHubTest(TestCase):
         response = self.client.post(self.path, content_type="application/json")
         assert response.status_code == 400
         assert response.content == b'{"details":"invalid signature"}'
+
+    def post_signed(
+        self,
+        payload: bytes = SIGNED_PAYLOAD,
+        key_id: str = GITHUB_KEY_ID,
+        signature: str = SIGNATURE,
+    ) -> HttpResponse:
+        return self.client.post(
+            self.path,
+            data=payload,
+            content_type="application/json",
+            HTTP_GITHUB_PUBLIC_KEY_IDENTIFIER=key_id,
+            HTTP_GITHUB_PUBLIC_KEY_SIGNATURE=signature,
+        )
+
+    @responses.activate
+    def test_signed_delivery_is_accepted_and_the_key_list_is_fetched_once(self) -> None:
+        publish_keys(GITHUB_KEYS_URL, *GITHUB_KEYS)
+
+        with override_settings(
+            SENTRY_GITHUB_LOGIN_CLIENT_ID="login-client-id", GITHUB_API_SECRET="client-secret"
+        ):
+            for _ in range(2):
+                response = self.post_signed()
+                assert response.status_code == 200
+                assert json.loads(response.content)[0]["label"] == "false_positive"
+
+        assert len(responses.calls) == 1
+        assert responses.calls[0].request.headers["Authorization"] == (
+            self.create_basic_auth_header("login-client-id", "client-secret").decode()
+        )
+
+    @responses.activate
+    def test_signature_over_another_payload_is_a_400(self) -> None:
+        publish_keys(GITHUB_KEYS_URL, *GITHUB_KEYS)
+
+        response = self.post_signed(payload=b"[]")
+
+        assert response.status_code == 400
+        assert response.content == b'{"details":"invalid signature"}'
+
+    @responses.activate
+    def test_unknown_key_ids_share_one_key_list_fetch(self) -> None:
+        publish_keys(GITHUB_KEYS_URL, *GITHUB_KEYS)
+
+        statuses = [self.post_signed(key_id=f"unknown-{i}").status_code for i in range(5)]
+
+        # The first is checked against a fresh key list. The rest can't be
+        # checked until the key list may be fetched again.
+        assert statuses == [400, 503, 503, 503, 503]
+        assert len(responses.calls) == 1
+        # A delivery signed with a listed key is still accepted meanwhile.
+        assert self.post_signed().status_code == 200
+        assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_key_list_fetch_failure_is_a_503(self) -> None:
+        responses.add(
+            responses.GET, GITHUB_KEYS_URL, json={"message": "API rate limit exceeded"}, status=403
+        )
+
+        response = self.post_signed()
+
+        assert response.status_code == 503
+        assert response.content == b'{"details":"signature keys unavailable"}'
+
+    @responses.activate
+    def test_missing_signature_header_is_a_400_without_reading_the_body(self) -> None:
+        with patch("django.http.request.HttpRequest.body", new_callable=PropertyMock) as body:
+            assert self.post_signed(key_id="").status_code == 400
+            assert self.post_signed(signature="").status_code == 400
+        assert not body.called
+        assert not responses.calls
+
+    def test_body_over_the_size_limit_is_a_413(self) -> None:
+        too_big = b"[" + b" " * MAX_BODY_BYTES + b"]"
+        for verify in (True, False):
+            with (
+                override_options({"secret-scanning.github.enable-signature-verification": verify}),
+                patch("django.http.request.HttpRequest.body", new_callable=PropertyMock) as body,
+            ):
+                assert self.post_signed(payload=too_big).status_code == 413
+            assert not body.called
 
     @override_options({"secret-scanning.github.enable-signature-verification": False})
     def test_false_positive(self) -> None:

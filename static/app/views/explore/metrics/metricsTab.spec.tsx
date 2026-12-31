@@ -1102,7 +1102,11 @@ describe('MetricsTabContent', () => {
         {attributeType: 'string', key: 'test.region', name: 'test.region'},
         {attributeType: 'string', key: 'test.service', name: 'test.service'},
       ],
-      match: [MockApiClient.matchQuery({attributeType: ['string', 'number', 'boolean']})],
+      match: [
+        MockApiClient.matchQuery({
+          attributeType: ['string', 'number', 'boolean', 'array'],
+        }),
+      ],
     });
 
     const {router} = render(

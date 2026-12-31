@@ -6,7 +6,7 @@ import {useStore} from 'zustand';
 
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
-import {Grid, type GridProps, Stack, Container} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, type GridProps, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
 import {toast} from '@sentry/scraps/toast';
@@ -128,11 +128,22 @@ export function ShareIssueModal({
       <Header title={t('Share Issue')} />
       <Body>
         <Stack gap="md">
-          <UrlContainer>
-            <TextContainer>
+          <Grid
+            columns="1fr max-content max-content"
+            align="center"
+            width="100%"
+            borderColor="primary"
+            radius="xs"
+          >
+            <Flex
+              position="relative"
+              flexGrow="1"
+              minWidth="0"
+              borderRightColor="primary"
+            >
               <StyledAutoSelectText ref={urlRef}>{issueUrl}</StyledAutoSelectText>
-            </TextContainer>
-          </UrlContainer>
+            </Flex>
+          </Grid>
           {event && (
             <CheckboxContainer>
               <Checkbox
@@ -199,10 +210,21 @@ export function ShareIssueModal({
               </Grid>
               {group && !loading && isPublished && shareUrl && (
                 <Fragment>
-                  <UrlContainer>
-                    <TextContainer>
+                  <Grid
+                    columns="1fr max-content max-content"
+                    align="center"
+                    width="100%"
+                    borderColor="primary"
+                    radius="xs"
+                  >
+                    <Flex
+                      position="relative"
+                      flexGrow="1"
+                      minWidth="0"
+                      borderRightColor="primary"
+                    >
                       <StyledAutoSelectText ref={urlRef}>{shareUrl}</StyledAutoSelectText>
-                    </TextContainer>
+                    </Flex>
                     <ReshareButton
                       tooltipProps={{
                         title: t('Generate new URL. Invalidates previous URL'),
@@ -215,7 +237,7 @@ export function ShareIssueModal({
                       analyticsEventKey="issue_details.publish_issue_modal.generate_new_url"
                       analyticsEventName="Issue Details: Publish Issue Modal Generate New URL"
                     />
-                  </UrlContainer>
+                  </Grid>
                   <Container alignSelf="flex-end">
                     <Button
                       size="sm"
@@ -242,15 +264,6 @@ export function ShareIssueModal({
   );
 }
 
-const UrlContainer = styled('div')`
-  display: grid;
-  grid-template-columns: 1fr max-content max-content;
-  align-items: center;
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: ${p => p.theme.space.xs};
-  width: 100%;
-`;
-
 const StyledAutoSelectText = styled(AutoSelectText)`
   padding: ${p => p.theme.space.md} ${p => p.theme.space.md};
   display: block;
@@ -258,15 +271,6 @@ const StyledAutoSelectText = styled(AutoSelectText)`
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-`;
-
-const TextContainer = styled('div')`
-  position: relative;
-  display: flex;
-  flex-grow: 1;
-  background-color: transparent;
-  border-right: 1px solid ${p => p.theme.tokens.border.primary};
-  min-width: 0;
 `;
 
 const CheckboxContainer = styled('label')`
