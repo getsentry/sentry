@@ -1,5 +1,7 @@
 import logging
 import uuid
+from collections import defaultdict
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, cast
 
@@ -18,7 +20,11 @@ from sentry_protos.snuba.v1.endpoint_trace_item_table_pb2 import (
     TraceItemTableResponse,
 )
 from sentry_protos.snuba.v1.request_common_pb2 import PageToken, RequestMeta, TraceItemType
-from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey, AttributeValue
+from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
+    AttributeKey,
+    AttributeValue,
+    StrArray,
+)
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import (
     AndFilter,
     ComparisonFilter,
@@ -41,6 +47,19 @@ from sentry.utils import json, snuba_rpc
 from sentry.workflow_engine.models import Detector
 
 logger = logging.getLogger(__name__)
+
+# The uptime checker gives up once a check has made this many requests.
+MAX_REQUESTS_PER_CHECK = 10
+
+
+class UptimeCheckResponse(EapCheckEntrySerializerResponse):
+    """
+    `httpStatusCode` is the status of the final response, which is the one the
+    checker evaluates. `redirectStatusCodes` has the statuses of the redirects
+    that led to it, in order.
+    """
+
+    redirectStatusCodes: list[int]
 
 
 @cell_silo_endpoint
@@ -94,7 +113,7 @@ class ProjectUptimeAlertCheckIndexEndpoint(ProjectUptimeAlertEndpoint):
         limit: int,
         start: datetime,
         end: datetime,
-    ) -> list[EapCheckEntrySerializerResponse]:
+    ) -> list[UptimeCheckResponse]:
         start_timestamp = Timestamp()
         start_timestamp.FromDatetime(start)
         end_timestamp = Timestamp()
@@ -127,18 +146,20 @@ class ProjectUptimeAlertCheckIndexEndpoint(ProjectUptimeAlertEndpoint):
             and_filter=AndFilter(filters=[subscription_filter, request_sequence_filter])
         )
 
-        rpc_request = TraceItemTableRequest(
-            meta=RequestMeta(
-                referrer="uptime_alert_checks_index",
-                organization_id=project.organization.id,
-                project_ids=[project.id],
-                trace_item_type=TraceItemType.TRACE_ITEM_TYPE_UPTIME_RESULT,
-                start_timestamp=start_timestamp,
-                end_timestamp=end_timestamp,
-                downsampled_storage_config=DownsampledStorageConfig(
-                    mode=DownsampledStorageConfig.MODE_HIGHEST_ACCURACY
-                ),
+        meta = RequestMeta(
+            referrer="uptime_alert_checks_index",
+            organization_id=project.organization.id,
+            project_ids=[project.id],
+            trace_item_type=TraceItemType.TRACE_ITEM_TYPE_UPTIME_RESULT,
+            start_timestamp=start_timestamp,
+            end_timestamp=end_timestamp,
+            downsampled_storage_config=DownsampledStorageConfig(
+                mode=DownsampledStorageConfig.MODE_HIGHEST_ACCURACY
             ),
+        )
+
+        rpc_request = TraceItemTableRequest(
+            meta=meta,
             filter=query_filter,
             columns=get_columns_for_uptime_result(),
             order_by=[
@@ -156,25 +177,110 @@ class ProjectUptimeAlertCheckIndexEndpoint(ProjectUptimeAlertEndpoint):
             limit=limit,
             page_token=PageToken(offset=offset),
         )
-        return self._serialize_response(snuba_rpc.table_rpc([rpc_request])[0])
+        entries = self._parse_response(snuba_rpc.table_rpc([rpc_request])[0])
 
-    def _serialize_response(
-        self, rpc_response: TraceItemTableResponse
-    ) -> list[EapCheckEntrySerializerResponse]:
+        redirected_check_ids = [
+            entry.uptime_check_id
+            for entry in entries
+            if entry.http_status_code is not None and 300 <= entry.http_status_code < 400
+        ]
+        followed_status_codes = (
+            self._get_followed_status_codes(meta, subscription_filter, redirected_check_ids)
+            if redirected_check_ids
+            else {}
+        )
+
+        return [
+            self._serialize_entry(entry, followed_status_codes.get(entry.uptime_check_id, []))
+            for entry in entries
+        ]
+
+    def _get_followed_status_codes(
+        self,
+        meta: RequestMeta,
+        subscription_filter: TraceItemFilter,
+        check_ids: list[str],
+    ) -> dict[str, list[int]]:
         """
-        Serialize the response from the EAP into a list of items per each uptime check.
+        Get the status codes of the requests each check made after its first one,
+        in the order they were made, keyed by check id.
+        """
+        check_id_key = AttributeKey(name="check_id", type=AttributeKey.Type.TYPE_STRING)
+        sequence_key = AttributeKey(name="request_sequence", type=AttributeKey.Type.TYPE_INT)
+        status_key = AttributeKey(name="http_status_code", type=AttributeKey.Type.TYPE_INT)
+        sequence_column = Column(label="request_sequence", key=sequence_key)
+
+        rpc_request = TraceItemTableRequest(
+            meta=meta,
+            filter=TraceItemFilter(
+                and_filter=AndFilter(
+                    filters=[
+                        subscription_filter,
+                        TraceItemFilter(
+                            comparison_filter=ComparisonFilter(
+                                key=check_id_key,
+                                op=ComparisonFilter.OP_IN,
+                                value=AttributeValue(val_str_array=StrArray(values=check_ids)),
+                            )
+                        ),
+                        TraceItemFilter(
+                            comparison_filter=ComparisonFilter(
+                                key=sequence_key,
+                                op=ComparisonFilter.OP_GREATER_THAN,
+                                value=AttributeValue(val_int=0),
+                            )
+                        ),
+                    ]
+                )
+            ),
+            columns=[
+                Column(label="check_id", key=check_id_key),
+                sequence_column,
+                Column(label="http_status_code", key=status_key),
+            ],
+            order_by=[TraceItemTableRequest.OrderBy(column=sequence_column)],
+            limit=len(check_ids) * MAX_REQUESTS_PER_CHECK,
+        )
+        columns = {
+            cv.attribute_name: cv.results
+            for cv in snuba_rpc.table_rpc([rpc_request])[0].column_values
+        }
+
+        status_codes: defaultdict[str, list[int]] = defaultdict(list)
+        for check_id, status_code in zip(
+            columns.get("check_id", []), columns.get("http_status_code", [])
+        ):
+            if not status_code.is_null:
+                status_codes[check_id.val_str].append(status_code.val_int)
+        return status_codes
+
+    def _serialize_entry(
+        self, entry: EapCheckEntry, followed_status_codes: list[int]
+    ) -> UptimeCheckResponse:
+        redirect_status_codes: list[int] = []
+        if entry.http_status_code is not None and followed_status_codes:
+            *redirect_status_codes, final_status_code = [
+                entry.http_status_code,
+                *followed_status_codes,
+            ]
+            entry = replace(entry, http_status_code=final_status_code)
+
+        serialized: EapCheckEntrySerializerResponse = serialize(entry)
+        return {**serialized, "redirectStatusCodes": redirect_status_codes}
+
+    def _parse_response(self, rpc_response: TraceItemTableResponse) -> list[EapCheckEntry]:
+        """
+        Parse the response from the EAP into a list of entries, one per uptime check.
         """
         column_values = rpc_response.column_values
         if not column_values:
             return []
 
         column_names = [cv.attribute_name for cv in column_values]
-        entries: list[EapCheckEntry] = [
+        return [
             self._transform_row(row_idx, column_values, column_names)
             for row_idx in range(len(column_values[0].results))
         ]
-
-        return serialize(entries)
 
     def _transform_row(
         self,
