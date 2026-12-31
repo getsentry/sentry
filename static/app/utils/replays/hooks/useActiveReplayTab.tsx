@@ -1,6 +1,12 @@
 import {useCallback} from 'react';
 import type {Query} from 'history';
-import {createParser, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
+import {
+  createParser,
+  parseAsStringLiteral,
+  throttle,
+  useQueryState,
+  useQueryStates,
+} from 'nuqs';
 
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
 import {defined} from 'sentry/utils/defined';
@@ -69,7 +75,7 @@ export function useActiveReplayTab({isVideoReplay = false}: {isVideoReplay?: boo
   const [, clearReplayDetailFilters] = useQueryStates(replayDetailFilterParsers, {
     history: 'replace',
     shallow: true,
-    throttleMs: 0,
+    limitUrlUpdates: throttle(0),
   });
 
   return {
