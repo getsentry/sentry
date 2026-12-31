@@ -1,6 +1,10 @@
 import {screen} from 'sentry-test/reactTestingLibrary';
 
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
+
 import {getEmbedLinkHref, renderEmbed} from './resourceEmbedTestUtils';
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('trace embed', () => {
   const traceId = 'a1b2c3d4e5f678901234567890abcdef';

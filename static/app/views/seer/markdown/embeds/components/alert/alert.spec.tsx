@@ -9,6 +9,7 @@ import {ActionHandlerFixture} from 'sentry-fixture/workflowEngine';
 import {screen} from 'sentry-test/reactTestingLibrary';
 
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 import {
   getEmbedLinkHref,
   renderEmbed,
@@ -31,6 +32,8 @@ function renderDetectorAlert(detector: Detector, kind: 'cron' | 'metric' | 'upti
 
   return renderEmbed({name: 'alert', data: {id: detector.id, kind, name: detector.name}});
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('alert embed', () => {
   it('points a metric alert at its detector', () => {

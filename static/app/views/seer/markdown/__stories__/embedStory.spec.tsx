@@ -1,6 +1,10 @@
 import {render, screen, within} from 'sentry-test/reactTestingLibrary';
 
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
+
 import {EmbedStory} from './embedStory';
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('EmbedStory', () => {
   it('labels the sections without adding headings to the table of contents', () => {

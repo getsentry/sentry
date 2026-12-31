@@ -3,7 +3,11 @@ import {GroupSearchViewFixture} from 'sentry-fixture/groupSearchView';
 
 import {screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
+
 import {getEmbedLinkHref, renderEmbed} from './resourceEmbedTestUtils';
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('saved issue view embed', () => {
   it('links a saved issue view to the view route', () => {

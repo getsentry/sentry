@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react';
+import {createContext, type ReactNode} from 'react';
 
 /**
  * `block` and `inline` are positions the markdown lexer assigns. `markdown` is
@@ -46,3 +46,5 @@ export const SeerEmbedRegistry = {
     return [...registry.values()];
   },
 };
+
+export const SeerEmbedLoadedContext = createContext<(() => void) | null>(null);

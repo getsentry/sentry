@@ -1,6 +1,7 @@
 import {act, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 import {
   getEmbedLinkHref,
   renderEmbed,
@@ -26,6 +27,8 @@ function spanFixture(overrides: Record<string, unknown>) {
 function searchParams(href: string) {
   return new URLSearchParams(href.split('?')[1] ?? '');
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('conversation embed', () => {
   beforeAll(async () => {

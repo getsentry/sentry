@@ -1,9 +1,10 @@
 import type {ReactNode} from 'react';
-import {Fragment, createElement, useCallback, useMemo, useState} from 'react';
+import {Fragment, createElement, useCallback, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
 import {splitTags} from '@sentry/scraps/markdown';
 
+import {SeerEmbedLoadedContext} from './embeds/registry';
 import {SeerEmbedRegistry} from './embeds';
 
 /**
@@ -56,9 +57,18 @@ export function useSeerMarkdownText(raw: string): UseSeerMarkdownTextResult {
   // for a while -- the action bar renders nothing while a block is pending --
   // and by the time it appears `raw` is long settled, so an effect keyed on it
   // would never fire.
+  const spanRef = useRef<HTMLSpanElement | null>(null);
   const readText = useCallback((node: HTMLSpanElement | null) => {
+    spanRef.current = node;
     if (node) {
       setText(node.textContent ?? '');
+    }
+  }, []);
+
+  // Embeds load lazily, so their text can arrive after the span mounts.
+  const rereadText = useCallback(() => {
+    if (spanRef.current) {
+      setText(spanRef.current.textContent ?? '');
     }
   }, []);
 
@@ -67,12 +77,14 @@ export function useSeerMarkdownText(raw: string): UseSeerMarkdownTextResult {
   const node = useMemo(
     () =>
       createPortal(
-        <span key={raw} ref={readText}>
-          <SeerMarkdownText raw={raw} />
-        </span>,
+        <SeerEmbedLoadedContext.Provider value={rereadText}>
+          <span key={raw} ref={readText}>
+            <SeerMarkdownText raw={raw} />
+          </span>
+        </SeerEmbedLoadedContext.Provider>,
         container
       ),
-    [container, raw, readText]
+    [container, raw, readText, rereadText]
   );
 
   return {text, node};

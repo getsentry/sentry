@@ -2,6 +2,7 @@ import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {Flamegraph} from 'sentry/utils/profiling/flamegraph';
 import * as importProfileModule from 'sentry/utils/profiling/profile/importProfile';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 import {
   getEmbedLinkHref,
   renderEmbed,
@@ -94,6 +95,8 @@ function renderProfileBlock(body: unknown = makeProfileSchema(), statusCode = 20
     data: {projectSlug: PROJECT_SLUG, profileId: PROFILE_ID},
   });
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('profile embed', () => {
   afterEach(() => {

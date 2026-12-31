@@ -4,6 +4,7 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 
 import {seriesFromTimeSeries} from './queryEmbed/queryEmbedChart';
 import {Chart} from './chart';
@@ -21,6 +22,8 @@ jest.mock('sentry/components/charts/utils', () => ({
 function ExampleChartEmbed({body}: {body: Record<string, unknown>}) {
   return <SeerMarkdown raw={`{% chart %}${JSON.stringify(body)}{% /chart %}`} />;
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('Chart embed', () => {
   beforeEach(() => {

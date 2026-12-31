@@ -8,6 +8,7 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 import {
   getEmbedLinkHref,
   renderEmbed,
@@ -69,6 +70,8 @@ function renderLog(data: Record<string, unknown> = {}) {
     },
   });
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('Seer log embed', () => {
   beforeEach(() => {

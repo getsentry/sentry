@@ -1,6 +1,10 @@
 import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
+
 import {renderEmbed} from './resourceEmbedTestUtils';
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('replay embed', () => {
   it('links a replay to the relevant event timestamp (inline)', async () => {
