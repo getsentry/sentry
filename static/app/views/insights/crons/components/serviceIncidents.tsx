@@ -147,7 +147,7 @@ const IncidentOverlay = styled('div')`
   background: ${p => color(p.theme.colors.yellow100).alpha(0.05).toString()};
   border-left: 1px solid ${p => p.theme.colors.yellow200};
   border-right: 1px solid ${p => p.theme.colors.yellow200};
-  z-index: 2;
+  z-index: 1;
 `;
 
 const IncidentIndicator = styled('div')`
