@@ -1,4 +1,4 @@
-import {type MutableRefObject, useCallback, useEffect, useRef} from 'react';
+import {type RefObject, useCallback, useEffect, useRef} from 'react';
 import type {ECharts} from 'echarts';
 
 import {useResolvedTheme} from '@sentry/scraps/theme';
@@ -55,7 +55,7 @@ interface UseChartBoxZoomProps {
 }
 
 interface BoxZoomOptions {
-  isDraggingRef: MutableRefObject<boolean>;
+  isDraggingRef: RefObject<boolean>;
   onChartReady: EChartChartReadyHandler;
 }
 
