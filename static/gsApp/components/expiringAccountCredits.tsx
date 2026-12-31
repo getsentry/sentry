@@ -18,8 +18,8 @@ export function ExpiringAccountCredits({subscription}: {subscription: Subscripti
     .utc(subscription.onDemandPeriodEnd)
     .add(1, 'day')
     .format('YYYY-MM-DD');
-  const expiringCredits = (subscription.expiringAccountCredits ?? []).filter(
-    ({expiresAt}) => expiresAt <= nextPeriodStart
+  const expiringCredits = (subscription.accountCredits ?? []).filter(
+    ({expiresAt}) => expiresAt !== null && expiresAt <= nextPeriodStart
   );
 
   if (expiringCredits.length === 0) {
