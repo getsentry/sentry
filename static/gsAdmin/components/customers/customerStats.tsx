@@ -405,16 +405,17 @@ type Props = {
   projectId?: Project['id'];
 };
 
-export const CustomerStats = memo(function CustomerStatsComponent({
-  orgSlug,
-  projectId,
-  dataType,
-  onDemandPeriodStart,
-  onDemandPeriodEnd,
-}: Props) {
+/**
+ * The date range of the customer stats filters, defaulting to the given
+ * on-demand period when the URL sets none.
+ */
+export function useCustomerStatsDatetime(
+  onDemandPeriodStart?: string,
+  onDemandPeriodEnd?: string
+): DateTimeObject {
   const [dates] = useCustomerStatsDates();
 
-  const dataDatetime = useMemo((): DateTimeObject => {
+  return useMemo((): DateTimeObject => {
     const {start, end, utc: utcString, statsPeriod} = dates;
 
     const utc = utcString === 'true';
@@ -430,6 +431,16 @@ export const CustomerStats = memo(function CustomerStatsComponent({
 
     return {period: statsPeriod ?? '90d'};
   }, [dates, onDemandPeriodStart, onDemandPeriodEnd]);
+}
+
+export const CustomerStats = memo(function CustomerStatsComponent({
+  orgSlug,
+  projectId,
+  dataType,
+  onDemandPeriodStart,
+  onDemandPeriodEnd,
+}: Props) {
+  const dataDatetime = useCustomerStatsDatetime(onDemandPeriodStart, onDemandPeriodEnd);
 
   const {
     isPending: loading,
