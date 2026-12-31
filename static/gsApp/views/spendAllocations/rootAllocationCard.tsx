@@ -1,9 +1,7 @@
 import {useMemo} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconAdd} from '@sentry/icons/add';
 
-import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
@@ -22,14 +20,12 @@ import type {SpendAllocation} from './components/types';
 import {bigNumFormatter, BigNumUnits} from './utils';
 
 type Props = {
-  createRootAllocation: (e: React.MouseEvent) => void;
   selectedMetric: string;
   subscription: Subscription;
   rootAllocation?: SpendAllocation;
 };
 
 export function RootAllocationCard({
-  createRootAllocation,
   rootAllocation,
   selectedMetric,
   subscription,
@@ -49,34 +45,7 @@ export function RootAllocationCard({
     <Container margin="xl 0">
       {!rootAllocation && (
         <Card data-test-id="missing-root">
-          <Flex direction={{zero: 'column', md: 'row'}} justify="between" gap="xl">
-            <Container>
-              {t(
-                'There is currently no organization-level allocation for this billing metric. '
-              )}
-              <Text>
-                {t(
-                  'An organization-level allocation is required to distribute allocations to projects. '
-                )}
-              </Text>
-              <Text>
-                {tct(
-                  'Click the button to create one and to enable spend allocation for [selectedMetric].',
-                  {selectedMetric}
-                )}
-              </Text>
-            </Container>
-            <Flex justify="center" align="center" width={{zero: '100%', md: 'auto'}}>
-              <Button
-                icon={<IconAdd />}
-                onClick={createRootAllocation}
-                disabled={rootAllocation}
-                style={{flexGrow: 1}}
-              >
-                {t('Create Organization-Level Allocation')}
-              </Button>
-            </Flex>
-          </Flex>
+          {t('Spend Allocations are not available for this category.')}
         </Card>
       )}
       {rootAllocation && (

@@ -37,13 +37,16 @@ function SpendAllocationModal({
         }),
         method,
       });
-      // Create root allocations
-      await fetchMutation({
-        url: getApiUrl('/organizations/$organizationIdOrSlug/spend-allocations/index/', {
-          path: {organizationIdOrSlug: orgId},
-        }),
-        method,
-      });
+      if (!spendAllocationEnabled) {
+        // Clear all allocations
+        await fetchMutation({
+          url: getApiUrl(
+            '/organizations/$organizationIdOrSlug/spend-allocations/index/',
+            {path: {organizationIdOrSlug: orgId}}
+          ),
+          method,
+        });
+      }
     },
     onSuccess: () => {
       onUpdated({spendAllocationEnabled});

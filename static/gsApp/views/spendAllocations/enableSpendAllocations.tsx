@@ -32,13 +32,6 @@ export function EnableSpendAllocations({
         }),
         {method: 'POST'}
       );
-      // Create root allocations
-      await api.requestPromise(
-        getApiUrl('/organizations/$organizationIdOrSlug/spend-allocations/index/', {
-          path: {organizationIdOrSlug: orgSlug},
-        }),
-        {method: 'POST'}
-      );
     } catch (err: any) {
       if (err.status === 409) {
         setErrors('Spend Allocations are already enabled');
