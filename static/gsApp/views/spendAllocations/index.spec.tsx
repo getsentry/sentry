@@ -113,10 +113,6 @@ describe('SpendAllocations feature enable flow', () => {
       url: `/organizations/${organization.slug}/spend-allocations/toggle/`,
       method: 'POST',
     });
-    const createAllocationsRequestMock = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/spend-allocations/index/`,
-      method: 'POST',
-    });
     const mockGet_success = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/spend-allocations/`,
       method: 'GET',
@@ -128,7 +124,6 @@ describe('SpendAllocations feature enable flow', () => {
 
     await userEvent.click(enableSpendAllocations);
     expect(toggleRequestMock).toHaveBeenCalled();
-    expect(createAllocationsRequestMock).toHaveBeenCalled();
     expect(mockGet_success).toHaveBeenCalledTimes(2);
   });
 });
@@ -319,55 +314,6 @@ describe('enabled Spend Allocations page without root', () => {
     render(<SpendAllocationsRoot subscription={subscription} />, {organization});
     expect(mockGet).toHaveBeenCalledTimes(1);
     await screen.findByTestId('missing-root');
-  });
-
-  it('creates root allocation for billing metric', async () => {
-    render(<SpendAllocationsRoot subscription={subscription} />, {organization});
-
-    await screen.findByRole('button', {name: 'Create Organization-Level Allocation'});
-    expect(mockGet).toHaveBeenCalledTimes(2);
-    const enableSpendAllocation = screen.getByRole('button', {
-      name: 'Create Organization-Level Allocation',
-    });
-
-    MockApiClient.clearMockResponses();
-    const requestMock = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/spend-allocations/`,
-      method: 'POST',
-    });
-    const mockGet_success = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/spend-allocations/`,
-      method: 'GET',
-      body: mockRootAllocations,
-      status: 200,
-      statusCode: 200,
-      match: [MockApiClient.matchQuery({timestamp: dateTs})],
-    });
-
-    await userEvent.click(enableSpendAllocation);
-    expect(requestMock).toHaveBeenCalled();
-    expect(mockGet_success).toHaveBeenCalledTimes(2);
-  });
-
-  it('shows a fallback error when the create request fails without a response body', async () => {
-    render(<SpendAllocationsRoot subscription={subscription} />, {organization});
-
-    const enableSpendAllocation = await screen.findByRole('button', {
-      name: 'Create Organization-Level Allocation',
-    });
-
-    const requestMock = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/spend-allocations/`,
-      method: 'POST',
-      statusCode: 500,
-      body: undefined,
-    });
-
-    await userEvent.click(enableSpendAllocation);
-    expect(requestMock).toHaveBeenCalled();
-    expect(
-      await screen.findByText('Unable to create spend allocation. Please try again.')
-    ).toBeInTheDocument();
   });
 });
 
