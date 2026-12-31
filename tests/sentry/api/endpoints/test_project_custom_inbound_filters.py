@@ -269,6 +269,37 @@ class CustomInboundFiltersTest(APITestCase):
         )
         assert not CustomInboundFilter.objects.filter(project_id=self.project.id).exists()
 
+    def test_post_allows_name_at_the_length_cap(self) -> None:
+        name = "a" * 256
+
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name=name,
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert custom_filter.name == name
+
+    def test_rejects_name_over_the_length_cap(self) -> None:
+        with self.feature(self.features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name="a" * 257,
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+            )
+
+        assert str(response.data["name"][0]) == "Ensure this field has no more than 256 characters."
+        assert not CustomInboundFilter.objects.filter(project_id=self.project.id).exists()
+
     def test_post_requires_operator(self) -> None:
         with self.feature(self.features):
             response = self.get_error_response(
@@ -832,6 +863,25 @@ class CustomInboundFiltersTest(APITestCase):
             )
 
         assert str(response.data["conditions"][0]["value"][0]) == "This list may not be empty."
+
+    def test_post_allows_conditions_at_the_count_cap(self) -> None:
+        conditions = [
+            {"type": "release", "operator": "equals", "value": [str(i)]}
+            for i in range(MAX_CONDITIONS_PER_FILTER)
+        ]
+
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                dataType="error",
+                conditions=conditions,
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert custom_filter.conditions == conditions
 
     def test_rejects_too_many_conditions(self) -> None:
         conditions = [
