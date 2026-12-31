@@ -1,4 +1,5 @@
 import {useMutation} from '@tanstack/react-query';
+import moment from 'moment-timezone';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
@@ -15,6 +16,7 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 
 import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
+import {expiresAtSchema} from 'admin/components/changeBalanceAction';
 import type {Subscription} from 'getsentry/types';
 import {formatBalance} from 'getsentry/utils/billing';
 
@@ -33,6 +35,21 @@ const STARTUP_PROGRAM_OPTIONS = [
   {value: 'other', label: 'Enter custom notes'},
 ];
 
+const DEFAULT_CREDIT_TERM_MONTHS = 12;
+
+// Programs whose credit lasts longer than the default. Keep in sync with
+// CREDIT_TERM_MONTHS in getsentry/startup-program.
+const CREDIT_TERM_MONTHS: Record<string, number> = {ycombinator: 24, a16z: 24};
+
+function getDefaultExpiry(program: string) {
+  return moment
+    .utc()
+    .add(CREDIT_TERM_MONTHS[program] ?? DEFAULT_CREDIT_TERM_MONTHS, 'months')
+    .format('YYYY-MM-DD');
+}
+
+const DEFAULT_PROGRAM = 'sentryforstartups';
+
 const schema = z.object({
   creditAmount: z
     .number()
@@ -41,10 +58,18 @@ const schema = z.object({
       (value): value is number => value !== null && value !== 0,
       'Enter a non-zero credit amount'
     ),
+  expiresAt: expiresAtSchema,
   ticketUrl: ticketUrlSchema,
   notes: z.string(),
   customNotes: z.string().max(500),
 });
+
+type StartupCredit = {
+  creditAmount: number;
+  notes: string;
+  ticketUrl: string;
+  expiresAt?: string;
+};
 
 interface AddToStartupProgramModalProps extends ModalRenderProps {
   onSuccess: () => void;
@@ -62,7 +87,7 @@ function AddToStartupProgramModal({
   Footer,
 }: AddToStartupProgramModalProps) {
   const mutation = useMutation({
-    mutationFn: (data: {creditAmount: number; notes: string; ticketUrl: string}) =>
+    mutationFn: (data: StartupCredit) =>
       fetchMutation({
         method: 'POST',
         url: getApiUrl('/_admin/customers/$organizationIdOrSlug/balance-changes/', {
@@ -82,14 +107,19 @@ function AddToStartupProgramModal({
       ) {
         return;
       }
-      toast.error('Unable to add customer to startup program.');
+      toast.error(
+        error instanceof RequestError && typeof error.responseJSON?.detail === 'string'
+          ? error.responseJSON.detail
+          : 'Unable to add customer to startup program.'
+      );
     },
   });
 
   const defaultValues: z.input<typeof schema> = {
     creditAmount: 5000,
+    expiresAt: getDefaultExpiry(DEFAULT_PROGRAM),
     ticketUrl: '',
-    notes: 'sentryforstartups',
+    notes: DEFAULT_PROGRAM,
     customNotes: '',
   };
   const form = useScrapsForm({
@@ -101,6 +131,7 @@ function AddToStartupProgramModal({
       return mutation
         .mutateAsync({
           creditAmount: parsed.creditAmount,
+          ...(parsed.expiresAt ? {expiresAt: parsed.expiresAt} : {}),
           ticketUrl: parsed.ticketUrl,
           notes: parsed.notes === 'other' ? parsed.customNotes : parsed.notes,
         })
@@ -149,7 +180,10 @@ function AddToStartupProgramModal({
               <field.Layout.Stack label="Notes">
                 <field.Select
                   value={field.state.value}
-                  onChange={field.handleChange}
+                  onChange={program => {
+                    field.handleChange(program);
+                    form.setFieldValue('expiresAt', getDefaultExpiry(program));
+                  }}
                   options={STARTUP_PROGRAM_OPTIONS}
                   disabled={mutation.isPending}
                 />
@@ -174,6 +208,21 @@ function AddToStartupProgramModal({
               ) : null
             }
           </form.Subscribe>
+          <form.AppField name="expiresAt">
+            {field => (
+              <field.Layout.Stack
+                label="Expires On"
+                hintText="Set from the selected program. Added credit stops working at 00:00 UTC on this date. Leave blank for credit that never expires. When removing credit, only credit with this date is removed, or the earliest to expire if blank."
+              >
+                <field.Input
+                  type="date"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  disabled={mutation.isPending}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
         </Stack>
       </Body>
       <Footer>
