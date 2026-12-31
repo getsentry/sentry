@@ -1,5 +1,5 @@
-import {IconBusiness} from '@sentry/icons/business';
 import {IconClose} from '@sentry/icons/close';
+import {IconLightning} from '@sentry/icons/lightning';
 
 import {Button} from '@sentry/scraps/button';
 import {Table} from '@sentry/scraps/table';
@@ -43,7 +43,7 @@ export function MemberListHeader({members, organization}: Props) {
               variant="secondary"
               size="xs"
               onClick={onClick}
-              icon={<IconBusiness />}
+              icon={<IconLightning />}
               data-test-id="member-settings-table-header-upsell-button"
             >
               {canTrial ? t('Start Trial') : t('Upgrade')}
