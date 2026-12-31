@@ -730,6 +730,23 @@ class CustomInboundFiltersTest(APITestCase):
             "10.0.0.*, nope is not an IP address or CIDR range."
         )
 
+    def test_post_ip_range_written_from_an_address_in_it(self) -> None:
+        conditions = [{"type": "ip_address", "operator": "cidr", "value": ["10.0.0.1/24"]}]
+
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name="Block the office",
+                dataType="error",
+                conditions=conditions,
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert custom_filter.conditions == conditions
+
     def test_catch_all_needs_no_ingestion_feature(self) -> None:
         """The catch-all filters whichever data types the organization ingests."""
         with self.feature(self.features):
@@ -832,6 +849,49 @@ class CustomInboundFiltersTest(APITestCase):
             )
 
         assert str(response.data["conditions"][0]["value"][0]) == "This list may not be empty."
+
+    def test_rejects_blank_condition_value(self) -> None:
+        with self.feature(self.features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name="Blank value",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "equals", "value": ["1.0", ""]}],
+            )
+
+        assert str(response.data["conditions"][0]["value"][0]) == "This field may not be blank."
+
+    def test_rejects_whitespace_only_condition_value(self) -> None:
+        with self.feature(self.features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name="Whitespace value",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "equals", "value": ["1.0", "   "]}],
+            )
+
+        assert str(response.data["conditions"][0]["value"][0]) == "This field may not be blank."
+
+    def test_post_trims_condition_values(self) -> None:
+        with self.feature(self.features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name="Old releases",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["  1.\n"]}],
+                status_code=201,
+            )
+
+        expected = [{"type": "release", "operator": "starts_with", "value": ["1."]}]
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert response.data["conditions"] == expected
+        assert custom_filter.conditions == expected
 
     def test_rejects_too_many_conditions(self) -> None:
         conditions = [
