@@ -56,7 +56,7 @@ describe('ExtrapolationConfidenceFooter', () => {
     expect(container).toHaveTextContent('Data is of low confidence. Learn more');
     expect(screen.getByRole('link', {name: 'Learn more'})).toHaveAttribute(
       'href',
-      'https://docs.sentry.io/concepts/key-terms/extrapolation/#data-confidence'
+      'https://docs.sentry.io/concepts/key-terms/sample-rates/#balance-sample-rates-with-data-confidence'
     );
   });
 
