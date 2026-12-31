@@ -101,12 +101,14 @@ def _sentry_metric_attrs(
     return attrs
 
 
-def _page_token_from_processor(
-    processor: IssuesByTagProcessor | DiscoverProcessor | ExploreProcessor,
-) -> bytes | None:
-    if isinstance(processor, TraceItemFullExportProcessor) and processor.page_token is not None:
+def _page_token_from_processor(processor: Processor) -> bytes | None:
+    if isinstance(processor, ExploreProcessor) and processor.paginates_with_page_token:
         return processor.page_token
     return None
+
+
+def _paginates_with_page_token(processor: Processor) -> bool:
+    return isinstance(processor, ExploreProcessor) and processor.paginates_with_page_token
 
 
 def _normalize_export_limit(export_limit: int | None) -> int:
@@ -147,10 +149,8 @@ def _should_stop_fetching_more_fragments(
     if tf.tell() - starting_pos >= MAX_BATCH_SIZE:
         return True
 
-    if isinstance(processor, TraceItemFullExportProcessor):
-        if processor.page_token is None:
-            return True
-        return False
+    if _paginates_with_page_token(processor):
+        return _page_token_from_processor(processor) is None
     else:
         if not rows or len(rows) < batch_size:
             return True
@@ -296,9 +296,9 @@ def _schedule_next_task(
         "page_token": _page_token_from_processor(processor),
     }
     should_continue = next_offset < export_limit and (
-        (isinstance(processor, TraceItemFullExportProcessor) and processor.page_token is not None)
+        (_paginates_with_page_token(processor) and cont_kwargs["page_token"] is not None)
         or (
-            not isinstance(processor, TraceItemFullExportProcessor)
+            not _paginates_with_page_token(processor)
             and new_bytes_written
             and rows
             and len(rows) >= batch_size
@@ -587,6 +587,16 @@ def export_data_to_stored_blobs_sync(
             raise
 
 
+def _decode_page_token(page_token: bytes | str | None) -> bytes | None:
+    # Handle both bytes (new) and base64 string (legacy) page tokens
+    if not isinstance(page_token, str):
+        return page_token
+    try:
+        return base64.b64decode(page_token)
+    except (ValueError, TypeError) as e:
+        raise ExportError("Invalid export trace item pagination state.") from e
+
+
 def get_processor(
     data_export: ExportedData,
     environment_id: int | None,
@@ -614,23 +624,14 @@ def get_processor(
                 explore_query=data_export.query_info,
                 organization=data_export.organization,
                 output_mode=output_mode,
+                page_token=_decode_page_token(page_token),
             )
         elif data_export.query_type == ExportQueryType.TRACE_ITEM_FULL_EXPORT:
-            page_token_bytes: bytes | None = None
-            if page_token is not None:
-                # Handle both bytes (new) and base64 string (legacy) page tokens
-                if isinstance(page_token, str):
-                    try:
-                        page_token_bytes = base64.b64decode(page_token)
-                    except (ValueError, TypeError) as e:
-                        raise ExportError("Invalid export trace item pagination state.") from e
-                else:
-                    page_token_bytes = page_token
             return TraceItemFullExportProcessor(
                 explore_query=data_export.query_info,
                 organization=data_export.organization,
                 output_mode=output_mode,
-                page_token=page_token_bytes,
+                page_token=_decode_page_token(page_token),
             )
 
         else:

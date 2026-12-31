@@ -3,10 +3,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from sentry_protos.snuba.v1.downsampled_storage_pb2 import DownsampledStorageConfig
-from sentry_protos.snuba.v1.endpoint_trace_items_pb2 import (
-    ExportTraceItemsRequest,
-    ExportTraceItemsResponse,
-)
+from sentry_protos.snuba.v1.endpoint_trace_items_pb2 import ExportTraceItemsRequest
 from sentry_protos.snuba.v1.request_common_pb2 import PageToken, RequestMeta
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import TraceItemFilter
 from sentry_sdk import traces
@@ -19,7 +16,10 @@ from sentry.models.environment import Environment
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.search.eap.columns import ColumnDefinitions
-from sentry.search.eap.constants import SUPPORTED_TRACE_ITEM_TYPE_MAP
+from sentry.search.eap.constants import (
+    SAMPLING_MODE_HIGHEST_ACCURACY_FLEX_TIME,
+    SUPPORTED_TRACE_ITEM_TYPE_MAP,
+)
 from sentry.search.eap.ourlogs.definitions import OURLOG_DEFINITIONS
 from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.spans.definitions import SPAN_DEFINITIONS
@@ -119,7 +119,9 @@ class ExploreProcessor:
         explore_query: dict[str, Any],
         *,
         output_mode: OutputMode = OutputMode.CSV,
+        page_token: bytes | None = None,
     ):
+        self.page_token = page_token
         self.projects = self.get_projects(organization.id, explore_query)
         self.environments = self.get_environments(organization.id, explore_query)
         self.start, self.end = get_date_range_from_params(explore_query)
@@ -158,6 +160,29 @@ class ExploreProcessor:
         self.header_fields = explore_query["field"] + equations
 
         self.explore_query = explore_query
+
+    @property
+    def paginates_with_page_token(self) -> bool:
+        # Flextime can return a short page while older time windows still hold rows,
+        # so only Snuba's page token tells us whether the export is done.
+        return self.sampling_mode == SAMPLING_MODE_HIGHEST_ACCURACY_FLEX_TIME
+
+    def _store_page_token(self, page_token: PageToken | None) -> None:
+        if (
+            page_token is None
+            or page_token.end_pagination
+            or page_token.WhichOneof("value") is None
+        ):
+            self.page_token = None
+        else:
+            self.page_token = page_token.SerializeToString()
+
+    def _load_page_token(self) -> PageToken | None:
+        if self.page_token is None:
+            return None
+        page_token = PageToken()
+        page_token.ParseFromString(self.page_token)
+        return page_token
 
     @staticmethod
     def get_projects(organization_id: int, query: dict[str, Any]) -> list[Project]:
@@ -200,6 +225,7 @@ class ExploreProcessor:
         query: str = self.explore_query.get("query", "")
         fields: list[str] = self.explore_query.get("field", [])
         equations: list[str] = self.explore_query.get("equations", [])
+        page_token = self._load_page_token() if self.paginates_with_page_token else None
         eap_response: EAPResponse = self.scoped_dataset.run_table_query(
             params=self.snuba_params,
             query_string=query,
@@ -211,7 +237,10 @@ class ExploreProcessor:
             referrer=Referrer.DATA_EXPORT_TASKS_EXPLORE,
             config=self.config,
             sampling_mode=self.snuba_params.sampling_mode,
+            page_token=page_token,
         )
+        if self.paginates_with_page_token:
+            self._store_page_token(eap_response.get("page_token"))
         return eap_response["data"]
 
     def validate_export_query(self, export_request: TableQuery) -> None:
@@ -229,21 +258,15 @@ class TraceItemFullExportProcessor(ExploreProcessor):
         output_mode: OutputMode = OutputMode.CSV,
         page_token: bytes | None = None,
     ):
-        super().__init__(organization, explore_query, output_mode=output_mode)
-        self.page_token = page_token
+        super().__init__(
+            organization, explore_query, output_mode=output_mode, page_token=page_token
+        )
         self._request_meta = self._create_export_rpc_meta()
         self._trace_filter = self._create_trace_item_filter()
 
-    def _sync_page_token_from_snuba_response(self, http_resp: ExportTraceItemsResponse) -> None:
-        """Mirror Snuba's response page_token: continuation bytes or terminal (end_pagination)."""
-        if not http_resp.HasField("page_token"):
-            self.page_token = None
-            return
-        pt = http_resp.page_token
-        if pt.HasField("end_pagination") and pt.end_pagination:
-            self.page_token = None
-        else:
-            self.page_token = pt.SerializeToString()
+    @property
+    def paginates_with_page_token(self) -> bool:
+        return True
 
     def _create_export_rpc_meta(self) -> RequestMeta:
         if self.snuba_params.organization_id is None:
@@ -274,10 +297,9 @@ class TraceItemFullExportProcessor(ExploreProcessor):
         request = ExportTraceItemsRequest(
             meta=self._request_meta, limit=limit, filter=self._trace_filter
         )
-        if self.page_token:
-            token = PageToken()
-            token.ParseFromString(self.page_token)
-            request.page_token.CopyFrom(token)
+        page_token = self._load_page_token()
+        if page_token is not None:
+            request.page_token.CopyFrom(page_token)
         with traces.start_span(
             name="ExportTraceItems",
             attributes={
@@ -288,7 +310,9 @@ class TraceItemFullExportProcessor(ExploreProcessor):
             },
         ) as span:
             http_resp = export_logs_rpc(request)
-            self._sync_page_token_from_snuba_response(http_resp)
+            self._store_page_token(
+                http_resp.page_token if http_resp.HasField("page_token") else None
+            )
             span.set_attribute("next_page_token", self.page_token is not None)
 
         rows = list(iter_export_trace_items_rows(http_resp, self._supported_trace_item_type))

@@ -1,9 +1,12 @@
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 from django.db import IntegrityError
 from django.urls import reverse
+from sentry_protos.snuba.v1.request_common_pb2 import PageToken
+from sentry_protos.snuba.v1.trace_item_filter_pb2 import TraceItemFilter
 
 from sentry.data_export.base import ExportQueryType
 from sentry.data_export.models import ExportedData
@@ -16,6 +19,7 @@ from sentry.data_export.writers import OutputMode
 from sentry.exceptions import InvalidSearchQuery
 from sentry.models.files.file import File
 from sentry.search.events.constants import TIMEOUT_ERROR_MESSAGE
+from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import (
     OurLogTestCase,
     SnubaTestCase,
@@ -962,6 +966,88 @@ class AssembleDownloadExploreTest(
         assert lines[0] == b"id,description"
         assert b"test_span" in lines[1]
 
+        assert emailer.called
+
+    def _create_flextime_spans_export(self) -> ExportedData:
+        return ExportedData.objects.create(
+            user_id=self.user.id,
+            organization=self.org,
+            query_type=ExportQueryType.EXPLORE,
+            query_info={
+                "project": [self.project.id],
+                "field": ["id", "description", "timestamp"],
+                "sort": ["-timestamp"],
+                "query": "",
+                "dataset": "spans",
+                "sampling": "HIGHEST_ACCURACY_FLEX_TIME",
+                "start": before_now(minutes=15).isoformat(),
+                "end": before_now(minutes=5).isoformat(),
+            },
+        )
+
+    def _read_csv_export(self, data_export_id: int) -> list[bytes]:
+        de = ExportedData.objects.get(id=data_export_id)
+        assert de.date_finished is not None
+        file = de._get_file()
+        assert isinstance(file, File)
+        with file.getfile() as f:
+            return f.read().strip().split(b"\r\n")
+
+    @patch("sentry.data_export.models.ExportedData.email_success")
+    def test_explore_spans_flextime_export_pages_with_snuba_token(self, emailer: MagicMock) -> None:
+        base = before_now(minutes=10)
+        spans = [
+            self.create_span(
+                {"description": f"flextime_span_{i}"},
+                start_ts=base - timedelta(seconds=i),
+                project=self.project,
+                organization=self.org,
+            )
+            for i in range(3)
+        ]
+        self.store_spans(spans)
+        de = self._create_flextime_spans_export()
+
+        with self.tasks():
+            assemble_download(de.id, batch_size=1)
+
+        lines = self._read_csv_export(de.id)
+        assert lines[0] == b"id,description,timestamp"
+        assert len(lines) == 4
+        for i in range(3):
+            assert f"flextime_span_{i}".encode() in lines[i + 1]
+        assert emailer.called
+
+    @patch("sentry.data_export.models.ExportedData.email_success")
+    def test_explore_flextime_export_continues_past_short_page(self, emailer: MagicMock) -> None:
+        # Flextime returns a short page when it reaches the end of a time window while
+        # older windows still hold rows; the page token, not the row count, says what's left.
+        next_window = PageToken(filter_offset=TraceItemFilter())
+        responses = [
+            {
+                "data": [{"id": "a", "description": "newer", "timestamp": "t2"}],
+                "meta": {},
+                "page_token": next_window,
+            },
+            {
+                "data": [{"id": "b", "description": "older", "timestamp": "t1"}],
+                "meta": {},
+                "page_token": PageToken(end_pagination=True),
+            },
+        ]
+        de = self._create_flextime_spans_export()
+
+        with (
+            patch.object(Spans, "run_table_query", side_effect=responses) as run_table_query,
+            self.tasks(),
+        ):
+            assemble_download(de.id, batch_size=10)
+
+        assert run_table_query.call_count == 2
+        assert run_table_query.call_args_list[0].kwargs["page_token"] is None
+        assert run_table_query.call_args_list[1].kwargs["page_token"] == next_window
+        lines = self._read_csv_export(de.id)
+        assert lines == [b"id,description,timestamp", b"a,newer,t2", b"b,older,t1"]
         assert emailer.called
 
     @patch("sentry.data_export.models.ExportedData.email_success")
