@@ -10,15 +10,11 @@ import {SecondaryNavigationContextProvider} from 'sentry/views/navigation/second
 import AccountAppearance from './accountAppearance';
 import AccountDetails from './accountDetails';
 
-function renderAccountNavigation(features: string[]) {
-  render(
+function ExampleAccountNavigation() {
+  return (
     <SecondaryNavigationContextProvider>
       <SettingsSecondaryNavigation />
-    </SecondaryNavigationContextProvider>,
-    {
-      organization: OrganizationFixture({features}),
-      initialRouterConfig: {location: {pathname: '/settings/account/details/'}},
-    }
+    </SecondaryNavigationContextProvider>
   );
 }
 
@@ -35,7 +31,10 @@ describe('AccountAppearance', () => {
     const organization = OrganizationFixture();
 
     it('does not show Appearance in the account navigation', async () => {
-      renderAccountNavigation([]);
+      render(<ExampleAccountNavigation />, {
+        organization,
+        initialRouterConfig: {location: {pathname: '/settings/account/details/'}},
+      });
 
       expect(await screen.findByRole('link', {name: 'Security'})).toBeInTheDocument();
       expect(screen.queryByRole('link', {name: 'Appearance'})).not.toBeInTheDocument();
@@ -60,7 +59,10 @@ describe('AccountAppearance', () => {
     const organization = OrganizationFixture({features: ['theme-variants']});
 
     it('shows Appearance in the account navigation', async () => {
-      renderAccountNavigation(['theme-variants']);
+      render(<ExampleAccountNavigation />, {
+        organization,
+        initialRouterConfig: {location: {pathname: '/settings/account/details/'}},
+      });
 
       expect(await screen.findByRole('link', {name: 'Appearance'})).toHaveAttribute(
         'href',
