@@ -36,7 +36,7 @@ export function InviteRequestRow({
   onUpdate,
   allRoles,
 }: Props) {
-  const role = allRoles.find(r => r.id === inviteRequest.role);
+  const role = allRoles.find(r => r.id === inviteRequest.orgRole);
   const roleDisallowed = !role?.isAllowed;
   const {access} = organization;
   const canApprove = access.includes('member:admin');
@@ -113,8 +113,8 @@ export function InviteRequestRow({
             <RoleSelectControl
               name="role"
               disableUnallowed
-              onChange={r => onUpdate({role: r.value})}
-              value={inviteRequest.role}
+              onChange={r => onUpdate({orgRole: r.value})}
+              value={inviteRequest.orgRole}
               roles={allRoles}
               aria-label={t('Role: %s', role?.name)}
               menuPortalTarget={document.body}

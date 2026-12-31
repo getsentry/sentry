@@ -255,7 +255,7 @@ export default function OrganizationMembersList() {
     handleInviteRequestAction({
       inviteRequest,
       method: 'PUT',
-      data: {role: inviteRequest.role, teams: inviteRequest.teams, approve: 1},
+      data: {role: inviteRequest.orgRole, teams: inviteRequest.teams, approve: 1},
       successMessage: tct('[email] has been invited', {email: inviteRequest.email}),
       errorMessage: tct('Error inviting [email]', {email: inviteRequest.email}),
       eventKey: 'invite_request.approved',
@@ -345,7 +345,7 @@ export default function OrganizationMembersList() {
           refetchInviteRequests();
           refetchMembers();
         }}
-        allowedRoles={currentMember?.orgRoleList ?? currentMember?.roles ?? ORG_ROLES}
+        allowedRoles={currentMember?.orgRoleList ?? ORG_ROLES}
       />
       <Stack gap="lg">
         {!isDemoModeActive() && inviteRequests.length > 0 && (
@@ -368,7 +368,7 @@ export default function OrganizationMembersList() {
                 organization={organization}
                 inviteRequest={inviteRequest}
                 inviteRequestBusy={{}}
-                allRoles={currentMember?.orgRoleList ?? currentMember?.roles ?? ORG_ROLES}
+                allRoles={currentMember?.orgRoleList ?? ORG_ROLES}
                 onApprove={handleInviteRequestApprove}
                 onDeny={handleInviteRequestDeny}
                 onUpdate={data => updateInviteRequest(inviteRequest.id, data)}
@@ -378,7 +378,7 @@ export default function OrganizationMembersList() {
         )}
         <Flex align="center" gap="lg">
           <MembersFilter
-            roles={currentMember?.orgRoleList ?? currentMember?.roles ?? ORG_ROLES}
+            roles={currentMember?.orgRoleList ?? ORG_ROLES}
             query={searchQuery}
             onChange={handleQueryChange}
           />
