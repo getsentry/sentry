@@ -26,6 +26,11 @@ import {
   type EvaluationQuestionEntry,
   type EvaluationResult,
 } from 'sentry/views/insights/pages/agents/utils/evaluation';
+import {
+  formatExtractedValue,
+  formatExtractedValues,
+  hasValue,
+} from 'sentry/views/insights/pages/agents/utils/extraction';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 
 // Building blocks for rendering `gen_ai.evaluate` spans. They carry no headings
@@ -209,10 +214,14 @@ export function ConfidenceBadge({
 function getConfidence(answer: EvaluationAnswer | undefined): number | undefined {
   switch (answer?.kind) {
     case 'boolean':
-      return Math.max(answer.probability, 1 - answer.probability);
+      return answer.confidence ?? Math.max(answer.probability, 1 - answer.probability);
     case 'score':
     case 'choice':
+    case 'multi_choice':
+    case 'box':
       return answer.confidence;
+    case 'extract':
+      return hasValue(answer) ? answer.confidence : undefined;
     default:
       return undefined;
   }
@@ -229,7 +238,11 @@ function getResultType({question, answer}: EvaluationResult): string | undefined
     case 'boolean':
     case 'score':
     case 'choice':
+    case 'multi_choice':
+    case 'box':
       return answer.kind;
+    case 'extract':
+      return answer.type;
     default:
       return undefined;
   }
@@ -300,7 +313,12 @@ function AnswerSummary({
 }) {
   switch (answer.kind) {
     case 'boolean': {
-      return <AnswerHeadline label={answer.probability >= 0.5 ? t('Yes') : t('No')} />;
+      const selected = getSelectedBoolean(answer);
+      const options = question ? getQuestionOptions(question) : [];
+      // The highlighted option below already shows the answer.
+      return options.some(({value}) => value === selected) ? null : (
+        <AnswerHeadline label={answer.probability >= 0.5 ? t('Yes') : t('No')} />
+      );
     }
     case 'score': {
       const score = String(round(answer.score, 2));
@@ -309,6 +327,12 @@ function AnswerSummary({
     }
     case 'choice':
       return <AnswerHeadline label={answer.choice} />;
+    case 'multi_choice':
+      return answer.choices.length === 0 ? <AnswerHeadline label={t('None')} /> : null;
+    case 'extract':
+      return (
+        <ExtractedValue value={answer.value} nullProbability={answer.nullProbability} />
+      );
     case 'refusal':
       return (
         <Tooltip title={t('The model declined to answer.')}>
@@ -320,6 +344,63 @@ function AnswerSummary({
     default:
       return null;
   }
+}
+
+function NotInSource({nullProbability}: {nullProbability: number | undefined}) {
+  if (nullProbability === undefined) {
+    return (
+      <Text size="sm" variant="muted">
+        {t('Not in source')}
+      </Text>
+    );
+  }
+  return (
+    <InfoText
+      title={t(
+        "%s confidence reported by the model that the source doesn't contain this field",
+        formatPercentage(nullProbability, 0)
+      )}
+      size="sm"
+      variant="muted"
+    >
+      {t('Not in source')}
+    </InfoText>
+  );
+}
+
+/**
+ * A single extracted value. List items are left to `ExtractedList`, which has
+ * room for them below.
+ */
+export function ExtractedValue({
+  value,
+  nullProbability,
+}: {
+  nullProbability: number | undefined;
+  value: unknown;
+}) {
+  if (!hasValue({value})) {
+    return <NotInSource nullProbability={nullProbability} />;
+  }
+  if (Array.isArray(value) && value.length > 0) {
+    return null;
+  }
+  return <AnswerHeadline label={formatExtractedValues(value)} />;
+}
+
+export function ExtractedList({value}: {value: unknown}) {
+  if (!Array.isArray(value) || value.length === 0) {
+    return null;
+  }
+  return (
+    <Flex wrap="wrap" gap="xs">
+      {value.map((item, index) => (
+        <TruncatedTag key={index} variant="info">
+          {formatExtractedValue(item)}
+        </TruncatedTag>
+      ))}
+    </Flex>
+  );
 }
 
 function AnswerHeadline({label, detail}: {label: string; detail?: string}) {
@@ -422,6 +503,15 @@ function getQuestionOptions(question: EvaluationQuestion): AnswerOption[] {
 }
 
 /**
+ * The option a boolean answer chose, as its key in the question's criteria.
+ */
+function getSelectedBoolean({
+  probability,
+}: Extract<EvaluationAnswer, {kind: 'boolean'}>): string {
+  return String(probability >= 0.5);
+}
+
+/**
  * The allowed answers with the probability of each, when the answer reports
  * them, or else as tags with the chosen one highlighted.
  */
@@ -439,7 +529,7 @@ function AnswerOptions({
       answer.kind === 'score' ? String(Math.round(answer.score)) : answer.choice;
     const probabilities = Object.entries(answer.probabilities ?? {});
     if (probabilities.length === 0) {
-      return <OptionTags options={options} selected={selected} />;
+      return <OptionTags options={options} selected={[selected]} />;
     }
     const entries = probabilities.map(([value, probability]) => {
       const option = options.find(({value: optionValue}) => optionValue === value);
@@ -469,6 +559,30 @@ function AnswerOptions({
     );
   }
 
+  if (answer?.kind === 'extract') {
+    return <ExtractedList value={answer.value} />;
+  }
+
+  if (answer?.kind === 'box') {
+    return <Text size="sm">{getAnswerLabel(answer)}</Text>;
+  }
+
+  if (answer?.kind === 'multi_choice') {
+    const unlisted = answer.choices.filter(
+      choice => !options.some(({value}) => value === choice)
+    );
+    return (
+      <OptionTags
+        options={[...options, ...unlisted.map(value => ({value, label: value}))]}
+        selected={answer.choices}
+      />
+    );
+  }
+
+  if (answer?.kind === 'boolean') {
+    return <OptionTags options={options} selected={[getSelectedBoolean(answer)]} />;
+  }
+
   return <OptionTags options={options} />;
 }
 
@@ -476,7 +590,13 @@ function formatScoreValue(value: string, name: string | undefined): string {
   return name ? `${value} · ${name}` : value;
 }
 
-function OptionTags({options, selected}: {options: AnswerOption[]; selected?: string}) {
+function OptionTags({
+  options,
+  selected = [],
+}: {
+  options: AnswerOption[];
+  selected?: string[];
+}) {
   if (options.length === 0) {
     return null;
   }
@@ -490,7 +610,9 @@ function OptionTags({options, selected}: {options: AnswerOption[]; selected?: st
           showOnlyOnOverflow={!hasOptionDetails(option)}
           skipWrapper
         >
-          <Tag variant={option.value === selected ? 'info' : 'muted'}>{option.label}</Tag>
+          <Tag variant={selected.includes(option.value) ? 'info' : 'muted'}>
+            {option.label}
+          </Tag>
         </Tooltip>
       ))}
     </Flex>

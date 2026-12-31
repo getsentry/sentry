@@ -20,8 +20,8 @@ function makeCLSFrame(data: Record<string, unknown> | undefined) {
   return frame!;
 }
 
-function renderWebVital(frame: ReturnType<typeof makeCLSFrame>) {
-  return render(
+function ExampleBreadcrumbWebVital({frame}: {frame: ReturnType<typeof makeCLSFrame>}) {
+  return (
     <BreadcrumbWebVital
       frame={frame}
       expandPaths={['$', '$.Layout shifts', '$.Layout shifts.0', '$.Layout shifts.1']}
@@ -34,30 +34,36 @@ function renderWebVital(frame: ReturnType<typeof makeCLSFrame>) {
 
 describe('BreadcrumbWebVital', () => {
   it('renders a CLS layout shift row when attributions are missing', () => {
-    renderWebVital(makeCLSFrame({value: 0.25, size: 0.25, rating: 'poor'}));
+    render(
+      <ExampleBreadcrumbWebVital
+        frame={makeCLSFrame({value: 0.25, size: 0.25, rating: 'poor'})}
+      />
+    );
 
     expect(screen.getByText('Layout shifts')).toBeInTheDocument();
     expect(screen.getByText('score 0.25')).toBeInTheDocument();
   });
 
   it('renders a CLS layout shift row when data is missing', () => {
-    renderWebVital(makeCLSFrame(undefined));
+    render(<ExampleBreadcrumbWebVital frame={makeCLSFrame(undefined)} />);
 
     expect(screen.getByText('Layout shifts')).toBeInTheDocument();
     expect(screen.getByText('score unknown')).toBeInTheDocument();
   });
 
   it('renders a CLS layout shift row per attribution without selectors', () => {
-    renderWebVital(
-      makeCLSFrame({
-        value: 0.3,
-        size: 0.3,
-        rating: 'poor',
-        attributions: [
-          {value: 0.1, nodeIds: [1]},
-          {value: 0.2, nodeIds: [2]},
-        ],
-      })
+    render(
+      <ExampleBreadcrumbWebVital
+        frame={makeCLSFrame({
+          value: 0.3,
+          size: 0.3,
+          rating: 'poor',
+          attributions: [
+            {value: 0.1, nodeIds: [1]},
+            {value: 0.2, nodeIds: [2]},
+          ],
+        })}
+      />
     );
 
     expect(screen.getByText('score 0.1')).toBeInTheDocument();

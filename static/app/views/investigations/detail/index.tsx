@@ -18,6 +18,7 @@ import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -38,6 +39,7 @@ import {
   getRenameDisabledReason,
 } from 'sentry/views/investigations/utils';
 import {TopBar} from 'sentry/views/navigation/topBar';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 import {RouteError} from 'sentry/views/routeError';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
@@ -189,6 +191,7 @@ const InvestigationDetailPage = registerLLMContext(
 );
 
 export function InvestigationBootstrapPage({investigationId}: {investigationId: string}) {
+  const organization = useOrganization();
   const {
     data: investigation,
     error,
@@ -198,6 +201,20 @@ export function InvestigationBootstrapPage({investigationId}: {investigationId: 
 
   if (isPending && !investigation) {
     return <LoadingIndicator />;
+  }
+  if (isNotFoundError(error) && !investigation) {
+    return (
+      <Stack flex={1} padding="2xl 3xl">
+        <NotFoundPage
+          title={t('Unknown Investigation')}
+          parent={t('Investigations')}
+          returnTo={{
+            label: t('Go to investigations'),
+            to: getInvestigationsPath(organization.slug),
+          }}
+        />
+      </Stack>
+    );
   }
   if (isError && !investigation) {
     return (

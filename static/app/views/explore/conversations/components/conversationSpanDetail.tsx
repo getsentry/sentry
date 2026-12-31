@@ -38,6 +38,7 @@ import {
   isCodeModeNode,
 } from 'sentry/views/insights/pages/agents/utils/codeMode';
 import {
+  getAnswerLabels,
   getNodeEvaluation,
   type Evaluation,
 } from 'sentry/views/insights/pages/agents/utils/evaluation';
@@ -396,7 +397,7 @@ function SpanMetadata({
   });
 
   // Skip the row when no answer has a short label to show.
-  if (evaluation?.answers?.some(answer => answer.kind !== 'invalid')) {
+  if (evaluation?.answers && getAnswerLabels(evaluation.answers).length > 0) {
     rows.push({
       name: t('Result'),
       value: (

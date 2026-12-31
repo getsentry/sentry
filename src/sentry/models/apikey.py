@@ -53,7 +53,7 @@ class ApiKey(ReplicatedControlModel, HasApiScopes):
         app_label = "sentry"
         db_table = "sentry_apikey"
 
-    __repr__ = sane_repr("organization_id", "key")
+    __repr__ = sane_repr("organization_id")
 
     def handle_async_replication(self, cell_name: str, shard_identifier: int) -> None:
         from sentry.auth.services.auth.serial import serialize_api_key

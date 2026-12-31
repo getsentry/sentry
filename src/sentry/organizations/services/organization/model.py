@@ -135,13 +135,13 @@ class RpcOrganizationMember(RpcOrganizationMemberSummary):
     project_ids: list[int] = Field(default_factory=list)
     scopes: list[str] = Field(default_factory=list)
     invite_status: int = Field(default_factory=_DefaultEnumHelpers.get_default_invite_status_value)
-    token: str = ""
+    token: str = Field(repr=False, default="")
     is_pending: bool = False
     invite_approved: bool = False
     token_expired: bool = False
-    legacy_token: str = ""
+    legacy_token: str = Field(repr=False, default="")
     email: str = ""
-    invitation_link: str | None = None
+    invitation_link: str | None = Field(repr=False, default=None)
 
     def get_audit_log_metadata(self, user_email: str | None = None) -> dict[str, Any]:
         from sentry.models.organizationmember import invite_status_names

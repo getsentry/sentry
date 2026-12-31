@@ -126,7 +126,7 @@ describe('AutomationDetail', () => {
     renderDetail();
     await waitFor(() => expect(request).toHaveBeenCalled());
 
-    expect(await screen.findByText('Page Not Found')).toBeInTheDocument();
+    expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
 
@@ -141,7 +141,7 @@ describe('AutomationDetail', () => {
   it('shows not found without requesting the config when automations are disabled', () => {
     const request = mockConfig(SeerWorkflowConfigFixture({id: '42'}));
     renderDetail(undefined, OrganizationFixture());
-    expect(screen.getByText('Page Not Found')).toBeInTheDocument();
+    expect(screen.getByText('404 — Page not found.')).toBeInTheDocument();
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -204,12 +204,19 @@ describe('AutomationDetail', () => {
       body: UserFixture({id: '7', name: 'Jane Doe'}),
     });
     renderDetail();
-    expect(await screen.findByText('Jane Doe')).toBeInTheDocument();
+    expect(await screen.findByTitle('Jane Doe')).toBeInTheDocument();
     expect(screen.getByText('Created by')).toBeInTheDocument();
   });
 
   it('shows who created and who last updated the automation', async () => {
-    mockConfig(SeerWorkflowConfigFixture({id: '42', createdBy: '7', updatedBy: '8'}));
+    mockConfig(
+      SeerWorkflowConfigFixture({
+        id: '42',
+        createdBy: '7',
+        updatedBy: '8',
+        dateUpdated: '2026-10-02T00:00:00Z',
+      })
+    );
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/users/7/`,
       body: UserFixture({id: '7', name: 'Jane Doe'}),
@@ -219,10 +226,55 @@ describe('AutomationDetail', () => {
       body: UserFixture({id: '8', name: 'John Smith'}),
     });
     renderDetail();
-    expect(await screen.findByText('Jane Doe')).toBeInTheDocument();
-    expect(await screen.findByText('John Smith')).toBeInTheDocument();
+    expect(await screen.findByTitle('Jane Doe')).toBeInTheDocument();
+    expect(await screen.findByTitle('John Smith')).toBeInTheDocument();
     expect(screen.getByText('Created by')).toBeInTheDocument();
     expect(screen.getByText('Last updated by')).toBeInTheDocument();
+  });
+
+  it('shows only the times when no user created or updated the automation', async () => {
+    mockConfig(
+      SeerWorkflowConfigFixture({id: '42', dateUpdated: '2026-10-02T00:00:00Z'})
+    );
+    renderDetail();
+    expect(await screen.findByText('Created')).toBeInTheDocument();
+    expect(screen.getByText('Last updated')).toBeInTheDocument();
+    expect(screen.queryByText('Created by')).not.toBeInTheDocument();
+    expect(screen.queryByText('Last updated by')).not.toBeInTheDocument();
+  });
+
+  it('shows only the times when the users cannot be found', async () => {
+    mockConfig(
+      SeerWorkflowConfigFixture({
+        id: '42',
+        createdBy: '7',
+        updatedBy: 'bot',
+        dateUpdated: '2026-10-02T00:00:00Z',
+      })
+    );
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/users/7/`,
+      statusCode: 404,
+      body: {},
+    });
+    renderDetail();
+    expect(await screen.findByText('Created')).toBeInTheDocument();
+    expect(screen.getByText('Last updated')).toBeInTheDocument();
+    expect(screen.queryByText('7')).not.toBeInTheDocument();
+    expect(screen.queryByText('bot')).not.toBeInTheDocument();
+  });
+
+  it('hides the last updated time of an automation that was never updated', async () => {
+    mockConfig(
+      SeerWorkflowConfigFixture({
+        id: '42',
+        dateAdded: '2026-10-01T00:00:00Z',
+        dateUpdated: '2026-10-01T00:00:00Z',
+      })
+    );
+    renderDetail();
+    expect(await screen.findByText('Created')).toBeInTheDocument();
+    expect(screen.queryByText(/Last updated/)).not.toBeInTheDocument();
   });
 
   it('pauses and resumes the automation', async () => {

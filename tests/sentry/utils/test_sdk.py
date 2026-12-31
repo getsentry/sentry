@@ -11,7 +11,7 @@ import sentry_sdk.scope
 from django.conf import settings
 from django.db import OperationalError
 from django.http import HttpRequest
-from django.test import override_settings
+from django.test import RequestFactory, override_settings
 from rest_framework.request import Request
 from sentry_sdk import Scope
 from sentry_sdk.types import Event, Log, SpanJSON
@@ -974,6 +974,54 @@ def test_before_send_filters_setup_callback() -> None:
     assert "failed with [Filtered]" in repr(filtered)
 
 
+def test_before_send_filters_submitted_passwords() -> None:
+    password = "it's a\\secret"
+    event: Event = {
+        "request": {
+            "url": "https://sentry.io/api/0/users/me/password/",
+            "data": {"passwordNew": password, "password": "short", "name": "Jane"},
+        },
+        "exception": {
+            "values": [
+                {
+                    "value": f"failed with {password}",
+                    "stacktrace": {
+                        "frames": [
+                            {
+                                "vars": {
+                                    "value": repr(password),
+                                    "serializer": f"Serializer(data={{'passwordNew': {password!r}}})",
+                                    "attempt": "1",
+                                }
+                            }
+                        ]
+                    },
+                }
+            ]
+        },
+    }
+    filtered = sdk.before_send(event, {})
+    assert filtered
+    assert filtered["request"]["data"] == {
+        "passwordNew": "[Filtered]",
+        "password": "[Filtered]",
+        "name": "Jane",
+    }
+    exception = filtered["exception"]["values"][0]
+    assert exception["value"] == "failed with [Filtered]"
+    frame_vars = exception["stacktrace"]["frames"][0]["vars"]
+    assert "secret" not in repr(frame_vars)
+    assert frame_vars["attempt"] == "1"
+
+
+@pytest.mark.parametrize("data", [None, "password=a-long-password", ["password"], {"name": "Jane"}])
+def test_before_send_keeps_bodies_without_passwords(data: object) -> None:
+    event = sdk.before_send({"request": {"data": data}, "message": "failed"}, {})
+    assert event
+    assert event["request"]["data"] == data
+    assert event["message"] == "failed"
+
+
 def test_before_send_keeps_code_and_state_elsewhere() -> None:
     request = {"url": "https://sentry.io/settings/", "query_string": SETUP_QUERY}
     event = sdk.before_send({"request": dict(request), "message": "csrf-state"}, {})
@@ -1107,3 +1155,34 @@ def test_before_send_log_filters_setup_callback(mock_in_rollout: MagicMock) -> N
         "other": "state=kept",
         "count": 1,
     }
+
+
+@patch("sentry.utils.sdk.in_random_rollout", return_value=True)
+def test_before_send_log_filters_setup_callback_in_objects(mock_in_rollout: MagicMock) -> None:
+    path = "/extensions/github/setup/"
+    request = RequestFactory().get(f"{path}?{SETUP_QUERY}")
+    other_request = RequestFactory().get("/settings/?code=kept")
+    log = cast(
+        Log,
+        {
+            "body": "Internal Server Error",
+            "attributes": {
+                "request": request,
+                "drf_request": Request(request),
+                "typed": {"type": "string", "value": f"{path}?{SETUP_QUERY}"},
+                "urls": [f"{path}?{SETUP_QUERY}"],
+                "other_request": other_request,
+                "other_urls": ["/settings/"],
+            },
+        },
+    )
+    filtered = sdk.before_send_log(log, {})
+    assert filtered
+    attributes: dict[str, Any] = filtered["attributes"]
+    assert attributes["request"] == f"<WSGIRequest: GET '{path}?{FILTERED_SETUP_QUERY}'>"
+    for key in ("drf_request", "typed", "urls"):
+        assert FILTERED_SETUP_QUERY in str(attributes[key])
+        assert "oauth-code" not in repr(attributes[key])
+        assert "csrf-state" not in repr(attributes[key])
+    assert attributes["other_request"] is other_request
+    assert attributes["other_urls"] == ["/settings/"]

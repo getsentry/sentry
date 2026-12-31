@@ -1,7 +1,9 @@
+import logging
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.test import override_settings
 
 from sentry.api.validators.auth import MISSING_PASSWORD_OR_U2F_CODE
@@ -62,27 +64,17 @@ class AuthDetailsEndpointTest(APITestCase):
         response = self.client.get(self.path)
         assert response.status_code == 400
 
-
-@control_silo_test
-class AuthLoginEndpointTest(APITestCase):
-    path = "/api/0/auth/"
-
-    def test_valid_password(self) -> None:
+    def test_basic_auth_is_not_supported(self) -> None:
         user = self.create_user("foo@example.com")
-        response = self.client.post(
-            self.path,
-            HTTP_AUTHORIZATION=self.create_basic_auth_header(user.username, "admin"),
-        )
-        assert response.status_code == 200
-        assert response.data["id"] == str(user.id)
+        for password in ("admin", "wrong"):
+            header = self.create_basic_auth_header(user.username, password)
+            response = self.client.get(self.path, HTTP_AUTHORIZATION=header)
+            assert response.status_code == 400
+            assert response.data is None
 
-    def test_invalid_password(self) -> None:
-        user = self.create_user("foo@example.com")
-        response = self.client.post(
-            self.path,
-            HTTP_AUTHORIZATION=self.create_basic_auth_header(user.username, "foobar"),
-        )
-        assert response.status_code == 401
+            response = self.client.post(self.path, HTTP_AUTHORIZATION=header)
+            assert response.status_code == 405
+            assert settings.SESSION_COOKIE_NAME not in response.cookies
 
 
 @control_silo_test
@@ -146,6 +138,20 @@ class AuthVerifyEndpointTest(APITestCase):
         assert {"response": "response"} in validate_response.call_args[0]
         assert SUDO_COOKIE_NAME in response.cookies
         mock_metrics.incr.assert_any_call("auth.2fa.success", sample_rate=1.0, skip_internal=False)
+
+    def test_u2f_not_enrolled_does_not_log_the_password(self) -> None:
+        self.login_as(self.create_user("foo@example.com"))
+
+        with self.assertLogs("sentry.api.endpoints.auth_index", logging.WARNING) as logs:
+            response = self.client.put(
+                self.path,
+                data={"password": "hunter2-hunter2", "challenge": "{}", "response": "{}"},
+            )
+
+        assert response.status_code == 403
+        [record] = logs.records
+        assert record.getMessage() == "u2f_authentication.interface_not_enrolled"
+        assert "hunter2-hunter2" not in repr(record.__dict__)
 
     @mock.patch("sentry.auth.authenticators.U2fInterface.is_available", return_value=True)
     def test_valid_password_with_2fa(self, is_available: mock.MagicMock) -> None:
@@ -701,18 +707,6 @@ class AuthLogoutEndpointDemoUserTest(APITestCase):
     def setUp(self) -> None:
         self.normal_user = self.create_user("foo@example.com")
         self.readonly_user = self.create_user("bar@example.com")
-
-    def test_authenticate(self) -> None:
-        with override_options(
-            {"demo-mode.enabled": True, "demo-mode.users": [self.readonly_user.id]}
-        ):
-            self.login_as(self.normal_user)
-            response = self.client.post(self.path)
-            assert response.status_code == 200
-
-            self.login_as(self.readonly_user)
-            response = self.client.post(self.path)
-            assert response.status_code == 403
 
     def test_log_out_single_session(self) -> None:
         with override_options(

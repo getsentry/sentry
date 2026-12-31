@@ -16,7 +16,6 @@ import {ToggleCard} from '@sentry/scraps/toggleCard';
 
 import {openConsoleModal} from 'sentry/actionCreators/modal';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import type {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {Repository} from 'sentry/types/integrations';
@@ -37,7 +36,6 @@ import {
 } from './scmAnalyticsFlow';
 import {ScmPickerSection} from './scmPickerSection';
 import {
-  DEFAULT_SCM_FEATURES,
   getPlatformInfo,
   platformOptionGroups,
   platformOptions,
@@ -66,7 +64,10 @@ type FocusTarget = 'manualPicker' | 'selectedCard' | 'changePlatformButton';
 
 interface ScmPlatformFeaturesCoreProps {
   analyticsFlow: ScmAnalyticsFlow;
-  onFeaturesChange: (features: ProductSolution[] | undefined) => void;
+  /**
+   * Called when the platform changes. Hosts also clear the feature selection
+   * here, so the new platform starts from its own default.
+   */
   onPlatformChange: (platform: OnboardingSelectedSDK | undefined) => void;
   selectedPlatform: OnboardingSelectedSDK | undefined;
   selectedRepository: Repository | undefined;
@@ -87,7 +88,6 @@ interface ScmPlatformFeaturesCoreProps {
  */
 export function ScmPlatformFeaturesCore({
   analyticsFlow,
-  onFeaturesChange,
   onPlatformChange,
   selectedPlatform,
   selectedRepository,
@@ -198,12 +198,7 @@ export function ScmPlatformFeaturesCore({
     setPlatform,
   ]);
 
-  const applyPlatformSelection = (sdk: OnboardingSelectedSDK) => {
-    onPlatformChange(sdk);
-    onFeaturesChange(DEFAULT_SCM_FEATURES);
-  };
-
-  // Inverse of a platform selection: drop the platform and default features.
+  // Inverse of a platform selection: drop the platform.
   // Mirrors the repo selector's clearable Select. Only offered when there is no
   // detected platform to fall back to (see the Select's clearable below):
   // otherwise currentPlatformKey would keep showing the detected key while the
@@ -217,7 +212,6 @@ export function ScmPlatformFeaturesCore({
     // re-adopt the detected platform and silently undo the clear.
     autoDetectionTrackedRef.current = true;
     onPlatformChange(undefined);
-    onFeaturesChange(undefined);
   };
 
   const handleManualPlatformSelect = async (option: {value: string}) => {
@@ -259,11 +253,14 @@ export function ScmPlatformFeaturesCore({
             organization={organization}
             selectedPlatform={baseSdk}
             onConfigure={selectedFramework => {
-              applyPlatformSelection(selectedFramework);
+              // Picking the active framework again must keep the user's features.
+              if (selectedFramework.key !== selectedPlatform?.key) {
+                onPlatformChange(selectedFramework);
+              }
               closeModal();
             }}
             onSkip={() => {
-              applyPlatformSelection(baseSdk);
+              onPlatformChange(baseSdk);
               closeModal();
             }}
             newOrg={isOnboarding}
@@ -277,7 +274,6 @@ export function ScmPlatformFeaturesCore({
     }
 
     setPlatform(platformKey);
-    onFeaturesChange(DEFAULT_SCM_FEATURES);
 
     trackScmPlatformSelected(analyticsFlow, organization, platformKey, 'manual');
   };
@@ -287,7 +283,6 @@ export function ScmPlatformFeaturesCore({
       return;
     }
     setPlatform(platformKey);
-    onFeaturesChange(DEFAULT_SCM_FEATURES);
 
     trackScmPlatformSelected(analyticsFlow, organization, platformKey, 'detected');
   };
@@ -336,7 +331,6 @@ export function ScmPlatformFeaturesCore({
       return;
     }
     setPlatform(detectedPlatformKey);
-    onFeaturesChange(DEFAULT_SCM_FEATURES);
     // Leaving a manual pick for the detected platform is itself a platform
     // selection, so record it as the detected source (mirrors the auto-adopt
     // path and handleSelectDetectedPlatform, which were the only detected-source

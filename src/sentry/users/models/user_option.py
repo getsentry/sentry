@@ -213,7 +213,7 @@ class UserOption(Model):
         db_table = "sentry_useroption"
         unique_together = (("user", "project_id", "key"), ("user", "organization_id", "key"))
 
-    __repr__ = sane_repr("user_id", "project_id", "organization_id", "key", "value")
+    __repr__ = sane_repr("user_id", "project_id", "organization_id", "key")
 
     @classmethod
     def get_relocation_ordinal_fields(cls, json_model: Any) -> list[str] | None:

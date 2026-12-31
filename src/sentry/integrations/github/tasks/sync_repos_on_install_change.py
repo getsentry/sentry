@@ -1,5 +1,5 @@
 import logging
-from typing import Literal
+from typing import Literal, TypedDict
 
 from taskbroker_client.retry import Retry
 
@@ -26,9 +26,21 @@ from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import integrations_control_tasks
 from sentry.utils import metrics
 
-from .link_all_repos import GitHubRepoInputConfig, get_repo_config
-
 logger = logging.getLogger(__name__)
+
+
+class GitHubRepoInputConfig(TypedDict):
+    external_id: str
+    integration_id: int
+    identifier: str
+
+
+def get_repo_config(repo: GitHubInstallationRepo, integration_id: int) -> GitHubRepoInputConfig:
+    return {
+        "external_id": str(repo["id"]),
+        "integration_id": integration_id,
+        "identifier": repo["full_name"],
+    }
 
 
 @instrumented_task(

@@ -39,13 +39,14 @@ from sentry.ai_monitoring.tasks import (
 )
 from sentry.constants import ObjectStatus
 from sentry.issues.json_schemas import validate_event_payload
+from sentry.models.group import Group, GroupStatus
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
 from sentry.taskworker.adapters import ViewerContextHook
 from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.options import override_options
-from sentry.types.group import PriorityLevel
+from sentry.types.group import GroupSubStatus, PriorityLevel
 from sentry.utils import json
 from sentry.utils.cache import cache
 from sentry.utils.cursored_scheduler import (
@@ -721,7 +722,11 @@ class DetectDeprecatedAIModelsForOrganizationTest(TestCase, SnubaTestCase, SpanT
         self.project.save()
 
     def _store_gen_ai_span(
-        self, model: str, provider: str = "openai", project: Project | None = None
+        self,
+        model: str,
+        provider: str = "openai",
+        project: Project | None = None,
+        start_ts: datetime | None = None,
     ) -> dict[str, Any]:
         span = self.create_span(
             {
@@ -730,7 +735,7 @@ class DetectDeprecatedAIModelsForOrganizationTest(TestCase, SnubaTestCase, SpanT
                 "data": {"gen_ai.request.model": model, "gen_ai.provider.name": provider},
             },
             project=project or self.project,
-            start_ts=before_now(hours=1),
+            start_ts=start_ts or before_now(hours=1),
         )
         self.store_spans([span])
         return span
@@ -738,6 +743,70 @@ class DetectDeprecatedAIModelsForOrganizationTest(TestCase, SnubaTestCase, SpanT
     def _detect(self) -> None:
         with self.feature(DEPRECATED_MODEL_INGEST_FEATURE):
             detect_deprecated_ai_models_for_organization(self.organization.id)
+
+    def _resolve_deprecated_model_issue(self, resolved_at: datetime) -> Group:
+        self._store_gen_ai_span("gpt-4-0613", start_ts=resolved_at - timedelta(minutes=30))
+        self._detect()
+        group = Group.objects.get(project=self.project, type=DeprecatedAIModelGroupType.type_id)
+        group.update(
+            status=GroupStatus.RESOLVED,
+            substatus=None,
+            resolved_at=resolved_at,
+            active_at=resolved_at - timedelta(hours=1),
+        )
+        return group
+
+    def test_calls_before_the_issue_was_resolved_dont_reopen_it(self) -> None:
+        group = self._resolve_deprecated_model_issue(before_now(minutes=30))
+
+        self._detect()
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.RESOLVED
+
+    def test_calls_after_the_issue_was_resolved_reopen_it(self) -> None:
+        resolved_at = before_now(minutes=30)
+        self._store_gen_ai_span("gpt-4-0613", start_ts=resolved_at + timedelta(minutes=10))
+        group = self._resolve_deprecated_model_issue(resolved_at)
+
+        self._detect()
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.UNRESOLVED
+        assert group.substatus == GroupSubStatus.REGRESSED
+
+    def test_calls_reopen_an_issue_resolved_before_the_lookback(self) -> None:
+        self._store_gen_ai_span("gpt-4-0613")
+        self._detect()
+        group = Group.objects.get(project=self.project, type=DeprecatedAIModelGroupType.type_id)
+        resolved_at = before_now(days=2)
+        group.update(
+            status=GroupStatus.RESOLVED,
+            substatus=None,
+            resolved_at=resolved_at,
+            active_at=resolved_at - timedelta(hours=1),
+        )
+
+        self._detect()
+
+        group.refresh_from_db()
+        assert group.status == GroupStatus.UNRESOLVED
+        assert group.substatus == GroupSubStatus.REGRESSED
+
+    def test_rows_with_no_calls_since_the_resolve_are_dropped(self) -> None:
+        resolved_at = before_now(minutes=30)
+        self._store_gen_ai_span(
+            "gpt-4-0613", provider="openai.chat", start_ts=resolved_at + timedelta(minutes=10)
+        )
+        self._resolve_deprecated_model_issue(resolved_at)
+
+        with patch(
+            "sentry.ai_monitoring.model_deprecation_detection.produce_occurrence_to_kafka"
+        ) as mock_produce:
+            self._detect()
+
+        (call,) = mock_produce.call_args_list
+        assert call.kwargs["occurrence"].evidence_data["span_count"] == 1
 
     @patch("sentry.ai_monitoring.model_deprecation_detection.produce_occurrence_to_kafka")
     def test_creates_issue_for_deprecated_model(self, mock_produce: MagicMock) -> None:
@@ -752,8 +821,9 @@ class DetectDeprecatedAIModelsForOrganizationTest(TestCase, SnubaTestCase, SpanT
         assert occurrence.project_id == self.project.id
         assert occurrence.fingerprint == ["deprecated-ai-model:openai:gpt-4-0613"]
         assert occurrence.culprit == "gpt-4-0613"
+        shutdown = self.today + timedelta(days=5)
         assert occurrence.issue_title == (
-            f"Agent calls gpt-4-0613 through OpenAI, which shuts down on {_in_days(self.today, 5)}"
+            f"gpt-4-0613 shuts down on {shutdown:%b} {shutdown.day}, {shutdown.year}"
         )
         assert occurrence.priority == PriorityLevel.HIGH
         assert occurrence.level == "fatal"

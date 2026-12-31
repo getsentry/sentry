@@ -147,6 +147,11 @@ export default function ApiNewToken() {
       displayNewToken(token.token, handleGoBack);
     },
     onError: (error: RequestError) => {
+      const detail = error.responseJSON?.detail;
+      if (error.status === 429 && typeof detail === 'string') {
+        toast.error(detail);
+        return;
+      }
       const message = t('Failed to create a new personal token.');
       handleXhrErrorResponse(message, error);
       toast.error(message);

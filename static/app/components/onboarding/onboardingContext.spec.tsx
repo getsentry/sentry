@@ -281,4 +281,22 @@ describe('OnboardingContextProvider session semantics', () => {
     expect(screen.getByText('left the flow')).toBeInTheDocument();
     expect(sessionStorage.getItem('onboarding')).toBeNull();
   });
+
+  it('clears the feature selection when the platform changes', async () => {
+    render(
+      <OnboardingContextProvider
+        initialValue={{
+          selectedPlatform: platform,
+          selectedFeatures: [ProductSolution.ERROR_MONITORING],
+        }}
+      >
+        <StateConsumer />
+      </OnboardingContextProvider>
+    );
+    expect(screen.getByText('features:1')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Clear platform'}));
+
+    expect(screen.getByText('no-features')).toBeInTheDocument();
+  });
 });

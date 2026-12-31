@@ -296,6 +296,18 @@ def run_owner(actor: ActorId) -> dict[str, int | None]:
     raise PermissionDenied
 
 
+def _request_identity(checkpoint: dict[str, Any]) -> tuple[object, ...]:
+    """What a repeated request must match to get the run it already started."""
+    workflow_input = checkpoint["input"]
+    return (
+        checkpoint["workflow_id"],
+        checkpoint["max_attempts"],
+        checkpoint["execution_identity"],
+        # An anomaly's measurements can change between tries, so compare only what identifies it.
+        workflow_anomaly(workflow_input) or workflow_input,
+    )
+
+
 def create_run(
     organization: Organization,
     checkpoint: dict[str, Any],
@@ -422,10 +434,7 @@ def create_run(
                 run.checkpoint = {**checkpoint, "notebook_id": notebook.id}
                 run.save(update_fields=["checkpoint"])
             save_nodes(run, nodes)
-        elif any(
-            run.checkpoint[key] != checkpoint[key]
-            for key in ("workflow_id", "input", "max_attempts", "execution_identity")
-        ):
+        elif _request_identity(run.checkpoint) != _request_identity(checkpoint):
             raise StaleWorkflow("Request ID already used for another workflow.")
         return run, created
 

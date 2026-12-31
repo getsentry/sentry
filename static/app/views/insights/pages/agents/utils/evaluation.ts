@@ -17,6 +17,7 @@ import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTra
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {getTraceNodeAttribute} from './aiTraceNodes';
+import {formatExtractedValues, hasValue} from './extraction';
 import type {AITraceSpanNode} from './types';
 
 // Schemas describe the valid shape only and keep values as sent; ordering and
@@ -42,14 +43,22 @@ const optionSchema = z.union([z.string(), z.boolean().transform(String)]);
 const probabilitiesSchema = z.record(z.string(), z.number());
 
 const booleanAnswerSchema = z
-  .object({type: z.literal(['boolean', 'predicate']), probability: z.number()})
+  .object({
+    type: z.literal(['boolean', 'predicate']),
+    probability: z.number(),
+    confidence: z.number().optional(),
+  })
   .transform(({type: _type, ...answer}) => ({...answer, kind: 'boolean' as const}));
 
 // `noul` is the boolean flavour used by the jev evaluator; its probability is
 // stored under the type name instead of `probability`.
 const noulAnswerSchema = z
-  .object({type: z.literal('noul'), noul: z.number()})
-  .transform(answer => ({kind: 'boolean' as const, probability: answer.noul}));
+  .object({type: z.literal('noul'), noul: z.number(), confidence: z.number().optional()})
+  .transform(({noul, confidence}) => ({
+    kind: 'boolean' as const,
+    probability: noul,
+    confidence,
+  }));
 
 const scoreAnswerSchema = z
   .object({
@@ -71,6 +80,42 @@ const choiceAnswerSchema = z
   })
   .transform(({type: _type, ...answer}) => ({...answer, kind: 'choice' as const}));
 
+const multiChoiceAnswerSchema = z
+  .object({
+    type: z.literal('multi_choice'),
+    choices: z.array(optionSchema),
+    confidence: z.number().optional(),
+  })
+  .transform(({type, ...answer}) => ({...answer, kind: type}));
+
+const boxAnswerSchema = z
+  .object({
+    type: z.literal('box'),
+    box: z.object({
+      top: z.number(),
+      left: z.number(),
+      bottom: z.number(),
+      right: z.number(),
+    }),
+    confidence: z.number().optional(),
+  })
+  .transform(({type, ...answer}) => ({...answer, kind: type}));
+
+const extractTypeSchema = z.string().regex(/^(multi_)?extract_/);
+
+const extractAnswerSchema = z
+  .object({
+    type: extractTypeSchema,
+    value: z.unknown(),
+    confidence: z.number().optional(),
+    p_null: z.number().optional(),
+  })
+  .transform(({p_null, ...answer}) => ({
+    ...answer,
+    kind: 'extract' as const,
+    nullProbability: p_null,
+  }));
+
 // The model declined to answer the question. It carries no probability or
 // reason, so there's nothing to render beyond the refusal itself.
 const refusalAnswerSchema = z
@@ -82,11 +127,25 @@ const answerSchema = z.union([
   noulAnswerSchema,
   scoreAnswerSchema,
   choiceAnswerSchema,
+  multiChoiceAnswerSchema,
+  boxAnswerSchema,
+  extractAnswerSchema,
   refusalAnswerSchema,
   invalidEntrySchema,
 ]);
 
+// Here `criteria` holds settings such as `{"decimals": 2}`, not allowed answers.
+const extractQuestionSchema = z
+  .object({type: extractTypeSchema, instructions: descriptionSchema.nullish()})
+  .transform(question => ({
+    ...question,
+    kind: 'question' as const,
+    criteria: undefined,
+    descriptions: undefined,
+  }));
+
 const questionSchema = z.union([
+  extractQuestionSchema,
   z
     .object({
       type: z.string(),
@@ -432,7 +491,7 @@ export function getEvaluationPreview(evaluation: Evaluation | undefined): string
 
 /**
  * A short text form of an answer, e.g. "Yes", "billing" or "high (1.6)". Null
- * for invalid answers.
+ * for invalid answers and values that weren't found.
  */
 export function getAnswerLabel(
   answer: EvaluationAnswer,
@@ -448,6 +507,17 @@ export function getAnswerLabel(
     }
     case 'choice':
       return answer.choice;
+    case 'multi_choice':
+      return answer.choices.length > 0 ? answer.choices.join(', ') : t('None');
+    case 'box': {
+      const {top, left, bottom, right} = answer.box;
+      return t(
+        'top %s, left %s, bottom %s, right %s',
+        ...[top, left, bottom, right].map(edge => round(edge, 3))
+      );
+    }
+    case 'extract':
+      return hasValue(answer) ? formatExtractedValues(answer.value) : null;
     case 'refusal':
       return t('Refused');
     default:

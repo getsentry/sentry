@@ -96,6 +96,33 @@ class GetSentryAppDetailsTest(SentryAppDetailsTest):
         response = self.get_success_response(self.published_app.slug, status_code=200)
         assert response.data["uuid"] == self.published_app.uuid
 
+    def test_only_published_app_is_readable_without_sso(self) -> None:
+        auth_provider = self.create_auth_provider(
+            organization_id=self.organization.id, provider="dummy"
+        )
+        self.create_auth_identity(auth_provider=auth_provider, user=self.user, ident="foo")
+
+        response = self.get_success_response(self.published_app.slug, status_code=200)
+        assert response.data["uuid"] == self.published_app.uuid
+        assert response.data.keys().isdisjoint({"clientId", "clientSecret", "owner"})
+
+        for app in (self.unpublished_app, self.internal_integration):
+            response = self.get_error_response(app.slug, status_code=401)
+            assert response.data["detail"]["code"] == "sso-required"
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            member = OrganizationMember.objects.get(
+                organization_id=self.organization.id, user_id=self.user.id
+            )
+            setattr(member.flags, "sso:linked", True)
+            member.save()
+        self.login_as(self.user, organization_id=self.organization.id)
+
+        response = self.get_success_response(self.published_app.slug, status_code=200)
+        assert response.data["clientId"] == self.published_application.client_id
+        assert response.data["clientSecret"] == self.published_client_secret
+        assert response.data["owner"]["id"] == self.organization.id
+
     @override_options({"staff.ga-rollout": True})
     def test_users_see_unpublished_apps_owned_by_their_org(self) -> None:
         self.get_success_response(self.unpublished_app.slug, status_code=200)

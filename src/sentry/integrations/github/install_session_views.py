@@ -229,9 +229,7 @@ def find_approver_problem(
         return ApproverProblem.DISABLED_MEMBER
 
     member_access = access.from_rpc_member(org_context)
-    if member_access.requires_sso and not (
-        member_access.sso_is_valid and auth.has_completed_sso(request, organization.id)
-    ):
+    if auth.must_complete_sso(request, member_access, organization.id):
         return ApproverProblem.NEEDS_SSO
 
     if organization.flags.require_2fa and not request.user.has_2fa():
@@ -416,17 +414,18 @@ class GithubInstallSessionConfirmView(BaseView):
         )
 
     def handle(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
+        # The page checks all of this too, so a refusal only has to lead back there. It says why.
         session = get_install_session(kwargs["session_id"])
         if session is None:
-            return _refuse(NOT_FOUND, status=404)
+            return HttpResponseRedirect(page_path(kwargs["session_id"]))
 
         if is_impersonating(request):
-            return _refuse(IMPERSONATING, status=403)
+            return _redirect_to_page(session)
 
         org_context = get_approver_context(request, session)
         problem = find_approver_problem(request, org_context)
         if org_context is None or problem is ApproverProblem.NOT_ALLOWED:
-            return _refuse(NOT_ALLOWED, status=403)
+            return _redirect_to_page(session)
 
         organization = org_context.organization
         if problem is not None:
@@ -435,7 +434,7 @@ class GithubInstallSessionConfirmView(BaseView):
         if session.status is InstallSessionStatus.PENDING and not is_available(
             request, organization
         ):
-            return _refuse(NOT_FOUND, status=404)
+            return _redirect_to_page(session)
 
         return super().handle(request, session=session, organization=organization)
 

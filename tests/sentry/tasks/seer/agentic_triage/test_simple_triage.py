@@ -8,6 +8,7 @@ from sentry.models.pullrequest import PullRequestLifecycleState
 from sentry.tasks.seer.agentic_triage.simple_triage import (
     ScoredCandidate,
     _agentic_triage_score,
+    agentic_triage_sort_by_score,
     fixability_score_strategy,
     fixability_score_strategy_per_project,
 )
@@ -72,7 +73,7 @@ def test_excludes_prior_seer_pull_requests_after_cooldown(
 
     with (
         patch(
-            "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+            "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
             return_value={},
         ),
         patch("sentry.tasks.seer.agentic_triage.simple_triage.AGENTIC_TRIAGE_ISSUE_FETCH_LIMIT", 2),
@@ -150,3 +151,26 @@ class TestAgenticTriageScore(TestCase):
         """Empty group_ids or factors returns all zeros."""
         assert _agentic_triage_score([], {}) == {}
         assert _agentic_triage_score([1, 2], {}) == {1: 0.0, 2: 0.0}
+
+
+class TestAgenticTriageSortByScore(TestCase):
+    def test_sorts_scored_groups_and_splits_off_the_rest(self) -> None:
+        quiet = self.create_group(project=self.project)
+        no_data = self.create_group(project=self.project)
+        loud = self.create_group(project=self.project)
+        also_no_data = self.create_group(project=self.project)
+        medium = self.create_group(project=self.project)
+        factors = {
+            quiet.id: {"event_count": 1.0},
+            loud.id: {"event_count": 50.0},
+            medium.id: {"event_count": 10.0},
+        }
+
+        with_data, without_data = agentic_triage_sort_by_score(
+            [quiet, no_data, loud, also_no_data, medium], factors
+        )
+
+        # Best score first.
+        assert with_data == [loud, medium, quiet]
+        # Groups without Snuba data are not scored and keep their given order.
+        assert without_data == [no_data, also_no_data]

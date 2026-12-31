@@ -528,6 +528,8 @@ export function buildRoutes(): RouteObject[] {
       name: t('Close Account'),
       component: make(() => import('sentry/views/settings/account/accountClose')),
     },
+    // Without this, unknown pages match `/settings/:orgId/` with "account" as the org.
+    {path: '*', component: errorHandler(RouteNotFound)},
   ];
   const accountSettingsRoutes: SentryRouteObject = {
     handle: {

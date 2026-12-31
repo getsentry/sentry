@@ -3,7 +3,6 @@ import logging
 from collections.abc import Mapping
 from typing import Literal
 
-import meteorjson as orjson
 from arroyo.backends.kafka import KafkaPayload
 from arroyo.processing.strategies import (
     CommitOffsets,
@@ -96,10 +95,10 @@ class OccurrenceStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
 
 
 def process_message(message: Message[KafkaPayload]) -> None:
-    from sentry.issues.occurrence_consumer import _process_message
+    from sentry.issues.occurrence_consumer import _process_message, decode_occurrence_message
 
     try:
-        payload = orjson.loads(message.payload.value)
+        payload = decode_occurrence_message(message.payload.value)
         with action_context_scope(source="occurrence_consumer"):
             _process_message(payload)
     except Exception:

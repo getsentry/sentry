@@ -140,7 +140,7 @@ function InsightRow({insight, index}: {index: number; insight: string | FlaggedI
     >
       <Text size="sm">{getInsightConfig(key).name}</Text>
       {savings > 0 ? (
-        <Text size="sm" variant="muted" style={{whiteSpace: 'nowrap'}}>
+        <Text size="sm" variant="muted" wrap="nowrap">
           -{formatBytesBase10(savings)}
         </Text>
       ) : null}
@@ -385,6 +385,7 @@ export function AppSizeTreemap(props: AppSizeTreemapProps) {
   };
 
   const tooltip: TooltipOption = {
+    appendToBody: true,
     trigger: 'item',
     borderWidth: 0,
     backgroundColor: theme.tokens.background.primary,

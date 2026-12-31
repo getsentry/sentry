@@ -474,6 +474,35 @@ def get_frames_for_symbolication(
     return rv
 
 
+def _flamegraph_caller_frame_ids(nodes: list[dict[str, Any]]) -> set[int]:
+    # As in Relay's culprit selection, we know this is a return address only if
+    # every sample continues into a callee. Repeated child references count once.
+    callers: set[int] = set()
+    endpoints: set[int] = set()
+    for node in nodes:
+        frame_id = node["frame_id"]
+        if frame_id >= MAX_SYMBOLICATION_FRAMES or frame_id in endpoints:
+            continue
+
+        children = node.get("children")
+        if not children:
+            endpoints.add(frame_id)
+            continue
+
+        if len(children) == 1:
+            child_samples = nodes[children[0]]["sample_count"]
+        else:
+            child_samples = sum(nodes[child]["sample_count"] for child in set(children))
+
+        if child_samples == node["sample_count"]:
+            callers.add(frame_id)
+        else:
+            endpoints.add(frame_id)
+
+    # Each frame gets one lookup. Preserve the sampled address if any sample ends here.
+    return callers - endpoints
+
+
 def _get_flamegraph_stacktraces(payload: dict[str, Any]) -> FlamegraphSymbolicationInput:
     frame_ids = []
     stacktraces: list[Stacktrace] = []
@@ -486,8 +515,12 @@ def _get_flamegraph_stacktraces(payload: dict[str, Any]) -> FlamegraphSymbolicat
             modules.append(image)
     if not modules:
         return FlamegraphSymbolicationInput(modules=[], frame_ids=[], stacktraces=[])
+    caller_ids = _flamegraph_caller_frame_ids(payload["nodes"])
     for frame_id, frame in enumerate(payload["frames"][:MAX_SYMBOLICATION_FRAMES]):
-        frames = get_frames_for_symbolication([frame], payload, original_modules, adjustment="none")
+        adjustment = "all" if frame_id in caller_ids else "none"
+        frames = get_frames_for_symbolication(
+            [frame], payload, original_modules, adjustment=adjustment
+        )
         if not frames:
             continue
         # Resolve against the captured image table before remapping to the filtered request.

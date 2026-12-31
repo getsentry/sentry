@@ -7,16 +7,19 @@ from uuid import UUID
 from pydantic import BaseModel, ValidationError
 
 from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
+from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.investigations.services.actor_access import resolve_investigation_service_account
 from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.notebooks.models import Notebook, NotebookSourceType
 from sentry.notebooks.services.notebooks import (
     NotebookValidationError,
     create_notebook,
     get_or_create_source_notebook,
 )
-from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
+from sentry.seer.anomaly_context.context import get_anomaly_context
+from sentry.viewer_context import Actor, ActorId, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorType
 
@@ -43,7 +46,7 @@ def start_detector_investigation_workflow(
     *,
     organization: Organization,
     service_account_id: int,
-    project_ids: list[int],
+    project: Project,
     workflow: str,
     input: AnomalyInput,
     request_id: str,
@@ -54,12 +57,29 @@ def start_detector_investigation_workflow(
     retries, redelivery) with the run it already started. Returns False when Seer rejects
     the run, and raises when a retry could succeed.
     """
-    viewer = resolve_investigation_service_account(
-        organization=organization, account_id=service_account_id, project_ids=project_ids
+    access = resolve_investigation_service_account(
+        organization=organization, account_id=service_account_id, project_ids=[project.id]
+    )
+    viewer = ViewerContext(
+        organization_id=organization.id,
+        actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account_id),
     )
     with viewer_context_scope(viewer):
+        context = get_anomaly_context(
+            organization=organization,
+            project=project,
+            access=access,
+            environment=input["environment"],
+            evidence=input["evidence"],
+        )
+        sent: dict[str, Any] = {
+            **input,
+            "evidence": convert_dict_key_case(input["evidence"], snake_to_camel_case),
+        }
+        if context is not None:
+            sent["anomalyContext"] = convert_dict_key_case(context, snake_to_camel_case)
         response = start_workflow_run(
-            {"workflow": workflow, "requestId": request_id, "input": input}
+            {"workflow": workflow, "requestId": request_id, "input": sent}
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
         raise RuntimeError(f"Seer returned {response.status_code}")

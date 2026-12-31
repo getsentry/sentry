@@ -17,6 +17,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import AuthProviderTestCase
 from sentry.testutils.helpers import override_options, with_feature
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.users.models.user import User
 from sentry.users.models.useremail import UserEmail
 
 
@@ -44,6 +45,49 @@ class OrganizationAuthLoginTest(AuthProviderTestCase):
 
         assert response.status_code == 302
         assert response["Location"] == f"{self.path}?next=%2Fsettings%2Faccount%2F"
+
+    def _create_linked_sso_member(self) -> User:
+        # SSO leaves the active organization alone for superusers, as self.user is.
+        user = self.create_user("foo@example.com", is_superuser=False)
+        self.create_member(organization=self.organization, user=user)
+        provider = AuthProvider.objects.create(
+            organization_id=self.organization.id, provider="dummy"
+        )
+        AuthIdentity.objects.create(auth_provider=provider, user=user, ident="foo@example.com")
+        return user
+
+    def test_keeps_active_organization_until_sso_is_complete(self) -> None:
+        user = self._create_linked_sso_member()
+        other = self.create_organization(name="bar", owner=user)
+        self.login_as(user)
+        self.session["activeorg"] = other.slug
+        self.save_session()
+
+        self.client.get(self.path)
+        assert self.client.session["activeorg"] == other.slug
+
+        self.client.post(self.path, {"init": True})
+        assert self.client.session["activeorg"] == other.slug
+
+        self.client.post(self.path, {"email": "foo@example.com"})
+        assert self.client.session["activeorg"] == self.organization.slug
+
+    def test_sets_no_active_organization_until_sso_is_complete(self) -> None:
+        self.login_as(self._create_linked_sso_member())
+
+        self.client.get(self.path)
+
+        assert "activeorg" not in self.client.session
+
+    def test_activates_organization_that_needs_no_sso(self) -> None:
+        other = self.create_organization(name="bar", owner=self.user)
+        self.login_as(self.user)
+        self.session["activeorg"] = other.slug
+        self.save_session()
+
+        self.client.get(self.path)
+
+        assert self.client.session["activeorg"] == self.organization.slug
 
     def test_unsupported_method(self) -> None:
         response = self.client.delete(self.path)

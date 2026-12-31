@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {useNavigate} from 'react-router';
 import {parseAsString, useQueryState} from 'nuqs';
 import {z} from 'zod';
@@ -10,7 +11,11 @@ import {t} from 'sentry/locale';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {ClassifierDataset, PrebuiltClassifier} from 'sentry/views/classifiers/types';
+import type {
+  ClassifierDataset,
+  CompiledClassifier,
+  PrebuiltClassifier,
+} from 'sentry/views/classifiers/types';
 import {getClassifierDetailPath} from 'sentry/views/classifiers/utils';
 import {useCanEditDetector} from 'sentry/views/detectors/utils/useCanEditDetector';
 
@@ -20,6 +25,7 @@ import {
   getDefaultMonitorSettings,
   useCreateClassifierMonitor,
 } from './useCreateClassifierMonitor';
+import {useCustomPromptForm} from './useCustomPromptForm';
 import {usePrebuiltClassifiers} from './usePrebuiltClassifiers';
 
 const classifierDetailsSchema = z.object({
@@ -40,9 +46,14 @@ const classifierDetailsSchema = z.object({
 interface UseClassifierFormOptions {
   dataset: ClassifierDataset;
   filterQuery: string;
+  onStepChange: (step: number) => void;
 }
 
-export function useClassifierForm({dataset, filterQuery}: UseClassifierFormOptions) {
+export function useClassifierForm({
+  dataset,
+  filterQuery,
+  onStepChange,
+}: UseClassifierFormOptions) {
   const organization = useOrganization();
   const navigate = useNavigate();
   const {selection} = usePageFilters();
@@ -51,6 +62,7 @@ export function useClassifierForm({dataset, filterQuery}: UseClassifierFormOptio
     'prebuilt',
     parseAsString.withOptions({history: 'replace'})
   );
+  const [isCustom, setIsCustom] = useState(false);
   const {data: prebuiltClassifiers} = usePrebuiltClassifiers(dataset);
   const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey) ?? null;
   const createClassifier = useCreateClassifier();
@@ -72,7 +84,10 @@ export function useClassifierForm({dataset, filterQuery}: UseClassifierFormOptio
     validators: {onDynamic: classifierDetailsSchema},
     onSubmit: async ({value, formApi}) => {
       const project = selection.projects[0];
-      if (!prebuilt || project === undefined) {
+      const source = isCustom
+        ? compiled && {compileId: compiled.compileId}
+        : prebuilt && {prebuiltClassifierKey: prebuilt.key};
+      if (!source || project === undefined) {
         return;
       }
 
@@ -82,7 +97,7 @@ export function useClassifierForm({dataset, filterQuery}: UseClassifierFormOptio
           ...details,
           dataset,
           filterQuery,
-          prebuiltClassifierKey: prebuilt.key,
+          ...source,
           project,
         });
         toast.success(t('Classifier created'));
@@ -92,6 +107,12 @@ export function useClassifierForm({dataset, filterQuery}: UseClassifierFormOptio
         }
         navigate(getClassifierDetailPath(organization.slug, classifier.id));
       } catch (error) {
+        if (error instanceof RequestError && error.responseJSON?.compileId) {
+          discardCompiled();
+          onStepChange(1);
+          toast.error(t('Your custom prompt has expired. Continue to check it again.'));
+          return;
+        }
         const fieldErrors =
           error instanceof RequestError
             ? requestErrorToFieldErrors(error, formApi.state.values)
@@ -105,11 +126,48 @@ export function useClassifierForm({dataset, filterQuery}: UseClassifierFormOptio
     },
   });
 
-  const selectPrebuilt = (nextPrebuilt: PrebuiltClassifier) => {
-    setPrebuiltKey(nextPrebuilt.key);
-    form.setFieldValue('name', nextPrebuilt.name);
-    form.setFieldValue('resultAttribute', nextPrebuilt.resultAttribute);
+  const prefillDetails = ({
+    name,
+    resultAttribute,
+  }: CompiledClassifier | PrebuiltClassifier) => {
+    form.setFieldValue('name', name);
+    form.setFieldValue('resultAttribute', resultAttribute);
   };
 
-  return {canCreateMonitor, form, prebuilt, selectPrebuilt, ...monitorProps};
+  const {
+    compiled,
+    discardCompiled,
+    form: customPromptForm,
+    submit: submitCustomPrompt,
+  } = useCustomPromptForm({
+    dataset,
+    onCompiled: prefillDetails,
+    onNext: () => onStepChange(2),
+  });
+
+  const selectPrebuilt = (nextPrebuilt: PrebuiltClassifier) => {
+    setIsCustom(false);
+    setPrebuiltKey(nextPrebuilt.key);
+    prefillDetails(nextPrebuilt);
+  };
+
+  const selectCustom = () => {
+    setIsCustom(true);
+    setPrebuiltKey(null);
+    if (compiled) {
+      prefillDetails(compiled);
+    }
+  };
+
+  return {
+    canCreateMonitor,
+    customPromptForm,
+    form,
+    isCustom,
+    prebuilt,
+    selectCustom,
+    selectPrebuilt,
+    submitCustomPrompt,
+    ...monitorProps,
+  };
 }

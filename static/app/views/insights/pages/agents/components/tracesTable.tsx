@@ -606,7 +606,8 @@ function AgentTags({
         position="absolute"
         background="primary"
         padding="2xs xs 0 xl"
-        style={{bottom: '0', right: '0'}}
+        bottom="0"
+        right="0"
       >
         <Button variant="link" size="xs" onClick={handleShowAll}>
           {showAll ? t('Show less') : t('Show all')}

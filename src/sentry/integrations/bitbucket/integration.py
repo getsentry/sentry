@@ -36,6 +36,7 @@ from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
+from sentry.integrations.source_code_management.sync_repos import queue_sync_after_install
 from sentry.integrations.source_code_management.url import url_is_under
 from sentry.integrations.tasks.migrate_repo import migrate_repo
 from sentry.integrations.types import IntegrationProviderSlug
@@ -360,6 +361,12 @@ class BitbucketIntegrationProvider(IntegrationProvider):
                     "organization_id": organization.id,
                 }
             )
+
+        queue_sync_after_install(
+            organization_id=organization.id,
+            integration_id=integration.id,
+            migrating_repos=bool(repos),
+        )
 
     def build_integration(self, state: Mapping[str, Any]) -> IntegrationData:
         if state.get("publicKey"):

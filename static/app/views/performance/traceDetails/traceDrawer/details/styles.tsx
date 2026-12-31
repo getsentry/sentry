@@ -14,7 +14,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {getDuration} from '@sentry/scraps/duration';
-import {InfoTip} from '@sentry/scraps/info';
+import {InfoText, InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {
@@ -87,12 +87,8 @@ const DetailContainer = styled('div')`
   padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
 `;
 
-const FlexBox = styled('div')`
-  display: flex;
+const Title = styled(Flex)`
   align-items: center;
-`;
-
-const Title = styled(FlexBox)`
   gap: ${p => p.theme.space.md};
   flex-grow: 1;
   overflow: hidden;
@@ -144,7 +140,7 @@ function SubtitleWithCopyButton({
   );
 }
 
-const HeaderContainer = styled(FlexBox)`
+const HeaderContainer = styled(Flex)`
   align-items: baseline;
   justify-content: space-between;
   gap: ${p => p.theme.space['2xl']};
@@ -220,6 +216,18 @@ function Highlights({
                 <Tag variant={comparison.variant}>{comparison.deltaText}</Tag>
               ) : null}
               <ClockDriftTag offsetMs={node.clockDriftOffsetMs} />
+              {isEAPSpanNode(node) && node.isColdStart ? (
+                <Tag variant="muted">
+                  <InfoText
+                    variant="inherit"
+                    title={t(
+                      'This request was the first one handled by a new serverless instance. Its duration includes the instance start up time.'
+                    )}
+                  >
+                    {t('Cold start')}
+                  </InfoText>
+                </Tag>
+              ) : null}
             </Flex>
           </Stack>
           <Stack gap="lg">

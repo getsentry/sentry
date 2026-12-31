@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import logging
 from typing import Any
@@ -14,6 +15,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.generic.base import View
 
 from sentry import options
+from sentry.integrations.github.constants import GITHUB_API_ACCEPT_HEADER
 from sentry.models.apitoken import ApiToken
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.organizations.absolute_url import generate_organization_url
@@ -26,17 +28,24 @@ from sentry.security.secret_scanning.findings import (
     save_findings,
 )
 from sentry.security.secret_scanning.scrub import scrub_tokens_from_event
+from sentry.security.secret_scanning.signatures import (
+    KeysUnavailable,
+    SignatureVerificationError,
+    verify_partner_signature,
+)
 from sentry.security.secret_scanning.tasks import queue_findings
 from sentry.service_accounts.models import ServiceAccountToken
 from sentry.types.token import AuthTokenType
 from sentry.users.models.user import User
 from sentry.utils import json, metrics
 from sentry.utils.email import MessageBuilder
-from sentry.utils.github import verify_signature
 from sentry.utils.http import absolute_uri
 from sentry.web.frontend.base import control_silo_view
 
 logger = logging.getLogger(__name__)
+
+MAX_BODY_BYTES = 1024 * 1024
+GITHUB_KEYS_URL = "https://api.github.com/meta/public_keys/secret_scanning"
 
 TOKEN_TYPE_HUMAN_READABLE = {
     AuthTokenType.USER: "Personal Token",
@@ -49,6 +58,20 @@ REVOKE_URLS = {
     AuthTokenType.ORG: "/settings/auth-tokens/",
     AuthTokenType.SERVICE_ACCOUNT: "/settings/service-accounts/",
 }
+
+
+def _github_keys_headers() -> dict[str, str]:
+    """
+    Headers for fetching GitHub's key list. The request authenticates as the
+    GitHub login OAuth app when one is configured, for its higher rate limit.
+    """
+    headers = {"Accept": GITHUB_API_ACCEPT_HEADER}
+    client_id = settings.SENTRY_GITHUB_LOGIN_CLIENT_ID
+    client_secret = settings.GITHUB_API_SECRET
+    if client_id and isinstance(client_secret, str) and client_secret:
+        credentials = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
+        headers["Authorization"] = f"Basic {credentials}"
+    return headers
 
 
 def _alert_token_type(token_str: str) -> AuthTokenType | None:
@@ -110,20 +133,41 @@ class SecretScanningGitHubEndpoint(View):
                 json.dumps({"details": "invalid content type specified"}), status=400
             )
 
+        verify = options.get("secret-scanning.github.enable-signature-verification")
+        signature = request.headers.get("Github-Public-Key-Signature", "")
+        key_id = request.headers.get("Github-Public-Key-Identifier", "")
+        # A request without both signature headers is rejected before its body is read.
+        if verify and not (signature and key_id):
+            return HttpResponse(json.dumps({"details": "invalid signature"}), status=400)
+
+        try:
+            content_length = int(request.META.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            return HttpResponse(json.dumps({"details": "invalid content length"}), status=400)
+        if content_length > MAX_BODY_BYTES or len(request.body) > MAX_BODY_BYTES:
+            return HttpResponse(json.dumps({"details": "payload too large"}), status=413)
         payload = request.body
-        if options.get("secret-scanning.github.enable-signature-verification"):
+
+        if verify:
             try:
-                signature = request.headers["Github-Public-Key-Signature"]
-                key_id = request.headers["Github-Public-Key-Identifier"]
-                verify_signature(
+                # GitHub's key identifiers hash the PEM text, not the DER key.
+                verify_partner_signature(
                     payload,
                     signature,
                     key_id,
-                    "secret_scanning",
+                    GITHUB_KEYS_URL,
+                    headers=_github_keys_headers(),
+                    check_key_ids=False,
                 )
-            except (KeyError, ValueError) as e:
+            except SignatureVerificationError as e:
                 sentry_sdk.capture_exception(e)
                 return HttpResponse(json.dumps({"details": "invalid signature"}), status=400)
+            except KeysUnavailable:
+                # GitHub's keys could not be fetched or checked just now, so the
+                # delivery is neither accepted nor refused.
+                return HttpResponse(
+                    json.dumps({"details": "signature keys unavailable"}), status=503
+                )
 
         alerts = json.loads(payload)
 

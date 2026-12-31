@@ -1,3 +1,5 @@
+import styled from '@emotion/styled';
+
 import {
   Container,
   Grid,
@@ -10,8 +12,26 @@ import {
  * Main container for a page.
  */
 export function Page(props: {children: React.ReactNode}) {
-  return <Stack as="main" flex="1" {...props} />;
+  return <PageStack as="main" flex="1" {...props} />;
 }
+
+/**
+ * Header and Body already add an `lg` gutter, so only pad by what's left of the
+ * notch inset. Full-width bands, such as EntityHeader, read these variables to
+ * run their background back out to the screen edge.
+ */
+const PageStack = styled(Stack)`
+  --page-inset-left: max(
+    0px,
+    calc(var(--safe-area-left, 0px) - ${p => p.theme.space.lg})
+  );
+  --page-inset-right: max(
+    0px,
+    calc(var(--safe-area-right, 0px) - ${p => p.theme.space.lg})
+  );
+  padding-left: var(--page-inset-left);
+  padding-right: var(--page-inset-right);
+`;
 
 /**
  * Header container for header content and header actions.

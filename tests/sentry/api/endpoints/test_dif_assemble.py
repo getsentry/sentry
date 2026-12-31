@@ -224,6 +224,7 @@ class DifAssembleEndpoint(APITestCase):
         )
 
         assert assemble_result is not None
+        assemble_result.bundle_temp_file.close()
 
         file = assemble_result.bundle
         status, _ = get_assemble_status(AssembleTask.DIF, self.project.id, total_checksum)

@@ -242,8 +242,8 @@ class FileTest(TestCase):
         file = File.objects.create(name="test.bin", type="default", size=len(random_data))
         file.putfile(fileobj)
 
-        f = file.getfile(prefetch=True)
-        assert f.read() == random_data
+        with file.getfile(prefetch=True) as f:
+            assert f.read() == random_data
 
 
 @django_db_all

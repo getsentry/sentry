@@ -25,7 +25,10 @@ class SentryAppAvatarEndpoint(AvatarMixin[SentryAppAvatar, SentryApp], SentryApp
 
     def get(self, request: Request, **kwargs: object) -> Response:
         return super().get(
-            request, access=request.access, serializer=SentryAppSerializer(), **kwargs
+            request,
+            access=request.access,
+            serializer=SentryAppSerializer(request=request),
+            **kwargs,
         )
 
     def put(self, request: Request, **kwargs: object) -> Response:

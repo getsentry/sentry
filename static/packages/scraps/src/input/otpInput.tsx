@@ -56,6 +56,7 @@ export interface OTPInputProps<Format extends string> {
   format: OTPFormat<Format>;
   onComplete: (value: string) => void;
   'aria-label'?: string;
+  autoFocus?: boolean;
   defaultValue?: string;
   disabled?: boolean;
   /** Converts alphanumeric input to uppercase as it is entered. */
@@ -67,6 +68,7 @@ export function OTPInput<const Format extends string>({
   'aria-label': ariaLabel,
   format,
   onComplete,
+  autoFocus = false,
   disabled = false,
   defaultValue = '',
   uppercase = false,
@@ -83,6 +85,7 @@ export function OTPInput<const Format extends string>({
     <OTPInputPrimitive
       aria-label={ariaLabel ?? t('One-time password')}
       autoComplete="one-time-code"
+      autoFocus={autoFocus}
       disabled={disabled}
       inputMode={isAlphanumeric ? 'text' : 'numeric'}
       maxLength={length}
@@ -99,7 +102,7 @@ export function OTPInput<const Format extends string>({
           event.stopPropagation();
         }
       }}
-      pasteTransformer={pastedValue => pastedValue.replaceAll('-', '')}
+      pasteTransformer={pastedValue => pastedValue.replace(/[\s-]/g, '')}
       pattern={isAlphanumeric ? REGEXP_ONLY_DIGITS_AND_CHARS : REGEXP_ONLY_DIGITS}
       render={({slots}) => (
         <Flex align="center" aria-hidden gap="xs" paddingRight="md">
@@ -151,7 +154,6 @@ export function OTPInput<const Format extends string>({
 const OTPInputSlot = styled(Flex)<{$isActive: boolean}>`
   ${p => inputStyles({theme: p.theme})};
   display: flex;
-  min-width: ${p => p.theme.form.md.height};
   padding: 0;
   width: ${p => p.theme.form.md.height};
 

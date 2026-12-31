@@ -828,6 +828,42 @@ describe('MessagesPanel', () => {
     expect(mockOnSelectNode).toHaveBeenCalledTimes(4);
   });
 
+  it('does not select a message when a control inside it is used', async () => {
+    const node = createMockNode({
+      id: 'span-1',
+      attributes: {
+        [SpanFields.GEN_AI_REQUEST_MESSAGES]: JSON.stringify([
+          {
+            role: 'user',
+            content:
+              'See the [docs](https://docs.sentry.io/)\n\n```json\n{"city": "Vienna"}\n```',
+          },
+        ]),
+      },
+    });
+
+    render(
+      <MessagesPanel
+        nodes={[node] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Collapse'}));
+    expect(screen.queryByText(/Vienna/)).not.toBeInTheDocument();
+
+    screen.getByRole('button', {name: 'Expand'}).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByText(/Vienna/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', {name: 'docs'}));
+    expect(mockOnSelectNode).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByText(/Vienna/));
+    expect(mockOnSelectNode).toHaveBeenCalledWith(node, 'user');
+  });
+
   it.each([
     {spanId: 'both', selectedMessage: 'user', highlighted: 'First question'},
     {spanId: 'both', selectedMessage: 'assistant', highlighted: 'First answer'},
@@ -1071,6 +1107,45 @@ describe('MessagesPanel', () => {
     expect(screen.getByText('System prompt', {exact: false})).toHaveTextContent(
       'You sort emails into labels.'
     );
+  });
+
+  it('adds system instructions that only the LLM call of the agent has', () => {
+    const inputMessages = JSON.stringify([
+      {role: 'system', content: 'You sort emails into labels.'},
+      {role: 'user', content: 'Label this email'},
+    ]);
+    const agent = createMockNode({
+      id: 'agent',
+      startTimestamp: 1000,
+      endTimestamp: 2000,
+      attributes: {
+        [SpanFields.GEN_AI_OPERATION_TYPE]: 'agent',
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: inputMessages,
+      },
+    });
+    const generation = createMockNode({
+      id: 'gen-1',
+      parentId: 'agent',
+      startTimestamp: 1100,
+      endTimestamp: 1900,
+      attributes: {
+        [SpanFields.GEN_AI_INPUT_MESSAGES]: inputMessages,
+        [SpanFields.GEN_AI_SYSTEM_INSTRUCTIONS]: 'Be concise.',
+        [SpanFields.GEN_AI_RESPONSE_TEXT]: 'newsletter',
+      },
+    });
+
+    render(
+      <MessagesPanel
+        nodes={[agent, generation] as any}
+        selectedNodeId={null}
+        onSelectNode={mockOnSelectNode}
+      />
+    );
+
+    const row = screen.getByText('System prompt', {exact: false});
+    expect(row).toHaveTextContent('You sort emails into labels.');
+    expect(row).toHaveTextContent('Be concise.');
   });
 
   it('keeps reasoning text in the DOM inside a collapsed details element', () => {

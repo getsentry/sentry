@@ -145,8 +145,6 @@ const LogsSearchSection = memo(function LogsSearchSectionImpl({
     sortBys: aggregateSortBys,
   });
 
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
   const {data: validatedSearchQueryData, isPlaceholderData: validationIsPlaceholderData} =
     useValidateLogsTab();
   const attributeKeyQuery = useSearchAttributeKeyQuery(logsSearch.formatString(), {
@@ -161,11 +159,7 @@ const LogsSearchSection = memo(function LogsSearchSectionImpl({
   const {attributes: booleanAttributes, secondaryAliases: booleanSecondaryAliases} =
     useLogItemAttributes({query: attributeKeyQuery}, 'boolean', HiddenLogSearchFields);
   const {attributes: arrayAttributes, secondaryAliases: arraySecondaryAliases} =
-    useLogItemAttributes(
-      {query: attributeKeyQuery, enabled: supportsArrays},
-      'array',
-      HiddenLogSearchFields
-    );
+    useLogItemAttributes({query: attributeKeyQuery}, 'array', HiddenLogSearchFields);
 
   const {tracesItemSearchQueryBuilderProps, searchQueryBuilderProviderProps} =
     useLogsSearchQueryBuilderProps({

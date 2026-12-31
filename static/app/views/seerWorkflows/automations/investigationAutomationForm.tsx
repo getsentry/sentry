@@ -62,6 +62,7 @@ import {
   getServiceAccountProjectIds,
   getServiceAccountProjectSelection,
   ProjectSelector,
+  REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   ServiceAccountPermissions,
   ServiceAccountSummary,
   useHasAllProjectsAccess,
@@ -637,6 +638,9 @@ export function InvestigationAutomationForm(
                                       value={field.state.value}
                                       disabled={readOnly}
                                       onChange={field.handleChange}
+                                      requiredScopes={
+                                        REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES
+                                      }
                                     />
                                   </Stack>
                                 )}

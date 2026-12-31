@@ -54,6 +54,7 @@ import {
   getMonitorScopeProjects,
   getServiceAccountProjectIds,
   getServiceAccountProjectSelection,
+  REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   ServiceAccountPermissions,
   ServiceAccountProjects,
   ServiceAccountSummary,
@@ -416,6 +417,9 @@ export function MetricAutomationForm(props: Props) {
                                       value={field.state.value}
                                       disabled={readOnly}
                                       onChange={field.handleChange}
+                                      requiredScopes={
+                                        REQUIRED_AUTOMATION_SERVICE_ACCOUNT_SCOPES
+                                      }
                                     />
                                   </Stack>
                                 )}
