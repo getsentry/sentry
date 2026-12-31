@@ -25,11 +25,11 @@ const PREDEFINED_RATE_LIMIT_VALUES = [
 const rateLimitSchema = z
   .object({count: z.number().int().min(0).nullable(), window: z.number().int().min(0)})
   .refine(value => !((value.count ?? 0) > 0 && value.window === 0), {
-    message: t('A time window is required when a count is set'),
+    error: t('A time window is required when a count is set'),
     path: ['window'],
   })
   .refine(value => !(value.window > 0 && (value.count === null || value.count === 0)), {
-    message: t('Count is required when a time window is set'),
+    error: t('Count is required when a time window is set'),
     path: ['count'],
   });
 
