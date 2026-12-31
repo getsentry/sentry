@@ -575,6 +575,20 @@ class CustomInboundFiltersTest(APITestCase):
 
         assert [f["id"] for f in response.data] == [str(custom_filter.id)]
 
+    def test_refuses_create_without_custom_inbound_filters_plan_feature(self) -> None:
+        with self.feature(["organizations:inbound-filters-v2"]):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                dataType="error",
+                conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                status_code=400,
+            )
+
+        assert response.data["detail"] == "You do not have that feature enabled"
+        assert not CustomInboundFilter.objects.filter(project_id=self.project.id).exists()
+
     def test_rejects_condition_the_data_type_does_not_carry(self) -> None:
         cases = [
             (
@@ -906,6 +920,7 @@ class CustomInboundFiltersTest(APITestCase):
                 method="post",
                 dataType="error",
                 conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
+                status_code=400,
             )
 
         assert "at most 2" in response.data["detail"]
@@ -1527,6 +1542,19 @@ class CustomInboundFilterDetailsTest(APITestCase):
             )
 
         assert response.data["detail"] == "You do not have that feature enabled"
+
+    def test_refuses_delete_without_custom_inbound_filters_plan_feature(self) -> None:
+        with self.feature(["organizations:inbound-filters-v2"]):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                self.custom_filter.id,
+                method="delete",
+                status_code=400,
+            )
+
+        assert response.data["detail"] == "You do not have that feature enabled"
+        assert CustomInboundFilter.objects.filter(id=self.custom_filter.id).exists()
 
 
 class CustomInboundFilterProjectConfigInvalidationTest(APITestCase):
