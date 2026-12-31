@@ -1,0 +1,92 @@
+# Lint rule: frontend.usesUrlQueryParamWithoutNuqs
+name: frontend-has-url-query-param-without-nuqs
+severity: warning
+tags: [react, routing, nuqs, migration, decision-lint]
+
+why: |
+  Query parameters read from `location.query` are untyped strings or arrays, so
+  each caller decodes them in its own way. Writing them with `navigate` means
+  copying the whole query and hoping that nothing else changed it in between.
+  nuqs gives each parameter one parser, one default, and a setter that touches
+  only that parameter.
+
+detect: |
+  Look for code that reads or changes a query parameter of the CURRENT page's URL
+  without nuqs.
+
+  Reading:
+    - A value from `location.query`, directly or through `decodeScalar`,
+      `decodeList`, `decodeInteger`, `decodeBoolean`, or `decodeSorts`
+    - A value from `location.search` or `window.location.search` through
+      `URLSearchParams` or `qs.parse`
+    - A value from `useSearchParams`
+
+  Changing: a call to `navigate`, or the `to` of a `Link` or `LinkButton`, with
+  the current pathname and a query built from `location.query`, such as
+  `navigate({...location, query: {...location.query, cursor}})`.
+
+  Report one finding per component, hook, or function, at its first such line. Do
+  not report every parameter that it reads.
+
+  Do NOT flag:
+    - `useQueryState`, `useQueryStates`, `createLoader`, `createSerializer`, and
+      Sentry helpers built on them, such as `loadQueryParamsFromLocation` and
+      `applyQueryParamsUpdates`.
+    - Links or navigation to a different pathname, even when they copy
+      `location.query` to keep the page filters.
+    - Route params from `useParams`, and `location.pathname`, `location.hash`, or
+      `location.state`.
+    - URLs that are not the current page's address.
+    - Passing the whole `location`, query, or search string along without reading
+      a parameter from it.
+
+fix: |
+  Read and write the parameter with nuqs:
+
+    const [tab, setTab] = useQueryState('tab', parseAsString.withDefault('all'));
+
+  Use `useQueryStates` for parameters that change together, and `createLoader`
+  outside React. Page filters (project, environment, dates) come from
+  `usePageFilters`, not from the URL.
+
+    1. nuqs replaces the history entry by default, and `navigate` pushes one. Pass
+       `history: 'push'` where Back should return to the earlier state.
+    2. Lists in our URLs are repeated keys (`?a=1&a=2`). Use `parseAsStringArray`
+       from `sentry/utils/url/parseAsStringArray`. nuqs `parseAsArrayOf` expects
+       commas.
+    3. Reset `cursor` in the same update when a filter or sort changes.
+    4. Setting null removes the parameter. A value equal to the default is removed
+       as well, unless `clearOnDefault: false` is set.
+    5. Move every reader and writer of a parameter in one pull request. Mixing
+       both styles for one parameter causes stale reads.
+    6. Tests render with the router from `initialRouterConfig`. Assert on
+       `router.location.query`, not on mocked `navigate` calls.
+
+examples:
+  bad:
+    - 'const tab = decodeScalar(location.query.tab);'
+    - 'navigate({...location, query: {...location.query, cursor: undefined}});'
+    - 'const [searchParams] = useSearchParams(); const id = searchParams.get("id");'
+  good:
+    - "const [tab, setTab] = useQueryState('tab', parseAsString);"
+    - '<Link to={{pathname: `/issues/${id}/`, query: location.query}}>Open</Link>'
+
+search:
+  match: '\blocation\??\.(query|search)\b|\buseSearchParams\b|\bnew URLSearchParams\(|\bdecode(Scalar|List|Integer|Boolean|Sorts)\(|\.\.\.location\b'
+  include:
+    - 'static/app/**/*.ts'
+    - 'static/app/**/*.tsx'
+    - 'static/gsApp/**/*.ts'
+    - 'static/gsApp/**/*.tsx'
+  exclude:
+    - '**/*.spec.ts'
+    - '**/*.spec.tsx'
+    - '**/*.stories.tsx'
+    - '**/__stories__/**'
+    - '**/tests/**'
+    - '**/testutils/**'
+    - 'static/app/utils/url/**'
+    - 'static/app/utils/queryString.tsx'
+    - 'static/app/components/pageFilters/**'
+    - 'static/app/router/legacy/**'
+  excerpt: 12

@@ -1,0 +1,82 @@
+# Lint rule: security.allowsWritesWithoutWriteAccess
+name: security-has-writes-without-write-access
+severity: warning
+tags: [security, permissions, scopes, decision-lint]
+
+why: |
+  Somebody who gives out a read-only token expects that it cannot change anything.
+  The scopes listed for a method in `scope_map` are alternatives, so one read
+  scope in the list of a write method lets every read-only token use it.
+
+detect: |
+  Look for an endpoint where a write method (POST, PUT, PATCH, DELETE) changes
+  shared organization, project, team, or member data, and callers with only read
+  access can use it:
+
+    - `scope_map` lists a read scope for the write method: `org:read`,
+      `project:read`, `team:read`, `member:read`, or `event:read`. For example,
+      `"PUT": ["project:read", "project:write"]`.
+    - `authentication_classes` or `permission_classes` is empty, and nothing else
+      checks the caller.
+
+  Flag the `scope_map` line of the method, or the empty class list. When the
+  permission class is in a shared base file and no endpoint is visible, flag it
+  with low confidence and say that the endpoints that use it need a check.
+
+  Do NOT flag an endpoint that has one of these:
+    - A webhook signature or shared secret check.
+    - A login, logout, CSRF, recovery, registration, invite-acceptance, or relay
+      registration flow.
+    - An action that only changes the caller's own data (their own searches,
+      prompts, preferences, visits, join requests), or that records low-risk
+      onboarding or setup progress.
+    - A POST that only reads, such as a query that is too long for a URL.
+    - A check in the method: `request.access.has_scope`, `has_project_access`,
+      `check_object_permissions`, or an `enforce_*_permission` helper.
+    - A comment or docstring that says why access is open.
+
+fix: |
+  First decide whether the access is intended. Many of these are: members with
+  only read access are allowed to do some things, and the check is in the method.
+
+    - Intended: add a comment on the `scope_map` that says why.
+    - Not intended, and the rule depends on the object: add a check in the method,
+      such as `request.access.has_scope("project:write")`.
+    - Not intended at all: remove the read scope from the write method.
+
+  Removing a scope breaks tokens and members who use the endpoint today. The
+  owning team has to confirm it. When the class is shared, check every endpoint
+  that uses it, and add a test that a read-only token gets a 403.
+
+  If this can be exploited, treat it as a vulnerability. Report it to the security
+  team, and do not describe it in a public pull request.
+
+examples:
+  bad:
+    - |
+      class ProjectRulePermission(ProjectPermission):
+          scope_map = {"DELETE": ["project:read", "project:write"]}
+    - |
+      class ImportEndpoint(Endpoint):
+          permission_classes = ()
+
+          def post(self, request):
+              Project.objects.filter(id=request.data["id"]).update(name=request.data["name"])
+  good:
+    - |
+      class ProjectRulePermission(ProjectPermission):
+          scope_map = {"DELETE": ["project:write", "project:admin"]}
+    - |
+      # Members with only read access can star a view, which is their own data.
+      scope_map = {"POST": ["org:read", "org:write", "org:admin"]}
+
+search:
+  match: '["''](POST|PUT|PATCH|DELETE)["'']:\s*(\[\s*$|.*:read["''])|\b(permission|authentication)_classes\s*(:[^=]*)?=\s*(\(\s*\)|\[\s*\])'
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - 'src/sentry/new_migrations/**'
+  excerpt: 60

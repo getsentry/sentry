@@ -1,4 +1,4 @@
-name: no-class-components
+name: frontend-has-class-component
 severity: warning
 tags: [react, migration, hooks]
 

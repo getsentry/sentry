@@ -1,0 +1,79 @@
+# Lint rule: viewerContext.replacesViewerContextActor
+name: viewer-context-has-replaced-actor
+severity: warning
+tags: [viewer-context, attribution, decision-lint]
+
+why: |
+  The ViewerContext actor says who started the work. It decides who is billed, and
+  downstream services use it to check access. When a background task replaces a
+  known user with SYSTEM or UNKNOWN, the work is no longer billed or traced to
+  anyone. When an AGENT becomes a USER, an agent's work looks like a person's.
+
+detect: |
+  Look for code that builds a `sentry.viewer_context` actor, such as
+  `ViewerContext(actor=Actor(type=ActorType.SYSTEM))`, and loses an originating
+  actor that it has:
+
+    - It uses SYSTEM or UNKNOWN while the visible code has the originating actor,
+      such as a `user_id` argument or the current viewer context, and continues
+      work on that actor's behalf.
+    - It builds a USER from the delegated user ID of an AGENT, instead of carrying
+      the AGENT forward.
+
+  Flag it only when the visible code shows both that the original actor is
+  available and that the work still acts for it. Flag the line that builds the
+  actor.
+
+  Do NOT flag:
+    - SYSTEM for work that Sentry starts itself, such as cleanup and scheduled
+      work that users do not control.
+    - UNKNOWN when no actor can be resolved, including as the fallback in
+      `resolve_actor(...) or Actor(type=ActorType.UNKNOWN)`.
+    - Fallbacks that prefer the current context:
+      `get_viewer_context() or ViewerContext(actor=...SYSTEM)`.
+    - Other enums named ActorType, such as the ones for notifications, the inbox,
+      and `sentry.types.actor`.
+    - Code that only reads the acting user ID.
+
+fix: |
+  Carry the originating actor forward instead of building a new one.
+
+    - In the same process, use `get_viewer_context()`.
+    - Across a task or service call, pass the context on and restore it on the
+      other side. Do not rebuild it from a bare user ID, because that turns an
+      AGENT into a USER.
+    - When only a user ID was stored and a user did start the work, use
+      `Actor(type=ActorType.USER, actor_id=user_id)`.
+
+    1. SYSTEM work is not billed. Changing SYSTEM to USER can start billing an
+       organization, so the owning team has to confirm that it is right.
+    2. Task arguments have to stay compatible with tasks that are already queued.
+       Add new arguments as optional.
+    3. See "Viewer/Organization Context" in src/AGENTS.md.
+
+examples:
+  bad:
+    - |
+      def run_analysis(organization_id: int, user_id: int) -> None:
+          # user_id asked for this analysis
+          with viewer_context_scope(ViewerContext(actor=Actor(type=ActorType.SYSTEM))):
+              start_run(organization_id, user_id)
+    - |
+      if ctx.actor.type == ActorType.AGENT:
+          actor = Actor(type=ActorType.USER, actor_id=ctx.actor.delegated_user_id)
+  good:
+    - 'ctx = get_viewer_context() or ViewerContext(actor=Actor(type=ActorType.SYSTEM))'
+    - |
+      @instrumented_task(name="sentry.tasks.cleanup_expired")
+      def cleanup_expired() -> None:
+          with viewer_context_scope(ViewerContext(actor=Actor(type=ActorType.SYSTEM))):
+              delete_expired_rows()
+
+search:
+  match: '\btype=ActorType\.|\bViewerContext\('
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+  excerpt: 30

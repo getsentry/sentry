@@ -1,0 +1,76 @@
+# Lint rule: voice.miscapitalizesProductName
+name: voice-has-miscapitalized-product-name
+severity: warning
+tags: [copy, i18n, decision-lint]
+
+why: |
+  Product names are proper names. When the UI writes "session replay" in one place
+  and "Session Replay" in another, a reader cannot tell whether both mean the same
+  product, and searching the docs for the name gets harder.
+
+detect: |
+  Look at hardcoded English in the first argument of `t` or `tct`, and in the
+  first two text arguments of `tn`, imported from `sentry/locale`. Flag text that
+  names a Sentry product or feature with the wrong capitalization.
+
+  Canonical names: Sentry, Seer, Autofix, Spotlight, dotagents, Agent Monitoring,
+  AI Code Review, Application Metrics, Build Distribution, Code Review,
+  Continuous Profiling, Cron Monitoring, Crons, Discover, Error Monitoring,
+  Explore, Insights, Logging, Logs, MCP Monitoring, Performance Monitoring,
+  Profiling, Relay, Seer Agent, Session Replay, Size Analysis, Snapshots,
+  Structured Logs, Trace Explorer, Tracing, UI Profiling, Uptime Monitoring,
+  User Feedback, User Feedback Widget.
+
+  These keep their capitals inside a sentence. "dotagents" is always lowercase. In
+  `tct`, `[link:text]` displays text, and `[code:text]` displays code.
+
+  Many of these names are also ordinary words. Flag them only when the text means
+  the product: "Sentry's continuous profiling product" does, and "profiling an
+  application" does not.
+
+  Do NOT flag:
+    - Generic activities and resources: "view logs", "explore your data",
+      "3 snapshots", "this feature uses tracing".
+    - Text in calls that are not `t`, `tct`, or `tn`, other arguments of those
+      calls, and strings that are not wrapped at all.
+    - Code, URLs, package names, identifiers, and search keywords.
+    - All-caps text that is all caps for style.
+
+fix: |
+  Use the canonical spelling in the string. Change only the capitalization.
+
+    1. The English string is the translation key. Change every use of the same
+       string together, so that translations are not split between two keys.
+    2. Update tests and snapshots that match the old text.
+    3. Leave generic uses in lowercase.
+    4. Do not change package names, slugs, analytics keys, or URLs.
+
+examples:
+  bad:
+    - "t('Set up session replay to see what users did')"
+    - "t('Ask seer to find the root cause')"
+    - "tct('Read about [link:user feedback widget]', {link})"
+  good:
+    - "t('Set up Session Replay to see what users did')"
+    - "t('Start profiling your application')"
+    - "t('View logs')"
+
+search:
+  match: '(\b(t|tct|tn)\(|^\s*["''`]).*(?<![\w/.@#-])(?!Sentry|Seer|Autofix|Spotlight|dotagents|Agent Monitoring|AI Code Review|Application Metrics|Build Distribution|Code Review|Continuous Profiling|Cron Monitoring|Error Monitoring|MCP Monitoring|Performance Monitoring|Session Replay|Size Analysis|Structured Logs|Trace Explorer|UI Profiling|Uptime Monitoring|User Feedback)(?i:sentry|seer|autofix|spotlight|dotagents|agent monitoring|ai code review|application metrics|build distribution|code review|continuous profiling|cron monitoring|error monitoring|mcp monitoring|performance monitoring|session replay|size analysis|structured logs|trace explorer|ui profiling|uptime monitoring|user feedback)(?![\w/.@:-])|\b(t|tct|tn)\(.*\b(crons|discover|insights|relay)\b'
+  include:
+    - 'static/app/**/*.ts'
+    - 'static/app/**/*.tsx'
+  exclude:
+    - '**/*.spec.*'
+    - '**/*.test.*'
+    - '**/*.stories.*'
+    - '**/*.d.ts'
+    - '**/*.figma.*'
+    - '**/tests/**'
+    - '**/fixtures/**'
+    - '**/stories/**'
+    - '**/__tests__/**'
+    - '**/__fixtures__/**'
+    - '**/__stories__/**'
+    - '**/testutils/**'
+  excerpt: 3
