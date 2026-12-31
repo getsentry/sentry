@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sentry.ai_monitoring.model_deprecation_detection import (
     DeprecatedModelUsage,
@@ -138,6 +138,7 @@ def test_evidence_display() -> None:
         reported_model="gpt-4-32k",
         span_count=8,
         trace_id=None,
+        last_call=datetime(2024, 5, 1, tzinfo=UTC),
     )
 
     evidence = {e.name: e.value for e in build_evidence_display(usage)}
@@ -162,6 +163,7 @@ class FindDeprecatedModelUsagesTest(TestCase):
                 "gen_ai.provider.name": "openai",
                 "count()": 5,
                 "any(trace)": "a" * 32,
+                "max(timestamp)": 1714521600.0,
             },
             {
                 "project.id": self.project.id,
@@ -169,6 +171,7 @@ class FindDeprecatedModelUsagesTest(TestCase):
                 "gen_ai.provider.name": "openai",
                 "count()": 100,
                 "any(trace)": "c" * 32,
+                "max(timestamp)": 1714521600.0,
             },
         ]
 
@@ -179,5 +182,6 @@ class FindDeprecatedModelUsagesTest(TestCase):
                 reported_model="gpt-4-0613",
                 span_count=5,
                 trace_id="a" * 32,
+                last_call=datetime(2024, 5, 1, tzinfo=UTC),
             )
         ]

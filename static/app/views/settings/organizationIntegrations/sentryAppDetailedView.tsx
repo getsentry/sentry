@@ -27,11 +27,13 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getSpecialPermissions, toPermissions} from 'sentry/utils/consolidatedScopes';
 import {getSentryAppInstallStatus} from 'sentry/utils/integrationUtil';
 import {addQueryParamsToExistingUrl} from 'sentry/utils/queryString';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {sentryAppComponentsApiOptions} from 'sentry/utils/useSentryAppComponents';
+import {NotFoundPage} from 'sentry/views/notFoundPage';
 
 import {IntegrationLayout} from './detailedView/integrationLayout';
 import {RequestIntegrationButton} from './integrationRequest/RequestIntegrationButton';
@@ -58,6 +60,7 @@ export default function SentryAppDetailedView() {
     data: sentryApp,
     isPending: isSentryAppPending,
     isError: isSentryAppError,
+    error: sentryAppError,
   } = useQuery({
     ...sentryAppApiOptions({appSlug: integrationSlug}),
     retry: false,
@@ -416,6 +419,19 @@ export default function SentryAppDetailedView() {
 
   if (isPending) {
     return <LoadingIndicator />;
+  }
+
+  if (isNotFoundError(sentryAppError)) {
+    return (
+      <NotFoundPage
+        title={t('Unknown Integration')}
+        parent={t('Integrations')}
+        returnTo={{
+          label: t('Go to integrations'),
+          to: `/settings/${organization.slug}/integrations/`,
+        }}
+      />
+    );
   }
 
   if (isError || !sentryApp) {

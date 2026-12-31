@@ -1,3 +1,5 @@
+import moment from 'moment-timezone';
+
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Table} from '@sentry/scraps/table';
 
@@ -15,6 +17,7 @@ type AuditEntry = {
     amount?: number;
     balance_change?: number;
     cost_usd?: string;
+    expires_at?: string;
     feature?: string;
     litellm_call_id?: string;
     new_balance?: number;
@@ -36,7 +39,10 @@ function eventSummary(row: AuditEntry): string | null {
       // A negative balance change is a credit for the organization.
       const action = data.balance_change < 0 ? 'Applied' : 'Removed';
       const amount = displayPriceWithCents({cents: Math.abs(data.balance_change)});
-      return `${action} ${amount} credit, balance now ${formatBalance(data.new_balance)}`;
+      const expiry = data.expires_at
+        ? ` expiring ${moment.utc(data.expires_at).format('ll')}`
+        : '';
+      return `${action} ${amount} credit${expiry}, balance now ${formatBalance(data.new_balance)}`;
     }
     case LEDGER_GRANT_EVENT:
       return data.amount === undefined

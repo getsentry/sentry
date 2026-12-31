@@ -47,7 +47,7 @@ export function PathMappingPreview({stackRoot, sourceRoot}: PathMappingPreviewPr
         direction={{zero: 'column', '2xs': 'row'}}
         align={{zero: 'stretch', '2xs': 'end'}}
       >
-        <Stack gap="sm" style={{flex: 1, minWidth: 0}}>
+        <Stack gap="sm" flex="1" minWidth="0">
           <Text bold variant="muted">
             {t('In your stack trace')}
           </Text>
@@ -56,7 +56,7 @@ export function PathMappingPreview({stackRoot, sourceRoot}: PathMappingPreviewPr
         <Flex align="center" display={{zero: 'none', '2xs': 'flex'}}>
           <IconArrow direction="right" />
         </Flex>
-        <Stack gap="sm" style={{flex: 1, minWidth: 0}}>
+        <Stack gap="sm" flex="1" minWidth="0">
           <Text bold variant="muted">
             {t('Sentry opens in your repo')}
           </Text>

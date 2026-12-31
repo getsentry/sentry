@@ -1,6 +1,6 @@
 import styled from '@emotion/styled';
-import {IconExclamation} from '@sentry/icons/exclamation';
 import {IconSeer} from '@sentry/icons/seer';
+import {IconWarning} from '@sentry/icons/warning';
 
 import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
@@ -21,7 +21,7 @@ export function AskSeerSearchHeader({
   return (
     <Flex align="center" padding="lg xl" gap="md" width="100%">
       {isError ? (
-        <IconExclamation aria-label={t('Error')} variant="danger" />
+        <IconWarning aria-label={t('Error')} variant="danger" />
       ) : (
         <StyledIconSeer animation={loading ? 'idle' : undefined} />
       )}

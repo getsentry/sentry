@@ -1,7 +1,7 @@
 import {Fragment, useCallback} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconExclamation} from '@sentry/icons/exclamation';
+import {IconWarning} from '@sentry/icons/warning';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
 import moment, {type Moment} from 'moment-timezone';
@@ -117,7 +117,7 @@ export function CronServiceIncidents({timeWindowConfig}: CronServiceIncidentsPro
             css={position}
             data-test-id="cron-service-incident-indicator"
           >
-            <StyledIconExclamation />
+            <StyledIconWarning />
           </IncidentIndicator>
         </IncidentHovercard>
         <IncidentOverlay css={position} />
@@ -126,7 +126,7 @@ export function CronServiceIncidents({timeWindowConfig}: CronServiceIncidentsPro
   });
 }
 
-const StyledIconExclamation = styled(IconExclamation)`
+const StyledIconWarning = styled(IconWarning)`
   color: ${p => p.theme.colors.white};
 `;
 

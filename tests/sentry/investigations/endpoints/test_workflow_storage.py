@@ -375,6 +375,29 @@ class WorkflowStorageTest(APITestCase):
             notebook=notebook, run_id=self.run_id
         ).preserve_title
 
+    def test_anomaly_retry_with_new_context_reuses_the_run(self) -> None:
+        anomaly = self.anomaly_input(self.create_anomaly_detector().id)
+        self.payload["destination"] = {"projectIds": [self.project.id]}
+        first_context = {"incident_end": "2026-01-01T10:06:00Z"}
+        self.checkpoint["input"] = {**anomaly, "anomaly_context": first_context}
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        assert response.data["created"]
+
+        self.checkpoint["input"] = {
+            **anomaly,
+            "anomaly_context": {"incident_end": "2026-01-01T10:07:00Z"},
+        }
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        assert not response.data["created"]
+        run = WorkflowRun.objects.get(uuid=self.run_id)
+        assert run.checkpoint["input"]["anomaly_context"] == first_context
+
+        self.checkpoint["input"] = {**anomaly, "environment": "another-environment"}
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 409
+
     def test_anomaly_run_for_another_organizations_detector_is_rejected(self) -> None:
         other = self.create_project(organization=self.create_organization())
         self.checkpoint["input"] = self.anomaly_input(self.create_anomaly_detector(other).id)

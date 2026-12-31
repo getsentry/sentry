@@ -112,6 +112,23 @@ describe('CustomerAuditLog', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows when the credit expires', async () => {
+    mockAuditLogsEndpoint([
+      AdminAuditLogFixture({
+        eventType: 'Org: Apply or remove credit',
+        data: {balance_change: -500, new_balance: -1500, expires_at: '2027-03-01'},
+      }),
+    ]);
+
+    render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
+
+    expect(
+      await screen.findByText(
+        'Applied $5.00 credit expiring Mar 1, 2027, balance now $15.00 credit'
+      )
+    ).toBeInTheDocument();
+  });
+
   it('shows only the notes of a credit entry written before amounts were stored', async () => {
     // Entries from May to September 2024 stored only these two fields.
     const entry = AdminAuditLogFixture({

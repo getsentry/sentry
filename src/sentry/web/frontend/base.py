@@ -612,6 +612,12 @@ class BaseView(View, OrganizationMixin):
         return self.redirect(redirect_uri)
 
 
+def is_api_caller(request: HttpRequest) -> bool:
+    # These pages are for signed-in people. Tokens and requests from our own services belong on
+    # the API, which applies their limits.
+    return getattr(request, "auth", None) is not None or auth.is_user_from_viewer_context(request)
+
+
 class AbstractOrganizationView(BaseView, abc.ABC):
     """
     The 'organization' keyword argument is automatically injected into the resulting dispatch, but currently the
@@ -663,6 +669,9 @@ class AbstractOrganizationView(BaseView, abc.ABC):
     def is_auth_required(
         self, request: HttpRequest, organization_slug: str | None = None, *args: Any, **kwargs: Any
     ) -> bool:
+        if is_api_caller(request):
+            return True
+
         result = super().is_auth_required(request, *args, **kwargs)
         if result:
             return result
@@ -687,6 +696,15 @@ class AbstractOrganizationView(BaseView, abc.ABC):
             )
 
         return False
+
+    def handle_auth_required(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if is_api_caller(request):
+            return HttpResponse(
+                "This page requires a signed-in browser session. Use the API instead.",
+                status=403,
+                content_type="text/plain",
+            )
+        return super().handle_auth_required(request, *args, **kwargs)
 
     def handle_permission_required(
         self,
@@ -746,13 +764,7 @@ class AbstractOrganizationView(BaseView, abc.ABC):
             return False
         if not self.valid_sso_required:
             return False
-        if not request.access.requires_sso:
-            return False
-        if not auth.has_completed_sso(request, organization.id):
-            return True
-        if not request.access.sso_is_valid:
-            return True
-        return False
+        return auth.must_complete_sso(request, request.access, organization.id)
 
     @abc.abstractmethod
     def _get_organization(self) -> Organization | RpcOrganization | None:
