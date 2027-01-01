@@ -569,3 +569,12 @@ export type ServerlessFunction = {
   runtime: string;
   version: number;
 };
+
+/**
+ * A default Slack channel of the organization or a project.
+ */
+export type SlackDefaultChannel = {
+  channelId: string;
+  channelName: string;
+  integrationId: string;
+};
