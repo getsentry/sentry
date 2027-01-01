@@ -34,7 +34,7 @@ from sentry.seer.agentic_triage.models import AgenticTriagePayload, TriageCandid
 from sentry.seer.autofix.constants import (
     AutofixAutomationTuningSettings,
 )
-from sentry.seer.autofix.open_prs import get_open_prs
+from sentry.seer.autofix.trigger import get_agentic_triage_project_skip_reasons
 from sentry.seer.autofix.utils import (
     AGENTIC_TRIAGE_COHORT_OPTION,
     AgenticTriageCohort,
@@ -825,19 +825,11 @@ def _get_eligible_projects(
             pref.automated_run_stopping_point or SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT
         )
 
-        reasons: list[str] = []
-        if not pref.repositories:
-            reasons.append("no_connected_repos")
-        if pref.autofix_automation_tuning == AutofixAutomationTuningSettings.OFF:
-            reasons.append("automation_tuning_off")
-        if source == "cron" and not tweaks.enabled:
-            reasons.append("tweaks_disabled")
+        reasons = get_agentic_triage_project_skip_reasons(
+            project, has_repos=bool(pref.repositories), is_scheduled=source == "cron"
+        )
         if is_legacy_org and is_seer_autotriggered_autofix_rate_limited(project):
             reasons.append("autofix_rate_limited")
-        if stopping_point != AutofixStoppingPoint.OPEN_PR or not get_open_prs(project.get_option):
-            # Agentic triage's only output is a PR, so a project that stops
-            # short of open_pr can never produce a usable result.
-            reasons.append("not_pr_producing")
 
         if reasons:
             logger.info(

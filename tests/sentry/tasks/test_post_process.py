@@ -55,7 +55,12 @@ from sentry.models.project import Project
 from sentry.models.projectownership import ProjectOwnership
 from sentry.models.projectteam import ProjectTeam
 from sentry.models.userreport import UserReport
-from sentry.seer.autofix.utils import AGENTIC_TRIAGE_COHORT_OPTION, AgenticTriageCohort
+from sentry.seer.autofix.constants import AutofixAutomationTuningSettings
+from sentry.seer.autofix.utils import (
+    AGENTIC_TRIAGE_COHORT_OPTION,
+    AgenticTriageCohort,
+    AutofixStoppingPoint,
+)
 from sentry.services import eventstore
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.silo.base import SiloMode
@@ -236,6 +241,14 @@ class BasePostProcessGroupMixin(BaseTestCase, metaclass=abc.ABCMeta):
             name="owner/repo",
         )
         self.create_seer_project_repository(project=self.project, repository=repo)
+
+    def enable_agentic_triage(self) -> None:
+        self.project.update_option(
+            "sentry:autofix_automation_tuning", AutofixAutomationTuningSettings.MEDIUM
+        )
+        self.project.update_option(
+            "sentry:seer_automated_run_stopping_point", AutofixStoppingPoint.OPEN_PR
+        )
 
 
 class CorePostProcessGroupTestMixin(BasePostProcessGroupMixin):
@@ -3568,6 +3581,7 @@ class SeatBasedSeerAutomationTestMixin(BasePostProcessGroupMixin):
     def _seat_based_post_process(self, **group_overrides: object) -> Event:
         """Helper: create event, optionally update group fields, run post-process."""
         self.connect_seer_repo()
+        self.enable_agentic_triage()
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         if group_overrides:
             require_group(event).update(None, **group_overrides)
@@ -3939,6 +3953,7 @@ class PostProcessGroupErrorTest(
         self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
     ) -> None:
         self.connect_seer_repo()
+        self.enable_agentic_triage()
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         self.call_post_process_group(
             is_new=True, is_regression=False, is_new_group_environment=True, event=event
@@ -3956,6 +3971,7 @@ class PostProcessGroupErrorTest(
         mock_seat_based_tier: MagicMock,
     ) -> None:
         self.connect_seer_repo()
+        self.enable_agentic_triage()
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         with self.feature("organizations:token-billed-seer-enabled"):
             self.call_post_process_group(
@@ -3975,6 +3991,7 @@ class PostProcessGroupErrorTest(
         mock_seat_based_tier: MagicMock,
     ) -> None:
         self.connect_seer_repo()
+        self.enable_agentic_triage()
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         with self.feature(
             [
@@ -3995,6 +4012,7 @@ class PostProcessGroupErrorTest(
         self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
     ) -> None:
         self.connect_seer_repo()
+        self.enable_agentic_triage()
         self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, AgenticTriageCohort.SEAT)
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         with self.feature(
@@ -4015,6 +4033,7 @@ class PostProcessGroupErrorTest(
         self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
     ) -> None:
         self.connect_seer_repo()
+        self.enable_agentic_triage()
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         with self.feature("organizations:seer-agentic-triage-cohort-gating"):
             self.call_post_process_group(
@@ -4028,6 +4047,7 @@ class PostProcessGroupErrorTest(
     def test_seat_based_org_skips_project_without_connected_repo(
         self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
     ) -> None:
+        self.enable_agentic_triage()
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         self.call_post_process_group(
             is_new=True, is_regression=False, is_new_group_environment=True, event=event
@@ -4044,6 +4064,7 @@ class PostProcessGroupErrorTest(
         mock_generate_summary_and_run_automation: MagicMock,
         mock_seat_based_tier: MagicMock,
     ) -> None:
+        self.enable_agentic_triage()
         self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, AgenticTriageCohort.SEAT)
         event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
         with self.feature(
@@ -4057,6 +4078,52 @@ class PostProcessGroupErrorTest(
             )
         mock_generate_summary_only.assert_not_called()
         mock_generate_summary_and_run_automation.assert_not_called()
+
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=False)
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_token_billed_org_with_cohort_skips_project_with_agentic_triage_disabled(
+        self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
+    ) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, AgenticTriageCohort.SEAT)
+        self.connect_seer_repo()
+        self.enable_agentic_triage()
+        self.project.update_option("sentry:seer_nightshift_tweaks", {"enabled": False})
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        with self.feature(
+            [
+                "organizations:token-billed-seer-enabled",
+                "organizations:seer-agentic-triage-cohort-gating",
+            ]
+        ):
+            self.call_post_process_group(
+                is_new=True, is_regression=False, is_new_group_environment=True, event=event
+            )
+        mock_generate_summary_only.assert_not_called()
+
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=False)
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_token_billed_org_with_cohort_skips_project_that_stops_before_opening_prs(
+        self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
+    ) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, AgenticTriageCohort.SEAT)
+        self.connect_seer_repo()
+        self.enable_agentic_triage()
+        self.project.update_option(
+            "sentry:seer_automated_run_stopping_point", AutofixStoppingPoint.CODE_CHANGES
+        )
+        event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
+        with self.feature(
+            [
+                "organizations:token-billed-seer-enabled",
+                "organizations:seer-agentic-triage-cohort-gating",
+            ]
+        ):
+            self.call_post_process_group(
+                is_new=True, is_regression=False, is_new_group_environment=True, event=event
+            )
+        mock_generate_summary_only.assert_not_called()
 
     def setUp(self) -> None:
         super().setUp()

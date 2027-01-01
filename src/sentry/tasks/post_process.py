@@ -1642,7 +1642,10 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
         get_issue_summary_cache_key,
         get_issue_summary_lock_key,
     )
-    from sentry.seer.autofix.trigger import get_default_seer_automation_skip_reason
+    from sentry.seer.autofix.trigger import (
+        get_agentic_triage_project_skip_reasons,
+        get_default_seer_automation_skip_reason,
+    )
     from sentry.seer.autofix.utils import (
         get_agentic_triage_cohort,
         has_project_connected_repos,
@@ -1675,8 +1678,12 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
             and get_agentic_triage_cohort(organization) is None
         ):
             return
-        # Agentic Triage skips projects without a connected repo, so it would never use these.
-        if not has_project_connected_repos(organization, group.project):
+        # Agentic Triage would never use these for a project it skips.
+        if get_agentic_triage_project_skip_reasons(
+            group.project,
+            has_repos=has_project_connected_repos(organization, group.project),
+            is_scheduled=True,
+        ):
             return
         # Generate issue summary and fixability score if not cached.
         # Agentic Triage handles automations for seat-based and token-billed orgs but still needs these.
