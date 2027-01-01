@@ -15,6 +15,7 @@ from sentry.users.models.user import User
 
 SEER_ADDED = "organizations:seer-added"
 SEAT_BASED_SEER = "organizations:seat-based-seer-enabled"
+TOKEN_BILLED_SEER = "organizations:token-billed-seer-enabled"
 ASSIGN_FEATURES = [SEER_ADDED]
 
 
@@ -100,6 +101,16 @@ class ProcessSmartAssignmentCompletionTest(TestCase):
         alice = self._member()
         self._set_project_auto_assignment(False)
         with self.feature(SEAT_BASED_SEER):
+            process_smart_assignment_completion(self.group, self._activity([alice.id]))
+
+        owners = self._suggested_owners()
+        assert len(owners) == 1
+        assert owners[0].user_id == alice.id
+
+    def test_suggests_with_token_billed_seer(self) -> None:
+        alice = self._member()
+        self._set_project_auto_assignment(False)
+        with self.feature(TOKEN_BILLED_SEER):
             process_smart_assignment_completion(self.group, self._activity([alice.id]))
 
         owners = self._suggested_owners()

@@ -4,7 +4,6 @@ import logging
 
 from django.utils import timezone
 
-from sentry import features
 from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.models.groupowner import GroupOwner, GroupOwnerType
@@ -12,6 +11,7 @@ from sentry.models.projectownership import ProjectOwnership
 from sentry.seer.models.run import SeerAgentRun
 from sentry.seer.smart_assignment.models import RESOLUTION_ACTIVITIES
 from sentry.seer.smart_assignment.scoring import record_prediction
+from sentry.seer.smart_assignment.trigger import is_smart_assignment_enabled
 from sentry.users.services.user.service import user_service
 from sentry.utils import metrics
 
@@ -54,10 +54,7 @@ def _apply_prediction(
     create a (suggested) GroupOwner for them. Then promote the suggestion to an
     assignment iff the project auto-assigns to owners and the run wasn't triggered
     by a resolution."""
-    if not (
-        features.has("organizations:seer-added", group.organization)
-        or features.has("organizations:seat-based-seer-enabled", group.organization)
-    ):
+    if not is_smart_assignment_enabled(group.organization):
         return
 
     if top_user_id is None:

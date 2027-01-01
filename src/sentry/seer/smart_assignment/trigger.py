@@ -34,8 +34,10 @@ _RATE_LIMIT_WINDOW = 86400
 
 
 def is_smart_assignment_enabled(organization: Organization) -> bool:
-    return features.has("organizations:seer-added", organization) or features.has(
-        "organizations:seat-based-seer-enabled", organization
+    return (
+        features.has("organizations:seer-added", organization)
+        or features.has("organizations:seat-based-seer-enabled", organization)
+        or features.has("organizations:token-billed-seer-enabled", organization)
     )
 
 
