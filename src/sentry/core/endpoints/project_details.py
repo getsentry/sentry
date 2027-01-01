@@ -684,6 +684,7 @@ E.g. `['release', 'environment']`""",
             organization_id=organization.id,
             integration_id=value["integrationId"],
             channel_id=value["channelId"],
+            project_id=self.context["project"].id,
         )
 
     def validate_debugFilesRole(self, value: str | None) -> str | None:

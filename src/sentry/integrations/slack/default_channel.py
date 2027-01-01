@@ -58,9 +58,12 @@ def get_default_channel(
 
 
 def build_default_channel(
-    *, organization_id: int, integration_id: int, channel_id: str
+    *, organization_id: int, integration_id: int, channel_id: str, project_id: int | None = None
 ) -> SlackDefaultChannel:
-    """Checks the channel belongs to an active Slack install of the organization and names it."""
+    """
+    Checks the channel belongs to an active Slack install of the organization and names it.
+    Pass project_id when setting a project's channel, or None for the organization's.
+    """
     active = integration_service.organization_context(
         organization_id=organization_id, integration_id=integration_id
     ).active()
@@ -69,6 +72,25 @@ def build_default_channel(
         IntegrationProviderSlug.SLACK_STAGING,
     ):
         raise serializers.ValidationError({"integrationId": "Slack integration not found."})
+    # One workspace holds all of an organization's default channels, so the project fallback
+    # always posts through the same install.
+    other_defaults = ProjectOption.objects.filter(
+        project__organization_id=organization_id, key=SLACK_DEFAULT_CHANNEL_OPTION
+    )
+    values = []
+    if project_id is not None:
+        other_defaults = other_defaults.exclude(project_id=project_id)
+        values.append(
+            OrganizationOption.objects.get_value(organization_id, SLACK_DEFAULT_CHANNEL_OPTION)
+        )
+    values += [option.value for option in other_defaults]
+    if any(value and value.get("integration_id") != integration_id for value in values):
+        raise serializers.ValidationError(
+            {
+                "integrationId": "Another Slack workspace has this organization's default "
+                "channels. Remove them from that workspace before setting them here."
+            }
+        )
     if is_input_a_user_id(channel_id):
         raise serializers.ValidationError({"channelId": "Choose a channel, not a user."})
     try:

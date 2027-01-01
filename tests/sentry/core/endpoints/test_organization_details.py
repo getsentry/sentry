@@ -1705,6 +1705,40 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         )
         assert self.organization.get_option("sentry:default_channel:slack") is None
 
+    @with_feature("organizations:investigations-first-class-slack")
+    @patch(
+        "sentry.integrations.slack.default_channel.get_slack_entity_info",
+        return_value={"channel": {"name": "alerts"}},
+    )
+    def test_default_slack_channels_stay_in_one_workspace(self, mock_info: MagicMock) -> None:
+        slack = self.create_integration(
+            organization=self.organization, provider="slack", external_id="TSLACK"
+        )
+        other = self.create_integration(
+            organization=self.organization, provider="slack", external_id="TOTHER"
+        )
+        self.organization.update_option(
+            "sentry:default_channel:slack",
+            {"integration_id": other.id, "channel_id": "C1", "channel_name": "a"},
+        )
+
+        # Replacing the organization's own channel moves it to this workspace.
+        self.get_success_response(
+            self.organization.slug,
+            defaultSlackChannel={"integrationId": slack.id, "channelId": "C123"},
+        )
+
+        self.project.update_option(
+            "sentry:default_channel:slack",
+            {"integration_id": other.id, "channel_id": "C2", "channel_name": "b"},
+        )
+        response = self.get_error_response(
+            self.organization.slug,
+            status_code=400,
+            defaultSlackChannel={"integrationId": slack.id, "channelId": "C456"},
+        )
+        assert "Another Slack workspace" in response.data["defaultSlackChannel"]["integrationId"]
+
     def test_default_slack_channel_needs_the_feature(self) -> None:
         channel = {"integration_id": 1, "channel_id": "C123", "channel_name": "alerts"}
         self.organization.update_option("sentry:default_channel:slack", channel)

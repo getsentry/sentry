@@ -1301,6 +1301,37 @@ class ProjectUpdateTest(APITestCase):
             defaultSlackChannel={"integrationId": github.id, "channelId": "C123"},
         )
 
+    @with_feature("organizations:investigations-first-class-slack")
+    @mock.patch(
+        "sentry.integrations.slack.default_channel.get_slack_entity_info",
+        return_value={"channel": {"name": "backend"}},
+    )
+    def test_default_slack_channel_must_use_the_workspace_with_the_defaults(
+        self, mock_info: mock.MagicMock
+    ) -> None:
+        slack = self.create_integration(
+            organization=self.organization, provider="slack", external_id="TSLACK"
+        )
+        other = self.create_integration(
+            organization=self.organization, provider="slack", external_id="TOTHER"
+        )
+        self.organization.update_option(
+            "sentry:default_channel:slack",
+            {"integration_id": other.id, "channel_id": "C1", "channel_name": "a"},
+        )
+
+        self.get_error_response(
+            self.org_slug,
+            self.proj_slug,
+            status_code=400,
+            defaultSlackChannel={"integrationId": slack.id, "channelId": "C123"},
+        )
+        self.get_success_response(
+            self.org_slug,
+            self.proj_slug,
+            defaultSlackChannel={"integrationId": other.id, "channelId": "C123"},
+        )
+
     def test_default_slack_channel_needs_the_feature(self) -> None:
         channel = {"integration_id": 1, "channel_id": "C123", "channel_name": "backend"}
         self.project.update_option("sentry:default_channel:slack", channel)
