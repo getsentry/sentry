@@ -14,7 +14,6 @@ import {
 
 import type {Organization} from 'sentry/types/organization';
 import {FieldKind} from 'sentry/utils/fields';
-import {WEB_VITALS_NAVIGATION_TYPE_FEATURE} from 'sentry/views/insights/browser/webVitals/navigationType/settings';
 
 import {enqueueDashboardWrite} from './hooks/useDashboardQueryPriority';
 import {PrebuiltDashboardId} from './utils/prebuiltConfigs';
@@ -78,12 +77,7 @@ describe('FiltersBar', () => {
       });
     });
 
-    it('renders on the insights route when the flag is on', async () => {
-      organization.features = [
-        ...organization.features,
-        WEB_VITALS_NAVIGATION_TYPE_FEATURE,
-      ];
-
+    it('renders on the insights route', async () => {
       renderLikeInsightsRoute();
 
       expect(
@@ -91,18 +85,7 @@ describe('FiltersBar', () => {
       ).toBeInTheDocument();
     });
 
-    it('stays off without the flag', () => {
-      renderLikeInsightsRoute();
-
-      expect(screen.queryByRole('button', {name: /Measured on/})).not.toBeInTheDocument();
-    });
-
     it('replaces the plain chip on a dashboard duplicated from web vitals', async () => {
-      organization.features = [
-        ...organization.features,
-        WEB_VITALS_NAVIGATION_TYPE_FEATURE,
-      ];
-
       // A copy has no prebuilt ID, only the filter the config seeded.
       renderFilterBar({filters: {globalFilter: [WEB_VITALS_NAVIGATION_TYPE_FILTER]}});
 
@@ -115,11 +98,6 @@ describe('FiltersBar', () => {
     });
 
     it('keeps the plain chip for a value the switcher cannot represent', async () => {
-      organization.features = [
-        ...organization.features,
-        WEB_VITALS_NAVIGATION_TYPE_FEATURE,
-      ];
-
       renderFilterBar({
         filters: {
           globalFilter: [

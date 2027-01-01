@@ -1,5 +1,3 @@
-import {OrganizationFixture} from 'sentry-fixture/organization';
-
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {WEB_VITALS_NAVIGATION_TYPE_FILTER} from 'sentry/views/dashboards/utils/prebuiltConfigs/webVitals/webVitals';
 
@@ -8,49 +6,34 @@ import {
   getNavigationTypeDataset,
   NAVIGATION_TYPE_BUCKET_ORDER,
   NavigationTypeBucket,
-  WEB_VITALS_NAVIGATION_TYPE_FEATURE,
 } from './settings';
 import {hidesNavigationTypeChip, showsNavigationTypeSwitcher} from './utils';
 
 describe('hidesNavigationTypeChip', () => {
-  const withFlag = OrganizationFixture({features: [WEB_VITALS_NAVIGATION_TYPE_FEATURE]});
-  const withoutFlag = OrganizationFixture();
-
   // A chip that actually filters, e.g. one picked by hand on a duplicate.
   const {isTemporary: _, ...activeChip} = buildNavigationTypeGlobalFilter([
     NavigationTypeBucket.BFCACHE,
   ]);
 
   it('hides the chip where the switcher replaces it', () => {
-    expect(
-      hidesNavigationTypeChip(WEB_VITALS_NAVIGATION_TYPE_FILTER, withFlag, true)
-    ).toBe(true);
+    expect(hidesNavigationTypeChip(WEB_VITALS_NAVIGATION_TYPE_FILTER, true)).toBe(true);
     expect(
       hidesNavigationTypeChip(
         buildNavigationTypeGlobalFilter(
           NAVIGATION_TYPE_BUCKET_ORDER,
           WidgetType.TRACEMETRICS
         ),
-        withFlag,
         true
       )
     ).toBe(true);
   });
 
-  it('shows the chip on a duplicated dashboard when the flag is on', () => {
-    expect(
-      hidesNavigationTypeChip(WEB_VITALS_NAVIGATION_TYPE_FILTER, withFlag, false)
-    ).toBe(false);
-  });
-
-  it('hides the empty prebuilt default from orgs without the flag', () => {
-    expect(
-      hidesNavigationTypeChip(WEB_VITALS_NAVIGATION_TYPE_FILTER, withoutFlag, false)
-    ).toBe(true);
+  it('shows the chip where the switcher is not shown', () => {
+    expect(hidesNavigationTypeChip(WEB_VITALS_NAVIGATION_TYPE_FILTER, false)).toBe(false);
   });
 
   it('never hides a chip that is actually filtering', () => {
-    expect(hidesNavigationTypeChip(activeChip, withoutFlag, false)).toBe(false);
+    expect(hidesNavigationTypeChip(activeChip, false)).toBe(false);
   });
 
   it('leaves other filters alone', () => {
@@ -60,25 +43,21 @@ describe('hidesNavigationTypeChip', () => {
           ...WEB_VITALS_NAVIGATION_TYPE_FILTER,
           tag: {key: 'browser.name', name: 'browser.name'},
         },
-        withoutFlag,
-        false
+        true
       )
     ).toBe(false);
   });
 });
 
 describe('showsNavigationTypeSwitcher', () => {
-  const withFlag = OrganizationFixture({features: [WEB_VITALS_NAVIGATION_TYPE_FEATURE]});
-  const withoutFlag = OrganizationFixture();
-
   it('always shows on the web vitals dashboards', () => {
-    expect(showsNavigationTypeSwitcher([], withFlag, true)).toBe(true);
+    expect(showsNavigationTypeSwitcher([], true)).toBe(true);
   });
 
   it('shows on a copy that carries the filter', () => {
-    expect(
-      showsNavigationTypeSwitcher([WEB_VITALS_NAVIGATION_TYPE_FILTER], withFlag, false)
-    ).toBe(true);
+    expect(showsNavigationTypeSwitcher([WEB_VITALS_NAVIGATION_TYPE_FILTER], false)).toBe(
+      true
+    );
   });
 
   it('shows on a metrics backed copy that carries the filter', () => {
@@ -90,14 +69,13 @@ describe('showsNavigationTypeSwitcher', () => {
             WidgetType.TRACEMETRICS
           ),
         ],
-        withFlag,
         false
       )
     ).toBe(true);
   });
 
   it('stays off on a dashboard without the filter', () => {
-    expect(showsNavigationTypeSwitcher([], withFlag, false)).toBe(false);
+    expect(showsNavigationTypeSwitcher([], false)).toBe(false);
   });
 
   it('stays off for a hand-picked value it cannot represent', () => {
@@ -109,15 +87,8 @@ describe('showsNavigationTypeSwitcher', () => {
             value: 'browser.navigation.type:[navigate]',
           },
         ],
-        withFlag,
         false
       )
-    ).toBe(false);
-  });
-
-  it('stays off without the flag', () => {
-    expect(
-      showsNavigationTypeSwitcher([WEB_VITALS_NAVIGATION_TYPE_FILTER], withoutFlag, true)
     ).toBe(false);
   });
 });

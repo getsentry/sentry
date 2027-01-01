@@ -17,9 +17,7 @@ import {
 import {navigationTypeSuppressesThresholds} from './utils';
 
 describe('NavigationTypeGate', () => {
-  const organization = OrganizationFixture({
-    features: ['insights-web-vitals-navigation-type-switcher'],
-  });
+  const organization = OrganizationFixture();
 
   function mockCounts(
     rows: Array<{'browser.navigation.type': string; 'count()': number}>
@@ -149,8 +147,6 @@ describe('NavigationTypeGate', () => {
   });
 
   describe('navigationTypeSuppressesThresholds', () => {
-    const withoutFlag = OrganizationFixture();
-
     function filtersFor(buckets: NavigationTypeBucket[]) {
       return {
         [DashboardFilterKeys.GLOBAL_FILTER]: [buildNavigationTypeGlobalFilter(buckets)],
@@ -166,28 +162,21 @@ describe('NavigationTypeGate', () => {
 
     it('keeps thresholds for a page loads only selection', () => {
       expect(
-        navigationTypeSuppressesThresholds(
-          filtersFor([NavigationTypeBucket.PAGE_LOAD]),
-          organization
-        )
+        navigationTypeSuppressesThresholds(filtersFor([NavigationTypeBucket.PAGE_LOAD]))
       ).toBe(false);
     });
 
     it('drops thresholds for a narrowed blend', () => {
       expect(
         navigationTypeSuppressesThresholds(
-          filtersFor([NavigationTypeBucket.PAGE_LOAD, NavigationTypeBucket.BFCACHE]),
-          organization
+          filtersFor([NavigationTypeBucket.PAGE_LOAD, NavigationTypeBucket.BFCACHE])
         )
       ).toBe(true);
     });
 
     it('keeps thresholds on "All", which is the unfiltered dashboard', () => {
       expect(
-        navigationTypeSuppressesThresholds(
-          filtersFor(NAVIGATION_TYPE_BUCKET_ORDER),
-          organization
-        )
+        navigationTypeSuppressesThresholds(filtersFor(NAVIGATION_TYPE_BUCKET_ORDER))
       ).toBe(false);
     });
 
@@ -197,36 +186,23 @@ describe('NavigationTypeGate', () => {
           handAddedChipFor([
             NavigationTypeBucket.SOFT_NAVIGATION,
             NavigationTypeBucket.PRERENDER,
-          ]),
-          organization
-        )
-      ).toBe(false);
-    });
-
-    it('never drops thresholds in an org without the flag', () => {
-      expect(
-        navigationTypeSuppressesThresholds(
-          filtersFor([NavigationTypeBucket.BFCACHE]),
-          withoutFlag
+          ])
         )
       ).toBe(false);
     });
 
     it('leaves dashboards without a navigation type filter alone', () => {
-      expect(navigationTypeSuppressesThresholds(undefined, organization)).toBe(false);
+      expect(navigationTypeSuppressesThresholds(undefined)).toBe(false);
       expect(
-        navigationTypeSuppressesThresholds(
-          {
-            [DashboardFilterKeys.GLOBAL_FILTER]: [
-              {
-                dataset: WidgetType.SPANS,
-                tag: {key: 'browser.name', name: 'browser.name'},
-                value: 'browser.name:Chrome',
-              },
-            ],
-          },
-          organization
-        )
+        navigationTypeSuppressesThresholds({
+          [DashboardFilterKeys.GLOBAL_FILTER]: [
+            {
+              dataset: WidgetType.SPANS,
+              tag: {key: 'browser.name', name: 'browser.name'},
+              value: 'browser.name:Chrome',
+            },
+          ],
+        })
       ).toBe(false);
     });
   });

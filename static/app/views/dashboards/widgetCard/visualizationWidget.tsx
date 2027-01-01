@@ -480,7 +480,7 @@ function VisualizationWidgetContent({
   );
 
   if (
-    !navigationTypeSuppressesThresholds(dashboardFilters, organization) &&
+    !navigationTypeSuppressesThresholds(dashboardFilters) &&
     (defined(widget.thresholds?.max_values?.max1) ||
       defined(widget.thresholds?.max_values?.max2))
   ) {

@@ -10,7 +10,6 @@ import {Panel} from 'sentry/components/panels/panel';
 import {t, tct} from 'sentry/locale';
 import {oxfordizeArray} from 'sentry/utils/oxfordizeArray';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {DashboardFilterKeys} from 'sentry/views/dashboards/types';
 import {getDashboardFiltersFromURL} from 'sentry/views/dashboards/utils';
 import type {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
@@ -35,13 +34,12 @@ interface Props {
  * stays off outside the web vitals dashboards.
  */
 export function NavigationTypeGate({children, prebuiltId}: Props) {
-  const organization = useOrganization();
   const {isEnabled: isWebVitalsDashboard} = useNavigationTypeExperiment(prebuiltId);
   const location = useLocation();
 
   const globalFilters =
     getDashboardFiltersFromURL(location.query)?.[DashboardFilterKeys.GLOBAL_FILTER] ?? [];
-  const switcherFilter = getSwitcherFilter(globalFilters, organization);
+  const switcherFilter = getSwitcherFilter(globalFilters);
   const buckets = switcherFilter ? getBucketsFromGlobalFilters([switcherFilter]) : [];
   const hidesThresholds = Boolean(switcherFilter) && !bucketsKeepThresholds(buckets);
 

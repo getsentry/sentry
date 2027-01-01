@@ -5,10 +5,6 @@ import {WidgetType, type GlobalFilter} from 'sentry/views/dashboards/types';
 import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {SpanFields, type BrowserNavigationType} from 'sentry/views/insights/types';
 
-// Enable locally with the command palette's "Add Org Feature Flag".
-export const WEB_VITALS_NAVIGATION_TYPE_FEATURE =
-  'insights-web-vitals-navigation-type-switcher';
-
 // A function rather than a constant: reading the enum at module load would hit
 // an import cycle with the dashboards configs.
 export function isWebVitalsPrebuiltDashboard(id: PrebuiltDashboardId): boolean {

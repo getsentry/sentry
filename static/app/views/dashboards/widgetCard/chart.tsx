@@ -332,9 +332,8 @@ function BigNumberComponent({
   widget,
   dashboardFilters,
 }: TableComponentProps): React.ReactNode {
-  const organization = useOrganization({allowNull: true});
   // Page load thresholds don't transfer to the other navigation types.
-  const thresholds = navigationTypeSuppressesThresholds(dashboardFilters, organization)
+  const thresholds = navigationTypeSuppressesThresholds(dashboardFilters)
     ? undefined
     : (widget.thresholds ?? undefined);
 
