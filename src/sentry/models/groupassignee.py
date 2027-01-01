@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import contextvars
 import logging
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, TypedDict
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, NamedTuple, TypedDict
 
 from django.conf import settings
 from django.db import models, router, transaction
@@ -29,6 +29,7 @@ from sentry.signals import issue_assigned, issue_unassigned
 from sentry.types.activity import ActivityType
 from sentry.types.actor import Actor, ActorType
 from sentry.utils import metrics
+from sentry.utils.cache import cache
 from sentry.utils.safe import safe_execute
 
 if TYPE_CHECKING:
@@ -38,6 +39,21 @@ if TYPE_CHECKING:
     from sentry.users.services.user import RpcUser
 
 logger = logging.getLogger(__name__)
+
+# Cache key for a group's assignee list, read by the workflow engine's
+# AssignedToConditionHandler. Defined here so assignment changes can
+# invalidate it without importing the handler (which imports this model).
+GROUP_ASSIGNEES_CACHE_KEY: Callable[[int], str] = lambda group_id: f"group:{group_id}:assignees"
+
+
+def invalidate_group_assignees_cache(group_id: int) -> None:
+    """Clear the cached assignee list for a group.
+
+    The workflow engine caches the list for 60 seconds; without
+    invalidation, an event processed right after an assignment change
+    (e.g. a regression) is evaluated against the pre-change list.
+    """
+    cache.delete(GROUP_ASSIGNEES_CACHE_KEY(group_id))
 
 
 class NewAssignee(NamedTuple):
@@ -244,6 +260,7 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
             record_group_history(group, GroupHistoryStatus.ASSIGNED, actor=acting_user)
 
             GroupOwner.invalidate_assignee_exists_cache(group.id)
+            invalidate_group_assignees_cache(group.id)
 
             metrics.incr("group.assignee.change", instance="assigned", skip_internal=True)
             # sync Sentry assignee to external issues
@@ -290,6 +307,7 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
             if not ownership:
                 ownership = ProjectOwnership(project_id=group.project.id)
             GroupOwner.invalidate_assignee_exists_cache(group.id)
+            invalidate_group_assignees_cache(group.id)
             GroupOwner.invalidate_debounce_issue_owners_evaluation_cache(group.id)
 
             metrics.incr("group.assignee.change", instance="deassigned", skip_internal=True)

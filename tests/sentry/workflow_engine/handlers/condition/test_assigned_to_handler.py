@@ -109,6 +109,28 @@ class TestAssignedToCondition(ConditionTestCase):
         self.dc.update(comparison={"target_type": "Unassigned"})
         self.assert_does_not_pass(self.dc, self.event_data)
 
+    def test_evaluate_value_reflects_assignment_changes_after_caching(self) -> None:
+        # First evaluation caches the empty assignee list for 60 seconds.
+        self.dc.update(comparison={"target_type": "Unassigned"})
+        self.assert_passes(self.dc, self.event_data)
+
+        # Assigning must invalidate that cache: a fresh event (e.g. a
+        # regression seconds later) sees the team assignee.
+        GroupAssignee.objects.assign(self.group, self.team, acting_user=self.user)
+        self.dc.update(comparison={"target_type": "Team", "target_identifier": self.team.id})
+        self.assert_passes(
+            self.dc,
+            WorkflowEventData(event=self.group_event, group=self.group_event.group),
+        )
+
+        # Deassigning must invalidate it too, so Unassigned matches again.
+        GroupAssignee.objects.deassign(self.group, acting_user=self.user)
+        self.dc.update(comparison={"target_type": "Unassigned"})
+        self.assert_passes(
+            self.dc,
+            WorkflowEventData(event=self.group_event, group=self.group_event.group),
+        )
+
     def test_render_label_team_in_org(self) -> None:
         label = AssignedToConditionHandler.render_label(
             {"targetType": "Team", "targetIdentifier": self.team.id},
