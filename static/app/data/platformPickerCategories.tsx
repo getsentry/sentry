@@ -121,6 +121,7 @@ const server = new Set<PlatformKey>([
   'ruby-rack',
   'ruby-rails',
   'rust',
+  'rust-actix',
   'rust-laravel',
 ]);
 
