@@ -208,7 +208,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert release["series"][0]["incident_unique_users"] == 2
         assert issue["series"][0]["incident_peak"] == 1
         assert issue["series"][0]["incident_unique_users"] == 1
-        *_, errors, all_releases = release["series"]
+        *_, errors, all_releases = (part for part in release["series"] if "without" not in part)
         assert (errors["series"]["aggregate"], errors["incident_peak"]) == ("count()", 3)
         assert "group_by" not in all_releases["series"]
         assert all_releases["incident_unique_users"] == 3
@@ -224,6 +224,47 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         for release in ("", "v*1"):
             firing = self._context(Signal.ERRORS_BY_RELEASE, Metric.COUNT, release)["series"][0]
             assert firing["incident_peak"] == 1
+
+    def test_firing_series_is_also_measured_without_its_top_transaction_and_user(self) -> None:
+        for transaction, user in (("/busy*", "one"), ("/busy*", "one"), ("/busyX", "two")):
+            self._error(environment="production", transaction=transaction, user={"id": user})
+        # Errors without a user are the largest group, but they aren't one source.
+        for _ in range(3):
+            self._error(environment="production", transaction="/busy*")
+        self.store_spans(
+            [
+                self.create_span(
+                    {
+                        "is_segment": True,
+                        "sentry_tags": {"environment": "production", "transaction": transaction},
+                    },
+                    start_ts=self.start,
+                    duration=50,
+                )
+                for transaction in ("/busy*", "/busy*", "/busyX")
+            ]
+        )
+
+        errors = self._context(Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)["series"]
+        requests = self._context(Signal.REQUESTS, Metric.COUNT)["series"]
+
+        # A rate is measured as its own events, so the remaining errors can be counted.
+        assert [
+            (part["without"], part["incident_peak"]) for part in errors if "without" in part
+        ] == [
+            ({"field": "transaction", "value": "/busy*"}, 1),
+            ({"field": "user.id", "value": "one"}, 4),
+        ]
+        assert [
+            (part["without"], part["incident_peak"]) for part in requests if "without" in part
+        ] == [({"field": "transaction", "value": "/busy*"}, 1)]
+
+    def test_series_that_fired_on_one_transaction_is_not_measured_without_it(self) -> None:
+        self._requests("GET /checkout")
+
+        series = self._context(Signal.ENDPOINTS, Metric.FAILURE_RATE, "GET /checkout")["series"]
+
+        assert all("without" not in part for part in series)
 
     def test_failed_user_count_keeps_the_minute_series(self) -> None:
         self._error(environment="production", user={"id": "one"})

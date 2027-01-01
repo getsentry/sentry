@@ -6,7 +6,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import cached_property
-from typing import NamedTuple, assert_never
+from typing import TYPE_CHECKING, NamedTuple, assert_never
+
+from sentry_protos.snuba.v1.trace_item_filter_pb2 import NotFilter, TraceItemFilter
 
 from sentry import features
 from sentry.anomaly_detection.contracts import Metric, Minute, as_minute
@@ -16,11 +18,17 @@ from sentry.anomaly_detection.inputs.measurements import (
     SeriesQuery,
     Window,
 )
-from sentry.anomaly_detection.inputs.query import ScopedSpans, number, utc
+from sentry.anomaly_detection.inputs.query import (
+    ScopedSpans,
+    number,
+    span_attribute_filter,
+    utc,
+)
 from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.timeseries import INGESTION_DELAY, BucketBoundaries
 from sentry.api.event_search import SearchFilter, SearchKey, SearchValue
 from sentry.api.helpers.ingestion_delay import get_ingestion_delay_status
+from sentry.search.eap.rpc_utils import and_trace_item_filters
 from sentry.search.events.builder.errors import (
     ErrorsQueryBuilder,
     ErrorsTimeseriesQueryBuilder,
@@ -31,6 +39,7 @@ from sentry.seer.anomaly_context.context_queries import (
     FAILURE_COUNT,
     MEDIAN_DURATION,
     EventSet,
+    ExcludedValue,
 )
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
@@ -39,6 +48,9 @@ from sentry.snuba.errors import PARSER_CONFIG_OVERRIDES
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
 
+if TYPE_CHECKING:
+    from sentry.search.eap.resolver import SearchResolver
+
 # Snuba returns at most this many rows.
 _MAX_ROWS = 10_000
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
@@ -46,6 +58,30 @@ _SAMPLES = AGGREGATES[Metric.COUNT_SAMPLE]
 # The spans that failure_count() counts.
 _FAILURES = "has:span.status !span.status:[ok,cancelled,unknown]"
 _SAMPLED = {AGGREGATES[Metric.P95_DURATION], MEDIAN_DURATION, AGGREGATES[Metric.FAILURE_RATE]}
+
+
+@dataclass(frozen=True, kw_only=True)
+class _SpansWithout(ScopedSpans):
+    """Spans that also leave out one value of a field, matched literally."""
+
+    without: tuple[str, str] | None = None
+
+    def extra_conditions(
+        self,
+        search_resolver: SearchResolver,
+        selected_columns: list[str] | None,
+        equations: list[str] | None,
+    ) -> TraceItemFilter | None:
+        scoped = super().extra_conditions(search_resolver, selected_columns, equations)
+        if self.without is None:
+            return scoped
+        field, value = self.without
+        source = span_attribute_filter(search_resolver, field, (value,))
+        if source is None:
+            raise ValueError("Excluded value has no filter")
+        return and_trace_item_filters(
+            scoped, TraceItemFilter(not_filter=NotFilter(filters=[source]))
+        )
 
 
 class MinuteReading(NamedTuple):
@@ -66,9 +102,14 @@ class SnubaMeasurements:
         default_factory=dict, init=False
     )
 
-    def minute_readings(self, query: SeriesQuery) -> MinuteReadings:
+    def minute_readings(
+        self, query: SeriesQuery, without: ExcludedValue | None = None
+    ) -> MinuteReadings:
         """A series, its denominator and several breakdowns can share one query."""
         events = EventSet.from_series(query)
+        if without:
+            events = events._replace(without=(without["field"], without["value"]))
+            self.aggregates[events] = {query["aggregate"]}
         if events not in self._series:
             try:
                 self.scope.require(OrganizationTelemetryPermission)
@@ -215,7 +256,7 @@ class SnubaMeasurements:
         if events.dimension:
             field, value = events.dimension
             filters.append((field, (value,)))
-        return ScopedSpans(filters=tuple(filters))
+        return _SpansWithout(filters=tuple(filters), without=events.without)
 
     def _top_span_minutes(
         self, events: EventSet, field: str, aggregate: str, limit: int, ranking: Period
@@ -335,6 +376,14 @@ class SnubaMeasurements:
                 # Without the filter the series would cover every row.
                 raise ValueError("Anomaly row has no filter")
             builder.where.append(row)
+        if events.without:
+            field, value = events.without
+            others = builder.default_filter_converter(
+                SearchFilter(SearchKey(field), "!=", SearchValue(value, use_raw_value=True))
+            )
+            if others is None:
+                raise ValueError("Excluded value has no filter")
+            builder.where.append(others)
         return builder.process_results(builder.run_query(_REFERRER))["data"]
 
     def _error_params(self, period: Period) -> SnubaParams:

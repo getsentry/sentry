@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal, TypedDict
 
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
+from sentry.seer.anomaly_context.context_queries import ExcludedValue
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import ReadFailure
 from sentry.seer.anomaly_context.series_comparison import EarlierBursts, WindowStats
@@ -15,6 +16,7 @@ from sentry.seer.anomaly_context.snuba_measurements import (
 )
 
 _TOP_VALUES = 5
+_SOURCE_FIELDS = ("transaction", "user.id")
 
 
 class BreakdownRow(TypedDict):
@@ -61,6 +63,25 @@ def read_event_breakdown(
         return FailedBreakdown(
             field=field, ok=False, error=measurements.scope.report_failure("breakdown", error)
         )
+
+
+def top_sources(
+    breakdowns: list[Breakdown | FailedBreakdown], firing: SeriesQuery
+) -> list[ExcludedValue]:
+    """The most common transaction and user, to measure the firing series without each."""
+    sources = []
+    for breakdown in breakdowns:
+        # A series that fired on one transaction has nothing left without it.
+        if breakdown["field"] not in _SOURCE_FIELDS or breakdown["field"] == firing.get("group_by"):
+            continue
+        if breakdown["ok"] is not True:
+            continue
+        # Events that lack the field aren't one source.
+        named = [row for row in breakdown["rows"] if isinstance(row["value"], str) and row["value"]]
+        if named:
+            top = max(named, key=lambda row: row["incident"] or 0)
+            sources.append(ExcludedValue(field=breakdown["field"], value=str(top["value"])))
+    return sources
 
 
 def compare_values(

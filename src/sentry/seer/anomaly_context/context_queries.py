@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from sentry.anomaly_detection.contracts import Metric
 from sentry.anomaly_detection.inputs.measurements import (
@@ -86,12 +86,20 @@ class ContextQueries:
         return axes
 
 
+class ExcludedValue(TypedDict):
+    """One value of a field whose events a series leaves out."""
+
+    field: str
+    value: str
+
+
 class EventSet(NamedTuple):
     """The events a query selects, whatever we measure over them."""
 
     dataset: InventoryDataset
     query: str
     dimension: tuple[str, str] | None = None
+    without: tuple[str, str] | None = None
 
     @classmethod
     def from_series(cls, query: SeriesQuery) -> EventSet:
