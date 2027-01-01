@@ -20,8 +20,6 @@ SLASH_COMMANDS = {
     "unlink team <organization_slug>": "Unlink this channel from your Sentry team.",
     "set org <organization_slug>": "Set your default Sentry organization for this Slack Workspace.",
     "unset org": "Clear your default Sentry organization for this Slack Workspace.",
-}
-MODEL_SELECTION_COMMANDS = {
     "model <model> [effort]": "Choose the model new Seer Agent threads you start run on. Leave out the model to see the list.",
 }
 HELP_COMMANDS = {
@@ -43,14 +41,11 @@ def get_slash_command(is_staging: bool) -> str:
     return "/sentry-staging" if is_staging else "/sentry"
 
 
-def list_commands(commands: Mapping[str, str], prefix: str = "/sentry") -> str:
+def list_commands(commands: Mapping[str, str], is_staging: bool = False) -> str:
+    slash_command = get_slash_command(is_staging)
     return "\n".join(
-        (f"`{prefix} {command}`: {description}" for command, description in tuple(commands.items()))
+        f"`{slash_command} {command}`: {description}" for command, description in commands.items()
     )
-
-
-COMMANDS_MESSAGE = list_commands(SLASH_COMMANDS)
-HELP_COMMANDS_MESSAGE = list_commands(HELP_COMMANDS)
 
 
 class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
@@ -77,17 +72,12 @@ class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
         return blocks
 
     def get_help_message(self) -> SlackBlock:
-        commands_message = (
-            COMMANDS_MESSAGE
-            + "\n"
-            + list_commands(MODEL_SELECTION_COMMANDS, prefix=get_slash_command(self.is_staging))
-        )
         return self._build_blocks(
             *self.get_header_blocks(),
             self.get_markdown_block(COMMANDS_HEADER),
-            self.get_markdown_block(commands_message),
+            self.get_markdown_block(list_commands(SLASH_COMMANDS, self.is_staging)),
             self.get_markdown_block(HELP_COMMANDS_HEADER),
-            self.get_markdown_block(HELP_COMMANDS_MESSAGE),
+            self.get_markdown_block(list_commands(HELP_COMMANDS, self.is_staging)),
             self.get_markdown_block(CONTACT_HEADER),
             self.get_markdown_block(CONTACT_MESSAGE),
             self.get_divider(),

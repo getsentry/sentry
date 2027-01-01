@@ -40,7 +40,9 @@ class SlackCommandsSetDefaultOrgTest(SlackCommandsTest):
     def test_halts_when_slug_missing(self, mock_record: MagicMock) -> None:
         self.link_user()
         data = self.send_slack_message("set org")
-        assert SET_DEFAULT_ORG_MISSING_SLUG_MESSAGE in get_response_text(data)
+        assert SET_DEFAULT_ORG_MISSING_SLUG_MESSAGE.format(
+            slash_command="/sentry"
+        ) in get_response_text(data)
         assert_slo_metric(mock_record, EventLifecycleOutcome.HALTED)
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")

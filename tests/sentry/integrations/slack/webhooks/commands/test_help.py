@@ -113,6 +113,13 @@ class SlackCommandsHelpTest(SlackCommandsTest):
         assert_is_docs_text(data)
 
 
+def test_help_message_uses_staging_slash_command() -> None:
+    text = get_response_text(SlackHelpMessageBuilder(command="help", is_staging=True).build())
+    assert "`/sentry-staging link team <organization_slug>`:" in text
+    assert "`/sentry-staging help`:" in text
+    assert "`/sentry link" not in text
+
+
 def test_help_lists_model_command_for_both_apps() -> None:
     staging_text = get_response_text(
         SlackHelpMessageBuilder(command="help", is_staging=True).build()
