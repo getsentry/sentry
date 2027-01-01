@@ -8,7 +8,7 @@ from typing import Annotated, Any, NotRequired, TypedDict
 from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework.exceptions import ParseError
+from rest_framework.exceptions import ParseError, PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -35,6 +35,7 @@ from sentry.auth.principal import resolve_actor
 from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.timeseries_annotations import outages
 from sentry.timeseries_annotations.endpoints.serializers import (
     TimeseriesAnnotationPostSerializer,
     TimeseriesAnnotationPutSerializer,
@@ -314,6 +315,13 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         rows: list[TimeseriesAnnotation | ReleaseAnnotation] = [*annotations, *releases]
         rows.sort(key=cmp_to_key(lambda left, right: _cmp_rows(left, right, sort)))
 
+        # Region-wide Sentry outages are read-only to customers and very rare, so they
+        # are fetched separately and pinned to the top rather than merged into the sort.
+        if outages.wants_outages(types) and features.has(
+            outages.EXPOSE_FEATURE, organization, actor=request.user
+        ):
+            rows = [*outages.region_outages(start, end), *rows]
+
         # Rarity is computed in context of retention period, hardcoded to max 90d.
         counts, window_days = annotation_type_counts(organization)
         return self.paginate(
@@ -344,6 +352,15 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
             return Response(serializer.errors, status=400)
         data = serializer.validated_data
 
+        # Outage annotations are created by the Sentry system, so only its service
+        # account may create them; an org-write caller cannot forge a Sentry outage.
+        if data["annotationType"] == AnnotationType.SENTRY_OUTAGE and not outages.is_outage_writer(
+            request
+        ):
+            raise PermissionDenied(
+                "sentry_outage annotations can only be created by the Sentry system"
+            )
+
         project_id = data.get("projectId")
         if project_id is not None:
             # Trust get_projects, not the body: a project the caller can't reach raises 403.
@@ -362,7 +379,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
                 interval_type=data["intervalType"],
                 scope=data["scope"],
                 severity=data["severity"],
-                pinned=data["pinned"],
+                pinned=outages.resolve_pinned(data["annotationType"], data["pinned"]),
                 tags=data.get("tags"),
                 created_by=_creating_actor(request),
             )
@@ -420,11 +437,13 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         self, request: Request, organization: Organization
     ) -> BaseQuerySet[TimeseriesAnnotation]:
         # A caller may select by id or tags, but must not update a project they cannot see.
-        # Org-wide rows stay visible, as on GET.
+        # Org-wide rows stay visible, as on GET. Outages are written only by the Sentry
+        # system, so an org-write caller can never resolve one here to edit it.
         project_ids = [project.id for project in self.get_projects(request, organization)]
         return (
             TimeseriesAnnotation.objects.within_retention(organization)
             .filter(organization_id=organization.id, interval_type=IntervalType.RANGE)
+            .exclude(annotation_type=AnnotationType.SENTRY_OUTAGE)
             .filter(Q(project_id__in=project_ids) | Q(project_id__isnull=True))
         )
 
@@ -490,7 +509,10 @@ def _serialize_page(
     rendered: list[dict[str, Any]] = []
     for row in page:
         if isinstance(row, TimeseriesAnnotation):
-            rendered.append(by_id[str(row.id)])
+            item = by_id[str(row.id)]
+            if row.annotation_type == AnnotationType.SENTRY_OUTAGE:
+                outages.render_for_reader(item, organization_id)
+            rendered.append(item)
         else:
             rendered.append(row.as_row(organization_id))
     return rendered
@@ -578,6 +600,14 @@ def _keyset_page(
     page, annotations_consumed, releases_consumed = _merge_slices(
         annotations, releases, page_size, sort
     )
+    # Region outages are pinned to the top, so they lead the first page only (no cursor),
+    # matching the classic path. They are rare and do not take part in cursor advance.
+    if (
+        not continuation
+        and outages.wants_outages(types)
+        and features.has(outages.EXPOSE_FEATURE, organization, actor=request.user)
+    ):
+        page = [*outages.region_outages(start, end), *page]
     counts, window_days = annotation_type_counts(organization)
     body: dict[str, Any] = {
         "data": _serialize_page(
