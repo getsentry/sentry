@@ -6,6 +6,7 @@ from typing import Literal, override
 from sentry.seer.models.workflow import SeerSkill, SeerWorkflowConfig
 from sentry.seer.workflows.base import AcceptedRun, ActionAdmission, IgnoredRun, RejectedRun
 from sentry.seer.workflows.definitions import find_definition
+from sentry.seer.workflows.prompt import MAX_PROMPT_LENGTH
 from sentry.utils import metrics
 from sentry.workflow_engine.handlers import action_validators
 from sentry.workflow_engine.models import Action
@@ -31,7 +32,7 @@ class SeerInvestigationActionHandler(ActionHandler):
             "prompt": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 4096,
+                "maxLength": MAX_PROMPT_LENGTH,
                 "description": "Prompt the investigation runs",
             },
             "skill": {

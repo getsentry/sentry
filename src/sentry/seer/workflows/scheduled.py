@@ -80,6 +80,7 @@ from sentry.seer.workflows.prompt import (
     create_automation_investigation,
     start_automation_prompt_workflow,
 )
+from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE, prompt_with_sections
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
@@ -333,9 +334,12 @@ def start_prompt_workflow(
     request_id: UUID,
     prompt: str,
     *,
+    saved_prompt: str | None = None,
     title: str | None = None,
     project_ids: list[int] | None = None,
 ) -> None:
+    """Pass `saved_prompt` when `prompt` adds details about this run to what the user saved."""
+
     def fail(code: str, message: str) -> None:
         error = WorkflowRunError(code=code, message=message)
         _record_prompt_start_outcome(
@@ -357,6 +361,23 @@ def start_prompt_workflow(
             fail("no_projects", "The automation has no active projects selected.")
             return
         project_ids = [] if snapshot.filters.all_projects else list(snapshot.project_ids)
+    title = title or (
+        config.backing_workflow.name if config.backing_workflow else "Scheduled investigation"
+    )
+    if features.has(PROMPT_SECTIONS_FEATURE, config.organization):
+        add_prompt_sections.delay(
+            organization_id=run.organization_id,
+            run_id=run.run_id,
+            execution_id=execution.id,
+            automation_id=config.id,
+            service_account_id=config.service_account_id,
+            request_id=str(request_id),
+            title=title,
+            prompt=prompt,
+            saved_prompt=saved_prompt or prompt,
+            project_ids=project_ids,
+        )
+        return
     start_automation_prompt.delay(
         organization_id=run.organization_id,
         run_id=run.run_id,
@@ -364,8 +385,7 @@ def start_prompt_workflow(
         automation_id=config.id,
         service_account_id=config.service_account_id,
         request_id=str(request_id),
-        title=title
-        or (config.backing_workflow.name if config.backing_workflow else "Scheduled investigation"),
+        title=title,
         prompt=prompt,
         project_ids=project_ids,
     )
@@ -384,6 +404,50 @@ def _record_prompt_start_outcome(error: WorkflowRunError | None, **log_extra: ob
             "scheduled_automation.prompt.failed",
             extra={**log_extra, "error_code": error.code, "error_message": error.message},
         )
+
+
+# Separate from start_automation_prompt because Seer refuses a retried request whose prompt
+# changed, which would happen if only the retry managed to generate sections.
+@instrumented_task(
+    name="sentry.seer.workflows.scheduled.add_prompt_sections",
+    namespace=seer_tasks,
+    # Longer than four connection attempts at the one-shot's timeout. Killing this task would
+    # leave the run waiting until it expires.
+    processing_deadline_duration=180,
+    silo_mode=SiloMode.CELL,
+)
+def add_prompt_sections(
+    *,
+    organization_id: int,
+    run_id: int,
+    execution_id: int,
+    automation_id: int,
+    service_account_id: int,
+    request_id: str,
+    title: str,
+    prompt: str,
+    saved_prompt: str,
+    project_ids: list[int],
+    **kwargs: Any,
+) -> None:
+    """Append the saved sections to the prompt, then start the automation."""
+    start_automation_prompt.delay(
+        organization_id=organization_id,
+        run_id=run_id,
+        execution_id=execution_id,
+        automation_id=automation_id,
+        service_account_id=service_account_id,
+        request_id=request_id,
+        title=title,
+        prompt=prompt_with_sections(
+            prompt,
+            organization_id=organization_id,
+            config_id=automation_id,
+            saved_prompt=saved_prompt,
+            service_account_id=service_account_id,
+        ),
+        project_ids=project_ids,
+    )
 
 
 @instrumented_task(

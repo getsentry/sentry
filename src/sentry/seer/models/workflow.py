@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Any, Literal
 
 from django.db import models
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictStr, ValidationError, validator
 
 from sentry.backup.dependencies import NormalizedModelName, PrimaryKeyMap
 from sentry.backup.helpers import ImportFlags
@@ -58,6 +58,13 @@ class WorkflowSlackDestination(BaseModel):
     channel_name: str
 
 
+class CachedAutomationReport(BaseModel):
+    """Keep the layout opaque until a run needs to validate and render it."""
+
+    prompt_hash: StrictStr
+    report_schema: dict[str, Any]
+
+
 class SeerWorkflowConfigExtras(BaseModel):
     slack_destination: WorkflowSlackDestination | None = None
     # The default strategy that seeded this config; unset for user-created configs.
@@ -68,6 +75,17 @@ class SeerWorkflowConfigExtras(BaseModel):
     # Settings for the automation's trigger and action, in the shapes those classes declare.
     trigger_settings: dict[str, Any] | None = None
     action_settings: dict[str, Any] | None = None
+    automation_report: CachedAutomationReport | None = None
+
+    @validator("automation_report", pre=True)
+    def read_cached_report(cls, value: object) -> CachedAutomationReport | None:
+        if value is None or isinstance(value, CachedAutomationReport):
+            return value
+        try:
+            return CachedAutomationReport.parse_obj(value)
+        except ValidationError:
+            # A stale cache entry must never prevent editing or running an automation.
+            return None
 
 
 class SeerWorkflowFilters(BaseModel):
