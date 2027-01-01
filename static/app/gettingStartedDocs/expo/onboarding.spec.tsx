@@ -17,7 +17,7 @@ describe('getting started with expo', () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByText(/npx @sentry\/wizard@latest -i reactNative/)
+      screen.getByText(/npx sentry@latest wizard \S+\/\S+ react-native/)
     ).toBeInTheDocument();
 
     expect(

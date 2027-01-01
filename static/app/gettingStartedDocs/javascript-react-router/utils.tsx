@@ -1,10 +1,10 @@
 import type {DocsParams} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getFeedbackConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/feedbackOnboarding';
 import {getReplayConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
+import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 
-export function getInstallSnippet({isSelfHosted, organization, project}: DocsParams) {
-  const urlParam = isSelfHosted ? '' : '--saas';
-  return `npx @sentry/wizard@latest -i reactRouter ${urlParam} --org ${organization.slug} --project ${project.slug}`;
+export function getInstallSnippet(params: DocsParams) {
+  return getWizardSnippet('react-router', params);
 }
 
 export function getClientSetupSnippet(params: DocsParams) {

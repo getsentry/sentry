@@ -16,7 +16,9 @@ describe('javascript-react-router onboarding docs', () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByText(textWithMarkupMatcher(/npx @sentry\/wizard@latest -i reactRouter/))
+      screen.getByText(
+        textWithMarkupMatcher(/npx sentry@latest wizard \S+\/\S+ react-router/)
+      )
     ).toBeInTheDocument();
   });
 

@@ -5,6 +5,7 @@ import type {
   DocsParams,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {tct} from 'sentry/locale';
+import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 
 export function getInstallContent(params: DocsParams): ContentBlock[] {
   return [
@@ -19,11 +20,7 @@ export function getInstallContent(params: DocsParams): ContentBlock[] {
         }
       ),
     },
-    {
-      type: 'code',
-      language: 'bash',
-      code: `npx @sentry/wizard@latest -i nuxt ${params.isSelfHosted ? '' : '--saas'}  --org ${params.organization.slug} --project ${params.project.slug}`,
-    },
+    {type: 'code', language: 'bash', code: getWizardSnippet('nuxt', params)},
   ];
 }
 
