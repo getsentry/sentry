@@ -1631,6 +1631,25 @@ class SignInVerificationTest(APITestCase):
         assert self.emailed_code() not in str(logger.mock_calls)
         assert self.wrong_code() not in str(logger.mock_calls)
 
+    @patch("sentry.auth.sign_in_verification.logger")
+    def test_expired_code_is_logged(self, logger: MagicMock) -> None:
+        with freeze_time("2000-01-01") as frozen:
+            self.sign_in()
+            frozen.shift(15 * 60 + 1)
+            self.verify(self.emailed_code())
+
+        extra = logger.info.call_args.kwargs["extra"]
+        assert extra["result"] == "expired"
+        assert extra["user_id"] == self.user.id
+
+    @patch("sentry.auth.sign_in_verification.logger")
+    def test_code_without_pending_sign_in_is_logged(self, logger: MagicMock) -> None:
+        assert self.verify("12345678").status_code == 400
+
+        extra = logger.info.call_args.kwargs["extra"]
+        assert extra["result"] == "no_pending_sign_in"
+        assert extra["user_id"] is None
+
     def test_new_code_replaces_old_code(self) -> None:
         self.sign_in()
         first_code = self.emailed_code()

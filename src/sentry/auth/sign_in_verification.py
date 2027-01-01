@@ -72,7 +72,10 @@ class VerificationUnavailable(Exception):
 
 
 def _record_result(
-    request: HttpRequest | Request, user: User, result: str, error: Exception | None = None
+    request: HttpRequest | Request,
+    user: User | None,
+    result: str,
+    error: Exception | None = None,
 ) -> None:
     metrics.incr(
         "auth.sign_in_verification",
@@ -84,7 +87,7 @@ def _record_result(
         "sign-in-verification.result",
         extra={
             "result": result,
-            "user_id": user.id,
+            "user_id": user.id if user else None,
             "ip_address": request.META["REMOTE_ADDR"],
             # Only the type: the traceback of a failed send holds the code.
             "error": type(error).__name__ if error else None,
@@ -202,10 +205,15 @@ def start_verification(request: HttpRequest | Request, user: User, org_slug: str
 
 def get_pending_sign_in(request: Request) -> tuple[User, PendingSignIn] | None:
     pending: PendingSignIn | None = request.session.get(PENDING_SESSION_KEY)
-    if pending is None or pending["created_at"] < time() - CODE_MAX_AGE.total_seconds():
+    if pending is None:
+        _record_result(request, None, "no_pending_sign_in")
         return None
 
     user = User.objects.get_or_none(id=pending["user_id"], is_suspended=False)
+    if pending["created_at"] < time() - CODE_MAX_AGE.total_seconds():
+        _record_result(request, user, "expired")
+        return None
+
     return (user, pending) if user is not None else None
 
 
