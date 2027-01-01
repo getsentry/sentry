@@ -92,4 +92,5 @@ def serialize_api_token(at: ApiToken) -> RpcApiToken:
         expires_at=at.expires_at,
         allowed_origins=list(at.get_allowed_origins()),
         scope_list=at.get_scopes(),
+        organization_ids=at.organization_ids,
     )

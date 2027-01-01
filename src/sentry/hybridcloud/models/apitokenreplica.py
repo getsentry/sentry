@@ -1,11 +1,18 @@
 from typing import Any
 
+from django.contrib.postgres.fields.array import ArrayField
 from django.db import models
 from django.utils import timezone
 from django.utils.encoding import force_str
 
 from sentry.backup.scopes import RelocationScope
-from sentry.db.models import FlexibleForeignKey, Model, cell_silo_model, sane_repr
+from sentry.db.models import (
+    BoundedBigIntegerField,
+    FlexibleForeignKey,
+    Model,
+    cell_silo_model,
+    sane_repr,
+)
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.models.apiscopes import HasApiScopes
 
@@ -27,6 +34,8 @@ class ApiTokenReplica(Model, HasApiScopes):
     scoping_organization_id = HybridCloudForeignKey(
         "sentry.Organization", null=True, on_delete="CASCADE"
     )
+    # The organizations the token may access. Null means all of its user's, empty means none.
+    organization_ids = ArrayField(BoundedBigIntegerField(), null=True)
 
     class Meta:
         app_label = "hybridcloud"

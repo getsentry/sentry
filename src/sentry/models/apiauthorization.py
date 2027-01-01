@@ -33,6 +33,10 @@ class ApiAuthorization(Model, HasApiScopes):
         on_delete="CASCADE",
     )
 
+    # Off when the user chose organizations. The application's tokens can then only access its
+    # ApiAuthorizationOrganization rows.
+    all_organizations = models.BooleanField(default=True, db_default=True)
+
     class Meta:
         app_label = "sentry"
         db_table = "sentry_apiauthorization"
@@ -50,6 +54,22 @@ class ApiAuthorization(Model, HasApiScopes):
         ]
 
     __repr__ = sane_repr("user_id", "application_id")
+
+    @property
+    def organization_ids(self) -> list[int] | None:
+        """
+        The organizations the application can access, or None when it can access all of the
+        user's.
+        """
+        from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
+
+        if self.all_organizations:
+            return None
+        return sorted(
+            ApiAuthorizationOrganization.objects.filter(api_authorization=self).values_list(
+                "organization_id", flat=True
+            )
+        )
 
     def get_relocation_scope(self) -> RelocationScope:
         if getattr(self, "application_id", None) is not None:

@@ -207,6 +207,8 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
     hashed_refresh_token = models.CharField(max_length=128, unique=True, null=True)
     expires_at = models.DateTimeField(null=True, default=default_expiration)
     date_added = models.DateTimeField(default=timezone.now)
+    # Off when the user chose organizations. See `organization_ids`.
+    all_organizations = models.BooleanField(default=True, db_default=True)
 
     objects: ClassVar[ApiTokenManager] = ApiTokenManager(cache_fields=("token",))
 
@@ -534,6 +536,36 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
             return install_token.sentry_app_installation.organization_id
 
         return installation.organization_id
+
+    @property
+    def organization_ids(self) -> list[int] | None:
+        """
+        The organizations the token can access, or None when it can access all of its user's.
+
+        A limited token whose authorization is gone gets an empty list, never None.
+        """
+        from sentry.models.apiauthorization import ApiAuthorization
+        from sentry.models.apitokenorganization import ApiTokenOrganization
+
+        if self.application_id is None:
+            if self.all_organizations:
+                return None
+            return sorted(
+                ApiTokenOrganization.objects.filter(api_token=self).values_list(
+                    "organization_id", flat=True
+                )
+            )
+
+        authorization = ApiAuthorization.objects.get_or_none(
+            user_id=self.user_id,
+            application_id=self.application_id,
+            organization_id=self.scoping_organization_id,
+        )
+        # The authorization decides even when the token isn't marked as limited, since code from
+        # before `all_organizations` existed can issue a token without copying it.
+        if authorization is not None and not authorization.all_organizations:
+            return authorization.organization_ids
+        return None if self.all_organizations else []
 
 
 def is_api_token_auth(auth: object) -> TypeGuard[AuthenticatedToken | ApiToken | ApiTokenReplica]:

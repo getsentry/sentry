@@ -193,6 +193,7 @@ class DatabaseBackedCellReplicaService(CellReplicaService):
             ),
             user_id=api_token.user_id,
             scoping_organization_id=api_token.scoping_organization_id,
+            organization_ids=api_token.organization_ids,
         )
         handle_replication(ApiToken, destination)
 
