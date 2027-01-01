@@ -34,7 +34,7 @@ const schema = z
   .refine(
     value =>
       value.brief.trim() || (!value.additionalContext.trim() && !value.examples.trim()),
-    {message: t('Enter a description to save notes or examples.'), path: ['brief']}
+    {error: t('Enter a description to save notes or examples.'), path: ['brief']}
   );
 
 interface AttributeContextPayload {
