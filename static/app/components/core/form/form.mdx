@@ -292,7 +292,28 @@ Client-side validation is automatic when using a Zod schema. Errors display as a
 
 ### Server-Side Errors
 
-Use `setFieldErrors` to display backend validation errors on specific fields:
+Let `onSubmit` reject. `form.AppForm` catches the error and shows it:
+
+- validation errors for fields in the form appear on those fields;
+- any other error appears in a toast, with the reason from the server.
+
+Pass `submitErrorMessage` to say what failed. It must be a full sentence, because the reason follows it.
+
+```jsx
+const form = useScrapsForm({
+  ...defaultFormOptions,
+  onSubmit: ({value}) => mutation.mutateAsync(value),
+});
+
+// "Unable to create team. You do not have permission to do this."
+<form.AppForm form={form} submitErrorMessage={t('Unable to create team.')}>
+```
+
+If the server's message is unclear, fix it in the endpoint. Do not replace it in the form.
+
+Only submissions through the form element are handled, such as `form.SubmitButton` or the Enter key. Catch errors yourself when you call `form.handleSubmit()`.
+
+Use `setFieldErrors` when the response does not match the form's fields:
 
 ```jsx
 import {setFieldErrors} from '@sentry/scraps/form';
@@ -314,7 +335,7 @@ onSubmit: async ({value, formApi}) => {
 
 ## Form Submission
 
-Always use TanStack Query mutations (`useMutation`) for form submissions. Return the promise from `onSubmit` so that `form.isSubmitting` stays accurate, and add `.catch(() => {})` to avoid unhandled promise rejections — error handling is done by TanStack Query.
+Always use TanStack Query mutations (`useMutation`) for form submissions. Return the promise from `onSubmit` so that `form.isSubmitting` stays accurate and `form.AppForm` can show a failure. Do not add `.catch(() => {})` or an error toast in `onError`.
 
 ```jsx
 import {useMutation} from '@tanstack/react-query';
@@ -332,7 +353,7 @@ function MyForm() {
     defaultValues: {...},
     validators: {onDynamic: schema},
     onSubmit: ({value}) => {
-      return mutation.mutateAsync(value).catch(() => {});
+      return mutation.mutateAsync(value);
     },
   });
 
@@ -355,11 +376,7 @@ function MyForm() {
 When a form stays on the page after submission (e.g., settings pages), call `form.reset()` after a successful mutation. This is necessary because `defaultValues` are reactive — when the mutation updates the cache or store, `defaultValues` update too. But if the form is dirty, the updated defaults won't be reflected in the UI until you reset.
 
 ```jsx
-onSubmit: ({value}) =>
-  mutation
-    .mutateAsync(value)
-    .then(() => form.reset())
-    .catch(() => {}),
+onSubmit: ({value}) => mutation.mutateAsync(value).then(() => form.reset()),
 ```
 
 After `form.reset()`, the form re-syncs with the (now-updated) `defaultValues`, becoming pristine again. This means any UI that depends on the form being dirty (like conditionally shown Save/Cancel buttons or unsaved-changes warnings) will update correctly.
@@ -402,7 +419,7 @@ function MyForm() {
     validators: {onDynamic: schema},
     onSubmit: ({value}) => {
       // schema.parse validates and narrows null away
-      return mutation.mutateAsync(schema.parse(value)).catch(() => {});
+      return mutation.mutateAsync(schema.parse(value));
     },
   });
 

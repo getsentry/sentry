@@ -38,16 +38,10 @@ export function PasswordForm() {
     ...defaultFormOptions,
     defaultValues: {password: '', passwordNew: '', passwordVerify: ''},
     validators: {onDynamic: schema},
-    onSubmit: ({value, formApi}) => {
-      return mutation
-        .mutateAsync(value)
-        .then(() => {
-          formApi.reset();
-          toast.success(t('Password has been changed'));
-        })
-        .catch(() => {
-          toast.error(t('Error changing password'));
-        });
+    onSubmit: async ({value, formApi}) => {
+      await mutation.mutateAsync(value);
+      formApi.reset();
+      toast.success(t('Password has been changed'));
     },
   });
 
@@ -57,7 +51,7 @@ export function PasswordForm() {
 
   return (
     <FormSearch route="/settings/account/security/">
-      <form.AppForm form={form}>
+      <form.AppForm form={form} submitErrorMessage={t('Unable to change password.')}>
         <form.FieldGroup title={t('Password')}>
           <Alert variant="info" system>
             {t('Changing your password will invalidate all logged in sessions.')}

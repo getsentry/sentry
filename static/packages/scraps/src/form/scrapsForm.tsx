@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-form';
 
 import {Button, type ButtonProps} from '@sentry/scraps/button';
+import {useDiagnostics} from '@sentry/scraps/diagnostics/context';
 import {BaseField} from '@sentry/scraps/form/field/baseField';
 import {CheckboxField} from '@sentry/scraps/form/field/checkboxField';
 import {FieldMeta} from '@sentry/scraps/form/field/meta';
@@ -19,8 +20,11 @@ import {
   useFormContext,
   useIsInsideFormElement,
 } from '@sentry/scraps/form/formContext';
+import {useFormErrorMapper} from '@sentry/scraps/form/formErrorContext';
 import {FieldLayout} from '@sentry/scraps/form/layout';
 import {FieldGroup} from '@sentry/scraps/form/layout/fieldGroup';
+import {toast} from '@sentry/scraps/toast';
+import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {CheckboxGroupField} from './field/checkboxGroupField';
 import {CompactSelectField} from './field/compactSelectField';
@@ -124,16 +128,55 @@ function ResetButton(props: ButtonProps) {
   );
 }
 
-function AppForm({children, form}: {children: React.ReactNode; form: AnyFormApi}) {
+interface AppFormProps {
+  children: React.ReactNode;
+  form: AnyFormApi;
+  /**
+   * Says what failed when `onSubmit` rejects, as a full sentence such as
+   * "Unable to create team." The reason from the server is shown after it.
+   */
+  submitErrorMessage?: string;
+}
+
+function AppForm({children, form, submitErrorMessage}: AppFormProps) {
   return (
     <formContext.Provider value={form}>
-      <FormWrapper>{children}</FormWrapper>
+      <FormWrapper submitErrorMessage={submitErrorMessage}>{children}</FormWrapper>
     </formContext.Provider>
   );
 }
 
-function FormWrapper({children}: {children: React.ReactNode}) {
+function FormWrapper({
+  children,
+  submitErrorMessage,
+}: Pick<AppFormProps, 'children' | 'submitErrorMessage'>) {
   const form = useFormContext();
+  const {t} = useTranslation();
+  const mapFormError = useFormErrorMapper();
+  const diagnostics = useDiagnostics();
+
+  const handleSubmitError = (error: Error) => {
+    const fallbackMessage = submitErrorMessage ?? t('Failed to save');
+    const mappedError = mapFormError(error, form.state.values, fallbackMessage);
+
+    if (!mappedError) {
+      // Not an error the app knows how to explain, so it is likely a bug in `onSubmit`.
+      diagnostics.captureException(error);
+      toast.error(fallbackMessage);
+      return;
+    }
+
+    if ('fieldErrors' in mappedError) {
+      setFieldErrors(form, mappedError.fieldErrors);
+      return;
+    }
+
+    toast.error(
+      submitErrorMessage && mappedError.message !== submitErrorMessage
+        ? `${submitErrorMessage} ${mappedError.message}`
+        : mappedError.message
+    );
+  };
 
   return (
     <form
@@ -143,7 +186,7 @@ function FormWrapper({children}: {children: React.ReactNode}) {
       style={{width: '100%'}}
       onSubmit={e => {
         e.preventDefault();
-        form.handleSubmit();
+        form.handleSubmit().catch(handleSubmitError);
       }}
     >
       <FormElementContext.Provider value>{children}</FormElementContext.Provider>

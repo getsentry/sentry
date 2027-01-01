@@ -28,6 +28,27 @@ describe('getRequestErrorUserMessage', () => {
     expect(getRequestErrorUserMessage(err)).toBe('Invalid OTP');
   });
 
+  it('adds the error ID so support can find the failure', () => {
+    const err = new RequestError('POST', '/api/', new Error('x'), {
+      status: 500,
+      responseJSON: {detail: 'Something went wrong.', errorId: 'abc123'},
+    } as ResponseMeta);
+    expect(getRequestErrorUserMessage(err)).toBe(
+      'Something went wrong. (Error ID: abc123)'
+    );
+  });
+
+  it.each([
+    [{non_field_errors: ['Pick a project']}, 'Pick a project'],
+    [{nonFieldErrors: ['Pick a project']}, 'Pick a project'],
+  ])('returns the first non-field error from %j', (responseJSON, expected) => {
+    const err = new RequestError('POST', '/api/', new Error('x'), {
+      status: 400,
+      responseJSON,
+    } as unknown as ResponseMeta);
+    expect(getRequestErrorUserMessage(err, 'fallback')).toBe(expected);
+  });
+
   it('maps 429 to rate-limit copy', () => {
     const err = new RequestError('GET', '/api/', new Error('x'), {
       status: 429,
