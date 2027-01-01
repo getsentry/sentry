@@ -109,6 +109,37 @@ class GetSentryAppInstallationsTest(SentryAppInstallationsTest):
         self.get_success_response(self.org.slug, status_code=200)
         self.get_success_response(self.super_org.slug, status_code=200)
 
+    def test_internal_integration_lists_installs_on_its_org(self) -> None:
+        internal_app = self.create_internal_integration(
+            name="Internal", organization=self.org, scopes=("org:read",)
+        )
+        token = self.create_internal_integration_token(
+            user=self.user, internal_integration=internal_app
+        )
+        headers = {"HTTP_AUTHORIZATION": f"Bearer {token.token}"}
+
+        response = self.get_success_response(self.org.slug, status_code=200, extra_headers=headers)
+        assert {install["app"]["slug"] for install in response.data} == {
+            self.unpublished_app.slug,
+            internal_app.slug,
+        }
+
+        # An organization the app is not installed on stays hidden.
+        self.get_error_response(self.super_org.slug, status_code=404, extra_headers=headers)
+
+    def test_internal_integration_without_org_scope_cannot_list_installs(self) -> None:
+        internal_app = self.create_internal_integration(
+            name="Internal", organization=self.org, scopes=("project:read",)
+        )
+        token = self.create_internal_integration_token(
+            user=self.user, internal_integration=internal_app
+        )
+        self.get_error_response(
+            self.org.slug,
+            status_code=403,
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+        )
+
     def test_users_only_sees_installs_on_their_org(self) -> None:
         self._assert_member_installations(
             "slug", "get_access_context_by_slug", {"slug": self.org.slug, "only_visible": False}
@@ -178,6 +209,20 @@ class PostSentryAppInstallationsTest(SentryAppInstallationsTest):
             "organization": {"slug": org.slug, "id": org.id},
             "code": installation.api_grant.code,
         }
+
+    def test_internal_integration_cannot_install_apps(self) -> None:
+        internal_app = self.create_internal_integration(
+            name="Internal", organization=self.org, scopes=("org:integrations",)
+        )
+        token = self.create_internal_integration_token(
+            user=self.user, internal_integration=internal_app
+        )
+        self.get_error_response(
+            self.org.slug,
+            slug=self.published_app.slug,
+            status_code=404,
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+        )
 
     def test_install_unpublished_app(self) -> None:
         self.login_as(user=self.user)
