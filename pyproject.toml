@@ -11,12 +11,11 @@ name = "sentry"
 # against this version, so it must not be a placeholder.
 version = "27.1.0.dev0"
 # without this uv derives requires-python from whichever interpreter runs it,
-# so `uv lock` under python 3.14 (e.g. dependabot) resolves for >=3.14 and fails
-# on wheel-only packages such as backports-zstd that have no cp314 wheels
+# so `uv lock` under python 3.14 (e.g. dependabot) drops python 3.13
 requires-python = ">=3.13"
 dependencies = [
   "asyncpg>=0.31.0",
-  "backports-zstd>=1.3.0",
+  "backports-zstd>=1.3.0; python_version < '3.14'",
   "beautifulsoup4>=4.7.1",
   "boto3>=1.34.128",
   "botocore>=1.34.128",
@@ -68,7 +67,7 @@ dependencies = [
   "meteorjson>=3.13.0",
   "mistune>=3.3.4",
   "mmh3>=4.0.0",
-  "msgspec>=0.19.0",
+  "msgspec>=0.21.1",
   "msgpack>=1.2.3",
   "objectstore-client>=0.3.1",
   "packaging>=24.1",
@@ -79,7 +78,7 @@ dependencies = [
   "proto-plus>=1.25.0",
   "protobuf>=5.29.6",
   "psutil>=5.9.7",
-  "psycopg2-binary>=2.9.10",
+  "psycopg2-binary>=2.9.11",
   "punkreq>=0.4.0",
   "pydantic>=1.10.26,<2",
   "pymemcache>=4.0.0",
@@ -145,10 +144,11 @@ dependencies = [
 ]
 
 [tool.uv]
-# only lock for the python we run (.python-version); our internal pypi lacks
-# wheels for some packages on newer pythons, so resolving for them fails
+# lock for the python we run (.python-version) and the next one, so that sentry
+# and getsentry can upgrade python separately; our internal pypi lacks wheels
+# for some packages on newer pythons, so resolving for them fails
 environments = [
-  "(sys_platform == 'darwin' or sys_platform == 'linux') and python_version < '3.14'",
+  "(sys_platform == 'darwin' or sys_platform == 'linux') and python_version < '3.15'",
 ]
 
 [[tool.uv.index]]
@@ -228,7 +228,7 @@ dev = [
   "sentry-devenv>=1.40.0",
   "django-stubs>=5.2.9",
   "djangorestframework-stubs>=3.16.8",
-  "time-machine>=2.16.0",
+  "time-machine>=2.17.0",
   "types-beautifulsoup4>=4.11.6",
   "types-cachetools>=5.3.0.5",
   "types-docker>=7.1.0.20250705",
@@ -344,6 +344,11 @@ filterwarnings = [
   # TODO: we should fix these, but for now there's a lot
   "ignore:datetime.datetime.utcfromtimestamp\\(\\) is deprecated.*",
   "ignore:datetime.datetime.utcnow\\(\\) is deprecated.*",
+
+  # python 3.14 deprecated this, and emmett-core (tests/apigw) still calls it
+  "ignore:'asyncio.iscoroutinefunction' is deprecated.*:DeprecationWarning",
+  # same for drf-spectacular; it only checks isinstance against this alias
+  "ignore:'_UnionGenericAlias' is deprecated.*:DeprecationWarning",
 
   # The following warning filters are for pytest only.
   "ignore:.*sentry.digests.backends.dummy.DummyBackend.*:sentry.utils.warnings.UnsupportedBackend",
