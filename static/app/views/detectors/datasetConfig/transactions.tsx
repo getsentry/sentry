@@ -5,9 +5,7 @@ import type {TagCollection} from 'sentry/types/group';
 import type {EventsStats, Organization} from 'sentry/types/organization';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {isOnDemandAggregate, isOnDemandQueryString} from 'sentry/utils/onDemandMetrics';
-import {hasOnDemandMetricAlertFeature} from 'sentry/utils/onDemandMetrics/features';
-import {Dataset, EventTypes} from 'sentry/views/alerts/rules/metric/types';
+import {EventTypes} from 'sentry/views/alerts/rules/metric/types';
 import {TransactionsConfig} from 'sentry/views/dashboards/datasetConfig/transactions';
 import {FieldValueKind, type FieldValue} from 'sentry/views/discover/table/types';
 
@@ -71,15 +69,6 @@ export const DetectorTransactionsConfig: DetectorDatasetConfig<TransactionsSerie
     defaultField: TransactionsConfig.defaultField,
     getAggregateOptions,
     getSeriesQueryOptions: options => {
-      const hasMetricDataset =
-        hasOnDemandMetricAlertFeature(options.organization) ||
-        options.organization.features.includes('dashboards-metrics-transition');
-      const isOnDemandQuery =
-        options.dataset === Dataset.GENERIC_METRICS &&
-        isOnDemandQueryString(options.query);
-      const isOnDemand =
-        hasMetricDataset && (isOnDemandAggregate(options.aggregate) || isOnDemandQuery);
-
       const query = DetectorTransactionsConfig.toSnubaQueryString({
         eventTypes: options.eventTypes,
         query: options.query,
@@ -91,7 +80,6 @@ export const DetectorTransactionsConfig: DetectorDatasetConfig<TransactionsSerie
         statsPeriod: options.statsPeriod,
         dataset: DetectorTransactionsConfig.getDiscoverDataset(),
         aggregate: translateAggregateTag(options.aggregate),
-        ...(isOnDemand && {extra: {useOnDemandMetrics: 'true'}}),
       });
     },
     getIntervals: ({detectionType}) => {

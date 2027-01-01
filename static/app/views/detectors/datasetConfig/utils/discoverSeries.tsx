@@ -84,10 +84,6 @@ interface DiscoverSeriesQueryOptions {
    */
   query: string;
   end?: string | null;
-  /**
-   * Extra query parameters to pass
-   */
-  extra?: {useOnDemandMetrics: 'true'};
   extrapolationMode?: ExtrapolationMode;
   samplingMode?: SamplingMode;
   start?: string | null;
