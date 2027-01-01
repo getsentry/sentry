@@ -1,3 +1,5 @@
+import {createSerializer} from 'nuqs';
+
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Heading} from '@sentry/scraps/text';
@@ -15,6 +17,10 @@ import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import {getMessage} from 'sentry/utils/events';
 import {useLocation} from 'sentry/utils/useLocation';
+
+import {inboxIssueTabParser} from './utils';
+
+const serializeInboxIssueTab = createSerializer({preview: inboxIssueTabParser});
 
 export function InboxIssueStackTrace({event, group}: {event: Event; group: Group}) {
   const location = useLocation();
@@ -47,7 +53,7 @@ export function InboxIssueStackTrace({event, group}: {event: Event; group: Group
           <Link
             to={{
               pathname: location.pathname,
-              query: {...location.query, preview: 'telemetry'},
+              search: serializeInboxIssueTab(location.search, {preview: 'telemetry'}),
               hash: `#${stackTraceSection}`,
             }}
           >
