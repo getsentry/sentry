@@ -107,7 +107,13 @@ EXPOSED_OPTION_KEYS = frozenset(
     ]
 )
 
-OPTION_KEYS = EXPOSED_OPTION_KEYS | {"sentry:symbol_sources", "sentry:token"}
+# Loaded for the project serializer, which only shows the Slack default channel with first-class
+# Slack, so it isn't exposed.
+OPTION_KEYS = EXPOSED_OPTION_KEYS | {
+    "sentry:symbol_sources",
+    "sentry:token",
+    "sentry:default_channel:slack",
+}
 
 
 class ProjectOptionManager(OptionManager["ProjectOption"]):

@@ -1,6 +1,6 @@
 import logging
 from datetime import timedelta
-from typing import NotRequired
+from typing import Any, NotRequired
 from uuid import uuid4
 
 import meteorjson as orjson
@@ -55,6 +55,13 @@ from sentry.grouping.fingerprinting import FingerprintingConfig
 from sentry.grouping.fingerprinting.exceptions import InvalidFingerprintingConfig
 from sentry.ingest.inbound_filters import FilterTypes
 from sentry.ingest.legacy_filter_lists import clean_lines, set_list
+from sentry.integrations.slack.default_channel import (
+    SLACK_DEFAULT_CHANNEL_FEATURE,
+    SLACK_DEFAULT_CHANNEL_OPTION,
+    SlackDefaultChannel,
+    SlackDefaultChannelSerializer,
+    build_default_channel,
+)
 from sentry.issues.highlights import HighlightContextField
 from sentry.lang.native.sources import (
     InvalidSourcesError,
@@ -276,6 +283,11 @@ E.g. `['release', 'environment']`""",
         allow_blank=True,
         max_length=4_000,
         help_text="Customer-provided guidance about the project's user-facing purpose.",
+    )
+    defaultSlackChannel = SlackDefaultChannelSerializer(
+        required=False,
+        allow_null=True,
+        help_text="The project's default Slack channel. Null falls back to the organization's.",
     )
     digestsMinDelay = serializers.IntegerField(
         required=False,
@@ -658,6 +670,22 @@ E.g. `['release', 'environment']`""",
             )
         return value
 
+    def validate_defaultSlackChannel(
+        self, value: dict[str, Any] | None
+    ) -> SlackDefaultChannel | None:
+        organization = self.context["project"].organization
+        if not features.has(
+            SLACK_DEFAULT_CHANNEL_FEATURE, organization, actor=self.context["request"].user
+        ):
+            raise serializers.ValidationError("This organization can't set a default channel.")
+        if value is None:
+            return None
+        return build_default_channel(
+            organization_id=organization.id,
+            integration_id=value["integrationId"],
+            channel_id=value["channelId"],
+        )
+
     def validate_debugFilesRole(self, value: str | None) -> str | None:
         if value is None:
             return value
@@ -940,6 +968,15 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                     project.delete_option("sentry:impact_assessment_project_context")
                 changed_proj_settings["old_impact_assessment_project_context"] = old_context
                 changed_proj_settings["new_impact_assessment_project_context"] = context
+        if "defaultSlackChannel" in result:
+            channel = result["defaultSlackChannel"]
+            old_channel = project.get_option(SLACK_DEFAULT_CHANNEL_OPTION)
+            if old_channel != channel:
+                if channel:
+                    project.update_option(SLACK_DEFAULT_CHANNEL_OPTION, channel)
+                else:
+                    project.delete_option(SLACK_DEFAULT_CHANNEL_OPTION)
+                changed_proj_settings[SLACK_DEFAULT_CHANNEL_OPTION] = channel
         if "storeCrashReports" in result:
             if project.get_option("sentry:store_crash_reports") != result["storeCrashReports"]:
                 changed_proj_settings["sentry:store_crash_reports"] = result["storeCrashReports"]
