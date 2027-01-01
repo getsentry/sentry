@@ -1,4 +1,4 @@
-"""Limit the context to what the investigation's service account can read."""
+"""Limit the context to what the caller can read."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Literal, TypedDict
 from rest_framework.exceptions import PermissionDenied
 
 from sentry.api.bases.organization import OrganizationPermission
-from sentry.auth.access import ServiceAccountAccess
+from sentry.auth.access import Access
 from sentry.models.environment import Environment
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -29,7 +29,7 @@ class ReadFailure(TypedDict):
 class InvestigationScope:
     project: Project
     environment: str
-    access: ServiceAccountAccess
+    access: Access
     windows: IncidentWindows
 
     def __post_init__(self) -> None:
