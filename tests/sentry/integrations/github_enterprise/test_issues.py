@@ -56,6 +56,12 @@ class GitHubEnterpriseIssueBasicTest(TestCase, IntegratedApiTestCase):
             == f"https://{self._IP_ADDRESS}/getsentry/sentry/issues/321"
         )
 
+    def test_get_issue_url_key_with_extra_hash(self) -> None:
+        assert (
+            self.install.get_issue_url("getsentry/sentry##321")
+            == f"https://{self._IP_ADDRESS}/getsentry/sentry#/issues/321"
+        )
+
     def test_issue_url_uses_enterprise_host(self) -> None:
         self.create_repo(
             name="getsentry/sentry", project=self.project, integration_id=self.model.id

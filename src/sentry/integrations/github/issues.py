@@ -83,7 +83,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
 
     def get_issue_url(self, key: str) -> str:
         domain_name = instance_hostname(self.model)
-        repo, issue_id = key.split("#")
+        repo, issue_id = key.rsplit("#", 1)
         return f"https://{domain_name}/{repo}/issues/{issue_id}"
 
     def get_feedback_issue_body(self, occurrence: IssueOccurrence) -> str:
@@ -138,7 +138,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
         data = kwargs["data"]
         client = self.get_client()
 
-        repo, issue_num = external_issue.key.split("#")
+        repo, issue_num = external_issue.key.rsplit("#", 1)
         if not repo:
             raise IntegrationFormError({"repo": "Repository is required"})
 
