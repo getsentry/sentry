@@ -3,10 +3,11 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections.abc import Iterable
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import NotRequired, TypedDict
+from urllib.parse import urlparse
 
 from django.conf import settings
 from django.http import HttpResponse
@@ -64,6 +65,7 @@ _BUNDLE_FEATURE_OPTIONS: dict[BundleFeature, tuple[DynamicSdkLoaderOption, Versi
     ),
 }
 
+_SENTRY_CDN_HOST = "browser.sentry-cdn.com"
 
 # Bundle names put features first, then variants, in a fixed order. Bundles with any other
 # part, such as the `.es6` builds of old majors, are never served.
@@ -82,6 +84,8 @@ class _Bundle:
     features: frozenset[BundleFeature]
     is_es5: bool
     is_debug: bool
+    # Base64 sha384 of the file, known only for bundles from the manifest
+    sha384: str | None = None
 
     @property
     def modifier(self) -> str:
@@ -93,7 +97,7 @@ class _Bundle:
         )
 
 
-def _parse_bundle_name(name: str) -> _Bundle | None:
+def _parse_bundle(name: str, sha384: str) -> _Bundle | None:
     match = _BUNDLE_NAME_RE.match(name)
     if match is None:
         return None
@@ -101,17 +105,22 @@ def _parse_bundle_name(name: str) -> _Bundle | None:
         features=frozenset(feature for feature in BundleFeature if match[feature.name.lower()]),
         is_es5=match["es5"] is not None,
         is_debug=match["debug"] is not None,
+        sha384=sha384,
     )
 
 
 def _select_bundle(
-    names: Iterable[str],
+    available: Mapping[str, str],
     requested: frozenset[BundleFeature],
     debug: bool,
 ) -> _Bundle | None:
     """Picks the smallest published bundle with every requested feature, or else the one
     with the most of them"""
-    bundles = {bundle for name in names if (bundle := _parse_bundle_name(name)) is not None}
+    bundles = {
+        bundle
+        for name, sha384 in available.items()
+        if (bundle := _parse_bundle(name, sha384)) is not None
+    }
     if not bundles:
         return None
 
@@ -175,6 +184,7 @@ class SdkConfig(TypedDict):
 
 class LoaderInternalConfig(TypedDict):
     bundleKindModifier: str
+    bundleIntegrity: str | None
     isLazy: bool
     hasPerformance: bool
     hasReplay: bool
@@ -190,6 +200,7 @@ class LoaderContext(TypedDict):
     isLazy: bool
     config: NotRequired[SdkConfig]
     jsSdkUrl: NotRequired[str]
+    sdkIntegrity: NotRequired[str]
     publicKey: NotRequired[str | None]
     queueableApis: NotRequired[list[str]]
 
@@ -204,6 +215,7 @@ class JavaScriptSdkLoader(View):
         if not key or not sdk_version:
             return {
                 "bundleKindModifier": "",
+                "bundleIntegrity": None,
                 "isLazy": True,
                 "hasPerformance": False,
                 "hasReplay": False,
@@ -245,6 +257,7 @@ class JavaScriptSdkLoader(View):
         enabled = requested & bundle.features
         return {
             "bundleKindModifier": bundle.modifier,
+            "bundleIntegrity": f"sha384-{bundle.sha384}" if bundle.sha384 else None,
             "isLazy": not bundle.features,
             "hasPerformance": BundleFeature.TRACING in bundle.features,
             "hasReplay": BundleFeature.REPLAY in bundle.features,
@@ -298,6 +311,16 @@ class JavaScriptSdkLoader(View):
         except TypeError:
             sdk_url = ""  # It fails if it cannot inject the version in the string
 
+        # Only the hashes of our own CDN files are known, and only a URL with both slots
+        # loads the bundle that was picked. Self-hosted mirrors may serve their own builds.
+        sdk_integrity = ""
+        if (
+            (bundle_integrity := loader_config["bundleIntegrity"])
+            and js_sdk_loader_default_sdk_url_template_slot_count == 2
+            and urlparse(settings.JS_SDK_LOADER_DEFAULT_SDK_URL).hostname == _SENTRY_CDN_HOST
+        ):
+            sdk_integrity = bundle_integrity
+
         config: SdkConfig = {"dsn": key.dsn_public}
 
         if loader_config["hasDebug"]:
@@ -319,6 +342,7 @@ class JavaScriptSdkLoader(View):
             {
                 "config": config,
                 "jsSdkUrl": sdk_url,
+                "sdkIntegrity": sdk_integrity,
                 "publicKey": key.public_key,
                 "isLazy": loader_config["isLazy"],
                 "queueableApis": self._get_queueable_apis(sdk_version),
