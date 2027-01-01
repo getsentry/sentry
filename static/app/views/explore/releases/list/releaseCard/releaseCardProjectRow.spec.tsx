@@ -12,16 +12,44 @@ import {ReleasesRequest} from 'sentry/views/explore/releases/list/releasesReques
 
 import {ReleaseCardProjectRow} from './releaseCardProjectRow';
 
-describe('ReleaseCardProjectRow', () => {
-  const organization = OrganizationFixture();
-  const project = ReleaseProjectFixture({newGroups: 5});
-  const release = '1.0.0';
-  const selection = {
-    projects: [project.id],
-    environments: [],
-    datetime: {period: '14d', start: null, end: null, utc: false},
-  };
+const organization = OrganizationFixture();
+const project = ReleaseProjectFixture({newGroups: 5});
+const release = '1.0.0';
+const selection = {
+  projects: [project.id],
+  environments: [],
+  datetime: {period: '14d', start: null, end: null, utc: false},
+};
 
+function ExampleReleaseCardProjectRow() {
+  return (
+    <ReleasesRequest
+      releases={[release]}
+      organization={organization}
+      display={[ReleasesDisplayOption.SESSIONS]}
+      selection={selection}
+    >
+      {({getHealthData, isHealthLoading}) => (
+        <Table aria-label="Projects">
+          <ReleaseCardProjectRow
+            activeDisplay={ReleasesDisplayOption.SESSIONS}
+            getHealthData={getHealthData}
+            index={0}
+            isTopRelease={false}
+            location={LocationFixture()}
+            organization={organization}
+            project={project}
+            releaseVersion={release}
+            showPlaceholders={isHealthLoading}
+            showReleaseAdoptionStages={false}
+          />
+        </Table>
+      )}
+    </ReleasesRequest>
+  );
+}
+
+describe('ReleaseCardProjectRow', () => {
   function mockSessionStatusCounts(counts: Record<string, number>) {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/sessions/',
@@ -43,35 +71,6 @@ describe('ReleaseCardProjectRow', () => {
     });
   }
 
-  function renderRow() {
-    render(
-      <ReleasesRequest
-        releases={[release]}
-        organization={organization}
-        display={[ReleasesDisplayOption.SESSIONS]}
-        selection={selection}
-      >
-        {({getHealthData, isHealthLoading}) => (
-          <Table aria-label="Projects">
-            <ReleaseCardProjectRow
-              activeDisplay={ReleasesDisplayOption.SESSIONS}
-              getHealthData={getHealthData}
-              index={0}
-              isTopRelease={false}
-              location={LocationFixture()}
-              organization={organization}
-              project={project}
-              releaseVersion={release}
-              showPlaceholders={isHealthLoading}
-              showReleaseAdoptionStages={false}
-            />
-          </Table>
-        )}
-      </ReleasesRequest>,
-      {organization}
-    );
-  }
-
   it('explains the crash count out of the sessions in the date range', async () => {
     mockSessionStatusCounts({
       healthy: 7,
@@ -80,7 +79,7 @@ describe('ReleaseCardProjectRow', () => {
       abnormal: 0,
       unhandled: 2,
     });
-    renderRow();
+    render(<ExampleReleaseCardProjectRow />, {organization});
 
     await userEvent.hover(await screen.findByRole('link', {name: '1'}));
 
@@ -93,7 +92,7 @@ describe('ReleaseCardProjectRow', () => {
 
   it('uses the singular for a single session', async () => {
     mockSessionStatusCounts({healthy: 1, errored: 0, crashed: 0, abnormal: 0});
-    renderRow();
+    render(<ExampleReleaseCardProjectRow />, {organization});
 
     await userEvent.hover(await screen.findByRole('link', {name: '0'}));
 
