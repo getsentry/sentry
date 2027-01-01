@@ -1,14 +1,17 @@
 import {createPortal} from 'react-dom';
 
+import {FormErrorContextProvider} from '@sentry/scraps/form/formErrorContext';
+import {LinkBehaviorContextProvider} from '@sentry/scraps/link';
+import {PaginationBehaviorContextProvider} from '@sentry/scraps/pagination';
 import {ToastProvider} from '@sentry/scraps/toast';
 import {
   TranslationContextProvider,
   type TranslationContextValue,
 } from '@sentry/scraps/translation';
 
-import {SentryFormErrorProvider} from 'sentry/scrapsProviders/formError';
-import {SentryLinkBehaviorProvider} from 'sentry/scrapsProviders/link';
-import {SentryPaginationProvider} from 'sentry/scrapsProviders/pagination';
+import {sentryFormErrorMapper} from 'sentry/scrapsProviders/formError';
+import {useSentryLinkBehavior} from 'sentry/scrapsProviders/link';
+import {useSentryCursorHandler} from 'sentry/scrapsProviders/pagination';
 
 const testTranslation: TranslationContextValue = {
   t: (string, ...args) => {
@@ -22,16 +25,19 @@ const testTranslation: TranslationContextValue = {
 };
 
 export function ScrapsTestingProviders({children}: {children: React.ReactNode}) {
+  const link = useSentryLinkBehavior();
+  const onCursor = useSentryCursorHandler();
+
   return (
-    <SentryFormErrorProvider>
+    <FormErrorContextProvider value={sentryFormErrorMapper}>
       <TranslationContextProvider value={testTranslation}>
-        <SentryPaginationProvider>
-          <SentryLinkBehaviorProvider>
+        <PaginationBehaviorContextProvider value={onCursor}>
+          <LinkBehaviorContextProvider value={link}>
             {children}
             {createPortal(<ToastProvider />, document.body)}
-          </SentryLinkBehaviorProvider>
-        </SentryPaginationProvider>
+          </LinkBehaviorContextProvider>
+        </PaginationBehaviorContextProvider>
       </TranslationContextProvider>
-    </SentryFormErrorProvider>
+    </FormErrorContextProvider>
   );
 }
