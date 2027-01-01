@@ -9,7 +9,7 @@ function padNumbersInString(string: string) {
       isNegative = true;
     }
     let s = '0000000000000' + realNum;
-    s = s.substr(s.length - (isNegative ? 11 : 12));
+    s = s.slice(s.length - (isNegative ? 11 : 12));
     if (isNegative) {
       s = '-' + s;
     }
