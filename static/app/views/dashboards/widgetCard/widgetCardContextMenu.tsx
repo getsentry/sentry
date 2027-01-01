@@ -1,6 +1,7 @@
 import {useMemo} from 'react';
 import type {Path} from 'react-router';
 import styled from '@emotion/styled';
+import {createLoader, parseAsNativeArrayOf} from 'nuqs';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -44,6 +45,7 @@ import type {WidgetTimeSeries} from 'sentry/views/dashboards/utils/transformTime
 import {withGlobalFilterFallback} from 'sentry/views/dashboards/utils/withGlobalFilterFallback';
 import {formatTimeSeriesLabelForWidgetQuery} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabelForWidgetQuery';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
+import {parseAsAggregateField} from 'sentry/views/explore/queryParams/aggregateField';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {getAlertsUrl} from 'sentry/views/insights/common/utils/getAlertsUrl';
 
@@ -87,25 +89,23 @@ export const useTransactionsDeprecationWarning = ({
   );
 };
 
+const loadExploreUrlParams = createLoader({
+  aggregateField: parseAsNativeArrayOf(parseAsAggregateField),
+});
+
 const createExploreUrl = (
   baseUrl: string,
   selection: PageFilters,
   organization: Organization
 ): string => {
-  const parsedUrl = safeURL(baseUrl);
-  const queryParams = qs.parse(parsedUrl?.search ?? '');
+  const search = safeURL(baseUrl)?.search ?? '';
 
-  if (queryParams.aggregateField) {
-    // we need to parse the aggregateField because it comes in stringified but needs to be passed in JSON format
-    if (typeof queryParams.aggregateField === 'string') {
-      queryParams.aggregateField = JSON.parse(queryParams.aggregateField);
-    } else if (Array.isArray(queryParams.aggregateField)) {
-      queryParams.aggregateField = queryParams.aggregateField.map(item =>
-        JSON.parse(item)
-      );
-    }
-  }
-  return getExploreUrl({organization, selection, ...queryParams});
+  return getExploreUrl({
+    organization,
+    selection,
+    ...qs.parse(search),
+    ...loadExploreUrlParams(search),
+  });
 };
 
 export const useDroppedColumnsWarning = (widget: Widget): React.JSX.Element | null => {

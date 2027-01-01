@@ -824,6 +824,61 @@ describe('Dashboards > WidgetCard', () => {
     expect(await screen.findByLabelText('Widget warnings')).toBeInTheDocument();
   });
 
+  it.each([
+    {
+      name: 'one aggregate field',
+      aggregateFields: ['{"yAxes": ["count(span.duration)"], "chartType": 1}'],
+      expected: ['{"yAxes":["count(span.duration)"],"chartType":1}'],
+    },
+    {
+      name: 'several aggregate fields',
+      aggregateFields: [
+        '{"groupBy": "transaction"}',
+        '{"yAxes": ["count(span.duration)"], "chartType": 1}',
+      ],
+      expected: [
+        '{"groupBy":"transaction"}',
+        '{"yAxes":["count(span.duration)"],"chartType":1}',
+      ],
+    },
+    {
+      name: 'a malformed aggregate field',
+      aggregateFields: ['{"yAxes": [', '{"groupBy": "transaction"}'],
+      expected: ['{"groupBy":"transaction"}'],
+    },
+  ])(
+    'links the transaction deprecation warning to Explore with $name',
+    async ({aggregateFields, expected}) => {
+      const params = new URLSearchParams([
+        ['mode', 'aggregate'],
+        ...aggregateFields.map(field => ['aggregateField', field]),
+      ]);
+
+      renderWithProviders(
+        <WidgetCard
+          widget={{
+            ...transactionQueryWidget,
+            exploreUrls: [
+              `https://org-slug.sentry.io/explore/traces/?${params.toString()}`,
+            ],
+          }}
+          selection={selection}
+          widgetLimitReached={false}
+          isPreview
+          widgetLegendState={widgetLegendState}
+        />,
+        ['performance-transaction-deprecation-banner']
+      );
+
+      await userEvent.hover(await screen.findByLabelText('Widget warnings'));
+
+      const link = await screen.findByRole('link', {name: 'Explore'});
+      const url = new URL(link.getAttribute('href')!, 'https://org-slug.sentry.io');
+      expect(url.searchParams.get('mode')).toBe('aggregate');
+      expect(url.searchParams.getAll('aggregateField')).toEqual(expected);
+    }
+  );
+
   describe('Open in Explore visibility', () => {
     const spansWidget: Widget = {
       title: 'Cache Miss Rate',

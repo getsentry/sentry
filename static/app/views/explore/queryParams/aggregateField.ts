@@ -85,7 +85,7 @@ function gatherChartGroups(aggregateFields: readonly AggregateField[]): Aggregat
   return gathered;
 }
 
-const parseAsAggregateField = parseAsJson(
+export const parseAsAggregateField = parseAsJson(
   z.union([z.looseObject({groupBy: z.string()}), baseVisualizeSchema])
 );
 
