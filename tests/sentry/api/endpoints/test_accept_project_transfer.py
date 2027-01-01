@@ -8,7 +8,9 @@ from sentry.core.endpoints.project_transfer import SALT
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
 from sentry.testutils.cases import APITestCase, PermissionTestCase
+from sentry.testutils.silo import assume_test_silo_mode_of
 from sentry.testutils.skips import requires_snuba
+from sentry.users.models.user import User
 from sentry.utils.signing import sign
 
 pytestmark = [requires_snuba]
@@ -47,6 +49,27 @@ class AcceptTransferProjectTest(APITestCase):
         response = self.client.get(self.path)
         assert response.status_code == 403
         assert response.data == {"detail": "Authentication credentials were not provided."}
+
+    def test_requires_a_browser_session(self) -> None:
+        # Without a password, the user isn't asked to confirm it.
+        with assume_test_silo_mode_of(User):
+            self.owner.update(password="")
+        url_data = sign(
+            salt=SALT,
+            actor_id=self.member.user_id,
+            from_organization_id=self.from_organization.id,
+            project_id=self.project.id,
+            user_id=self.owner.id,
+            transaction_id=self.transaction_id,
+        )
+        token = self.create_user_auth_token(self.owner, scope_list=["org:read"])
+
+        response = self.client.get(
+            f"{self.path}?{urlencode({'data': url_data})}",
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert response.status_code == 403
 
     def test_handle_incorrect_url_data(self) -> None:
         self.login_as(self.owner)

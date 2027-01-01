@@ -4,12 +4,12 @@ from typing import cast
 from django.core.signing import BadSignature, SignatureExpired
 from django.http import Http404
 from django.utils.encoding import force_str
-from rest_framework.authentication import SessionAuthentication
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry import audit_log, roles
 from sentry.api.api_publish_status import ApiPublishStatus
+from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, cell_silo_endpoint
 from sentry.api.decorators import sudo_required
 from sentry.api.helpers.deprecation import deprecated
@@ -42,7 +42,7 @@ class AcceptProjectTransferEndpoint(Endpoint):
         "GET": ApiPublishStatus.PRIVATE,
         "POST": ApiPublishStatus.PRIVATE,
     }
-    authentication_classes = (SessionAuthentication,)
+    authentication_classes = (SessionNoAuthTokenAuthentication,)
     permission_classes = (SentryIsAuthenticated,)
 
     def get_validated_data(self, data: str, user: User) -> tuple[dict[str, object], Project]:
