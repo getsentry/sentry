@@ -451,6 +451,60 @@ describe('useInfiniteLogsQuery', () => {
     );
   });
 
+  it('counts the scanned bytes of pages pushed out by the page limit until a refetch', async () => {
+    // Enough rows per page that the page limit is already lowered when it is reached
+    const rowsPerPage = Math.ceil(
+      LOCAL_LOG_ROWS_FOR_EXPANDED_INFINITE_PAGES / MAX_LOGS_INFINITE_QUERY_PAGES
+    );
+    const body = createMockLogsData(
+      Array.from({length: rowsPerPage}, (_, i) => ({
+        id: String(i),
+        timestamp: '100',
+        timestamp_precise: '100',
+      }))
+    );
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {...body, meta: {...body.meta, bytesScanned: 1}},
+      headers: linkHeaders,
+    });
+
+    const {result} = renderHookWithProviders(() => useInfiniteLogsQuery(), {
+      additionalWrapper: createWrapper(),
+      organization,
+    });
+    await waitFor(() => expect(result.current.bytesScanned).toBe(1));
+
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.bytesScanned).toBe(2));
+
+    // The last of these push out the pages at the end
+    for (let i = 1; i <= MAX_LOGS_INFINITE_QUERY_PAGES; i++) {
+      await act(async () => {
+        await result.current.fetchPreviousPage();
+      });
+      await waitFor(() => expect(result.current.bytesScanned).toBe(2 + i));
+    }
+    expect(queryClient.getQueryData(result.current.queryKey)?.pages).toHaveLength(
+      MAX_LOGS_INFINITE_QUERY_PAGES
+    );
+
+    // This pushes out the page at the start
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    await waitFor(() =>
+      expect(result.current.bytesScanned).toBe(MAX_LOGS_INFINITE_QUERY_PAGES + 3)
+    );
+
+    await act(() => result.current.refetch());
+    await waitFor(() =>
+      expect(result.current.bytesScanned).toBe(MAX_LOGS_INFINITE_QUERY_PAGES)
+    );
+  });
+
   it('triggers the high accuracy request when there is no data and a partial scan', async () => {
     const mockNormalRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
