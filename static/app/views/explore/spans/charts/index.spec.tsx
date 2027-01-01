@@ -31,6 +31,8 @@ import {SpansQueryParamsProvider} from 'sentry/views/explore/spans/spansQueryPar
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 import type {SortedTimeSeries} from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 
+import {useSpansHeatMaps} from './useSpansHeatMaps';
+
 jest.mock('echarts-for-react/lib/core', () => {
   return function Chart({
     option,
@@ -118,6 +120,7 @@ describe('ExploreCharts', () => {
           <ChartSelectionProvider>
             <ExploreCharts
               extrapolate
+              heatMaps={{}}
               query=""
               timeseriesResult={resultForRange?.(selection.datetime) ?? timeseriesResult}
               visualizes={defaultVisualizes()}
@@ -302,6 +305,7 @@ describe('ExploreCharts', () => {
         <ChartSelectionProvider>
           <ExploreCharts
             extrapolate
+            heatMaps={{}}
             query=""
             timeseriesResult={result}
             visualizes={[
@@ -356,6 +360,7 @@ describe('ExploreCharts', () => {
         <ChartSelectionProvider>
           <ExploreCharts
             extrapolate
+            heatMaps={{}}
             query=""
             timeseriesResult={timeseriesResult}
             visualizes={defaultVisualizes()}
@@ -421,6 +426,7 @@ describe('ExploreCharts', () => {
         <ChartSelectionProvider>
           <ExploreCharts
             extrapolate
+            heatMaps={{}}
             query=""
             timeseriesResult={timeseriesResult}
             visualizes={defaultVisualizes()}
@@ -480,6 +486,7 @@ describe('ExploreCharts', () => {
         <ChartSelectionProvider>
           <ExploreCharts
             extrapolate
+            heatMaps={{}}
             query=""
             timeseriesResult={timeseriesResult}
             visualizes={defaultVisualizes()}
@@ -533,6 +540,7 @@ describe('ExploreCharts', () => {
         <ChartSelectionProvider>
           <ExploreCharts
             extrapolate
+            heatMaps={{}}
             query=""
             timeseriesResult={loadingTimeseriesResult}
             visualizes={defaultVisualizes()}
@@ -570,6 +578,7 @@ describe('ExploreCharts', () => {
           <ChartSelectionProvider>
             <ExploreCharts
               extrapolate
+              heatMaps={{}}
               query=""
               timeseriesResult={timeseriesResultFixture()}
               visualizes={visualizes}
@@ -648,12 +657,14 @@ describe('ExploreCharts', () => {
           }),
         [visualizes]
       );
+      const heatMaps = useSpansHeatMaps({enabled: true, query: '', visualizes, width: 0});
 
       return (
         <SpansQueryParamsProvider>
           <ChartSelectionProvider>
             <ExploreCharts
               extrapolate
+              heatMaps={heatMaps}
               query=""
               timeseriesResult={timeseriesResult}
               visualizes={visualizes}
@@ -960,6 +971,7 @@ describe('ExploreCharts', () => {
           <ChartSelectionProvider>
             <ExploreCharts
               extrapolate
+              heatMaps={{}}
               query={query}
               timeseriesResult={timeseriesResult}
               visualizes={defaultVisualizes()}
@@ -1064,6 +1076,7 @@ describe('ExploreCharts', () => {
           <ChartSelectionProvider>
             <ExploreCharts
               extrapolate
+              heatMaps={{}}
               query=""
               timeseriesResult={timeseriesResult}
               visualizes={[visualize]}
@@ -1103,6 +1116,7 @@ describe('ExploreCharts', () => {
         <ChartSelectionProvider>
           <ExploreCharts
             extrapolate
+            heatMaps={{}}
             query=""
             timeseriesResult={timeseriesResultFixture()}
             visualizes={[visualize]}

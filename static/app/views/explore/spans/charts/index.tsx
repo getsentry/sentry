@@ -1,4 +1,4 @@
-import {Fragment, useMemo, useRef, useState} from 'react';
+import {Fragment, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
 import {IconContract} from '@sentry/icons/contract';
@@ -92,14 +92,15 @@ import {ConfidenceFooter} from './confidenceFooter';
 import {getSpansHeatMapYAxis, isSpansHeatMap, SpansHeatMap} from './spansHeatMap';
 import {
   OUTLIER_CUTOFFS,
-  useSpansHeatMapOutlierBound,
-  type OutlierCutoff,
+  OUTLIERS_OFF,
+  useSpansHeatMapOutlierCutoff,
+  type OutlierCutoffOption,
 } from './useSpansHeatMapOutlierBound';
-
-const OUTLIERS_OFF = 'off';
+import type {SpansHeatMapResults} from './useSpansHeatMaps';
 
 interface ExploreChartsProps {
   extrapolate: boolean;
+  heatMaps: SpansHeatMapResults;
   query: string;
   rawSpanCounts: RawCounts;
   setVisualizes: (visualizes: BaseVisualize[]) => void;
@@ -131,6 +132,7 @@ const MAX_TOOLTIP_SERIES = 10;
 export function ExploreCharts({
   query,
   extrapolate,
+  heatMaps,
   rawSpanCounts,
   timeseriesResult,
   visualizes,
@@ -178,6 +180,7 @@ export function ExploreCharts({
             <Chart
               key={`${group.index}-${group.visualizes.map(v => v.yAxis).join(',')}`}
               extrapolate={extrapolate}
+              heatMaps={heatMaps}
               index={group.index}
               onChartTypeChange={chartType => updateVisualizes(indices, {chartType})}
               onChartVisibilityChange={visible => updateVisualizes(indices, {visible})}
@@ -285,6 +288,7 @@ function combineChartInfos(chartInfos: ChartInfo[]): ChartInfo {
 
 interface ChartProps {
   extrapolate: boolean;
+  heatMaps: SpansHeatMapResults;
   index: number;
   onChartTypeChange: (chartType: ChartType) => void;
   onChartVisibilityChange: (visible: boolean) => void;
@@ -303,6 +307,7 @@ interface ChartProps {
 
 function Chart({
   extrapolate,
+  heatMaps,
   index,
   onChartTypeChange,
   onChartVisibilityChange,
@@ -327,6 +332,7 @@ function Chart({
   const groupBys = useQueryParamsGroupBys();
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval();
   const dataset = useSpansDataset();
+  const [, setOutlierCutoff] = useSpansHeatMapOutlierCutoff();
 
   const {
     dismiss: dismissChartSelectionAlert,
@@ -340,14 +346,7 @@ function Chart({
   const heatMapYAxis = getSpansHeatMapYAxis(visualize);
   const isHeatMap = !isCombinedChart && isSpansHeatMap(visualize, organization);
   const showTransformationControls = visualize.visible;
-  const heatMapOutlierBound = useSpansHeatMapOutlierBound({
-    enabled: isHeatMap && visualize.visible,
-    query,
-    yAxis: heatMapYAxis,
-  });
-  const [outlierCutoff, setOutlierCutoff] = useState<OutlierCutoff | typeof OUTLIERS_OFF>(
-    OUTLIER_CUTOFFS[0]
-  );
+  const heatMap = isHeatMap && heatMapYAxis ? heatMaps[heatMapYAxis] : undefined;
   const chartHeight = visualize.visible
     ? organization.features.includes('explore-dev-features')
       ? DEV_CHART_HEIGHT
@@ -450,21 +449,11 @@ function Chart({
         );
         return reason ? [{yAxis: info.yAxis, reason}] : [];
       });
-  const appliedOutlierCutoff =
-    outlierCutoff === OUTLIERS_OFF ||
-    heatMapOutlierBound.isPending ||
-    defined(heatMapOutlierBound.bounds[outlierCutoff])
-      ? outlierCutoff
-      : OUTLIERS_OFF;
-  const heatMapYBounds =
-    isHeatMap && appliedOutlierCutoff !== OUTLIERS_OFF
-      ? heatMapOutlierBound.bounds[appliedOutlierCutoff]
-      : undefined;
-  const outlierCutoffOptions: Array<SelectOption<OutlierCutoff | typeof OUTLIERS_OFF>> = [
+  const outlierCutoffOptions: Array<SelectOption<OutlierCutoffOption>> = [
     {value: OUTLIERS_OFF, label: t('Show all')},
     ...OUTLIER_CUTOFFS.map(cutoff => {
-      const bounds = heatMapOutlierBound.bounds[cutoff];
-      const isClippable = heatMapOutlierBound.isPending || defined(bounds);
+      const bounds = heatMap?.outliers.bounds[cutoff];
+      const isClippable = heatMap?.outliers.isPending || defined(bounds);
       return {
         value: cutoff,
         label: cutoff,
@@ -481,9 +470,9 @@ function Chart({
     }),
   ];
   const outlierCutoffSelect =
-    isHeatMap && visualize.visible ? (
+    heatMap && visualize.visible ? (
       <CompactSelect
-        value={appliedOutlierCutoff}
+        value={heatMap.outliers.cutoff}
         options={outlierCutoffOptions}
         onChange={option => setOutlierCutoff(option.value)}
         trigger={triggerProps => (
@@ -493,9 +482,9 @@ function Chart({
             size="zero"
             icon={<IconFilter />}
           >
-            {appliedOutlierCutoff === OUTLIERS_OFF
+            {heatMap.outliers.cutoff === OUTLIERS_OFF
               ? t('Outliers: shown')
-              : t('Outliers: %s', appliedOutlierCutoff)}
+              : t('Outliers: %s', heatMap.outliers.cutoff)}
           </OverlayTrigger.Button>
         )}
       />
@@ -622,17 +611,8 @@ function Chart({
         Actions={Actions}
         Visualization={
           visualize.visible &&
-          (isHeatMap && defined(heatMapYAxis) ? (
-            <SpansHeatMap
-              chartIndex={index}
-              query={query}
-              yAxis={heatMapYAxis}
-              yBounds={heatMapYBounds}
-              isYBoundsPending={
-                outlierCutoff !== OUTLIERS_OFF && heatMapOutlierBound.isPending
-              }
-              samplingMode={samplingMode}
-            />
+          (heatMap && heatMapYAxis ? (
+            <SpansHeatMap chartIndex={index} heatMap={heatMap} yAxis={heatMapYAxis} />
           ) : (
             <ChartVisualization
               key={chartRemountKey}

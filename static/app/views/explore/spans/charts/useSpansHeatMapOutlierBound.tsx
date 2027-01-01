@@ -1,4 +1,5 @@
-import {useQuery} from '@tanstack/react-query';
+import {useQueries} from '@tanstack/react-query';
+import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -22,7 +23,10 @@ const Z_P95 = 1.6449;
 const Z_P99 = 2.3263;
 
 export const OUTLIER_CUTOFFS = ['p99.9', 'p99.99'] as const;
-export type OutlierCutoff = (typeof OUTLIER_CUTOFFS)[number];
+type OutlierCutoff = (typeof OUTLIER_CUTOFFS)[number];
+
+export const OUTLIERS_OFF = 'off';
+export type OutlierCutoffOption = OutlierCutoff | typeof OUTLIERS_OFF;
 
 // Below `minSampleCount` spans in the sample window the cutoff is less than one
 // span, and the extrapolation isn't backed by enough data to be worth trusting.
@@ -33,15 +37,32 @@ const CUTOFF_QUANTILES: Record<OutlierCutoff, {minSampleCount: number; z: number
 
 type OutlierBoundResponse = {data: Array<Record<string, number | null>>};
 
-export interface HeatMapYBounds {
+interface HeatMapYBounds {
   yMax: number;
   yMin: number;
 }
 
-interface UseSpansHeatMapOutlierBoundOptions {
+export interface SpansHeatMapOutlierBound {
+  bounds: Partial<Record<OutlierCutoff, HeatMapYBounds>>;
+  isPending: boolean;
+}
+
+interface UseSpansHeatMapOutlierBoundsOptions {
   enabled: boolean;
   query: string;
-  yAxis: SpansHeatMapYAxis | undefined;
+  yAxes: readonly SpansHeatMapYAxis[];
+}
+
+const outlierCutoffParser = parseAsStringLiteral([
+  ...OUTLIER_CUTOFFS,
+  OUTLIERS_OFF,
+]).withDefault(OUTLIER_CUTOFFS[0]);
+
+/**
+ * The outlier cutoff selected for every heat map on the page.
+ */
+export function useSpansHeatMapOutlierCutoff() {
+  return useQueryState('outlierCutoff', outlierCutoffParser);
 }
 
 /**
@@ -55,66 +76,73 @@ interface UseSpansHeatMapOutlierBoundOptions {
  *
  * A cutoff is skipped when it would fall below one span in the sample, or when
  * the slowest span isn't far enough past it for clipping to buy much resolution.
+ *
+ * Returns one result per Y axis, in the same order.
  */
-export function useSpansHeatMapOutlierBound({
+export function useSpansHeatMapOutlierBounds({
   enabled,
   query,
-  yAxis,
-}: UseSpansHeatMapOutlierBoundOptions): {
-  bounds: Partial<Record<OutlierCutoff, HeatMapYBounds>>;
-  isPending: boolean;
-} {
+  yAxes,
+}: UseSpansHeatMapOutlierBoundsOptions): SpansHeatMapOutlierBound[] {
   const organization = useOrganization();
   const {selection, isReady} = usePageFilters();
 
-  const isActive = enabled && defined(yAxis) && isReady;
+  const isActive = enabled && isReady;
 
-  const fields = {
+  const results = useQueries({
+    queries: yAxes.map(yAxis => ({
+      ...apiOptions.as<OutlierBoundResponse>()(
+        '/organizations/$organizationIdOrSlug/events/',
+        {
+          path: {organizationIdOrSlug: organization.slug},
+          query: {
+            dataset: DiscoverDatasets.SPANS,
+            field: Object.values(getFields(yAxis)),
+            query,
+            per_page: 1,
+            project: selection.projects,
+            environment: selection.environments,
+            sampling: SAMPLING_MODE.HIGH_ACCURACY,
+            referrer: 'api.explore.spans-heatmap-outlier-bound',
+            ...normalizeDateTimeParams(sampleWindow(selection.datetime)),
+          },
+          staleTime: Infinity,
+        }
+      ),
+      enabled: isActive,
+    })),
+  });
+
+  return yAxes.map((yAxis, i) => {
+    if (!isActive) {
+      return {isPending: false, bounds: {}};
+    }
+
+    const {data, isPending} = results[i]!;
+    const row = data?.data[0];
+    const fields = getFields(yAxis);
+    return {
+      isPending,
+      bounds: row
+        ? estimateBounds({
+            p0: row[fields.p0] ?? null,
+            p95: row[fields.p95] ?? null,
+            p99: row[fields.p99] ?? null,
+            max: row[fields.max] ?? null,
+            count: row[fields.count] ?? null,
+          })
+        : {},
+    };
+  });
+}
+
+function getFields(yAxis: SpansHeatMapYAxis) {
+  return {
     p0: `min(${yAxis})`,
     p95: `p95(${yAxis})`,
     p99: `p99(${yAxis})`,
     max: `max(${yAxis})`,
     count: 'count()',
-  };
-
-  const {data, isPending} = useQuery({
-    ...apiOptions.as<OutlierBoundResponse>()(
-      '/organizations/$organizationIdOrSlug/events/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {
-          dataset: DiscoverDatasets.SPANS,
-          field: Object.values(fields),
-          query,
-          per_page: 1,
-          project: selection.projects,
-          environment: selection.environments,
-          sampling: SAMPLING_MODE.HIGH_ACCURACY,
-          referrer: 'api.explore.spans-heatmap-outlier-bound',
-          ...normalizeDateTimeParams(sampleWindow(selection.datetime)),
-        },
-        staleTime: Infinity,
-      }
-    ),
-    enabled: isActive,
-  });
-
-  if (!isActive) {
-    return {isPending: false, bounds: {}};
-  }
-
-  const row = data?.data[0];
-  return {
-    isPending,
-    bounds: row
-      ? estimateBounds({
-          p0: row[fields.p0] ?? null,
-          p95: row[fields.p95] ?? null,
-          p99: row[fields.p99] ?? null,
-          max: row[fields.max] ?? null,
-          count: row[fields.count] ?? null,
-        })
-      : {},
   };
 }
 

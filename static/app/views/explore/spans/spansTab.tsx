@@ -2,7 +2,7 @@ import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
-import {Flex} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 
 import * as Layout from 'sentry/components/layouts/thirds';
 import type {DatePageFilterProps} from 'sentry/components/pageFilters/date/datePageFilter';
@@ -23,6 +23,7 @@ import {defined} from 'sentry/utils/defined';
 import {parseError} from 'sentry/utils/discover/genericDiscoverQuery';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
+import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ChartSelectionProvider} from 'sentry/views/explore/components/attributeBreakdowns/chartSelectionContext';
 import {ExploreQuotaExceededAlert} from 'sentry/views/explore/components/exploreQuotaExceededAlert';
@@ -70,6 +71,7 @@ import {
   useSelectedProjectsForLLMContext,
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
+import {useSpansHeatMaps} from './charts/useSpansHeatMaps';
 import {useCrossEventDatasetAvailability} from './crossEvents/useCrossEventDatasetAvailability';
 import {ExploreCharts} from './charts';
 import {SPANS_TABLE_LIMIT} from './constants';
@@ -284,6 +286,15 @@ function SpanTabContentSectionInner({
   const {result: timeseriesResult, samplingMode: timeseriesSamplingMode} =
     useExploreTimeseries({query, enabled: isReady, queryExtras});
 
+  const {ref: chartsRef, width: chartsWidth} = useDimensions();
+  const heatMaps = useSpansHeatMaps({
+    enabled: isReady,
+    query,
+    samplingMode: timeseriesSamplingMode,
+    visualizes,
+    width: chartsWidth,
+  });
+
   useAnalytics({
     queryType,
     aggregatesTableResult,
@@ -326,16 +337,19 @@ function SpanTabContentSectionInner({
       >
         {props => (
           <div {...props}>
-            <ExploreCharts
-              query={query}
-              extrapolate={extrapolate}
-              timeseriesResult={timeseriesResult}
-              visualizes={visualizes}
-              setVisualizes={setVisualizes}
-              samplingMode={timeseriesSamplingMode}
-              queryExtras={queryExtras}
-              rawSpanCounts={rawSpanCounts}
-            />
+            <Container ref={chartsRef}>
+              <ExploreCharts
+                query={query}
+                extrapolate={extrapolate}
+                heatMaps={heatMaps}
+                timeseriesResult={timeseriesResult}
+                visualizes={visualizes}
+                setVisualizes={setVisualizes}
+                samplingMode={timeseriesSamplingMode}
+                queryExtras={queryExtras}
+                rawSpanCounts={rawSpanCounts}
+              />
+            </Container>
             <ExploreTables
               aggregatesTableResult={aggregatesTableResult}
               spansTableResult={spansTableResult}
