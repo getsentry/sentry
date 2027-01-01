@@ -47,6 +47,8 @@ export default function AuthLogin() {
   const {orgSlug} = useParams<{orgSlug?: string}>();
   const location = useLocation();
   const [requestedNextUri] = useQueryState('next', parseAsSingleScalar);
+  // Set for users who can access the organization without SSO, but want to link it.
+  const [linkParam] = useQueryState('link', parseAsSingleScalar);
   const hasStartedAnalyticsSession = useRef(false);
   const config = useStore(ConfigStore);
   // Django messages, such as SSO failures that redirect back here, are only shown by
@@ -82,11 +84,11 @@ export default function AuthLogin() {
   // provider before its APIs will grant access. Keep that organization in focus instead
   // of following the generic authenticated-user redirect. Without a provider there is
   // nothing to finish, so the user can sign in with a different account instead.
+  const canSkipOrgAuth =
+    authOrganization?.memberAuthenticated &&
+    !(linkParam === '1' && authOrganization.provider);
   const focusedOrgAuth = Boolean(
-    orgSlug &&
-    nextUri &&
-    authOrganization?.provider &&
-    !authOrganization.memberAuthenticated
+    orgSlug && nextUri && authOrganization?.provider && !canSkipOrgAuth
   );
   const showEmailAuth =
     !focusedOrgAuth || (isSingleOrganization && !authOrganization?.ssoRequired);
@@ -98,8 +100,7 @@ export default function AuthLogin() {
 
   // The page stays hidden while this redirect is pending, so both must agree.
   const isRedirectingToNextUri = Boolean(
-    nextUri &&
-    (!orgSlug || authOrganization?.memberAuthenticated || isAuthOrganizationNotFound)
+    nextUri && (!orgSlug || canSkipOrgAuth || isAuthOrganizationNotFound)
   );
 
   useEffect(() => {

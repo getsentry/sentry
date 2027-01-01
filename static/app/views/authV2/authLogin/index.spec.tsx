@@ -783,6 +783,38 @@ describe('AuthLogin', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers SSO to an authenticated user who wants to link it', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {nextUri: '/organizations/acme/issues/'},
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      body: {
+        authenticated: true,
+        memberAuthenticated: true,
+        canRegister: false,
+        joinRequestUrl: null,
+        loginMethod: 'sso',
+        ssoRequired: true,
+        organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+        provider: {key: 'saml2', name: 'SAML'},
+        warnings: [],
+      },
+    });
+
+    render(<AuthLogin />, {
+      initialRouterConfig: {
+        location: {pathname: '/auth/login/acme/', query: {link: '1'}},
+        route: '/auth/login/:orgSlug/',
+      },
+    });
+
+    expect(await screen.findByRole('button', {name: 'SSO'})).toBeVisible();
+    expect(screen.queryByRole('textbox', {name: 'Email'})).not.toBeInTheDocument();
+    expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+  });
+
   it('redirects when the authenticated user can access the organization', async () => {
     MockApiClient.addMockResponse({
       url: '/auth/config/',
