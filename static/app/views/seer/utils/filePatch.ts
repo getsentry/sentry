@@ -4,8 +4,7 @@ import {
   type FilePatch,
 } from 'sentry/components/events/autofix/types';
 import type {PullRequestFileChangeType} from 'sentry/types/integrations';
-
-import type {RepositoryPullRequestFile} from './types';
+import type {RepositoryPullRequestFile} from 'sentry/views/seerWorkflows/overview/types';
 
 interface RawPullRequestFile {
   changeType: PullRequestFileChangeType | null;

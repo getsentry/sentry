@@ -1,4 +1,5 @@
-import {Fragment, type ReactNode} from 'react';
+import {Fragment, useState, type ReactNode} from 'react';
+import {useQueryClient} from '@tanstack/react-query';
 
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
@@ -12,7 +13,9 @@ import type {
 import {SeerCreditCheckStub} from 'sentry/components/seer/outOfCredits/__stories__/seerCreditCheckStub';
 import * as Storybook from 'sentry/stories';
 import type {User} from 'sentry/types/user';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
+import {pullRequestFilesApiOptions} from 'sentry/views/seer/utils/pullRequestFiles';
 import type {ExplorerFilePatch, RepoPRState} from 'sentry/views/seerExplorer/types';
 
 import {CodeChangesCard} from './codeChangesCard';
@@ -151,6 +154,30 @@ const BRANCH_MOVED_PULL_REQUEST: RepoPRState = {
   pr_creation_error:
     "The pull request's branch has commits newer than the code Seer edited, so pushing would have to force-push over them.",
 };
+
+const PULL_REQUEST_FILE = {
+  path: 'src/handlers/user.py',
+  patch:
+    '@@ -10,2 +10,2 @@\n def handler(request):\n-    return user.name\n+    return user.name if user else None',
+  status: 'modified',
+  previousPath: null,
+};
+
+function useStubbedPullRequestFiles() {
+  const {queryKey} = pullRequestFilesApiOptions(
+    useOrganization().slug,
+    'org/repo',
+    42,
+    PULL_REQUEST.pr_url
+  );
+  const queryClient = useQueryClient();
+  useState(() =>
+    queryClient.setQueryData(queryKey, {
+      json: {files: [PULL_REQUEST_FILE], headSha: PULL_REQUEST.commit_sha},
+      headers: {},
+    })
+  );
+}
 
 function makeSection(
   status: AutofixSection['status'],
@@ -391,6 +418,7 @@ export default Storybook.story('CodeChangesCard Feedback', story => {
 
   story('Push refused to protect newer PR commits', () => {
     const user = useUser();
+    useStubbedPullRequestFiles();
     return (
       <Fragment>
         <Text size="sm" variant="muted">
@@ -417,17 +445,18 @@ export default Storybook.story('CodeChangesCard Feedback', story => {
   });
 
   story('PR iteration without a code change', () => {
+    useStubbedPullRequestFiles();
     return (
       <Stack gap="xl">
         <Text size="sm" variant="muted">
           Seer can finish a PR iteration on purpose without changing the code, for example
-          when the failing check has nothing to do with the PR. The card then shows only
-          the agent's reply. It doesn't say the fix failed, and there's no{' '}
+          when the failing check has nothing to do with the PR. The card then shows the
+          agent's reply above the PR's diff. It doesn't say the fix failed, and there's no{' '}
           <code>Add context & retry</code> button. The header reset icon still opens the
           PR iteration form.
         </Text>
 
-        <StatusExample label="No change after PR iteration: the latest step is a PR iteration with no diff, so only the agent's reply shows.">
+        <StatusExample label="No change after PR iteration: the latest step is a PR iteration without edits, so the agent's reply shows above the PR's diff.">
           <CodeChangesCard
             groupId="1"
             autofix={makeAutofix([], {repo_pr_states: {'org/repo': PULL_REQUEST}})}
@@ -664,6 +693,7 @@ function CodeChangesStoppedForCredits() {
  */
 function PrIterationStoppedForCredits() {
   const user = useUser();
+  useStubbedPullRequestFiles();
   return (
     <CodeChangesCard
       groupId="1"

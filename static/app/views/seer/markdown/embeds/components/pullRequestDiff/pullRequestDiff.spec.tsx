@@ -53,10 +53,7 @@ describe('pullRequestDiff embed', () => {
       'href',
       PR.url
     );
-    expect(request).toHaveBeenCalledWith(
-      FILES_URL,
-      expect.objectContaining({query: {repo: PR.repo, number: PR.number}})
-    );
+    expect(request).toHaveBeenCalledWith(FILES_URL, expect.objectContaining({query: PR}));
   });
 
   it('starts a large file collapsed and still opens the small ones after it', async () => {

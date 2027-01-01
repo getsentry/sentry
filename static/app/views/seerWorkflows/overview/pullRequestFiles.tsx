@@ -7,11 +7,11 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {PullRequestFileChangeType} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {parseFilePatch} from 'sentry/views/seer/utils/filePatch';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
 
 import type {FileChangeTag} from './changedFileRow';
 import {ChangedFilesSection, useExpandedKeys} from './changedFilesSection';
-import {parseFilePatch} from './filePatch';
 import {
   type OverviewPullRequest,
   type OverviewPullRequestFile,

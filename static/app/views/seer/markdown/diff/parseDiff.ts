@@ -4,7 +4,7 @@ import {
   type DiffLine,
   type FilePatch,
 } from 'sentry/components/events/autofix/types';
-import {parseFilePatch} from 'sentry/views/seerWorkflows/overview/filePatch';
+import {parseFilePatch} from 'sentry/views/seer/utils/filePatch';
 
 export interface DiffSection {
   /** False when the lines' position in the file is unknown. */
