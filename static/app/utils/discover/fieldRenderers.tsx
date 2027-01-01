@@ -45,6 +45,7 @@ import {Projects} from 'sentry/utils/projects';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
+import {convertFraction} from 'sentry/utils/unitConversion/convertFraction';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import * as qs from 'sentry/utils/url/qs';
 import {type DashboardFilters, type Widget} from 'sentry/views/dashboards/types';
@@ -80,6 +81,7 @@ import type {EventData, EventView, MetaType} from './eventView';
 import type {RateUnit} from './fields';
 import {
   ABYTE_UNITS,
+  FractionUnit,
   getAggregateAlias,
   getSpanOperationName,
   isEquation,
@@ -280,13 +282,23 @@ export const FIELD_FORMATTERS: FieldFormatters = {
     },
   },
   percentage: {
-    renderFunc: (field, data) => (
-      <NumberContainer>
-        {typeof data[field] === 'number'
-          ? formatPercentage(data[field], undefined, {minimumValue: 0.0001})
-          : emptyValue}
-      </NumberContainer>
-    ),
+    renderFunc: (field, data, baggage) => {
+      const unit =
+        baggage?.unit === FractionUnit.PERCENT
+          ? FractionUnit.PERCENT
+          : FractionUnit.RATIO;
+      return (
+        <NumberContainer>
+          {typeof data[field] === 'number'
+            ? formatPercentage(
+                convertFraction(data[field], unit, FractionUnit.RATIO),
+                undefined,
+                {minimumValue: 0.0001}
+              )
+            : emptyValue}
+        </NumberContainer>
+      );
+    },
   },
   size: {
     renderFunc: (field, data, baggage) => {
