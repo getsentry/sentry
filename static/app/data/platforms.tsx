@@ -812,6 +812,13 @@ export const platforms: PlatformIntegration[] = [
     link: 'https://docs.sentry.io/platforms/rust/guides/laravel-rust/',
   },
   {
+    id: 'rust-tracing',
+    name: 'tracing',
+    type: 'library',
+    language: 'rust',
+    link: 'https://docs.sentry.io/platforms/rust/guides/tracing/',
+  },
+  {
     id: 'unity',
     name: 'Unity',
     type: 'framework',
