@@ -44,6 +44,7 @@ from sentry.snuba.metrics.naming_layer.mri import SessionMRI
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.sessions import _make_stats, get_rollup_starts_and_buckets
 from sentry.snuba.sessions_v2 import QueryDefinition
+from sentry.utils import metrics
 from sentry.utils.dates import to_datetime
 from sentry.utils.safe import get_path
 from sentry.utils.snuba import QueryOutsideRetentionError
@@ -64,6 +65,13 @@ HOUR = MINUTE * 60
 DAY = HOUR * 24
 LEGACY_SESSIONS_DEFAULT_ROLLUP = HOUR
 USE_CASE_ID = UseCaseID.SESSIONS
+
+# How many times the stats query of the health overview can be split in half when its result is
+# full. Four splits are at most 31 queries, one after another. That's enough for 100 releases with
+# sessions in 15 projects each for 90 days, the period with the least room (109 series per query).
+# In a sample of production requests, no page had more than 6 projects. Without a maximum, a page
+# with 50 projects would run about 190 queries and could time out.
+MAX_OVERVIEW_STATS_SPLITS = 4
 
 logger = logging.getLogger(__name__)
 
@@ -883,6 +891,7 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
     @staticmethod
     def _get_health_stats_for_overview(
         projects: Sequence[Project],
+        project_releases: Sequence[ProjectRelease],
         where: list[Condition],
         org_id: int,
         stat: OverviewStat,
@@ -890,7 +899,12 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         start: datetime,
         end: datetime,
         buckets: int,
+        splits: int = 0,
     ) -> Mapping[ProjectRelease, list[list[int]]]:
+        """
+        Session or user counts per bucket. `where` is applied on top of the filter on the given
+        releases. `splits` is how many times the releases were already split in half.
+        """
         project_ids = [p.id for p in projects]
 
         metric_field = {
@@ -911,7 +925,11 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
             end=end,
             granularity=Granularity(granularity),
             groupby=groupby,
-            where=where,
+            where=[
+                filter_projects_by_project_release(project_releases),
+                filter_releases_by_project_release(project_releases),
+                *where,
+            ],
             include_series=True,
             include_totals=False,
         )
@@ -925,6 +943,35 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         ret_val: dict[ProjectRelease, list[list[int]]] = defaultdict(
             lambda: _make_stats(start, granularity, buckets)
         )
+
+        assert query.limit is not None
+        is_full = len(groups) >= query.limit.limit and len(project_releases) > 1
+        if is_full and splits < MAX_OVERVIEW_STATS_SPLITS:
+            # Some releases can be missing from a full result. Query each half on its own.
+            # Sorting keeps the projects of a release together. Otherwise both halves would match
+            # most of the same releases, because projects and releases are filtered separately.
+            by_release = sorted(project_releases, key=lambda project_release: project_release[1])
+            middle = len(by_release) // 2
+            for half in (by_release[:middle], by_release[middle:]):
+                ret_val.update(
+                    MetricsReleaseHealthBackend._get_health_stats_for_overview(
+                        projects=projects,
+                        project_releases=half,
+                        where=where,
+                        org_id=org_id,
+                        stat=stat,
+                        granularity=granularity,
+                        start=start,
+                        end=end,
+                        buckets=buckets,
+                        splits=splits + 1,
+                    )
+                )
+            return ret_val
+
+        if is_full:
+            # Releases that are missing from this result get zeros.
+            metrics.incr("release_health.overview_stats.truncated", sample_rate=1.0)
 
         timestamps = [int(dt.timestamp()) for dt in raw_result["intervals"]]
 
@@ -969,20 +1016,23 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         # stats_period and others use the legacy_session_rollup
         rollup = LEGACY_SESSIONS_DEFAULT_ROLLUP
 
+        environment_filter = []
+        if environments is not None:
+            environment_filter.append(
+                Condition(lhs=Column("tags[environment]"), op=Op.IN, rhs=list(environments))
+            )
         # Without the release filter, other releases in the projects use up the group limit.
         where = [
             filter_projects_by_project_release(project_releases),
             filter_releases_by_project_release(project_releases),
+            *environment_filter,
         ]
-        if environments is not None:
-            where.append(
-                Condition(lhs=Column("tags[environment]"), op=Op.IN, rhs=list(environments))
-            )
 
         if health_stats_period:
             health_stats_data = self._get_health_stats_for_overview(
                 projects=projects,
-                where=where,
+                project_releases=project_releases,
+                where=environment_filter,
                 org_id=org_id,
                 stat=stat,
                 granularity=granularity,
