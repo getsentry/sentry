@@ -242,5 +242,8 @@ class GitHubRepositoryProvider(IntegrationRepositoryProvider["GitHubIntegration"
     def pull_request_url(self, repo: Repository, pull_request: PullRequest) -> str:
         return f"{repo.url}/pull/{pull_request.key}"
 
+    def repository_url_path(self, repo: Repository) -> str | None:
+        return repo.name
+
     def repository_external_slug(self, repo: Repository) -> str:
         return repo.name

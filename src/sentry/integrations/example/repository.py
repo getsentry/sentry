@@ -3,6 +3,7 @@ from typing import Any
 
 from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
+from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.plugins.providers import IntegrationRepositoryProvider
 
@@ -38,3 +39,6 @@ class ExampleRepositoryProvider(IntegrationRepositoryProvider):
             "config": {"name": data.get("name", data.get("identifier", ""))},
             "integration_id": int(data.get("integration_id", -1)),
         }
+
+    def repository_url_path(self, repo: Repository) -> str | None:
+        return repo.name

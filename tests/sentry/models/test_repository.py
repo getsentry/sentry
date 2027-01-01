@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -481,3 +482,126 @@ class RepositoryManagerProviderMatchTest(TestCase):
         )
 
         assert matched == {bare, prefixed}
+
+
+class RepositoryManagerResolveActiveForPullRequestTest(TestCase):
+    def _create(self, provider: str, name: str, url: str, **kwargs: Any) -> Repository:
+        repo = self.create_repo(
+            self.project,
+            name=name,
+            provider=f"integrations:{provider}",
+            url=url,
+            integration_id=123,
+        )
+        repo.update(**kwargs)
+        return repo
+
+    def _resolve(
+        self, repo_name: str, pull_request_url: str | None = None
+    ) -> tuple[Repository | None, RepoResolution]:
+        return Repository.objects.resolve_active_for_pull_request(
+            organization_id=self.organization.id,
+            repo_name=repo_name,
+            pull_request_url=pull_request_url,
+        )
+
+    def test_url_picks_the_repo_for_every_provider(self) -> None:
+        repos = [
+            (
+                self._create("github", "acme/app", "https://github.com/acme/app"),
+                "https://github.com/acme/app/pull/1",
+            ),
+            (
+                self._create("github_enterprise", "acme/app", "https://ghe.example.com/acme/app"),
+                "https://ghe.example.com/acme/app/pull/1",
+            ),
+            (
+                self._create(
+                    "gitlab",
+                    "Acme / App",
+                    "https://gitlab.com/acme/app",
+                    config={"path": "acme/app"},
+                ),
+                "https://gitlab.com/acme/app/-/merge_requests/1",
+            ),
+            (
+                self._create("bitbucket", "acme/app", "https://bitbucket.org/acme/app"),
+                "https://bitbucket.org/acme/app/pull-requests/1",
+            ),
+            (
+                self._create(
+                    "bitbucket_server",
+                    "acme/app",
+                    "https://bb.example.com/projects/acme/repos/app/browse",
+                ),
+                "https://bb.example.com/projects/acme/repos/app/pull-requests/1",
+            ),
+            (
+                self._create("vsts", "acme/app", "https://dev.azure.com/org/My%20Acme/_git/app"),
+                "https://dev.azure.com/org/My Acme/_git/app/pullrequest/1",
+            ),
+            (
+                self._create("cursor_origin", "acme/app", "https://cursor.com/codebase/acme/app"),
+                "https://cursor.com/codebase/acme/app/pull/1",
+            ),
+        ]
+        assert self._resolve("acme/app") == (None, "ambiguous")
+        for repo, pull_request_url in repos:
+            assert self._resolve("acme/app", pull_request_url) == (repo, "resolved")
+
+    def test_github_repo_and_gitlab_mirror_need_the_url(self) -> None:
+        github_repo = self._create("github", "acme/app", "https://github.com/acme/app")
+        self._create(
+            "gitlab", "Acme / App", "https://gitlab.com/acme/app", config={"path": "acme/app"}
+        )
+
+        assert self._resolve("acme/app") == (None, "ambiguous")
+        assert self._resolve("acme/app", "https://github.com/acme/app/pull/1") == (
+            github_repo,
+            "resolved",
+        )
+
+    def test_url_does_not_match_a_repo_with_a_longer_name(self) -> None:
+        self._create("github", "acme/app", "https://github.com/acme/app")
+
+        assert self._resolve("acme/app", "https://github.com/acme/app-2/pull/1") == (
+            None,
+            "not_found",
+        )
+
+    def test_malformed_url_is_not_found(self) -> None:
+        self._create("github", "acme/app", "https://github.com/acme/app")
+
+        for url in ("nonsense", "http://[", "https://"):
+            assert self._resolve("acme/app", url) == (None, "not_found")
+
+    def test_same_repo_saved_twice_stays_ambiguous(self) -> None:
+        for external_id in ("1", "2"):
+            self.create_repo(
+                self.project,
+                name="acme/app",
+                provider="integrations:github",
+                url="https://github.com/acme/app",
+                integration_id=123,
+                external_id=external_id,
+            )
+
+        assert self._resolve("acme/app", "https://github.com/acme/app/pull/1") == (
+            None,
+            "ambiguous",
+        )
+
+    def test_repo_of_an_unregistered_provider_goes_by_name_and_url(self) -> None:
+        repo = self._create("unregistered", "acme/app", "https://scm.example.com/acme/app")
+
+        assert self._resolve("acme/app") == (repo, "resolved")
+        assert self._resolve("acme/app", "https://scm.example.com/acme/app/pull/1") == (
+            repo,
+            "resolved",
+        )
+
+    def test_gitlab_repo_without_a_path_is_found_by_display_name(self) -> None:
+        repo = self._create("gitlab", "Acme / App", "https://gitlab.com/acme/app")
+
+        assert self._resolve("Acme / App") == (repo, "resolved")
+        assert self._resolve("acme/app") == (None, "not_found")

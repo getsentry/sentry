@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from abc import ABC, abstractmethod
 from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import datetime, timezone
 from typing import Any, ClassVar, Generic, Literal, TypedDict, TypeVar, cast
@@ -27,7 +28,7 @@ from sentry.integrations.source_code_management.repository_reconciliation import
     plan_repository_reconciliation,
     select_adoptable_repositories,
 )
-from sentry.models.repository import REPOSITORY_NAME_LENGTH, REPOSITORY_URL_LENGTH
+from sentry.models.repository import REPOSITORY_NAME_LENGTH, REPOSITORY_URL_LENGTH, Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 from sentry.signals import repo_linked
@@ -106,7 +107,7 @@ def _update_repo_fields(repo: RpcRepository, update_params: Mapping[str, Any]) -
             setattr(repo, field_name, field_value)
 
 
-class IntegrationRepositoryProvider(Generic[InstT]):
+class IntegrationRepositoryProvider(ABC, Generic[InstT]):
     """
     Repository Provider for Integrations in the Sentry Repository.
     Does not include plugins.
@@ -675,6 +676,13 @@ class IntegrationRepositoryProvider(Generic[InstT]):
         Generate a URL to a pull request on the repository provider.
         """
         return None
+
+    @abstractmethod
+    def repository_url_path(self, repo: Repository) -> str | None:
+        raise NotImplementedError
+
+    def repository_web_url(self, repo: Repository) -> str | None:
+        return repo.url
 
     def repository_external_slug(self, repo: Any) -> str | None:
         """

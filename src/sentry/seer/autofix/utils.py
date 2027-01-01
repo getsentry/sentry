@@ -480,14 +480,10 @@ def get_repo_url_path(repo: Repository) -> str:
     populated), so we fail loudly rather than silently falling back to the
     space-containing display name, which would produce broken URLs / 404s.
     """
-    if repo.provider == "integrations:gitlab":
-        path = repo.config.get("path")
-        if not path:
-            raise ValueError(
-                f"GitLab repository {repo.id} is missing config['path'] (path_with_namespace)"
-            )
-        return path
-    return repo.name
+    path = repo.url_path()
+    if path is None:
+        raise ValueError(f"Repository {repo.id} has no URL path ({repo.provider})")
+    return path
 
 
 def get_token_based_billing_repo_filter(
