@@ -213,3 +213,51 @@ class ProjectUptimeAlertCheckIndexEndpointWithEAPTests(
         }
         uptime_result = self.create_eap_uptime_result(**create_params)
         self.store_eap_items([uptime_result])
+
+    def store_request_chain(
+        self, subscription_id: str, status_codes: list[int], scheduled_check_time: datetime
+    ) -> str:
+        """Store one check that made a request for each status code. Returns the check id."""
+        check_id = uuid.uuid4().hex
+        self.store_eap_items(
+            [
+                self.create_eap_uptime_result(
+                    subscription_id=uuid.UUID(subscription_id).hex,
+                    check_id=check_id,
+                    incident_status=IncidentStatus.NO_INCIDENT,
+                    scheduled_check_time=scheduled_check_time,
+                    http_status_code=status_code,
+                    request_sequence=sequence,
+                )
+                for sequence, status_code in enumerate(status_codes)
+            ]
+        )
+        return check_id
+
+    def test_redirects_report_final_status_code(self) -> None:
+        subscription_id = uuid.uuid4().hex
+        subscription = self.create_uptime_subscription(
+            url="https://santry.io/redirects", subscription_id=subscription_id
+        )
+        detector = self.create_uptime_detector(uptime_subscription=subscription)
+
+        base_time = before_now(minutes=10)
+        chains = [[200], [302, 200], [301, 302, 307, 500], [304]]
+        check_ids = [
+            self.store_request_chain(
+                subscription_id, status_codes, base_time + timedelta(minutes=offset)
+            )
+            for offset, status_codes in enumerate(chains)
+        ]
+
+        response = self.get_success_response(self.organization.slug, self.project.slug, detector.id)
+
+        assert [
+            (check["uptimeCheckId"], check["httpStatusCode"], check["redirectStatusCodes"])
+            for check in response.data
+        ] == [
+            (check_ids[3], 304, []),
+            (check_ids[2], 500, [301, 302, 307]),
+            (check_ids[1], 200, [302]),
+            (check_ids[0], 200, []),
+        ]
