@@ -33,6 +33,7 @@ from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.signals import issue_unresolved
 from sentry.silo.base import SiloMode
 from sentry.tasks.auto_resolve_issues import auto_resolve_project_issues
+from sentry.tasks.clear_expired_resolutions import clear_expired_resolutions
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import Feature, with_feature
@@ -526,6 +527,105 @@ class TestSyncStatusInbound(TestCase):
         resolution = GroupResolution.objects.get(group=self.group)
         assert resolution.type == GroupResolution.Type.in_next_release
         assert not GroupResolution.objects.filter(group=skipped_group).exists()
+
+    def _sync_with_next_release_strategy(self, action: ResolveSyncAction) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            OrganizationIntegration.objects.get(
+                organization_id=self.organization.id, integration_id=self.integration.id
+            ).update(
+                config={"sync_status_inbound": True, "resolution_strategy": "resolve_next_release"}
+            )
+        with mock.patch.object(ExampleIntegration, "get_resolve_sync_action", return_value=action):
+            sync_status_inbound(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                issue_key=TEST_ISSUE_KEY,
+                data=queued_data,
+            )
+
+    def _get_latest_resolve_in_release_activity(self) -> Activity:
+        return Activity.objects.filter(
+            group=self.group, type=ActivityType.SET_RESOLVED_IN_RELEASE.value
+        ).latest("datetime")
+
+    def test_resolve_next_release_is_assigned_to_the_next_release(self) -> None:
+        now = django_timezone.now()
+        self.create_release(
+            project=self.project, version="build-a", date_added=now - timedelta(days=1)
+        )
+
+        self._sync_with_next_release_strategy(ResolveSyncAction.RESOLVE)
+
+        resolution = GroupResolution.objects.get(group=self.group)
+        assert resolution.type == GroupResolution.Type.in_next_release
+        assert resolution.status == GroupResolution.Status.pending
+
+        next_release = self.create_release(project=self.project, version="build-b", date_added=now)
+        clear_expired_resolutions(next_release.id)
+
+        resolution.refresh_from_db()
+        assert resolution.release == next_release
+        assert resolution.type == GroupResolution.Type.in_release
+        assert resolution.status == GroupResolution.Status.resolved
+        assert self._get_latest_resolve_in_release_activity().data["version"] == "build-b"
+
+    def test_resolve_next_release_after_reopen_is_assigned_to_the_next_release(self) -> None:
+        now = django_timezone.now()
+        self.create_release(
+            project=self.project, version="build-a", date_added=now - timedelta(days=1)
+        )
+
+        self._sync_with_next_release_strategy(ResolveSyncAction.RESOLVE)
+        self._sync_with_next_release_strategy(ResolveSyncAction.UNRESOLVE)
+        self._sync_with_next_release_strategy(ResolveSyncAction.RESOLVE)
+
+        next_release = self.create_release(project=self.project, version="build-b", date_added=now)
+        clear_expired_resolutions(next_release.id)
+
+        resolution = GroupResolution.objects.get(group=self.group)
+        assert resolution.release == next_release
+        activity = self._get_latest_resolve_in_release_activity()
+        assert activity.ident == str(resolution.id)
+        assert activity.data["version"] == "build-b"
+
+    def test_resolve_next_release_when_it_already_exists(self) -> None:
+        now = django_timezone.now()
+        current_release = self.create_release(
+            project=self.project, version="build-a", date_added=now - timedelta(days=2)
+        )
+        self.create_group_release(project=self.project, group=self.group, release=current_release)
+        next_release = self.create_release(
+            project=self.project, version="build-b", date_added=now - timedelta(days=1)
+        )
+
+        self._sync_with_next_release_strategy(ResolveSyncAction.RESOLVE)
+
+        # The next release is known, so a later one must not replace it.
+        later_release = self.create_release(project=self.project, version="build-c", date_added=now)
+        clear_expired_resolutions(later_release.id)
+
+        resolution = GroupResolution.objects.get(group=self.group)
+        assert resolution.release == next_release
+        assert resolution.status == GroupResolution.Status.resolved
+
+    def test_resolve_next_release_semver_keeps_its_release(self) -> None:
+        now = django_timezone.now()
+        current_release = self.create_release(
+            project=self.project, version="app@1.0.0", date_added=now - timedelta(days=1)
+        )
+
+        self._sync_with_next_release_strategy(ResolveSyncAction.RESOLVE)
+
+        # Semver resolutions compare against the current version, not against a later release.
+        later_release = self.create_release(
+            project=self.project, version="app@1.0.1", date_added=now
+        )
+        clear_expired_resolutions(later_release.id)
+
+        resolution = GroupResolution.objects.get(group=self.group)
+        assert resolution.release == current_release
+        assert resolution.current_release_version == "app@1.0.0"
+        assert resolution.status == GroupResolution.Status.resolved
 
     @with_feature("organizations:release-resolution-finalized-order")
     @mock.patch(
