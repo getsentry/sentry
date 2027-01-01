@@ -154,7 +154,12 @@ export function ThemeAndStyleProvider({children}: Props) {
       <CacheProvider value={cache}>{children}</CacheProvider>
       {createPortal(
         <Fragment>
-          <meta name="color-scheme" content={colorMode} />
+          {/* Firefox can resolve prefers-color-scheme from this tag, so naming one scheme
+          for `system` would override the OS setting that useColorscheme reads. */}
+          <meta
+            name="color-scheme"
+            content={colorScheme === 'system' ? 'light dark' : colorMode}
+          />
           <meta name="theme-color" content={resolvedTheme.tokens.background.primary} />
         </Fragment>,
         document.head
