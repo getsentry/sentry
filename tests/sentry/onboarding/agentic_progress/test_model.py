@@ -219,6 +219,14 @@ def test_stage_extra_round_trips() -> None:
     assert OnboardingRun.from_dict(run.to_dict()) == run
 
 
+def test_stage_extra_cannot_grow_past_the_limit() -> None:
+    held = CreateProjectExtra(project_slugs=tuple(f"project-{n}" for n in range(100)))
+
+    assert held.merge(CreateProjectExtra(project_slugs=("project-0",))) == held
+    with pytest.raises(InvalidProgressUpdate):
+        held.merge(CreateProjectExtra(project_slugs=("one-more",)))
+
+
 def test_connect_extra_keeps_first_method() -> None:
     now = datetime(2020, 1, 1, tzinfo=timezone.utc)
     run = apply_update(

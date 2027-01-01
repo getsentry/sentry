@@ -183,6 +183,19 @@ class OnboardingProgressService:
         self._atomic_update(run_id, activate)
         return code
 
+    def get_active_by_token(
+        self, *, token: str, user_id: int, organization_id: int
+    ) -> OnboardingRun | None:
+        """Return the run this reporting token can still update, if any."""
+        resolved = self._resolve_token(token)
+        if resolved is None:
+            return None
+        token_hash, run_id = resolved
+        run = self.get(run_id=run_id, user_id=user_id, organization_id=organization_id)
+        if run is None or run.token_hash != token_hash:
+            return None
+        return run if run.run_status is RunStatus.ACTIVE else None
+
     def update(
         self,
         *,
@@ -191,12 +204,10 @@ class OnboardingProgressService:
         organization_id: int,
         update: ProgressUpdate[Any],
     ) -> ProgressUpdatedRun:
-        if len(token) != TOKEN_LENGTH or not token.isalnum():
+        resolved = self._resolve_token(token)
+        if resolved is None:
             raise RunNotFound
-        token_hash = self._hash_token(token)
-        run_id = self._decode(self.redis.get(self._token_index_key(token_hash)))
-        if run_id is None:
-            raise RunNotFound
+        token_hash, run_id = resolved
 
         stage_status_changed = False
 
@@ -322,6 +333,14 @@ class OnboardingProgressService:
         if remaining.total_seconds() <= 0:
             raise RunNotFound
         return max(1, int(remaining.total_seconds()))
+
+    def _resolve_token(self, token: str) -> tuple[str, str] | None:
+        """Return the token's hash and the ID of the run it reports to."""
+        if len(token) != TOKEN_LENGTH or not token.isalnum():
+            return None
+        token_hash = self._hash_token(token)
+        run_id = self._decode(self.redis.get(self._token_index_key(token_hash)))
+        return (token_hash, run_id) if run_id is not None else None
 
     def _hash_token(self, token: str) -> str:
         # The handoff code is intentionally short enough to paste into a prompt, which
