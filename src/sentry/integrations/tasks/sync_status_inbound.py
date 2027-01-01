@@ -135,7 +135,7 @@ def get_resolutions_and_activity_data_for_groups(
                 )
 
                 resolution_params = {
-                    "status": GroupStatus.RESOLVED,
+                    "status": GroupResolution.Status.resolved,
                     "release": last_release_by_date,  # Is this the right release?
                     "type": (
                         GroupResolution.Type.in_next_release
@@ -186,7 +186,9 @@ def get_resolutions_and_activity_data_for_groups(
                         except Release.DoesNotExist:
                             # If it gets here, it means we don't know the upcoming
                             # release yet because it does not exist, and so we should
-                            # fall back to our current model
+                            # fall back to our current model. It stays pending until
+                            # `clear_expired_resolutions` runs for that release.
+                            resolution_params["status"] = GroupResolution.Status.pending
                             logger.info(
                                 "get_resolutions_and_activity_data_for_groups.next_release_not_found",
                                 extra=local_logging_params,
@@ -405,15 +407,16 @@ def _sync_status_inbound(
                     if not created:
                         resolution.update(datetime=django_timezone.now(), **resolution_params)
 
-                    # Link the activity to the resolution so regressions can find it.
-                    if created:
-                        latest_resolution_activity = (
-                            Activity.objects.filter(group=group, type=activity_type.value)
-                            .order_by("-datetime")
-                            .first()
-                        )
-                        if latest_resolution_activity and not latest_resolution_activity.ident:
-                            latest_resolution_activity.update(ident=resolution.id)
+                    # Link the activity to the resolution so regressions and
+                    # `clear_expired_resolutions` can find it. The resolution may be reused, since
+                    # an inbound unresolve keeps it.
+                    latest_resolution_activity = (
+                        Activity.objects.filter(group=group, type=activity_type.value)
+                        .order_by("-datetime")
+                        .first()
+                    )
+                    if latest_resolution_activity and not latest_resolution_activity.ident:
+                        latest_resolution_activity.update(ident=resolution.id)
 
                 issue_resolved.send_robust(
                     organization_id=organization_id,
