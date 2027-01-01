@@ -1,6 +1,7 @@
 import styled from '@emotion/styled';
 import {z} from 'zod';
 
+import {InlineCode} from '@sentry/scraps/code';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
@@ -21,13 +22,11 @@ interface OtlpTabProps {
 }
 
 const otlpSchema = z.object({
-  otlpEndpoint: z.string(),
-  logsEndpoint: z.string(),
-  logsHeaders: z.string(),
-  metricsEndpoint: z.string(),
-  metricsHeaders: z.string(),
   tracesEndpoint: z.string(),
-  tracesHeaders: z.string(),
+  logsEndpoint: z.string(),
+  metricsEndpoint: z.string(),
+  headers: z.string(),
+  otlpEndpoint: z.string(),
 });
 
 export function OtlpTab({
@@ -57,13 +56,11 @@ export function OtlpTab({
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {
-      otlpEndpoint: `${integrationEndpoint}otlp`,
-      logsEndpoint,
-      logsHeaders: headers,
-      metricsEndpoint,
-      metricsHeaders: headers,
       tracesEndpoint,
-      tracesHeaders: headers,
+      logsEndpoint,
+      metricsEndpoint,
+      headers,
+      otlpEndpoint: `${integrationEndpoint}otlp`,
     },
     validators: {onChange: otlpSchema},
   });
@@ -71,11 +68,19 @@ export function OtlpTab({
   return (
     <form.AppForm form={form}>
       <FieldList>
-        <form.AppField name="otlpEndpoint">
+        <form.AppField name="tracesEndpoint">
           {field => (
             <field.Layout.Stack
-              label={t('OTLP Endpoint')}
-              hintText={t('The base OTLP endpoint for your project.')}
+              label={t('OTLP Traces Endpoint')}
+              hintText={tct(
+                "Set this URL as your OTLP exporter's trace endpoint, or as [code:OTEL_EXPORTER_OTLP_TRACES_ENDPOINT]. [link:Learn more]",
+                {
+                  code: <InlineCode />,
+                  link: (
+                    <ExternalLink href="https://docs.sentry.io/concepts/otlp/#opentelemetry-traces" />
+                  ),
+                }
+              )}
             >
               <field.Input
                 readOnly
@@ -93,31 +98,13 @@ export function OtlpTab({
             <field.Layout.Stack
               label={t('OTLP Logs Endpoint')}
               hintText={tct(
-                "Set this URL as your OTLP exporter's log endpoint. [link:Learn more]",
+                "Set this URL as your OTLP exporter's log endpoint, or as [code:OTEL_EXPORTER_OTLP_LOGS_ENDPOINT]. [link:Learn more]",
                 {
+                  code: <InlineCode />,
                   link: (
                     <ExternalLink href="https://docs.sentry.io/concepts/otlp/#opentelemetry-logs" />
                   ),
                 }
-              )}
-            >
-              <field.Input
-                readOnly
-                dir="ltr"
-                value={field.state.value}
-                onClick={event => selectText(event.currentTarget)}
-                trailingItems={<InputCopyButton text={field.state.value} />}
-              />
-            </field.Layout.Stack>
-          )}
-        </form.AppField>
-
-        <form.AppField name="logsHeaders">
-          {field => (
-            <field.Layout.Stack
-              label={t('OTLP Logs Endpoint Headers')}
-              hintText={t(
-                'Set these security headers when configuring your OTLP exporter.'
               )}
             >
               <field.Input
@@ -136,27 +123,9 @@ export function OtlpTab({
             {field => (
               <field.Layout.Stack
                 label={t('OTLP Metrics Endpoint')}
-                hintText={t("Set this URL as your OTLP exporter's metrics endpoint.")}
-              >
-                <field.Input
-                  readOnly
-                  dir="ltr"
-                  value={field.state.value}
-                  onClick={event => selectText(event.currentTarget)}
-                  trailingItems={<InputCopyButton text={field.state.value} />}
-                />
-              </field.Layout.Stack>
-            )}
-          </form.AppField>
-        )}
-
-        {showMetrics && (
-          <form.AppField name="metricsHeaders">
-            {field => (
-              <field.Layout.Stack
-                label={t('OTLP Metrics Endpoint Headers')}
-                hintText={t(
-                  'Set these security headers when configuring your OTLP exporter.'
+                hintText={tct(
+                  "Set this URL as your OTLP exporter's metrics endpoint, or as [code:OTEL_EXPORTER_OTLP_METRICS_ENDPOINT].",
+                  {code: <InlineCode />}
                 )}
               >
                 <field.Input
@@ -171,34 +140,10 @@ export function OtlpTab({
           </form.AppField>
         )}
 
-        <form.AppField name="tracesEndpoint">
+        <form.AppField name="headers">
           {field => (
             <field.Layout.Stack
-              label={t('OTLP Traces Endpoint')}
-              hintText={tct(
-                "Set this URL as your OTLP exporter's trace endpoint. [link:Learn more]",
-                {
-                  link: (
-                    <ExternalLink href="https://docs.sentry.io/concepts/otlp/#opentelemetry-traces" />
-                  ),
-                }
-              )}
-            >
-              <field.Input
-                readOnly
-                dir="ltr"
-                value={field.state.value}
-                onClick={event => selectText(event.currentTarget)}
-                trailingItems={<InputCopyButton text={field.state.value} />}
-              />
-            </field.Layout.Stack>
-          )}
-        </form.AppField>
-
-        <form.AppField name="tracesHeaders">
-          {field => (
-            <field.Layout.Stack
-              label={t('OTLP Traces Endpoint Headers')}
+              label={t('OTLP Headers')}
               hintText={t(
                 'Set these security headers when configuring your OTLP exporter.'
               )}
@@ -229,6 +174,26 @@ export function OtlpTab({
             )}
           </Text>
         </Stack>
+
+        <form.AppField name="otlpEndpoint">
+          {field => (
+            <field.Layout.Stack
+              label={t('OTLP Endpoint')}
+              hintText={tct(
+                'Only for [code:OTEL_EXPORTER_OTLP_ENDPOINT] and tools that add [code:/v1/traces] or [code:/v1/logs] themselves.',
+                {code: <InlineCode />}
+              )}
+            >
+              <field.Input
+                readOnly
+                dir="ltr"
+                value={field.state.value}
+                onClick={event => selectText(event.currentTarget)}
+                trailingItems={<InputCopyButton text={field.state.value} />}
+              />
+            </field.Layout.Stack>
+          )}
+        </form.AppField>
       </FieldList>
     </form.AppForm>
   );
