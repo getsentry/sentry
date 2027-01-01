@@ -1700,7 +1700,13 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_slack_thread_reaches_new_and_continued_runs(self, mock_client_cls: MagicMock) -> None:
-        slack_thread = SlackThread(integration_id=1, channel_id="C1", thread_ts="1700000000.1")
+        slack_thread = SlackThread(
+            integration_id=1,
+            channel_id="C1",
+            thread_ts="1700000000.1",
+            message_ts="1700000000.1",
+            messages=[],
+        )
         mock_client = Mock()
         mock_client.start_run.return_value = Mock(seer_run_state_id=1)
         mock_client.continue_run.return_value = Mock(seer_run_state_id=1)

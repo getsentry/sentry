@@ -418,7 +418,7 @@ class SeerAgentClient:
         Args:
             prompt: The initial task/query for the agent
             on_page_context: Optional context from the user's screen
-            slack_context: Optional messages from the Slack thread the prompt was sent in
+            slack_context: Optional background from Slack, such as messages linked in the prompt
             artifact_key: Optional key to identify this artifact (required if artifact_schema is provided)
             artifact_schema: Optional Pydantic model to generate a structured artifact
             metadata: Optional metadata to store with the run (e.g., stopping_point). group_id is
@@ -787,7 +787,7 @@ class SeerAgentClient:
             retry_block_id: Optional ID of the user message being retried
             retry_input_revision: Optional input_revision of the run state being retried
             on_page_context: Optional context from the user's screen
-            slack_context: Optional messages from the Slack thread the prompt was sent in
+            slack_context: Optional background from Slack, such as messages linked in the prompt
             artifact_key: Optional key for a new artifact to generate in this step
             artifact_schema: Optional Pydantic model for the new artifact (required if artifact_key is provided)
             model_selection: Optional model alias and reasoning effort from this message on. Without

@@ -43,7 +43,8 @@ from sentry.seer.entrypoints.slack.investigation import build_investigation_thre
 from sentry.seer.entrypoints.slack.mention import (
     SlackMessageLink,
     build_linked_messages_context,
-    build_thread_context,
+    build_mention_attachments_context,
+    build_slack_messages,
     extract_prompt,
     extract_slack_message_links,
     find_message_in_attachments,
@@ -207,13 +208,11 @@ def process_mention_for_slack(
 
         # Only fetch thread context when actually in a thread.
         messages: list[dict[str, Any]] = []
-        thread_context: str | None = None
         investigation_context: str | None = None
         if thread_ts:
             messages = entrypoint.install.get_thread_history(
                 channel_id=channel_id, thread_ts=thread_ts
             )
-            thread_context = build_thread_context(messages) or None
             investigation_context = build_investigation_thread_context(
                 organization_id=organization_id,
                 integration_id=integration_id,
@@ -221,7 +220,10 @@ def process_mention_for_slack(
                 thread_ts=thread_ts,
             )
 
-        parts = [p for p in (investigation_context, linked_result.block, thread_context) if p]
+        attachments_context = build_mention_attachments_context(
+            messages, mention_ts=ts, attachments=attachments
+        )
+        parts = [p for p in (investigation_context, linked_result.block, attachments_context) if p]
         slack_context = "\n\n".join(parts) if parts else None
 
         if linked_result.unresolved_channel_ids or linked_result.private_channel_ids:
@@ -242,6 +244,8 @@ def process_mention_for_slack(
                 integration_id=integration_id,
                 channel_id=channel_id,
                 thread_ts=entrypoint.thread_ts,
+                message_ts=ts,
+                messages=build_slack_messages(messages),
             ),
             category_key="slack_thread",
             category_value=f"{channel_id}:{entrypoint.thread_ts}",

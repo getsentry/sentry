@@ -360,6 +360,18 @@ def build_thread_context(messages: Sequence[Mapping[str, Any]]) -> str:
     return "\n".join(f"<@{msg['user']}>: {msg['text']}" for msg in build_slack_messages(messages))
 
 
+def build_mention_attachments_context(
+    messages: Sequence[Mapping[str, Any]],
+    *,
+    mention_ts: str,
+    attachments: Sequence[Mapping[str, Any]] | None,
+) -> str:
+    """Render the mention's attachments, from thread history or else from its event."""
+    mention = next((msg for msg in messages if msg.get("ts") == mention_ts), {})
+    text = _extract_text_from_attachments(mention.get("attachments") or attachments or [])
+    return f"Attached to the user's message:\n{text}" if text else ""
+
+
 def build_linked_messages_context(
     blocks: Sequence[tuple[SlackMessageLink, Sequence[Mapping[str, Any]]]],
 ) -> str:
