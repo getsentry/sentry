@@ -312,6 +312,75 @@ describe('AuthLogin', () => {
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
   });
 
+  describe('signed in to an account outside an org without SSO', () => {
+    const warning =
+      'Your account (jane@example.com) is not a member of the Acme organization.';
+
+    function renderOrganizationLogin() {
+      MockApiClient.addMockResponse({
+        url: '/auth/config/',
+        body: {nextUri: '/organizations/'},
+      });
+      MockApiClient.addMockResponse({
+        url: '/auth/organizations/acme/config/',
+        body: {
+          authenticated: true,
+          memberAuthenticated: false,
+          canRegister: false,
+          joinRequestUrl: null,
+          loginMethod: 'password',
+          ssoRequired: false,
+          organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+          provider: null,
+          warnings: [warning],
+        },
+      });
+
+      render(<AuthLogin />, {
+        initialRouterConfig: {
+          location: {pathname: '/auth/login/acme/', query: {referrer: 'email'}},
+          route: '/auth/login/:orgSlug/',
+        },
+      });
+    }
+
+    it('explains the mismatch and signs out to the same login page', async () => {
+      const logoutRequest = MockApiClient.addMockResponse({
+        url: '/auth/',
+        method: 'DELETE',
+      });
+      renderOrganizationLogin();
+
+      expect(await screen.findByText(warning)).toBeVisible();
+      expect(screen.getByRole('textbox', {name: 'Email'})).toBeVisible();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Switch account'}));
+
+      await waitFor(() =>
+        expect(testableWindowLocation.assign).toHaveBeenCalledWith(
+          '/auth/login/acme/?referrer=email'
+        )
+      );
+      expect(logoutRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the user retry when signing out fails', async () => {
+      MockApiClient.addMockResponse({
+        url: '/auth/',
+        method: 'DELETE',
+        statusCode: 500,
+        body: {detail: 'Sign out failed.'},
+      });
+      renderOrganizationLogin();
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Switch account'}));
+
+      expect(await screen.findByText('Sign out failed.')).toBeVisible();
+      expect(screen.getByRole('button', {name: 'Switch account'})).toBeEnabled();
+      expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+    });
+  });
+
   it('requires SSO without offering another org in single-org mode', async () => {
     ConfigStore.set('singleOrganization', true);
     mockAuthConfig('sentry');
