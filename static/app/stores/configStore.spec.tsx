@@ -1,3 +1,8 @@
+import {ConfigFixture} from 'sentry-fixture/config';
+import {UserFixture} from 'sentry-fixture/user';
+
+import {mockMatchMedia} from 'sentry-test/utils';
+
 import type {Config} from 'sentry/types/system';
 
 import {ConfigStore} from './configStore';
@@ -9,6 +14,7 @@ describe('ConfigStore', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     ConfigStore.loadInitialData(configState);
   });
 
@@ -49,4 +55,23 @@ describe('ConfigStore', () => {
     const state = ConfigStore.getState();
     expect(Object.is(state, ConfigStore.getState())).toBe(true);
   });
+
+  it.each([
+    {setting: 'system', prefersDark: true, expected: 'dark'},
+    {setting: 'system', prefersDark: false, expected: 'light'},
+    {setting: 'light', prefersDark: true, expected: 'light'},
+    {setting: 'dark', prefersDark: false, expected: 'dark'},
+  ] as const)(
+    'loads the $expected theme for $setting when prefers dark is $prefersDark',
+    ({setting, prefersDark, expected}) => {
+      mockMatchMedia(prefersDark);
+      const user = UserFixture();
+
+      ConfigStore.loadInitialData(
+        ConfigFixture({user: {...user, options: {...user.options, theme: setting}}})
+      );
+
+      expect(ConfigStore.get('theme')).toBe(expected);
+    }
+  );
 });

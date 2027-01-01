@@ -32,7 +32,13 @@ export const ConfigStore = {
   },
 
   loadInitialData(config: Config): void {
-    const shouldUseDarkMode = config.user?.options.theme === 'dark';
+    // Resolve `system` before the first render. Otherwise React commits the light
+    // theme, including its theme-color meta tag, until useColorscheme corrects it.
+    const configuredTheme = config.user?.options.theme ?? 'system';
+    const shouldUseDarkMode =
+      configuredTheme === 'dark' ||
+      (configuredTheme === 'system' &&
+        window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
 
     const state: Config = {
       ...config,
