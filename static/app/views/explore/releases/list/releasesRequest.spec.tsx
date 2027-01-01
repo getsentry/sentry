@@ -441,6 +441,61 @@ describe('ReleasesRequest', () => {
     await waitFor(() => expect(healthData.getSessionCount(release, projectId)).toBe(13));
   });
 
+  it('does not count unhandled sessions twice in the crash free rate', async () => {
+    const release = '7a82c130be9143361f20bc77252df783cf91e4fc';
+    const group = (status: string, sessions: number, users: number) => ({
+      by: {project: projectId, release, 'session.status': status},
+      totals: {'sum(session)': sessions, 'count_unique(user)': users},
+      series: {'sum(session)': [sessions], 'count_unique(user)': [users]},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      body: {...SessionStatusCountByReleaseInPeriodFixture(), groups: []},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      body: {
+        ...SessionStatusCountByReleaseInPeriodFixture(),
+        groups: [
+          group('healthy', 13, 3),
+          group('errored', 4, 4),
+          group('crashed', 1, 1),
+          group('abnormal', 2, 2),
+          group('unhandled', 3, 3),
+        ],
+      },
+      match: [
+        MockApiClient.matchQuery({groupBy: ['project', 'release', 'session.status']}),
+      ],
+    });
+    let healthData!: ReleasesRequestRenderProps['getHealthData'];
+
+    render(
+      <ReleasesRequest
+        releases={[release]}
+        organization={organization}
+        display={[ReleasesDisplayOption.SESSIONS, ReleasesDisplayOption.USERS]}
+        selection={selection}
+      >
+        {({getHealthData}) => {
+          healthData = getHealthData;
+          return null;
+        }}
+      </ReleasesRequest>,
+      {initialRouterConfig}
+    );
+
+    // 1 crashed of 20 sessions and 1 of 10 users, not of 23 and 13
+    await waitFor(() =>
+      expect(
+        healthData.getCrashFreeRate(release, projectId, ReleasesDisplayOption.SESSIONS)
+      ).toBe(95)
+    );
+    expect(
+      healthData.getCrashFreeRate(release, projectId, ReleasesDisplayOption.USERS)
+    ).toBe(90);
+  });
+
   it('calculates correct user health data', async () => {
     let healthData!: ReleasesRequestRenderProps['getHealthData'];
 

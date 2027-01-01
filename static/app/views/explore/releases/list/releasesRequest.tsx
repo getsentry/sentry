@@ -104,8 +104,14 @@ function makeHealthData(
   };
 
   // The sessions API counts unhandled sessions under errored as well, so the
-  // unhandled group is left out to count each session once.
-  const getSessionCount = (version: string, project: number) =>
+  // unhandled group is left out rather than counted a second time. If the API
+  // stops counting them under errored (as the closed #135446 did), remove this
+  // filter or the totals come out too low.
+  const getTotalCount = (
+    version: string,
+    project: number,
+    field: SessionFieldWithOperation
+  ) =>
     statusCountByReleaseInPeriod?.groups
       .filter(
         ({by}) =>
@@ -113,21 +119,17 @@ function makeHealthData(
           by.project === project &&
           by['session.status'] !== SessionStatus.UNHANDLED
       )
-      ?.reduce(
-        (acc, group) => acc + group.totals[SessionFieldWithOperation.SESSIONS]!,
-        0
-      );
+      ?.reduce((acc, group) => acc + group.totals[field]!, 0);
+
+  const getSessionCount = (version: string, project: number) =>
+    getTotalCount(version, project, SessionFieldWithOperation.SESSIONS);
 
   const getCrashFreeRate = (
     version: string,
     project: number,
     display: ReleasesDisplayOption
   ) => {
-    const field = sessionDisplayToField(display);
-
-    const totalCount = statusCountByReleaseInPeriod?.groups
-      .filter(({by}) => by.release === version && by.project === project)
-      ?.reduce((acc, group) => acc + group.totals[field]!, 0);
+    const totalCount = getTotalCount(version, project, sessionDisplayToField(display));
 
     const crashedCount = getCrashCount(version, project, display);
 
