@@ -196,13 +196,9 @@ DATASET_CONFIG: dict[int, DatasetConfig] = {
         )
     },
     DashboardWidgetTypes.TRACEMETRICS: {
-        "supported_display_types": frozenset(
+        "supported_display_types": _DEFAULT_CHART_AND_TABLE_TYPES
+        | frozenset(
             {
-                DashboardWidgetDisplayTypes.LINE_CHART,
-                DashboardWidgetDisplayTypes.AREA_CHART,
-                DashboardWidgetDisplayTypes.BAR_CHART,
-                DashboardWidgetDisplayTypes.BIG_NUMBER,
-                DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
                 DashboardWidgetDisplayTypes.HEATMAP,
                 # WHEEL is used by built-in performance-score widgets.
                 DashboardWidgetDisplayTypes.WHEEL,
@@ -679,14 +675,7 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         if widget_type_name is not None and display_type_id is not None:
             widget_type_id = DashboardWidgetTypes.get_id_for_type_name(widget_type_name)
             config = DATASET_CONFIG.get(widget_type_id) if widget_type_id is not None else None
-            if (
-                config is not None
-                and display_type_id not in config["supported_display_types"]
-                # Existing tracemetrics table widgets (those sent with an ``id``)
-                # are allowed to save. New tracemetrics table widgets are enabled
-                # by the feature flag.
-                and not self._allows_tracemetrics_table(widget_type_id, display_type_id)
-            ):
+            if config is not None and display_type_id not in config["supported_display_types"]:
                 supported_names = sorted(
                     DashboardWidgetDisplayTypes.get_type_name(d) or str(d)
                     for d in config["supported_display_types"]
@@ -698,24 +687,6 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
                 )
 
         return display_type_id
-
-    def _allows_tracemetrics_table(
-        self, widget_type_id: int | None, display_type_id: int | None
-    ) -> bool:
-        if (
-            widget_type_id != DashboardWidgetTypes.TRACEMETRICS
-            or display_type_id != DashboardWidgetDisplayTypes.TABLE
-        ):
-            return False
-
-        return self.context.get("widget_id") is not None or self._has_tracemetrics_table_feature()
-
-    def _has_tracemetrics_table_feature(self) -> bool:
-        return features.has(
-            "organizations:tracemetrics-dashboard-table",
-            self.context["organization"],
-            actor=self.context["request"].user,
-        )
 
     def _validate_widget_type(self, data: dict[str, Any]) -> int:
         widget_type_name = data.get("widget_type")
@@ -757,7 +728,6 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # instance across items, so stale values would otherwise leak between
         # widgets in the same request.
         self.context["widget_type"] = data.get("widget_type")
-        self.context["widget_id"] = data.get("id")
 
         if data.get("display_type"):
             additional_context["display_type"] = data.get("display_type")
@@ -832,13 +802,9 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
                     raise serializers.ValidationError(
                         {"queries": "Heatmap widgets don't support equations."}
                     )
-        elif (
-            data.get("display_type") == DashboardWidgetDisplayTypes.TABLE
-            and self._has_tracemetrics_table_feature()
-            and all(
-                not any(is_aggregate(field) for field in query.get("fields", []))
-                for query in data.get("queries") or []
-            )
+        elif data.get("display_type") == DashboardWidgetDisplayTypes.TABLE and all(
+            not any(is_aggregate(field) for field in query.get("fields", []))
+            for query in data.get("queries") or []
         ):
             raise serializers.ValidationError(
                 {
