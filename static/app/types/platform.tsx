@@ -156,6 +156,7 @@ export type PlatformKey =
   | 'ruby-rack'
   | 'ruby-rails'
   | 'rust'
+  | 'rust-axum'
   | 'rust-laravel'
   | 'scala'
   | 'swift'
