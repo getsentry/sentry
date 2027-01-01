@@ -1,6 +1,7 @@
 from typing import Any, TypedDict
 
 from django.db import IntegrityError, router, transaction
+from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
@@ -73,7 +74,12 @@ def apply_default_project_settings(organization: Organization, project: Project)
 
 class ProjectPostSerializer(serializers.Serializer):
     name = serializers.CharField(
-        help_text="The name for the project.", max_length=50, required=True
+        help_text="The name for the project.",
+        max_length=50,
+        required=True,
+        error_messages={
+            "max_length": _("The project name can't be longer than {max_length} characters.")
+        },
     )
     slug = SentrySerializerSlugField(
         help_text="""Uniquely identifies a project and is used for the interface.
