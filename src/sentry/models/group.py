@@ -693,24 +693,31 @@ class GroupManager(BaseManager["Group"]):
         event_id: str,
         tenant_ids: dict[str, int | str] | None = None,
     ) -> QuerySet[Group]:
-        events = eventstore.backend.get_events(
-            filter=eventstore.Filter(
-                event_ids=[event_id],
-                project_ids=project_ids,
-                conditions=[["group_id", "IS NOT NULL", None]],
-            ),
-            eap_conditions=and_trace_item_filters(
-                build_event_id_in_filter([event_id]),
-                TraceItemFilter(
-                    exists_filter=ExistsFilter(
-                        key=AttributeKey(name="group_id", type=AttributeKey.TYPE_INT)
-                    )
+        # Error events live in Events, occurrence events in IssuePlatform;
+        # we don't know which dataset holds this event_id until we query.
+        events: list[Event] = []
+        for dataset in (Dataset.Events, Dataset.IssuePlatform):
+            events = eventstore.backend.get_events(
+                filter=eventstore.Filter(
+                    event_ids=[event_id],
+                    project_ids=project_ids,
+                    conditions=[["group_id", "IS NOT NULL", None]],
                 ),
-            ),
-            limit=max(len(project_ids), 100),
-            referrer="Group.filter_by_event_id",
-            tenant_ids=tenant_ids,
-        )
+                eap_conditions=and_trace_item_filters(
+                    build_event_id_in_filter([event_id]),
+                    TraceItemFilter(
+                        exists_filter=ExistsFilter(
+                            key=AttributeKey(name="group_id", type=AttributeKey.TYPE_INT)
+                        )
+                    ),
+                ),
+                limit=max(len(project_ids), 100),
+                referrer="Group.filter_by_event_id",
+                dataset=dataset,
+                tenant_ids=tenant_ids,
+            )
+            if events:
+                break
         return self.filter(id__in={event.group_id for event in events})
 
     def get_groups_by_external_issue(
