@@ -1,6 +1,28 @@
 # Frontend Development Guide
 
-> For critical commands and testing rules, see the "Command Execution Guide" section in `/AGENTS.md` in the repository root.
+## Commands
+
+```bash
+pnpm run dev-ui                                    # UI only, hot reload, proxies the API to production sentry.io
+pnpm run dev                                       # full dev server (needs `devservices up`)
+
+pnpm run typecheck                                 # all TypeScript projects
+pnpm run typecheck:mdx                             # .mdx stories
+
+pnpm run lint:js static/app/components/avatar.tsx  # selected files; omit paths for all JS/TS
+pnpm --filter @sentry/icons lint                   # Icons: JS/TS and CSS
+pnpm --filter @sentry/scraps lint                  # Scraps: JS/TS and CSS
+pnpm exec oxfmt <files>                            # format selected files
+pnpm run lint:format                               # check formatting for the whole repository
+pnpm run fix                                       # auto-fix
+
+pnpm test-ci components/avatar.spec.tsx            # run specific tests
+```
+
+- `typecheck` doesn't accept file paths. Don't call `tsc` directly, and run it separately from Rsbuild.
+- Always pass `test-ci` the files or directories your change affects. Leave the full suite to CI.
+- Run one Jest command at a time across all worktrees and agents. The worker and memory limits apply to each run separately.
+- For dev server URLs and environment setup, use the **`setup-dev`** skill.
 
 ## Frontend Tech Stack
 
@@ -81,7 +103,7 @@ The cell host is cross-origin. A bare `fetch()` needs `credentials: 'include'`, 
 
 Icons and Scraps own their lint configs and run native Oxlint and Stylelint. Root lint commands and prek route selected files to their owning packages. For file-scoped CSS checks, the root invokes Stylelint directly in each package to avoid its full-scan glob. Use `pnpm run lint:suppressions` at the root for suppression maintenance across all workspaces.
 
-Incubator rules show as warnings in editors but fail `pnpm run lint:js`, prek, and CI. Each workspace's `oxlint-suppressions.json` uses project-relative paths and caps existing debt per file and rule. Missing or empty files mean empty budgets. Successful fixes lower counts automatically. Run `pnpm run lint:suppressions --help` for the suppression maintenance flags (`--prune`, `--enroll`, `--backlog`).
+Incubator rules show as warnings in editors but fail `pnpm run lint:js`, prek, and CI. Each workspace's `oxlint-suppressions.json` uses project-relative paths and caps existing debt per file and rule. Missing or empty files mean empty budgets. Successful fixes lower counts automatically. Check budgets with `pnpm run lint:suppressions --ci --base origin/master`, and reduce them with `--prune`. Run `pnpm run lint:suppressions --help` for the other flags.
 
 Never add an inline lint suppression (`oxlint-disable`, `eslint-disable`, `stylelint-disable`) or raise a budget yourself. If you can't satisfy a rule without one, stop and ask the user. The only exception is enrolling a new incubator rule with the **`lint-new`** skill.
 

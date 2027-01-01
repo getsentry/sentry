@@ -1,8 +1,20 @@
 # Python Testing Guide
 
-> For test commands (`make test-selective`, `pytest`), see the "Command Execution Guide" section in `/AGENTS.md` in the repository root.
->
 > This guide covers Python tests. For frontend React/TypeScript tests (`*.spec.tsx`, RTL, `MockApiClient`), use the **`react-testing`** skill.
+
+## Commands
+
+Run the test files or nodeids your change affects, from the virtualenv. Never run bare `pytest`: the full suite takes too long.
+
+```bash
+.venv/bin/pytest -n3 -svv --reuse-db tests/sentry/api/test_base.py
+```
+
+- `pytest` needs `devservices up`. For environment problems, use the **`setup-dev`** skill.
+- Don't use `make test-selective` for routine local runs. It isn't optimized for them.
+- If a PR's backend CI fails, find the nodeids it ran in the output of the `select-tests` job (`.github/workflows/backend.yml`), then run those locally.
+
+For lint and type checks, see the [backend guide](../src/AGENTS.md#linting).
 
 ## How to Determine Where to Add New Test Cases
 

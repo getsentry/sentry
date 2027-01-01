@@ -39,7 +39,7 @@ Treat input with an unknown shape as `object`. Parse it through one typed bounda
 
 ## Verify the contract
 
-- Run mypy in the project virtualenv. Check callers when you change a shared signature. See the [backend linting commands](../AGENTS.md#linting).
+- Run mypy in the project virtualenv. Check callers when you change a shared signature. See the [backend linting commands](../src/AGENTS.md#linting).
 - Reuse existing tests for behavior the change preserves. For a behavior fix, add a focused test that fails before the fix. For a new parser or narrowing predicate, cover accepted values and malformed values the check must reject.
 - For typed parsers, cover accepted minimal input, omitted versus null values, malformed nested fields, and any intentionally changed coercions. Assert the structured error shape without matching raw parser text.
 - If a parser feeds API documentation, check that the generated schema and declared request type stay aligned on fields, optionality, and nullability.
