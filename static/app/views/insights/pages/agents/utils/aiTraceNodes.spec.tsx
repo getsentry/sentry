@@ -84,6 +84,8 @@ describe('getModelTitle', () => {
   it.each([
     ['typesafe/jev-1.13', 'typesafe/jev-1.13-20260917'],
     ['gpt-5', 'gpt-5-2025-08-07'],
+    ['gpt-4', 'gpt-4-0613'],
+    ['gemini-2.0-flash', 'gemini-2.0-flash-001'],
     ['@cf/cloudflare/clairic', 'clairic'],
     ['typesafe/jev-1.13', undefined],
   ])('keeps the requested name %s when %s answered', (requested, answered) => {
@@ -93,6 +95,8 @@ describe('getModelTitle', () => {
   it.each([
     ['gemini-3.5-flash', 'gemini-3.5-flash-lite'],
     ['gemini-3.5-flash', 'gemini-3.6-flash'],
+    ['claude-sonnet-4', 'claude-sonnet-4-5-20250929'],
+    ['claude-opus-4', 'claude-opus-4-1'],
     ['openrouter/auto', 'openai/gpt-5-mini'],
     [undefined, 'gemini-3.5-flash-lite'],
   ])('shows who answered when %s was asked and %s answered', (requested, answered) => {

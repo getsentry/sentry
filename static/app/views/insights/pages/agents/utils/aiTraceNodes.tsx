@@ -106,8 +106,11 @@ export function getStringAttr(node: AITraceSpanNode, field: string): string | un
   return typeof val === 'string' ? val : undefined;
 }
 
-/** What a provider adds to the name of the same model, e.g. `-20260917`. */
-const MODEL_VERSION = /^[-@:]\d[\d-]*$/;
+/**
+ * What a provider adds to the name of the same model, e.g. `-20260917` or `-001`.
+ * One or two digits are a minor version, so another model: `claude-opus-4-1`.
+ */
+const MODEL_VERSION = /^[-@:]\d{3,}[\d-]*$/;
 
 /**
  * The model to title a decision or extraction with. The requested name reads
