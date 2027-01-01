@@ -8,6 +8,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {WidgetLoadingPanel} from 'sentry/views/dashboards/widgets/common/widgetLoadingPanel';
 import {
   HeatMapWidgetVisualization,
@@ -55,6 +56,7 @@ export function MetricsHeatMap({
   title,
   queryLabel,
 }: MetricsHeatMapProps) {
+  const organization = useOrganization();
   const visualize = useMetricVisualize();
   const visualizes = useMetricVisualizes();
   const metricLabel = useMetricLabel();
@@ -125,6 +127,9 @@ export function MetricsHeatMap({
         <HeatMapWidgetVisualization
           plottables={[new HeatMap(heatMapSeries)]}
           onZoom={handleZoom}
+          showConfidence={organization.features.includes(
+            'data-browsing-time-series-confidence'
+          )}
         />
         {isFetching || isPending ? <LoadingOverlay /> : null}
       </Container>
