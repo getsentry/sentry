@@ -1,9 +1,9 @@
-from rest_framework.authentication import SessionAuthentication
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
+from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import control_silo_endpoint
 from sentry.api.endpoints.api_application_details import ApiApplicationEndpoint
 from sentry.api.permissions import SentryIsAuthenticated
@@ -17,7 +17,7 @@ class ApiApplicationRotateSecretEndpoint(ApiApplicationEndpoint):
         "POST": ApiPublishStatus.PRIVATE,
     }
     owner = ApiOwner.FOUNDATIONS
-    authentication_classes = (SessionAuthentication,)
+    authentication_classes = (SessionNoAuthTokenAuthentication,)
     permission_classes = (SentryIsAuthenticated,)
 
     def post(self, request: Request, application: ApiApplication) -> Response:

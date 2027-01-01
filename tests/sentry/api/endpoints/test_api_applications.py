@@ -23,9 +23,22 @@ class ApiApplicationsListTest(APITestCase):
         assert response.data[1]["id"] == app2.client_id
         assert response.data[1]["dateCreated"] == app2.date_added
 
+    def test_refuses_token(self) -> None:
+        token = self.create_user_auth_token(user=self.user, scope_list=["org:admin"])
+        url = reverse("sentry-api-0-api-applications")
+        response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+        assert response.status_code == 403
+
 
 @control_silo_test
 class ApiApplicationsCreateTest(APITestCase):
+    def test_refuses_token(self) -> None:
+        token = self.create_user_auth_token(user=self.user, scope_list=["org:admin"])
+        url = reverse("sentry-api-0-api-applications")
+        response = self.client.post(url, data={}, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+        assert response.status_code == 403
+        assert not ApiApplication.objects.filter(owner=self.user).exists()
+
     def test_simple(self) -> None:
         self.login_as(self.user)
         url = reverse("sentry-api-0-api-applications")
