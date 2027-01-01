@@ -902,4 +902,5 @@ export type StrictCSSObject = {
   [key: `> ${string}:last-child`]: StrictCSSObject; // Allow some nested selectors
   [key: `> ${string}:first-child`]: StrictCSSObject; // Allow some nested selectors
   [key: `--${string}`]: string; // Allow CSS custom properties
+  [key: `@media ${string}`]: StrictCSSObject; // Allow media queries
 }>;

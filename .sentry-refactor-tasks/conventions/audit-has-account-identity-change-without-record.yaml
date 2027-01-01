@@ -1,0 +1,85 @@
+# Lint rule: audit.changesAccountIdentityWithoutRecord
+name: audit-has-account-identity-change-without-record
+severity: warning
+tags: [audit-log, auth, decision-lint]
+
+why: |
+  Changing an account's email, unlinking its SSO identity, or merging it into
+  another account are the steps of an account takeover. The user has to be told
+  when one happens, and `capture_security_activity` is what tells them.
+
+detect: |
+  Look for code that changes the identity of an existing account, in a file that
+  does not record the change:
+
+    - It updates `User.email`, or creates, changes, or deletes a `UserEmail` of
+      an existing user.
+    - It unlinks or deletes an `AuthIdentity`.
+    - It merges or deletes user accounts.
+
+  A change is recorded when the same file calls `capture_security_activity`,
+  `create_audit_entry`, `create_audit_entry_from_user`,
+  `create_system_audit_entry`, `log_service.record_audit_log`, or a
+  `logging.getLogger("sentry.audit...")` logger for it. Flag the line that makes
+  the change.
+
+  Do NOT flag:
+    - The email of a new account that is being registered.
+    - Linking an identity through SSO setup.
+    - Integration `Identity` links for Slack, MS Teams, or Discord. Those are a
+      different model from `AuthIdentity`.
+    - Verifying an email, and logging in.
+    - Reads, and `email=` in a lookup, a serializer, or a message.
+
+fix: |
+  Call `capture_security_activity` for the user whose account changes:
+
+    capture_security_activity(
+        account=user,
+        type="email-changed",
+        actor=request.user,
+        ip_address=request.META["REMOTE_ADDR"],
+        send_email=False,
+    )
+
+    1. First check whether a function that the code calls already records it.
+    2. `send_email=False` only logs the change. Without it,
+       `generate_security_email` raises `ValueError` for a `type` it does not
+       know, and it knows none for email changes or identity unlinks. To also
+       notify the user, first add the type there with its `.html` and `.txt`
+       templates.
+    3. The email goes to `account.email`. When the primary email changes, the
+       notice has to reach the OLD address, so do not call it with an account that
+       already has the new one.
+    4. For changes that an organization admin makes, such as SCIM or removing
+       SSO, use `create_audit_entry` on the organization instead.
+    5. For bulk or system changes, pass `send_email=False` or write a system
+       audit entry.
+
+examples:
+  bad:
+    - |
+      user.email = new_email
+      user.save()
+    - 'AuthIdentity.objects.filter(user_id=user.id, auth_provider=provider).delete()'
+  good:
+    - |
+      user.update(email=new_email)
+      capture_security_activity(account=user, type="email-changed", actor=request.user, ip_address=ip, send_email=False)
+    - 'user = User.objects.create(username=email, email=email)'
+
+search:
+  match: '\b\w*user\w*\.email\s*=(?!=)|\bupdate\(.*\bemail=|\bUserEmail\.objects|\b\w*emails?\.(delete|update|save)\(|\bAuthIdentity\.objects|\b\w*identit(y|ies)\.(delete|update)\(|\bmerge_(to|users?)\(|\b\w*user\.delete\('
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - '**/models/**'
+    - '**/deletions/**'
+    - '**/services/**'
+    - 'src/sentry/management/**'
+    - 'src/sentry/runner/**'
+    - 'src/sentry/tasks/auth/**'
+    - 'src/sentry/tasks/commits.py'

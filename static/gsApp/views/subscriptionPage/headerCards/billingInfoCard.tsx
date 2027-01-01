@@ -8,6 +8,7 @@ import type {Organization} from 'sentry/types/organization';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
 
+import {ExpiringAccountCredits} from 'getsentry/components/expiringAccountCredits';
 import {useBillingDetails} from 'getsentry/hooks/useBillingDetails';
 import type {Subscription} from 'getsentry/types';
 import {hasSomeBillingDetails} from 'getsentry/utils/billing';
@@ -59,11 +60,14 @@ function AccountBalanceInfo({subscription}: {subscription: Subscription}) {
   const isCredit = accountBalance < 0;
 
   return (
-    <Text bold ellipsis size="sm">
-      {isCredit
-        ? tct('Account credits: [amount]', {amount: formatCurrency(0 - accountBalance)})
-        : tct('Balance due: [amount]', {amount: formatCurrency(accountBalance)})}
-    </Text>
+    <Stack gap="xs">
+      <Text bold ellipsis size="sm">
+        {isCredit
+          ? tct('Account credits: [amount]', {amount: formatCurrency(0 - accountBalance)})
+          : tct('Balance due: [amount]', {amount: formatCurrency(accountBalance)})}
+      </Text>
+      <ExpiringAccountCredits subscription={subscription} />
+    </Stack>
   );
 }
 

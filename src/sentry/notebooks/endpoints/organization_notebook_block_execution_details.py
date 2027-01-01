@@ -35,6 +35,11 @@ from sentry.notebooks.services import (
 )
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_utils import AgentUpdateRequest, make_agent_update_request
+from sentry.seer.endpoints.utils import (
+    refuse_agent_token,
+    refuse_service_account_token,
+    refuse_user_token,
+)
 
 
 @extend_schema(tags=["Investigations"])
@@ -168,6 +173,9 @@ class OrganizationNotebookBlockExecutionDetailsEndpoint(OrganizationNotebookBloc
         authenticated user. Requires the organizations:investigations feature and open
         organization membership.
         """
+        refuse_service_account_token(request)
+        refuse_user_token(request)
+        refuse_agent_token(request)
         require_authenticated_user(request)
         execution = self._execution(block, execution_id)
         if not execution.seer_run or not execution.seer_run.seer_run_state_id:

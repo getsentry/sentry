@@ -10,13 +10,13 @@ from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
 )
 
 from sentry.dashboards.on_completion_hook import DashboardOnCompletionHook
+from sentry.seer import agent_token
 from sentry.seer.models import SeerPermissionError
 from sentry.service_accounts.models import ServiceAccountToken
 from sentry.service_accounts.tokens import generate_token, stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 
@@ -181,47 +181,19 @@ class OrganizationDashboardGenerateScopeTest(APITestCase):
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
 
-    def _mock_run(self, mock_client_class: MagicMock) -> None:
-        mock_client_class.return_value.start_run.return_value = MagicMock(
-            seer_run_state_id=789, uuid=uuid.uuid4()
-        )
-
-    def test_read_scope_can_generate(self, mock_client_class: MagicMock) -> None:
-        self._mock_run(mock_client_class)
+    def test_read_scope_token_is_refused(self, mock_client_class: MagicMock) -> None:
         self._use_token(["dashboard:read"])
         response = self.client.post(self.url, self.data, format="json")
-        assert response.status_code == 200, response.content
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+        mock_client_class.assert_not_called()
 
-    def test_write_scope_cannot_generate(self, mock_client_class: MagicMock) -> None:
-        # Write does not imply read.
+    def test_write_scope_token_is_refused(self, mock_client_class: MagicMock) -> None:
         self._use_token(["dashboard:write"])
         response = self.client.post(self.url, self.data, format="json")
-        assert response.status_code == 403
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
         mock_client_class.assert_not_called()
-
-    @override_options({"auth.deprecated-scope-translation.enabled": True})
-    def test_org_read_token_is_translated(self, mock_client_class: MagicMock) -> None:
-        self._mock_run(mock_client_class)
-        self._use_token(["org:read"])
-        response = self.client.post(self.url, self.data, format="json")
-        assert response.status_code == 200, response.content
-
-    @override_settings(DEPRECATED_SCOPE_TRANSLATIONS={})
-    @override_options({"auth.deprecated-scope-translation.enabled": True})
-    def test_org_read_not_accepted(self, mock_client_class: MagicMock) -> None:
-        self._use_token(["org:read"])
-        response = self.client.post(self.url, self.data, format="json")
-        assert response.status_code == 403
-        mock_client_class.assert_not_called()
-
-    @override_settings(DEPRECATED_SCOPE_TRANSLATIONS={})
-    @override_options({"auth.deprecated-scope-translation.enabled": True})
-    @with_feature({"organizations:granular-permission-scopes": False})
-    def test_org_read_accepted_without_granular_scopes(self, mock_client_class: MagicMock) -> None:
-        self._mock_run(mock_client_class)
-        self._use_token(["org:read"])
-        response = self.client.post(self.url, self.data, format="json")
-        assert response.status_code == 200, response.content
 
     def test_service_account_token_is_user_required(self, mock_client_class: MagicMock) -> None:
         service_account = self.create_service_account(
@@ -242,6 +214,23 @@ class OrganizationDashboardGenerateScopeTest(APITestCase):
                 created_by=self.user,
             )
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token_str}")
+
+        response = self.client.post(self.url, self.data, format="json")
+
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+        mock_client_class.assert_not_called()
+
+    @with_feature("organizations:seer-agent-token-flow")
+    @override_settings(SEER_API_SHARED_SECRET="test-seer-api-shared-secret-thirty-two")
+    def test_agent_token_is_user_required(self, mock_client_class: MagicMock) -> None:
+        token, _ = agent_token.encode_agent_token(
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            scopes=["dashboard:read"],
+            session_id="s1",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
 
         response = self.client.post(self.url, self.data, format="json")
 

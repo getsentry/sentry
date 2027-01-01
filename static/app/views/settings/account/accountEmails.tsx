@@ -90,6 +90,7 @@ export default function AccountEmails() {
                     type="email"
                     value={field.state.value}
                     onChange={field.handleChange}
+                    autoComplete="email"
                     placeholder={t('e.g. secondary@example.com')}
                   />
                 </field.Layout.Row>

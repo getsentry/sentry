@@ -3678,6 +3678,31 @@ class PostProcessGroupErrorTest(
     CheckIfFlagsSentTestMixin,
     MissingOrganizationTestMixin,
 ):
+    @patch("sentry.seer.autofix.utils.is_seer_seat_based_tier_enabled", return_value=True)
+    @patch("sentry.tasks.seer.autofix.generate_issue_summary_only.delay")
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    @override_options({"seer.max_num_scanner_autotriggered_per_ten_seconds": 1})
+    def test_seat_based_org_limits_summaries_per_project(
+        self, mock_generate_summary_only: MagicMock, mock_seat_based_tier: MagicMock
+    ) -> None:
+        other_project = self.create_project(organization=self.organization)
+        repo = self.create_repo(project=self.project)
+        for project in (self.project, other_project):
+            self.create_seer_project_repository(project=project, repository=repo)
+        projects = [self.project, self.project, other_project]
+        with freeze_time():
+            events = [
+                self.create_event(data={"message": f"testing {i}"}, project_id=project.id)
+                for i, project in enumerate(projects)
+            ]
+            for event in events:
+                self.call_post_process_group(
+                    is_new=True, is_regression=False, is_new_group_environment=True, event=event
+                )
+
+        first, _, other = [require_group(event).id for event in events]
+        assert mock_generate_summary_only.mock_calls == [mock.call(first), mock.call(other)]
+
     @freeze_time()
     def test_latency_metrics(self) -> None:
         self._assert_latency_metrics({}, "false")

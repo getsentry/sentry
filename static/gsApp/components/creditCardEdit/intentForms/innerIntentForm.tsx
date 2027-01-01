@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
+import {useCallback, useEffect, useRef, useState, type SubmitEvent} from 'react';
 import {PaymentElement, useElements, useStripe} from '@stripe/react-stripe-js';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -29,7 +29,7 @@ export function InnerIntentForm({
   const [stripeIsBlocked, setStripeIsBlocked] = useState(false);
   const submittingRef = useRef(false);
   const [isHandlingSubmit, setIsHandlingSubmit] = useState(false);
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSubmitting || submittingRef.current) {
       return;

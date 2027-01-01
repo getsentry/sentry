@@ -23,7 +23,7 @@ export function useDrawSelectedBorderEffect({
   eventKey: 'highlight frame' | 'highlight span';
   renderer: SelectedFrameRenderer | null;
   scheduler: CanvasScheduler;
-  selectedRef: React.MutableRefObject<FlamegraphFrame[] | SpanChartNode[] | null>;
+  selectedRef: React.RefObject<FlamegraphFrame[] | SpanChartNode[] | null>;
   theme: FlamegraphTheme;
   view: CanvasView<Flamegraph | SpanChart> | null;
 }) {

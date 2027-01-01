@@ -24,12 +24,7 @@ const mockedReleaseWithHealth = ReleaseFixture({
   authors: [mockedUser1, mockedUser2],
 });
 
-const renderReleaseContext = () => {
-  const organization = OrganizationFixture();
-  render(<ReleaseContext dataRow={defaultRow} organization={organization} />, {
-    organization,
-  });
-};
+const organization = OrganizationFixture();
 
 describe('Quick Context Content Release Column', () => {
   beforeEach(() => {
@@ -46,7 +41,9 @@ describe('Quick Context Content Release Column', () => {
   });
 
   it('Renders Release details for release', async () => {
-    renderReleaseContext();
+    render(<ReleaseContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     expect(await screen.findByText(/Created/i)).toBeInTheDocument();
     expect(screen.getByText(/7 years ago/i)).toBeInTheDocument();
@@ -57,14 +54,18 @@ describe('Quick Context Content Release Column', () => {
   });
 
   it('Renders Last Commit', async () => {
-    renderReleaseContext();
+    render(<ReleaseContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     expect(await screen.findByText(/Last Commit/i)).toBeInTheDocument();
     expect(screen.getByTestId('quick-context-commit-row')).toBeInTheDocument();
   });
 
   it('Renders Commit Count and Author when user is NOT in list of authors', async () => {
-    renderReleaseContext();
+    render(<ReleaseContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     const authorsSectionHeader = within(
       await screen.findByTestId('quick-context-release-author-header')
@@ -80,7 +81,9 @@ describe('Quick Context Content Release Column', () => {
 
   it('Renders Commit Count and Author when user is in list of authors', async () => {
     ConfigStore.loadInitialData(ConfigFixture({user: mockedUser1}));
-    renderReleaseContext();
+    render(<ReleaseContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     expect(await screen.findByText(/4/)).toBeInTheDocument();
     expect(screen.getByText(/commits by you and 1 other/i)).toBeInTheDocument();

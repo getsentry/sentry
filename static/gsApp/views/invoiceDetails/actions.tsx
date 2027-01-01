@@ -92,7 +92,12 @@ export function InvoiceDetailsActions({organization, invoice, reloadInvoice}: Pr
             <form method="post" action="" onSubmit={handleSend} {...gridProps}>
               {invoice.isPaid && (
                 <Fragment>
-                  <Input type="email" name="email" placeholder="you@example.com" />
+                  <Input
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                  />
                   <Button type="submit" variant="primary">
                     {t('Email Receipt')}
                   </Button>

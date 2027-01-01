@@ -604,7 +604,7 @@ class OrganizationIntegrationRepositoriesCreateTest(APITestCase):
         ExampleRepositoryProvider, "get_repository_data", return_value={"my_config_key": "some_var"}
     )
     def test_existing_repo_race_returns_201(self, mock_build_repository_config: MagicMock) -> None:
-        # Simulates a concurrent writer (e.g. link_all_repos) having already
+        # Simulates a concurrent writer (e.g. the repo sync) having already
         # inserted the row: matching provider/external_id AND integration_id.
         # Dispatch should return the existing row as 201 rather than 400.
         existing = Repository.objects.create(

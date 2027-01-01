@@ -23,14 +23,6 @@ describe('useAutofixUnread', () => {
     });
   }
 
-  function renderUnread() {
-    return renderHookWithProviders(
-      ({isViewing}: {isViewing: boolean}) =>
-        useAutofixUnread(group, {enabled: true, isViewing}),
-      {organization, initialProps: {isViewing: false}}
-    );
-  }
-
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     localStorage.clear();
@@ -48,7 +40,11 @@ describe('useAutofixUnread', () => {
   it('is unread once a run stops and clears after viewing the tab', async () => {
     mockRun('completed');
 
-    const {result, rerender} = renderUnread();
+    const {result, rerender} = renderHookWithProviders(
+      ({isViewing}: {isViewing: boolean}) =>
+        useAutofixUnread(group, {enabled: true, isViewing}),
+      {organization, initialProps: {isViewing: false}}
+    );
     await waitFor(() => expect(result.current).toBe(true));
 
     rerender({isViewing: true});
@@ -60,7 +56,11 @@ describe('useAutofixUnread', () => {
     jest.useFakeTimers();
     const request = mockRun('processing');
 
-    const {result} = renderUnread();
+    const {result} = renderHookWithProviders(
+      ({isViewing}: {isViewing: boolean}) =>
+        useAutofixUnread(group, {enabled: true, isViewing}),
+      {organization, initialProps: {isViewing: false}}
+    );
     await waitFor(() => expect(request).toHaveBeenCalled());
     expect(result.current).toBe(false);
 

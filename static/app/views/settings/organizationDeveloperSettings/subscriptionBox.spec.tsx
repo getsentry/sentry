@@ -5,35 +5,24 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {SubscriptionBox} from './subscriptionBox';
 
+function ExampleSubscriptionBox(props: Partial<ComponentProps<typeof SubscriptionBox>>) {
+  return (
+    <SubscriptionBox
+      resource="issue"
+      checked={false}
+      selectedEvents={[]}
+      disabledFromPermissions={false}
+      onChange={jest.fn()}
+      onEventChange={jest.fn()}
+      isNew={false}
+      {...props}
+    />
+  );
+}
+
 describe('SubscriptionBox', () => {
-  const onChange = jest.fn();
-  const onEventChange = jest.fn();
-
-  beforeEach(() => {
-    onChange.mockReset();
-    onEventChange.mockReset();
-  });
-  function renderComponent(
-    props: Partial<ComponentProps<typeof SubscriptionBox>> = {},
-    {organization = OrganizationFixture()} = {}
-  ) {
-    return render(
-      <SubscriptionBox
-        resource="issue"
-        checked={false}
-        selectedEvents={[]}
-        disabledFromPermissions={false}
-        onChange={onChange}
-        onEventChange={onEventChange}
-        isNew={false}
-        {...props}
-      />,
-      {organization}
-    );
-  }
-
   it('renders a checkbox per event alongside the resource checkbox', () => {
-    renderComponent({selectedEvents: ['issue.created']});
+    render(<ExampleSubscriptionBox selectedEvents={['issue.created']} />);
 
     expect(screen.getAllByRole('checkbox')).toHaveLength(6);
     expect(screen.getByRole('checkbox', {name: 'issue.created'})).toBeChecked();
@@ -41,14 +30,17 @@ describe('SubscriptionBox', () => {
   });
 
   it('calls onChange prop when checking the resource checkbox', async () => {
-    renderComponent();
+    const onChange = jest.fn();
+    render(<ExampleSubscriptionBox onChange={onChange} />);
 
     await userEvent.click(screen.getByRole('checkbox', {name: 'issue'}));
     expect(onChange).toHaveBeenCalledWith('issue', true);
   });
 
   it('calls onEventChange when toggling an event', async () => {
-    renderComponent();
+    const onChange = jest.fn();
+    const onEventChange = jest.fn();
+    render(<ExampleSubscriptionBox onChange={onChange} onEventChange={onEventChange} />);
 
     await userEvent.click(screen.getByRole('checkbox', {name: 'issue.resolved'}));
     expect(onEventChange).toHaveBeenCalledWith('issue.resolved', true);
@@ -56,7 +48,7 @@ describe('SubscriptionBox', () => {
   });
 
   it('disables the checkboxes from permissions', async () => {
-    renderComponent({disabledFromPermissions: true});
+    render(<ExampleSubscriptionBox disabledFromPermissions />);
 
     expect(screen.getByRole('checkbox', {name: 'issue'})).toBeDisabled();
     expect(screen.getByRole('checkbox', {name: 'issue.created'})).toBeDisabled();
@@ -69,7 +61,7 @@ describe('SubscriptionBox', () => {
 
   describe('error.created resource subscription', () => {
     it('checkbox disabled without integrations-event-hooks flag', async () => {
-      renderComponent({resource: 'error'});
+      render(<ExampleSubscriptionBox resource="error" />);
 
       expect(screen.getByRole('checkbox', {name: 'error'})).toBeDisabled();
 
@@ -82,10 +74,9 @@ describe('SubscriptionBox', () => {
     });
 
     it('checkbox visible with integrations-event-hooks flag', () => {
-      renderComponent(
-        {resource: 'error'},
-        {organization: OrganizationFixture({features: ['integrations-event-hooks']})}
-      );
+      render(<ExampleSubscriptionBox resource="error" />, {
+        organization: OrganizationFixture({features: ['integrations-event-hooks']}),
+      });
 
       expect(screen.getByRole('checkbox', {name: 'error'})).toBeEnabled();
     });
@@ -93,7 +84,7 @@ describe('SubscriptionBox', () => {
 
   describe('preprod_artifact resource subscription', () => {
     it('renders preprod_artifact checkbox enabled', () => {
-      renderComponent({resource: 'preprod_artifact'});
+      render(<ExampleSubscriptionBox resource="preprod_artifact" />);
 
       expect(screen.getByRole('checkbox', {name: 'preprod_artifact'})).toBeEnabled();
     });

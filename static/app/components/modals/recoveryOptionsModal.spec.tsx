@@ -1,4 +1,4 @@
-import type {PropsWithChildren} from 'react';
+import type {ComponentProps, PropsWithChildren} from 'react';
 import styled from '@emotion/styled';
 import {
   AllAuthenticatorsFixture,
@@ -8,6 +8,22 @@ import {
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {RecoveryOptionsModal} from './recoveryOptionsModal';
+
+const ModalSection = styled((c: PropsWithChildren) => c.children)();
+
+function ExampleRecoveryOptionsModal({
+  closeModal,
+}: Pick<ComponentProps<typeof RecoveryOptionsModal>, 'closeModal'>) {
+  return (
+    <RecoveryOptionsModal
+      Body={ModalSection}
+      Header={p => <span>{p.children}</span>}
+      Footer={ModalSection}
+      authenticatorName="Authenticator App"
+      closeModal={closeModal}
+    />
+  );
+}
 
 describe('RecoveryOptionsModal', () => {
   const closeModal = jest.fn();
@@ -22,22 +38,8 @@ describe('RecoveryOptionsModal', () => {
     });
   });
 
-  function renderComponent() {
-    const styledWrapper = styled((c: PropsWithChildren) => c.children);
-
-    render(
-      <RecoveryOptionsModal
-        Body={styledWrapper()}
-        Header={p => <span>{p.children}</span>}
-        Footer={styledWrapper()}
-        authenticatorName="Authenticator App"
-        closeModal={closeModal}
-      />
-    );
-  }
-
   it('can redirect to recovery codes if user skips backup phone setup', async () => {
-    renderComponent();
+    render(<ExampleRecoveryOptionsModal closeModal={closeModal} />);
     const skipButton = await screen.findByRole('button', {name: 'Skip this step'});
 
     expect(
@@ -60,7 +62,7 @@ describe('RecoveryOptionsModal', () => {
   });
 
   it('can redirect to backup phone setup', async () => {
-    renderComponent();
+    render(<ExampleRecoveryOptionsModal closeModal={closeModal} />);
 
     const backupPhoneButton = await screen.findByRole('button', {
       name: 'Add a Phone Number',
@@ -84,7 +86,7 @@ describe('RecoveryOptionsModal', () => {
       body: [AuthenticatorsFixture().Totp(), AuthenticatorsFixture().Recovery()],
     });
 
-    renderComponent();
+    render(<ExampleRecoveryOptionsModal closeModal={closeModal} />);
 
     const getCodesbutton = await screen.findByRole('button', {
       name: 'Get Recovery Codes',
@@ -112,7 +114,7 @@ describe('RecoveryOptionsModal', () => {
       statusCode: 500,
     });
 
-    renderComponent();
+    render(<ExampleRecoveryOptionsModal closeModal={closeModal} />);
 
     const error = await screen.findByText('There was an error loading authenticators.');
     expect(error).toBeInTheDocument();

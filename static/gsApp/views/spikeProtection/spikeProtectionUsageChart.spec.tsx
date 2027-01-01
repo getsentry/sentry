@@ -59,8 +59,12 @@ function getChartSeries() {
   return mockUsageChart.mock.lastCall![0].chartSeries as any[];
 }
 
-function renderChart({dataTransform}: {dataTransform: ChartDataTransform}) {
-  render(
+function ExampleSpikeProtectionUsageChart({
+  dataTransform,
+}: {
+  dataTransform: ChartDataTransform;
+}) {
+  return (
     <SpikeProtectionUsageChart
       dataCategory={DataCategory.ERRORS}
       dataCategoryInfo={errorInfo}
@@ -83,7 +87,9 @@ describe('SpikeProtectionUsageChart', () => {
   });
 
   it('adds threshold and spike region series for periodic data', () => {
-    renderChart({dataTransform: ChartDataTransform.PERIODIC});
+    render(
+      <ExampleSpikeProtectionUsageChart dataTransform={ChartDataTransform.PERIODIC} />
+    );
 
     expect(UsageChart).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -139,7 +145,9 @@ describe('SpikeProtectionUsageChart', () => {
   });
 
   it('adds no spike series for cumulative data', () => {
-    renderChart({dataTransform: ChartDataTransform.CUMULATIVE});
+    render(
+      <ExampleSpikeProtectionUsageChart dataTransform={ChartDataTransform.CUMULATIVE} />
+    );
 
     expect(getChartSeries()).toEqual([]);
   });

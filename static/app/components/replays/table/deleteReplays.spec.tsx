@@ -42,6 +42,16 @@ function rejectWith(responseJSON: Record<string, unknown>) {
   );
 }
 
+function ExampleDeleteReplays({replay}: {replay: ReplayListRecord}) {
+  return (
+    <DeleteReplays
+      queryOptions={{query: {statsPeriod: '90d'}}}
+      replays={[replay]}
+      selectedIds={[replay.id]}
+    />
+  );
+}
+
 describe('DeleteReplays', () => {
   const organization = OrganizationFixture({access: ['project:write']});
   const replay = createReplay();
@@ -54,22 +64,12 @@ describe('DeleteReplays', () => {
     mockFetchMutation.mockReset().mockResolvedValue({});
   });
 
-  const renderDeleteReplays = () =>
-    render(
-      <DeleteReplays
-        queryOptions={{query: {statsPeriod: '90d'}}}
-        replays={[replay]}
-        selectedIds={[replay.id]}
-      />,
-      {organization}
-    );
-
   it('shows the returned range error when the request exceeds the 30 day limit', async () => {
     rejectWith({
       data: {non_field_errors: ['you cannot delete more than 30 days of data at a time']},
     });
 
-    renderDeleteReplays();
+    render(<ExampleDeleteReplays replay={replay} />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
 
@@ -83,7 +83,7 @@ describe('DeleteReplays', () => {
   it('shows the generic error when the response has no readable message', async () => {
     rejectWith({});
 
-    renderDeleteReplays();
+    render(<ExampleDeleteReplays replay={replay} />, {organization});
 
     await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
 

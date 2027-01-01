@@ -58,7 +58,6 @@
     "./download": "./src/iconDownload.tsx",
     "./edit": "./src/iconEdit.tsx",
     "./ellipsis": "./src/iconEllipsis.tsx",
-    "./exclamation": "./src/iconExclamation.tsx",
     "./expand": "./src/iconExpand.tsx",
     "./fatal": "./src/iconFatal.tsx",
     "./file": "./src/iconFile.tsx",
@@ -370,10 +369,6 @@
       "./ellipsis": {
         "types": "./dist/iconEllipsis.d.ts",
         "import": "./dist/iconEllipsis.js"
-      },
-      "./exclamation": {
-        "types": "./dist/iconExclamation.d.ts",
-        "import": "./dist/iconExclamation.js"
       },
       "./expand": {
         "types": "./dist/iconExpand.d.ts",

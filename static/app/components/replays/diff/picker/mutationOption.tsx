@@ -11,7 +11,7 @@ import {EventType, type RecordingFrame} from 'sentry/utils/replays/types';
 interface Props {
   frame: RecordingFrame;
   isChecked: boolean;
-  onChange: (e: React.FormEvent<HTMLInputElement>) => void;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   radioName: string;
   startTimestampMs: number;
 }

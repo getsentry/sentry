@@ -29,7 +29,6 @@ import {OrganizationPermissionAlert} from 'sentry/views/settings/organization/or
 import {LearnMoreButton} from 'getsentry/components/features/learnMoreButton';
 import {PlanFeature} from 'getsentry/components/features/planFeature';
 import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
-import {AllocationTargetTypes} from 'getsentry/constants';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {Subscription} from 'getsentry/types';
 import {displayPlanName} from 'getsentry/utils/billing';
@@ -48,7 +47,7 @@ import type {SpendAllocation} from './components/types';
 import {EnableSpendAllocations} from './enableSpendAllocations';
 import {ProjectAllocationsTable} from './projectAllocationsTable';
 import {RootAllocationCard} from './rootAllocationCard';
-import {BigNumUnits, getRequestErrorMessage} from './utils';
+import {BigNumUnits} from './utils';
 
 type Props = {subscription: Subscription};
 
@@ -62,7 +61,6 @@ export function SpendAllocationsRoot({subscription}: Props) {
   const [isLoading, setIsLoading] = useState(false);
   const [orgEnabledFlag, setOrgEnabledFlag] = useState(true);
   const [selectedMetric, setSelectedMetric] = useState(DataCategory.ERRORS);
-  const [shouldRetry, setShouldRetry] = useState(true);
   const [rootAllocations, setRootAllocations] = useState<SpendAllocation[]>([]);
   const [spendAllocations, setSpendAllocations] = useState<SpendAllocation[]>([]); // NOTE: we default to fetching 1 period
   const [viewNextPeriod, _setViewNextPeriod] = useState(false);
@@ -162,7 +160,6 @@ export function SpendAllocationsRoot({subscription}: Props) {
       }
     }
     setIsLoading(false);
-    setShouldRetry(true);
   }, [api, currentCursor, organization.id, organization.slug, period, selectedMetric]);
 
   const deleteSpendAllocation =
@@ -187,34 +184,6 @@ export function SpendAllocationsRoot({subscription}: Props) {
         setErrors(err.statusText);
       }
     };
-
-  const createRootAllocation = async (e: React.MouseEvent) => {
-    e.preventDefault();
-
-    try {
-      const PATH = `/organizations/${organization.slug}/spend-allocations/`;
-      await api.requestPromise(PATH, {
-        method: 'POST',
-        data: {
-          billing_metric: getCategoryInfoFromPlural(selectedMetric)?.name, // TODO: we should update the endpoint to use camelCase api name
-          target_id: organization.id,
-          target_type: AllocationTargetTypes.ORGANIZATION,
-          desired_quantity: 1,
-          start_timestamp: period[0]!.getTime() / 1000,
-          end_timestamp: period[1]!.getTime() / 1000,
-        },
-      });
-      await fetchSpendAllocations();
-    } catch (err) {
-      setShouldRetry(false);
-      setErrors(
-        getRequestErrorMessage(
-          err,
-          t('Unable to create spend allocation. Please try again.')
-        )
-      );
-    }
-  };
 
   const confirmDisableContent = () => {
     return (
@@ -437,12 +406,7 @@ export function SpendAllocationsRoot({subscription}: Props) {
         </Grid>
       )}
       {isLoading && <LoadingIndicator />}
-      {errors && (
-        <LoadingError
-          onRetry={shouldRetry ? fetchSpendAllocations : undefined}
-          message={errors}
-        />
-      )}
+      {errors && <LoadingError onRetry={fetchSpendAllocations} message={errors} />}
       {!isLoading && !orgEnabledFlag && canViewSpendAllocation && (
         <EnableSpendAllocations
           api={api}
@@ -454,7 +418,6 @@ export function SpendAllocationsRoot({subscription}: Props) {
       )}
       {!isLoading && orgEnabledFlag && canViewSpendAllocation && (
         <RootAllocationCard
-          createRootAllocation={createRootAllocation}
           rootAllocation={rootAllocationForMetric}
           selectedMetric={selectedMetric}
           subscription={subscription}

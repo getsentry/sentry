@@ -1,6 +1,7 @@
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
+import type {Organization} from 'sentry/types/organization';
 import type {Widget} from 'sentry/views/dashboards/types';
 import {DisplayType} from 'sentry/views/dashboards/types';
 
@@ -8,20 +9,20 @@ import {DashboardWidgetQuerySelectorModal} from './dashboardWidgetQuerySelectorM
 
 const stubEl: any = (props: any) => <div>{props.children}</div>;
 
-function renderModal({
-  initialData,
+function ExampleQuerySelectorModal({
+  organization,
   widget,
 }: {
-  initialData: ReturnType<typeof initializeOrg>;
+  organization: Organization;
   widget: Widget;
 }) {
-  return render(
+  return (
     <DashboardWidgetQuerySelectorModal
       Header={stubEl}
       Footer={stubEl}
       Body={stubEl}
       closeModal={() => {}}
-      organization={initialData.organization}
+      organization={organization}
       widget={widget}
       dashboardFilters={undefined}
     />
@@ -77,7 +78,12 @@ describe('Modals -> AddDashboardWidgetModal', () => {
   });
 
   it('renders a single query selection when the widget only has one query', () => {
-    renderModal({initialData, widget: mockWidget});
+    render(
+      <ExampleQuerySelectorModal
+        organization={initialData.organization}
+        widget={mockWidget}
+      />
+    );
 
     expect(
       screen.getByDisplayValue('title:/organizations/:orgId/insights/summary/')
@@ -91,7 +97,12 @@ describe('Modals -> AddDashboardWidgetModal', () => {
       conditions: 'title:/organizations/:orgId/performance/',
     });
     mockWidget.queries.push({...mockQuery, conditions: 'title:/organizations/:orgId/'});
-    renderModal({initialData, widget: mockWidget});
+    render(
+      <ExampleQuerySelectorModal
+        organization={initialData.organization}
+        widget={mockWidget}
+      />
+    );
     const queryFields = screen.getAllByRole('textbox');
     expect(queryFields).toHaveLength(3);
 
@@ -105,7 +116,12 @@ describe('Modals -> AddDashboardWidgetModal', () => {
   });
 
   it('links user to the query in discover when a query is selected from the modal', () => {
-    renderModal({initialData, widget: mockWidget});
+    render(
+      <ExampleQuerySelectorModal
+        organization={initialData.organization}
+        widget={mockWidget}
+      />
+    );
     expect(screen.getByRole('link')).toHaveAttribute(
       'href',
       '/organizations/org-slug/explore/errors/results/?field=count%28%29&field=failure_count%28%29&name=Test%20Widget&project=&query=title%3A%2Forganizations%2F%3AorgId%2Finsights%2Fsummary%2F&statsPeriod=14d&yAxis=count%28%29&yAxis=failure_count%28%29'

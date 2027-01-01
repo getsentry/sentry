@@ -36,6 +36,7 @@
   <link rel="preload" href="{% frontend_app_asset_url "sentry" "entrypoints/app.js" %}" as="script" crossorigin="anonymous"{% if request.csp_nonce %} nonce="{{ request.csp_nonce }}"{% endif %} />
 
   <link href="{% frontend_app_asset_url "sentry" "entrypoints/sentry.css" %}" rel="stylesheet"/>
+  {% block styles %}{% endblock %}
 
   <title>{% block title %}Sentry{% endblock %}</title>
 

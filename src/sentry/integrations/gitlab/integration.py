@@ -23,6 +23,7 @@ from sentry.integrations.base import (
     IntegrationMetadata,
     IntegrationProvider,
 )
+from sentry.integrations.gitlab.commit_authors import get_or_create_commit_author
 from sentry.integrations.gitlab.constants import GITLAB_CLOUD_BASE_URL
 from sentry.integrations.gitlab.types import GitLabIssueStatus
 from sentry.integrations.models.integration import Integration
@@ -44,6 +45,7 @@ from sentry.integrations.source_code_management.repository import (
 from sentry.integrations.source_code_management.sync_repos import queue_sync_after_install
 from sentry.integrations.source_code_management.url import url_is_under
 from sentry.integrations.types import HaltReason, IntegrationProviderSlug
+from sentry.models.commitauthor import CommitAuthor
 from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.pullrequest import PullRequest
@@ -488,6 +490,11 @@ class GitlabIntegration(
         )
 
     # CommitContextIntegration methods
+
+    def get_or_create_commit_author(
+        self, organization_id: int, email: str, name: str | None
+    ) -> CommitAuthor:
+        return get_or_create_commit_author(self.model, organization_id, email=email, name=name)
 
     def on_create_or_update_comment_error(self, api_error: ApiError, metrics_base: str) -> bool:
         if api_error.code == 429:

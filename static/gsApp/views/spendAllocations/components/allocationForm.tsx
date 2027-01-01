@@ -490,16 +490,7 @@ export function AllocationForm({
         )}
         {!rootAllocation && (
           <Alert variant="danger" showIcon={false}>
-            <div>
-              {t(
-                'There is currently no organization-level allocation for this billing metric.'
-              )}
-            </div>
-            <div>
-              {t(
-                'An organization-level allocation is required to distribute allocations to projects.'
-              )}
-            </div>
+            {t('Spend Allocations are not available for this category.')}
           </Alert>
         )}
       </Stack>

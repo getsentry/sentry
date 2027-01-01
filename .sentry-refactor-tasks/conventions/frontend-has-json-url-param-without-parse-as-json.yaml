@@ -1,0 +1,75 @@
+# Lint rule: frontend.parsesJsonUrlParamWithoutParseAsJson
+name: frontend-has-json-url-param-without-parse-as-json
+severity: warning
+tags: [react, routing, nuqs, decision-lint]
+
+why: |
+  Anyone can edit a URL. `JSON.parse` on a query parameter throws on bad input
+  and returns `any` on good input, so an old bookmark can crash a page or pass an
+  unexpected shape into it. The nuqs `parseAsJson` parser with a Zod schema
+  returns null for anything that does not match, and gives the value a real type.
+
+detect: |
+  Look for `JSON.parse` that turns a URL query parameter into data. Flag it
+  whether or not the result is checked afterward. A URL query parameter is a
+  value from:
+
+    - `location.query`, including through `decodeScalar` or `decodeList`
+    - `window.location.search`, `qs.parse`, `URLSearchParams`, `useSearchParams`
+    - A nuqs hook or parser: `useQueryState`, `useQueryStates`, `createParser`,
+      `createMultiParser`
+
+  Follow the value through local variables and function parameters when the
+  visible code shows that it came from the URL. Flag the `JSON.parse` line.
+
+  Do NOT flag:
+    - JSON from localStorage, sessionStorage, an API response, a webhook body,
+      event or span attributes, a file, or the clipboard.
+    - `JSON.parse(JSON.stringify(...))` copies.
+    - Writing JSON into a URL.
+    - A value when the visible code does not show that it came from the URL.
+
+fix: |
+  Describe the value with a Zod schema and read it with nuqs:
+
+    const parseAsFilters = parseAsJson(filtersSchema);
+    const [filters, setFilters] = useQueryState('filters', parseAsFilters);
+
+  Outside React, use `createLoader({filters: parseAsFilters})`.
+
+    1. Write the schema for the shapes that existing URLs contain. People have
+       bookmarks and shared links, and a schema that is too strict drops their
+       state without an error.
+    2. Keep the parameter's name and encoding.
+    3. `parseAsJson` returns null on bad input. Add `.withDefault(...)` where the
+       old code had a fallback.
+    4. When one parameter is repeated, use `parseAsNativeArrayOf(...)` or
+       `createMultiParser` for the list.
+
+examples:
+  bad:
+    - 'const filters = JSON.parse(decodeScalar(location.query.filters) ?? "{}");'
+    - |
+      const parseAsFilter = createParser({
+        parse: value => JSON.parse(value),
+        serialize: JSON.stringify,
+      });
+  good:
+    - "const [filters] = useQueryState('filters', parseAsJson(filtersSchema));"
+    - "const saved = JSON.parse(localStorage.getItem('filters') ?? '{}');"
+
+search:
+  match: '\bJSON\.parse\b'
+  include:
+    - 'static/app/**/*.ts'
+    - 'static/app/**/*.tsx'
+    - 'static/gsApp/**/*.ts'
+    - 'static/gsApp/**/*.tsx'
+  exclude:
+    - '**/*.spec.ts'
+    - '**/*.spec.tsx'
+    - '**/*.stories.tsx'
+    - '**/__stories__/**'
+    - '**/tests/**'
+    - '**/testutils/**'
+  excerpt: 25

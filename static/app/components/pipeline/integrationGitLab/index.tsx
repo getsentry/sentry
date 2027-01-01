@@ -105,8 +105,7 @@ function InstallationConfigStep({
         <form.AppField name="clientSecret">
           {field => (
             <field.Layout.Stack label={t('GitLab Application Secret')} required>
-              <field.Input
-                type="password"
+              <field.Secret
                 value={field.state.value}
                 onChange={field.handleChange}
                 placeholder={t('Application Secret from your GitLab OAuth application')}

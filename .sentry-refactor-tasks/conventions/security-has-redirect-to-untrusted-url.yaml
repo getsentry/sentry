@@ -1,0 +1,70 @@
+# Lint rule: security.redirectsToUntrustedUrl
+name: security-has-redirect-to-untrusted-url
+severity: warning
+tags: [security, open-redirect, decision-lint]
+
+why: |
+  A link that starts with our domain looks safe. If the page behind it redirects
+  to any URL in the query string, an attacker can send people from sentry.io to a
+  copy of our login page. In OAuth flows it can also leak codes and tokens.
+
+detect: |
+  Look for a redirect, with `redirect()`, `HttpResponseRedirect`, or a `Location`
+  header, to a URL taken from the request: a `next`, `redirect`, `redirect_uri`,
+  `return_to`, or callback parameter, the Referer header, or a cookie, that is not
+  checked first. Flag the line that redirects.
+
+  Do NOT flag:
+    - URLs checked with `url_has_allowed_host_and_scheme`, `is_valid_redirect`,
+      `get_login_redirect`, or an exact allowlist, such as the redirect URIs that
+      an OAuth application registered.
+    - Fixed paths, `reverse(...)`, `absolute_uri(...)` of a fixed path, and other
+      URLs that the server builds.
+    - A request value that is only a query parameter or path part of a URL on a
+      fixed host.
+    - `self.redirect(...)` and helpers when the visible code does not show where
+      the URL comes from.
+
+fix: |
+  Check the URL and fall back to a safe page:
+
+    from sentry.utils.auth import is_valid_redirect
+
+    next_url = request.GET.get("next", "")
+    if not is_valid_redirect(next_url, allowed_hosts=(request.get_host(),)):
+        next_url = reverse("sentry")
+    return HttpResponseRedirect(next_url)
+
+    1. Customer domains (`<org>.sentry.io`) are different hosts, and some flows
+       cross them. `is_valid_redirect` allows them.
+       `url_has_allowed_host_and_scheme` does not.
+    2. Do not write your own check with `startswith("/")`. `//evil.example` and
+       `/\evil.example` pass it.
+    3. After login, use `get_login_redirect(request)`.
+    4. For OAuth, compare with the registered redirect URIs instead.
+
+  If this can be exploited, treat it as a vulnerability. Report it to the security
+  team, and do not describe it in a public pull request.
+
+examples:
+  bad:
+    - 'return HttpResponseRedirect(request.GET["next"])'
+    - 'return redirect(request.META.get("HTTP_REFERER", "/"))'
+  good:
+    - 'return HttpResponseRedirect(get_login_redirect(request))'
+    - 'return HttpResponseRedirect(reverse("sentry-login"))'
+    - |
+      if not is_valid_redirect(url, allowed_hosts=(request.get_host(),)):
+          url = "/"
+      return HttpResponseRedirect(url)
+
+search:
+  match: '\bHttpResponse(Permanent)?Redirect\(|\bredirect\(|\[["'']Location["'']\]\s*='
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - 'src/sentry/new_migrations/**'
+  excerpt: 25

@@ -1,0 +1,77 @@
+# Lint rule: security.lookupMayMatchNullRows
+name: security-has-lookup-that-may-match-null-rows
+severity: warning
+tags: [security, django, orm, decision-lint]
+
+why: |
+  `filter(user_id=None)` does not mean "no rows". Django turns it into
+  `user_id IS NULL`, so a caller with no user, such as an API key or a service
+  account, gets every row that has no owner. Depending on the query, that shows,
+  changes, or deletes rows that belong to nobody or to somebody else.
+
+detect: |
+  Look for a value that is None for some callers or rows and that goes into an
+  exact ORM lookup keyword, in `filter()`, `exclude()`, `get()`,
+  `get_or_create()`, `update_or_create()`, or `Q()`, with no check for None first:
+
+    - `user_id=request.user.id`: None for API keys and anonymous callers.
+    - `user_id=acting_user_id(request.user)`: None when no user is calling.
+    - `user_id=member.user_id`: None for a pending invite.
+    - `application=app.application` or `user=obj.user`, when that foreign key is
+      nullable.
+    - A parameter typed `int | None`.
+
+  Flag the line with the lookup keyword.
+
+  Do NOT flag:
+    - Code that checks the value first, such as `if user_id is None: return`, or
+      an endpoint that sets `requires_user = True`.
+    - A query that also has `field__isnull=False` for the same field.
+    - A literal None, and `x.id if x else None` written to match NULL rows.
+    - Values that are always set: primary keys, required fields, and
+      `require_user(request).id`.
+    - Keywords of functions that are not ORM lookups, such as `create(...)`,
+      `serialize(...)`, a dataclass, or an analytics event.
+    - A value when the visible code does not show that it can be None.
+
+fix: |
+  Decide what None means in this query, then write that:
+
+    - No rows: check for None and return early. For the caller's own rows, use
+      `is_owned_by_acting_user(request.user)` from `sentry.auth.principal`. It
+      returns a `Q` that matches nothing when there is no user.
+    - No filter: leave the lookup out when the value is None.
+    - The NULL rows: use `field__isnull=True`, so that it is clear.
+
+    1. With `exclude(...)`, no user means that everything matches.
+    2. For a path that only works for a user, use `require_user(request)`. It
+       returns 403 to other callers, so check that none of them use it today.
+    3. In `get_or_create`, None also creates a row with no owner.
+    4. Test the call with an API key or a service account, not only with a user.
+
+  See "Request Principals" in src/AGENTS.md.
+
+examples:
+  bad:
+    - 'SavedSearch.objects.filter(organization=org, owner_id=request.user.id)'
+    - 'Authenticator.objects.filter(user_id=member.user_id).delete()'
+    - |
+      def find_grants(user_id: int | None) -> QuerySet[Grant]:
+          return Grant.objects.filter(user_id=user_id)
+  good:
+    - 'SavedSearch.objects.filter(is_owned_by_acting_user(request.user, "owner_id"), organization=org)'
+    - |
+      if member.user_id is None:
+          return
+      Authenticator.objects.filter(user_id=member.user_id).delete()
+
+search:
+  match: '\b\w*(user|owner|created_by|member|application|team|environment|integration|sentry_app|proxy_user)(_id)?=(acting_user(_id)?\(|(request|self|member|obj|instance|token|auth|app|install|installation|sentry_app|group|rule|event|ctx|context|\w*(member|token|grant|app|install|invite))(\.\w+)*\.(user|owner|created_by|application|team|environment|actor)(_id|\.id)?\b|user_id\b|actor_id\b|owner_id\b|team_id\b)'
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - 'src/sentry/new_migrations/**'
+  excerpt: 10

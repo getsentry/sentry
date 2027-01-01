@@ -3,16 +3,21 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 import {ChartSelectionProvider, useChartSelection} from './chartSelectionContext';
 
 describe('ChartSelectionProvider', () => {
-  function renderChartSelection(query: Record<string, string> = {}) {
-    return renderHookWithProviders(useChartSelection, {
-      additionalWrapper: ChartSelectionProvider,
-      initialRouterConfig: {location: {pathname: '/mock-pathname/', query}},
-    });
-  }
-
   it('reads the selection when the param is valid', () => {
-    const {result} = renderChartSelection({
-      chartSelection: JSON.stringify({chartIndex: 1, panelId: 'panel', range: [10, 20]}),
+    const {result} = renderHookWithProviders(useChartSelection, {
+      additionalWrapper: ChartSelectionProvider,
+      initialRouterConfig: {
+        location: {
+          pathname: '/mock-pathname/',
+          query: {
+            chartSelection: JSON.stringify({
+              chartIndex: 1,
+              panelId: 'panel',
+              range: [10, 20],
+            }),
+          },
+        },
+      },
     });
 
     expect(result.current.chartSelection).toEqual({
@@ -29,13 +34,21 @@ describe('ChartSelectionProvider', () => {
     ['has a non-number chart index', '{"chartIndex":"1","panelId":"p","range":[1,2]}'],
     ['has a non-string panel id', '{"chartIndex":1,"panelId":2,"range":[1,2]}'],
   ])('reads no selection when the param %s', (_, chartSelection) => {
-    const {result} = renderChartSelection({chartSelection});
+    const {result} = renderHookWithProviders(useChartSelection, {
+      additionalWrapper: ChartSelectionProvider,
+      initialRouterConfig: {
+        location: {pathname: '/mock-pathname/', query: {chartSelection}},
+      },
+    });
 
     expect(result.current.chartSelection).toBeNull();
   });
 
   it('writes the selection to the URL when it is set', async () => {
-    const {result, router} = renderChartSelection();
+    const {result, router} = renderHookWithProviders(useChartSelection, {
+      additionalWrapper: ChartSelectionProvider,
+      initialRouterConfig: {location: {pathname: '/mock-pathname/'}},
+    });
 
     act(() => {
       result.current.setChartSelection({

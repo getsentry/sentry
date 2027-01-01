@@ -218,7 +218,15 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "groupKey": "group",
                     "urgency": "medium",
                     "detectedAt": MINUTE.isoformat(),
-                    "evidence": EVIDENCE,
+                    "evidence": {
+                        "signal": Signal.ERRORS,
+                        "changeType": ChangeType.SPIKE,
+                        "startedAt": "2025-01-01T11:57:00",
+                        "actual": 200.0,
+                        "expected": 10.0,
+                        "metric": Metric.COUNT,
+                        "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
+                    },
                 },
                 "monitoringProviders": [gcp.dict()],
                 "userOrgContext": {

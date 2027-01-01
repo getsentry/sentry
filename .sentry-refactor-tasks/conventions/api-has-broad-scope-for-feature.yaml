@@ -1,0 +1,90 @@
+# Lint rule: api.reusesBroadScopeForNewFeature
+name: api-has-broad-scope-for-feature
+severity: info
+tags: [api, permissions, scopes, decision-lint]
+
+why: |
+  A token should be able to reach one feature without reaching the whole
+  organization. When a feature's endpoints accept only broad scopes such as
+  `org:read` or `project:write`, anyone who wants a token for that feature has to
+  ask for access to everything else too.
+
+detect: |
+  Look for endpoints and permission classes in a product area that HAS its own
+  scope, where a method accepts only broad scopes.
+
+  Areas and their scopes:
+    - dashboards: `dashboard:read`, `dashboard:write`
+    - saved queries and issue views: `saved_query:read`, `saved_query:write`
+    - Seer: `seer:read`, `seer:write`
+    - alerts: `alerts:read`, `alerts:write`
+    - replays: `replay:read`, `replay:write`
+    - inbox: `inbox:read`, `inbox:write`
+    - service accounts: `service_account:read`, `service_account:write`
+
+  Broad scopes: `org:read|write|admin`, `project:read|write|admin`,
+  `team:read|write|admin`, `member:read|write|invite|admin`,
+  `event:read|write|admin`.
+
+  Flag:
+    - A `scope_map` for one of these areas with a method that lists only broad
+      scopes.
+    - An endpoint in one of these areas that uses `OrganizationPermission`,
+      `ProjectPermission`, or `TeamPermission` directly, or that sets no
+      `permission_classes`, because the defaults accept only broad scopes.
+
+  Report one finding per permission class or endpoint, at its `scope_map` or
+  `class` line.
+
+  Do NOT flag:
+    - A method that also lists a feature scope.
+    - Endpoints in an area with no scope of its own, such as issues, releases,
+      projects, or teams. A scan cannot tell whether such an area is new.
+    - An imported, more specific permission class whose scopes are not visible.
+    - Staff-only, superuser-only, and internal RPC endpoints.
+
+fix: |
+  Add the feature scope next to the broad ones that the method accepts today:
+
+    "GET": ["org:read", "org:write", "org:admin", "dashboard:read"],
+
+    1. Do NOT remove the broad scopes. Existing tokens use them.
+    2. Use the `:read` scope only for methods that change nothing.
+    3. A feature scope grants what the endpoint returns. If the response has data
+       from another area, that area's scope is needed too.
+    4. When a permission class is shared, check every endpoint that uses it.
+    5. `tests/sentry/auth/test_scope_bundles.py` checks every endpoint. Run it.
+
+  An area that needs a new scope is a design decision for its owners. See
+  "Permissions" in src/AGENTS.md.
+
+examples:
+  bad:
+    - |
+      class OrganizationDashboardExportPermission(OrganizationPermission):
+          scope_map = {"GET": ["org:read", "org:write", "org:admin"]}
+    - |
+      class OrganizationSeerSummaryEndpoint(OrganizationEndpoint):
+          permission_classes = (OrganizationPermission,)
+  good:
+    - |
+      class OrganizationDashboardExportPermission(OrganizationPermission):
+          scope_map = {"GET": ["org:read", "org:write", "org:admin", "dashboard:read"]}
+
+search:
+  match: 'scope_map\s*(:[^=]*)?=|^class \w+\(.*Endpoint\b|permission_classes\s*(:[^=]*)?='
+  include:
+    - 'src/sentry/dashboards/**/*.py'
+    - 'src/sentry/discover/**/*.py'
+    - 'src/sentry/explore/**/*.py'
+    - 'src/sentry/seer/**/*.py'
+    - 'src/sentry/incidents/**/*.py'
+    - 'src/sentry/replays/**/*.py'
+    - 'src/sentry/inbox/**/*.py'
+    - 'src/sentry/service_accounts/**/*.py'
+    - 'src/sentry/issues/endpoints/*view*.py'
+    - 'src/sentry/api/bases/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+  excerpt: 15

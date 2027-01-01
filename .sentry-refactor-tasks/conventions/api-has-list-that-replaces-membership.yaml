@@ -1,0 +1,67 @@
+# Lint rule: api.replacesMembershipWithList
+name: api-has-list-that-replaces-membership
+severity: info
+tags: [api, concurrency, decision-lint]
+
+why: |
+  When a request sends the whole list of members and the endpoint replaces the
+  stored set with it, two people who edit the list at the same time overwrite
+  each other. The second save silently removes whoever the first one added.
+  Separate endpoints that add or remove one member do not have this problem.
+
+detect: |
+  Look for a PUT, PATCH, or POST that updates an existing object, accepts a list
+  of IDs, users, emails, teams, or members, and uses it to replace the whole
+  stored set:
+
+    - It compares the list with the current members, then adds and removes the
+      difference.
+    - It deletes all current rows and creates new ones.
+    - It calls `.set(...)` or `.clear()` on the relation.
+
+  `replayAccessMembers` in `organization_details.py` is an example. Flag the code
+  that replaces the set, or the request field when that code is in another file
+  and the field's name or help text says that it replaces the set.
+
+  Do NOT flag:
+    - Lists that are only used when the object is first created.
+    - Lists that only add members.
+    - Lists of settings or values that are not memberships.
+    - A list field when nothing visible shows that it replaces a stored set.
+
+fix: |
+  Do NOT change or remove the existing field. Its callers depend on it.
+
+  Add endpoints that add and remove one member, move our own frontend to them,
+  and mark the old field as deprecated with
+  `@sentry_schema_serializer(deprecate={...})`. Removing the field is a breaking
+  change that the owning team has to schedule.
+
+  New endpoints should be safe to repeat: adding a member who is already there,
+  or removing one who is not, succeeds without an error.
+
+examples:
+  bad:
+    - |
+      member_ids = serializers.ListField(child=serializers.IntegerField())
+      ...
+      new_ids = set(serializer.validated_data["member_ids"])
+      current = set(access.values_list("user_id", flat=True))
+      access.filter(user_id__in=current - new_ids).delete()
+      Access.objects.bulk_create([Access(user_id=u) for u in new_ids - current])
+    - 'monitor.teams.set(serializer.validated_data["teams"])'
+  good:
+    - |
+      def post(self, request, organization, user_id):
+          Access.objects.get_or_create(organization=organization, user_id=user_id)
+          return Response(status=201)
+
+search:
+  match: '(?i:\b\w*(member|user|team|email|owner|participant|subscriber|assignee|reviewer|project|_?ids)\w*\s*(:[^=]*)?=\s*(serializers\.)?(\w*ListField\(|\w+\(.*many=True)|\b\w*(member|user|team|owner|participant)\w*\.(set|clear)\(|\b(save|replace|sync|set|update)_\w*(member|team|user|owner)(s|_assignments|_ids)\()'
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+  excerpt: 40

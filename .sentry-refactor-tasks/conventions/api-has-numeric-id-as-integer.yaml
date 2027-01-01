@@ -1,0 +1,72 @@
+# Lint rule: api.returnsNumericIdAsInteger
+name: api-has-numeric-id-as-integer
+severity: info
+tags: [api, decision-lint]
+
+why: |
+  Our IDs are 64-bit integers. JavaScript numbers lose precision above 2^53, so
+  a large ID sent as a number can come back as a different ID. API responses
+  return IDs as strings for that reason, and a client that sees both shapes has
+  to handle each field differently.
+
+detect: |
+  Look for code that builds an API response and returns a numeric ID as an
+  integer. IDs are `id` and fields that end in `Id` or `_id`, such as `projectId`
+  or `organization_id`.
+
+    - A serializer's `serialize()` or the body of `Response(...)` that has
+      `"id": obj.id` or `"projectId": project.id`.
+    - A response TypedDict that declares an ID field as `int`.
+
+  Flag the line of the field.
+
+  Do NOT flag:
+    - IDs converted with `str(...)`, and IDs that are already strings: UUIDs,
+      slugs, hex event IDs, external IDs.
+    - Counts and other numbers that are not IDs.
+    - Dicts that are not an API response: log extras, analytics events, task
+      arguments, query filters, metric tags, and RPC or Seer payloads.
+    - Function parameters, dataclasses, and models that are not a response type.
+    - Request serializers.
+    - A value whose type you cannot tell from the visible code.
+
+fix: |
+  Do NOT change the type of a field that is already returned. Callers expect a
+  number, and strictly typed clients fail on a string.
+
+    - Published endpoint, or callers outside this repository: leave it. The
+      owning team can fix it in a new endpoint or version.
+    - Only our own frontend reads it: first make the frontend accept both types,
+      with `String(value)` where it compares or indexes, and change the backend
+      after that is deployed. They are not deployed together, so use two pull
+      requests.
+    - The TypedDict says `int` but the code returns a string: correct the
+      TypedDict. That changes no response.
+
+examples:
+  bad:
+    - |
+      def serialize(self, obj, attrs, user, **kwargs):
+          return {"id": obj.id, "name": obj.name}
+    - |
+      class ThingResponse(TypedDict):
+          projectId: int
+  good:
+    - |
+      def serialize(self, obj, attrs, user, **kwargs):
+          return {"id": str(obj.id), "name": obj.name}
+    - 'logger.info("thing.created", extra={"organization_id": organization.id})'
+
+search:
+  match: '["''](id|\w+(Id|_id))["'']\s*:\s*(int\(|[\w.]+(\[.*\])?\.(id|pk|\w+_id)\b)|^\s+(id|\w+(Id|_id)):\s*(NotRequired\[|Annotated\[)*int\b(?!.*,\s*$)'
+  include:
+    - 'src/sentry/**/endpoints/**/*.py'
+    - 'src/sentry/**/serializers/**/*.py'
+    - 'src/sentry/**/*serializer*.py'
+    - 'src/sentry/**/*response*.py'
+    - 'src/sentry/api/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - 'src/sentry/integrations/**/client.py'
+  excerpt: 12

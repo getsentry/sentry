@@ -9,10 +9,12 @@ from sentry.constants import SentryAppInstallationStatus, SentryAppStatus
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apitoken import ApiToken
+from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallation
 from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.testutils.skips import requires_snuba
 from sentry.utils import jwt
@@ -164,6 +166,40 @@ class TestSentryAppAuthorizations(APITestCase):
 
         assert response.data["detail"] == "Installation is being deleted"
         self._assert_token_unchanged(initial_response.data["id"])
+
+    def _internal_authorization_response(self) -> Response:
+        internal_app = self.create_internal_integration(organization=self.create_organization())
+        internal_install = SentryAppInstallation.objects.get(
+            sentry_app=internal_app.id, organization_id=internal_app.owner_id
+        )
+        application = internal_app.application
+        assert application is not None
+        assert internal_install.api_grant is not None
+        self.internal_application = application
+
+        return super().get_response(
+            internal_install.uuid,
+            client_id=application.client_id,
+            client_secret=application.client_secret,
+            grant_type=GrantTypes.AUTHORIZATION,
+            code=internal_install.api_grant.code,
+        )
+
+    @override_options({"sentry-apps.block-internal-integration-token-exchange": True})
+    def test_rejects_authorization_for_internal_integration_when_enforced(self) -> None:
+        response = self._internal_authorization_response()
+
+        assert response.status_code == 403
+        assert response.data["detail"] == "Internal integrations cannot exchange grants for tokens"
+        assert not ApiToken.objects.filter(application=self.internal_application).exists()
+
+    @override_options({"sentry-apps.block-internal-integration-token-exchange": False})
+    def test_allows_authorization_for_internal_integration_when_not_enforced(self) -> None:
+        response = self._internal_authorization_response()
+
+        # The killswitch is off, so the guard does not reject the exchange.
+        assert response.status_code == 201
+        assert ApiToken.objects.filter(application=self.internal_application).exists()
 
     def _assert_token_unchanged(self, token_id: str) -> None:
         token = ApiToken.objects.get(application=self.sentry_app.application)

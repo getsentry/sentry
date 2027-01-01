@@ -1,4 +1,4 @@
-name: no-custom-render-helper
+name: frontend-has-custom-render-helper
 severity: warning
 tags: [testing, react, jest]
 

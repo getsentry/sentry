@@ -46,8 +46,7 @@ function ClaudeCodeApiKeyStep({
         <form.AppField name="apiKey">
           {field => (
             <field.Layout.Stack label={t('Anthropic API Key')} required>
-              <field.Input
-                type="password"
+              <field.Secret
                 value={field.state.value}
                 onChange={field.handleChange}
                 placeholder="sk-ant-..."

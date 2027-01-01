@@ -1,0 +1,81 @@
+# Lint rule: audit.changesPrivilegeWithoutRecord
+name: audit-has-privilege-change-without-record
+severity: warning
+tags: [audit-log, auth, decision-lint]
+
+why: |
+  Superuser, staff, and UserPermission grants give access to every customer's
+  data. Each grant and removal has to be in the `sentry.audit.user` log, so that
+  a security review can see who got access, when, and from whom.
+
+detect: |
+  Look for code that grants or removes `is_superuser`, `is_staff`, or a
+  `UserPermission` for a user, in a file that does not record the change:
+
+    - `user.is_superuser = True`, `user.update(is_staff=False)`
+    - `UserPermission.objects.create(...)`, `.get_or_create(...)`, `.delete()`
+
+  A change is recorded when the same file logs it to a
+  `logging.getLogger("sentry.audit...")` logger, or calls `create_audit_entry`,
+  `create_audit_entry_from_user`, `create_system_audit_entry`,
+  `log_service.record_audit_log`, or `capture_security_activity` for it.
+
+  Judge each change on its own. If the code changes `is_superuser` and
+  UserPermission and records only the second, flag the first. Flag the line that
+  makes the change.
+
+  Do NOT flag:
+    - Organization and team roles.
+    - Starting or ending a superuser or staff session.
+    - Checks of whether a user has a privilege, and queries that filter by one,
+      such as `User.objects.filter(is_superuser=True)`.
+    - Field definitions, and `is_superuser` as an argument of a function that
+      only passes it on.
+
+fix: |
+  Log the change to the `sentry.audit.user` logger after it succeeds, the way
+  `src/sentry/users/api/endpoints/user_permission_details.py` does:
+
+    audit_logger = logging.getLogger("sentry.audit.user")
+
+    audit_logger.info(
+        "user.add-permission",
+        extra={
+            "actor_id": require_user(request).id,
+            "user_id": user.id,
+            "permission_name": permission_name,
+        },
+    )
+
+    1. First check whether a function that the code calls, or a signal receiver
+       such as `src/sentry/receivers/users.py`, already logs it.
+    2. Log only when the value really changes, not on each save.
+    3. Record both the actor and the user who was changed.
+
+examples:
+  bad:
+    - |
+      user.update(is_superuser=True)
+      return Response(serialize(user))
+  good:
+    - |
+      user.update(is_superuser=True)
+      audit_logger.info("user.edit", extra={"user_id": user.id, "actor_id": actor.id})
+    - 'admins = User.objects.filter(is_superuser=True)'
+
+search:
+  match: '\bis_(superuser|staff)\s*=(?!=)|["'']is_(superuser|staff)["'']|\bUserPermission\.objects|\buserpermission'
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/migrations/**'
+    - '**/models/**'
+    - '**/deletions/**'
+    - '**/services/**'
+    - 'src/sentry/management/**'
+    - 'src/sentry/runner/**'
+    - 'src/sentry/tasks/auth/**'
+    - 'src/sentry/tasks/commits.py'
+    - 'src/sentry/apidocs/examples/**'

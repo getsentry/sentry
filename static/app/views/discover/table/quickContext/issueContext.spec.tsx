@@ -5,10 +5,11 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {GroupStatus} from 'sentry/types/group';
-import type {EventData} from 'sentry/utils/discover/eventView';
 
 import {IssueContext} from './issueContext';
 import {defaultRow} from './testUtils';
+
+const organization = OrganizationFixture();
 
 const mockedGroup = GroupFixture({
   id: '3512441874',
@@ -19,11 +20,6 @@ const mockedGroup = GroupFixture({
   userCount: 64000,
   title: 'typeError: error description',
 });
-
-const renderIssueContext = (dataRow: EventData = defaultRow) => {
-  const organization = OrganizationFixture();
-  render(<IssueContext dataRow={dataRow} organization={organization} />, {organization});
-};
 
 describe('Quick Context Content Issue Column', () => {
   beforeEach(() => {
@@ -39,7 +35,9 @@ describe('Quick Context Content Issue Column', () => {
   });
 
   it('Renders ignored issue status context', async () => {
-    renderIssueContext();
+    render(<IssueContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     expect(await screen.findByText(/Issue Status/i)).toBeInTheDocument();
     expect(screen.getByText(/Ignored/i)).toBeInTheDocument();
@@ -53,7 +51,9 @@ describe('Quick Context Content Issue Column', () => {
       method: 'GET',
       body: group,
     });
-    renderIssueContext();
+    render(<IssueContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     expect(await screen.findByText(/Issue Status/i)).toBeInTheDocument();
     expect(screen.getByText(/Resolved/i)).toBeInTheDocument();
@@ -68,7 +68,9 @@ describe('Quick Context Content Issue Column', () => {
       body: group,
     });
 
-    renderIssueContext();
+    render(<IssueContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     expect(await screen.findByText(/Issue Status/i)).toBeInTheDocument();
     expect(screen.getByText(/Unresolved/i)).toBeInTheDocument();
@@ -76,7 +78,9 @@ describe('Quick Context Content Issue Column', () => {
   });
 
   it('Renders event and user counts', async () => {
-    renderIssueContext();
+    render(<IssueContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     expect(await screen.findByText(/Events/i)).toBeInTheDocument();
     expect(screen.getByText(/2.5m/i)).toBeInTheDocument();
@@ -85,14 +89,18 @@ describe('Quick Context Content Issue Column', () => {
   });
 
   it('Renders assigned to context', async () => {
-    renderIssueContext();
+    render(<IssueContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     expect(await screen.findByText(/Assigned To/i)).toBeInTheDocument();
     expect(screen.getByText(/#ingest/i)).toBeInTheDocument();
   });
 
   it('Renders title', async () => {
-    renderIssueContext();
+    render(<IssueContext dataRow={defaultRow} organization={organization} />, {
+      organization,
+    });
 
     expect(await screen.findByText(/Title/i)).toBeInTheDocument();
     expect(screen.getByText(/typeError: error description/i)).toBeInTheDocument();

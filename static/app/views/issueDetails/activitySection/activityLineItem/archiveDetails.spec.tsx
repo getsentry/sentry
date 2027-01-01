@@ -9,10 +9,6 @@ import {getArchiveDetails} from './archiveDetails';
 
 type ArchiveData = GroupActivitySetIgnored['data'];
 
-function renderDetails(data: ArchiveData) {
-  return render(<Fragment>{getArchiveDetails(data, IssueCategory.ERROR)}</Fragment>);
-}
-
 describe('getArchiveDetails', () => {
   it.each([
     [{ignoreDuration: 10}, 'for 10 minutes'],
@@ -26,13 +22,19 @@ describe('getArchiveDetails', () => {
     [{ignoreUntilEscalating: true}, 'until it escalates'],
     [{}, 'forever'],
   ] satisfies Array<[ArchiveData, string]>)('formats %j as %s', (data, expected) => {
-    const {container} = renderDetails(data);
+    const {container} = render(
+      <Fragment>{getArchiveDetails(data, IssueCategory.ERROR)}</Fragment>
+    );
 
     expect(container).toHaveTextContent(expected);
   });
 
   it('formats an archive date', () => {
-    const {container} = renderDetails({ignoreUntil: '2025-01-01T00:00:00Z'});
+    const {container} = render(
+      <Fragment>
+        {getArchiveDetails({ignoreUntil: '2025-01-01T00:00:00Z'}, IssueCategory.ERROR)}
+      </Fragment>
+    );
 
     expect(container).toHaveTextContent(/until Jan 1, 2025/);
   });

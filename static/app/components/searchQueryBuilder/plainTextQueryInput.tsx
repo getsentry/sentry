@@ -100,6 +100,10 @@ const Highlight = styled('div')<{size: 'small' | 'normal'}>`
   word-break: break-word;
   line-height: 24px;
   font-size: ${p => p.theme.font.size.sm};
+  /* iOS Safari zooms the page when a field with text under 16px gets focus. */
+  @media (hover: none) and (pointer: coarse) {
+    font-size: ${p => p.theme.font.size.lg};
+  }
   font-family: ${p => p.theme.font.family.mono};
 `;
 
@@ -118,6 +122,10 @@ const InvisibleInput = styled('textarea')<{size: 'small' | 'normal'}>`
   margin-bottom: -1px;
   background: transparent;
   font-size: ${p => p.theme.font.size.sm};
+  /* iOS Safari zooms the page when a field with text under 16px gets focus. */
+  @media (hover: none) and (pointer: coarse) {
+    font-size: ${p => p.theme.font.size.lg};
+  }
   font-family: ${p => p.theme.font.family.mono};
   caret-color: ${p => p.theme.tokens.interactive.link.neutral.rest};
   color: transparent;

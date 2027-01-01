@@ -1,0 +1,78 @@
+# Lint rule: api.readsWebhookPayloadOutsideSerializer
+name: api-has-webhook-payload-read-outside-serializer
+severity: warning
+tags: [api, webhooks, integrations, validation, decision-lint]
+
+why: |
+  Webhook payloads come from third parties that change them without telling us.
+  When a handler looks up keys in the raw payload, a missing or renamed field
+  becomes a KeyError deep in the handler, and nothing records which shape we
+  expect. A serializer or typed schema at the edge gives one place that states
+  the shape and one clear failure when it does not match.
+
+detect: |
+  In webhook and third-party callback code, look for fields read by key from the
+  incoming payload before a serializer or typed schema has validated it:
+
+    - `request.data[...]`, `request.data.get(...)`, `request.POST[...]`
+    - `json.loads(request.body)[...]`, or key lookups on a variable that holds
+      the decoded body, such as `event["repository"]["id"]`
+    - Lookups on an integration's parsed request data, such as
+      `slack_request.data["team"]`
+
+  Report one finding per function or method, at its first raw lookup. Do not
+  report every key that the function reads.
+
+  Only lookups made in this file count.
+
+  Do NOT flag:
+    - Code that decodes the body and passes it whole to a helper, even when the
+      helper reads fields: `get_external_id(data=data)`.
+    - Values read from `validated_data`, a pydantic model, or a dataclass that
+      parsed the payload.
+    - Signature checks, header reads, and lookups on data that did not come from
+      the incoming request, such as a response from the provider's API.
+
+fix: |
+  Validate the payload once, where it enters, and read from the result. Use a DRF
+  serializer or a pydantic model that covers only the fields the handler uses.
+
+    1. Verify the signature over the raw body before you parse or validate it.
+    2. Allow unknown fields. Providers add fields at any time.
+    3. Keep every field optional that the old code read with `.get()`.
+    4. Keep the response status for bad payloads. Many providers retry or disable
+       a webhook after repeated errors, so a new 400 can turn an integration off.
+    5. Webhook code often runs in both silos. Do not add queries or cell-only
+       imports to a control silo parser.
+
+examples:
+  bad:
+    - 'installation_id = request.data["installation"]["id"]'
+    - |
+      event = orjson.loads(request.body)
+      repo_id = event["repository"]["id"]
+    - 'team_id = slack_request.data["team"]["id"]'
+  good:
+    - |
+      serializer = PushEventSerializer(data=request.data)
+      serializer.is_valid(raise_exception=True)
+      repo_id = serializer.validated_data["repository"]["id"]
+    - |
+      data = orjson.loads(self.request.body)
+      external_id = get_vsts_external_id(data=data)
+
+search:
+  match: '\brequest\.(data|POST|body)\b|\bloads\(|\b(data|payload|event|body|params|state)(\[|\.get\()'
+  include:
+    - 'src/sentry/**/webhooks/**/*.py'
+    - 'src/sentry/**/webhook.py'
+    - 'src/sentry/**/webhooks.py'
+    - 'src/sentry/**/*_webhook.py'
+    - 'src/sentry/integrations/slack/requests/**/*.py'
+    - 'src/sentry/integrations/*/installed.py'
+    - 'src/sentry/middleware/integrations/parsers/**/*.py'
+    - 'src/sentry/flags/endpoints/hooks.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+  excerpt: 20

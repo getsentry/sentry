@@ -1,19 +1,37 @@
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from sentry.api.serializers import Serializer, register
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.integrations.models.integration_health import IntegrationHealth
 
 
 class IntegrationHealthResponse(TypedDict):
-    integrationId: str
-    requirement: str
-    # Why the requirement isn't met, such as "ip_allow_list". None when it is.
-    reason: str | None
-    firstFailedAt: datetime | None
-    lastFailedAt: datetime | None
-    lastSuccessAt: datetime | None
+    integrationId: Annotated[str, ApiDescription("ID of the integration")]
+    requirement: Annotated[
+        str,
+        ApiDescription(
+            "What the integration needs to work. `access` means that Sentry can reach the provider and log in to it. More may be added"
+        ),
+    ]
+    reason: Annotated[
+        str | None,
+        ApiDescription(
+            "Why the integration doesn't meet the requirement, such as `ip_allow_list` or `installation_suspended`. Null when it does. More may be added, so treat an unknown reason as a problem too"
+        ),
+    ]
+    firstFailedAt: Annotated[
+        datetime | None,
+        ApiDescription("When the current problem started. Null when there is none"),
+    ]
+    lastFailedAt: Annotated[
+        datetime | None,
+        ApiDescription(
+            "When a check last found a problem that the customer can fix, even if it's solved since. Other failures, such as an outage at GitHub, aren't recorded"
+        ),
+    ]
+    lastSuccessAt: Annotated[datetime | None, ApiDescription("When a check last succeeded")]
 
 
 @register(IntegrationHealth)
