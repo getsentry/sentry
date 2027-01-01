@@ -33,6 +33,10 @@ const props = {
     lastFailedAt: null,
     lastSuccessAt: null,
   },
+  checkStatus: undefined,
+  onCheckAgain: () => {},
+  onReconnectStart: () => {},
+  onReconnected: () => {},
   onInstall: () => {},
 };
 
@@ -50,6 +54,18 @@ describe('IntegrationHealthAlert', () => {
           totalCount={3}
         />
       ),
+      {viewport}
+    );
+
+    it.snapshot(
+      'checking',
+      () => <IntegrationHealthAlert {...props} checkStatus="checking" />,
+      {viewport}
+    );
+
+    it.snapshot(
+      'working again',
+      () => <IntegrationHealthAlert {...props} checkStatus="done" health={undefined} />,
       {viewport}
     );
   });

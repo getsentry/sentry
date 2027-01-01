@@ -28,18 +28,26 @@ import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {AddIntegrationButton} from './addIntegrationButton';
 import {IntegrationHealthAlert} from './integrationHealthAlert';
 import {IntegrationItem} from './integrationItem';
-import {isIntegrationBroken, type IntegrationHealth} from './useIntegrationHealth';
+import {
+  isIntegrationBroken,
+  type HealthCheckStatus,
+  type IntegrationHealth,
+} from './useIntegrationHealth';
 
 type Props = {
   integration: OrganizationIntegration;
+  onCheckAgain: (integration: OrganizationIntegration) => void;
   onDisable: (integration: OrganizationIntegration) => void;
   onInstall: (integration: Integration) => void;
+  onReconnectStart: () => void;
+  onReconnected: (integration: OrganizationIntegration) => void;
   onRemove: (integration: OrganizationIntegration) => void;
   organization: Organization;
   provider: IntegrationProvider;
   trackIntegrationAnalytics: (
     eventKey: 'integrations.uninstall_clicked' | 'integrations.uninstall_completed'
   ) => void; // analytics callback
+  checkStatus?: HealthCheckStatus;
   health?: IntegrationHealth;
   requiresUpgrade?: boolean;
 };
@@ -60,10 +68,14 @@ function getRemovalBodyAndText(aspects: OrganizationIntegration['provider']['asp
 }
 
 export function InstalledIntegration({
+  checkStatus,
   health,
   integration,
+  onCheckAgain,
   onDisable,
   onInstall,
+  onReconnectStart,
+  onReconnected,
   onRemove,
   organization,
   provider,
@@ -72,6 +84,7 @@ export function InstalledIntegration({
 }: Props) {
   const integrationStatus = getIntegrationStatus(integration);
   const isBroken = isIntegrationBroken(integration, health);
+  const isChecking = checkStatus === 'checking';
 
   const handleUninstallClick = () => {
     trackIntegrationAnalytics('integrations.uninstall_clicked');
@@ -144,7 +157,7 @@ export function InstalledIntegration({
               <IntegrationItemBox>
                 <IntegrationItem
                   integration={integration}
-                  isBroken={isBroken}
+                  isBroken={isBroken && !isChecking}
                   requiresUpgrade={requiresUpgrade}
                 />
               </IntegrationItemBox>
@@ -240,6 +253,7 @@ export function InstalledIntegration({
               <IntegrationStatus
                 status={integrationStatus}
                 isBroken={isBroken}
+                isChecking={isChecking}
                 // Let the hook handle the alert for disabled org integrations
                 hideTooltip={integration.organizationIntegrationStatus === 'disabled'}
               />
@@ -247,7 +261,11 @@ export function InstalledIntegration({
             <IntegrationHealthAlert
               health={health}
               integration={integration}
+              checkStatus={checkStatus}
+              onCheckAgain={() => onCheckAgain(integration)}
               onInstall={onInstall}
+              onReconnectStart={onReconnectStart}
+              onReconnected={() => onReconnected(integration)}
               organization={organization}
               provider={provider}
             />
@@ -271,12 +289,16 @@ function IntegrationStatus({
   status,
   hideTooltip,
   isBroken,
+  isChecking,
 }: {
   status: ObjectStatus;
   hideTooltip?: boolean;
   isBroken?: boolean;
+  isChecking?: boolean;
 }) {
-  const activeLabel = isBroken ? (
+  const activeLabel = isChecking ? (
+    <Tag variant="info">{t('checking')}</Tag>
+  ) : isBroken ? (
     <Tag variant="danger">{t('not working')}</Tag>
   ) : (
     <Tag variant="success">{t('enabled')}</Tag>
