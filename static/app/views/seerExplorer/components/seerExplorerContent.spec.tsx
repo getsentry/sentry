@@ -28,6 +28,8 @@ import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Organization} from 'sentry/types/organization';
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
+import * as analytics from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {
   seerCreditCheckApiOptions,
@@ -636,7 +638,13 @@ describe('SeerExplorerContent', () => {
       // The explicit null run id is what forces a fresh run rather than a post
       // into the run that just failed.
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', undefined, null);
+        expect(sendMessage).toHaveBeenCalledWith(
+          'why is this slow?',
+          undefined,
+          null,
+          undefined,
+          undefined
+        );
       });
     });
   });
@@ -1427,6 +1435,97 @@ describe('SeerExplorerContent', () => {
       }
     });
 
+    it('keeps the referrer of a forwarded query through a failed send', async () => {
+      jest.restoreAllMocks();
+      const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+      const url = `/organizations/${organization.slug}/seer/explorer-chat/`;
+      const failedPost = MockApiClient.addMockResponse({
+        url,
+        method: 'POST',
+        statusCode: 500,
+        body: {},
+      });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              initialQuery="dsn"
+              initialQueryReferrer="command_palette.tab"
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      expect(
+        await screen.findByText(
+          'There was an error sending your message, wait and try again.'
+        )
+      ).toBeInTheDocument();
+      expect(failedPost).toHaveBeenCalledTimes(1);
+
+      const post = MockApiClient.addMockResponse({
+        url,
+        method: 'POST',
+        body: {run_id: 123},
+      });
+      MockApiClient.addMockResponse({
+        url: `${url}123/`,
+        method: 'GET',
+        body: {session: {blocks: [], run_id: 123, status: 'completed'}},
+      });
+      // An edit doesn't change where the query came from.
+      await userEvent.type(await getSeerExplorerInput(), ' please');
+      await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
+
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+      expect(post.mock.calls[0][1].data).toEqual(
+        expect.objectContaining({referrer: 'command_palette.tab'})
+      );
+      const created = () =>
+        trackAnalytics.mock.calls.filter(
+          ([event]) => event === 'seer.explorer.session_created'
+        );
+      await waitFor(() => expect(created()).toHaveLength(1));
+      expect(created()[0]![1]).toEqual(
+        expect.objectContaining({entry_point: 'command_palette.tab'})
+      );
+    });
+
+    it('drops the referrer once the forwarded query is cleared', async () => {
+      const sendMessage = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          requestError: {query: 'dsn', referrer: 'command_palette.tab'},
+          sendMessage,
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const input = await getSeerExplorerInput();
+      await waitFor(() => expect(input).toHaveTextContent('dsn'));
+      await userEvent.clear(input);
+      await userEvent.type(input, 'my own question');
+      await userEvent.keyboard('{Enter}');
+
+      expect(sendMessage).toHaveBeenCalledWith('my own question');
+    });
+
     it('does not send empty messages', async () => {
       const sendMessage = jest.fn();
       jest
@@ -2057,6 +2156,7 @@ describe('SeerExplorerContent', () => {
               appendInitialQuery
               getPageReferrer={mockGetPageReferrer}
               initialQuery="why is this slow?"
+              initialQueryReferrer="autofix"
               onClose={() => {}}
             />
           </SeerExplorerSessionsProvider>
@@ -2065,7 +2165,13 @@ describe('SeerExplorerContent', () => {
       );
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', undefined, null);
+        expect(sendMessage).toHaveBeenCalledWith(
+          'why is this slow?',
+          undefined,
+          null,
+          undefined,
+          'autofix'
+        );
       });
       expect(sendMessage).not.toHaveBeenCalledWith('why is this slow?');
     });
@@ -3185,7 +3291,10 @@ describe('SeerExplorerContent', () => {
       });
     }
 
-    function contentTree(initialQuery?: string) {
+    function contentTree(
+      initialQuery?: string,
+      initialQueryReferrer?: SeerExplorerChatReferrer
+    ) {
       return (
         <PictureInPictureProvider>
           <SeerExplorerSessionsProvider>
@@ -3193,6 +3302,7 @@ describe('SeerExplorerContent', () => {
               getPageReferrer={mockGetPageReferrer}
               onClose={() => {}}
               initialQuery={initialQuery}
+              initialQueryReferrer={initialQueryReferrer}
             />
           </SeerExplorerSessionsProvider>
         </PictureInPictureProvider>
@@ -3202,8 +3312,13 @@ describe('SeerExplorerContent', () => {
     function renderContent({
       org = creditsOrganization,
       initialQuery,
-    }: {initialQuery?: string; org?: typeof creditsOrganization} = {}) {
-      return render(contentTree(initialQuery), {organization: org});
+      initialQueryReferrer,
+    }: {
+      initialQuery?: string;
+      initialQueryReferrer?: SeerExplorerChatReferrer;
+      org?: typeof creditsOrganization;
+    } = {}) {
+      return render(contentTree(initialQuery, initialQueryReferrer), {organization: org});
     }
 
     it('checks a pending restart for a new run instead of a chat message', async () => {
@@ -3315,6 +3430,40 @@ describe('SeerExplorerContent', () => {
       expect(sendMessage).not.toHaveBeenCalled();
     });
 
+    it('keeps the referrer of a forwarded question sent after credits return', async () => {
+      mockCreditCheck(false);
+      const sendMessage = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, sendMessage});
+
+      renderContent({
+        initialQuery: 'why is this slow?',
+        initialQueryReferrer: 'command_palette.tab',
+      });
+      await screen.findByTestId('seer-explorer-out-of-credits');
+      expect(await getSeerExplorerInput()).toHaveTextContent('why is this slow?');
+
+      mockCreditCheck(true);
+      act(() => {
+        window.dispatchEvent(new Event('visibilitychange'));
+      });
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId('seer-explorer-out-of-credits')
+        ).not.toBeInTheDocument()
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
+
+      expect(sendMessage).toHaveBeenCalledWith(
+        'why is this slow?',
+        undefined,
+        undefined,
+        undefined,
+        'command_palette.tab'
+      );
+    });
+
     it('sends a forwarded question once the check says there are credits', async () => {
       const creditCheck = mockCreditCheck(true);
       const sendMessage = jest.fn();
@@ -3325,7 +3474,13 @@ describe('SeerExplorerContent', () => {
       renderContent({initialQuery: 'why is this slow?'});
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
+        expect(sendMessage).toHaveBeenCalledWith(
+          'why is this slow?',
+          undefined,
+          undefined,
+          undefined,
+          undefined
+        );
       });
       expect(creditCheck).toHaveBeenCalledTimes(1);
       expect(
@@ -3360,7 +3515,13 @@ describe('SeerExplorerContent', () => {
       answerCreditCheck();
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
+        expect(sendMessage).toHaveBeenCalledWith(
+          'why is this slow?',
+          undefined,
+          undefined,
+          undefined,
+          undefined
+        );
       });
       expect(sendMessage).toHaveBeenCalledTimes(1);
       expect(textarea).toHaveTextContent('my own question');
@@ -3416,7 +3577,13 @@ describe('SeerExplorerContent', () => {
       answerCreditCheck();
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
+        expect(sendMessage).toHaveBeenCalledWith(
+          'why is this slow?',
+          undefined,
+          undefined,
+          undefined,
+          undefined
+        );
       });
     });
 

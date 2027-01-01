@@ -81,6 +81,7 @@ export function useChartContextDrawer(
           outcome: row.outcome,
           reason: row.reason,
         }),
+        initialQueryReferrer: 'ask_seer.dropped_data',
       });
     },
     [dataset, organization, source]

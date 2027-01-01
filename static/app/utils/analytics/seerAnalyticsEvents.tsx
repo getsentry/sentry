@@ -3,6 +3,7 @@ import type {
   PullRequestReviewStatus,
 } from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
 import type {SeerExplorerRunId} from 'sentry/views/seerExplorer/types';
 
 type InvestigationActionRequestEvent = {
@@ -209,7 +210,12 @@ export type SeerAnalyticsEventsParameters = {
   'seer.explorer.message_sent': {referrer: string; surface: 'global_panel'};
   'seer.explorer.prompt_deep_link.opened': {prompt_length: number};
   'seer.explorer.session_copied_to_clipboard': Record<string, unknown>;
-  'seer.explorer.session_created': {referrer: string; surface: 'global_panel'};
+  'seer.explorer.session_created': {
+    referrer: string;
+    surface: 'global_panel';
+    /** The UI entry point that started the chat, when it was recorded. */
+    entry_point?: SeerExplorerChatReferrer;
+  };
   'seer.explorer.session_link_copied': Record<string, unknown>;
   'seer.explorer.sidebar.position_changed': {
     /** Browser viewport height in CSS pixels, rounded to 50px analytics buckets. */

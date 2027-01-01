@@ -37,6 +37,7 @@ import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
+import type {SeerExplorerForwardedQuery} from 'sentry/types/seerExplorer';
 import {fzf} from 'sentry/utils/search/fzf';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
@@ -87,7 +88,7 @@ interface CommandPaletteScore {
 }
 
 interface CommandPaletteProps extends ModalRenderProps {
-  openSeerExplorer?: (options?: {initialQuery?: string}) => void;
+  openSeerExplorer?: (options?: SeerExplorerForwardedQuery) => void;
 }
 
 export function CommandPalette({
@@ -197,7 +198,10 @@ export function CommandPalette({
         listItemType: 'action',
         display: {label: t('Ask Seer: %s', state.query), icon: <IconSeer />},
         onAction: () =>
-          openSeerExplorer?.({initialQuery: state.query.trim() || undefined}),
+          openSeerExplorer?.({
+            initialQuery: state.query.trim() || undefined,
+            initialQueryReferrer: 'command_palette.no_results',
+          }),
       },
       ...(openForm
         ? [
@@ -417,7 +421,10 @@ export function CommandPalette({
         e.preventDefault();
         dispatch({type: 'trigger action'});
         closeModal?.();
-        openSeerExplorer({initialQuery: state.query.trim() || undefined});
+        openSeerExplorer({
+          initialQuery: state.query.trim() || undefined,
+          initialQueryReferrer: 'command_palette.tab',
+        });
         return;
       }
 

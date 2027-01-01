@@ -7,6 +7,7 @@ import {toast} from '@sentry/scraps/toast';
 
 import {getRefusedPRMessage} from 'sentry/components/seer/outOfCredits/messages';
 import {t} from 'sentry/locale';
+import type {SeerExplorerChatReferrer} from 'sentry/types/seerExplorer';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -167,6 +168,7 @@ export const useSeerExplorer = () => {
     creditDenialReason?: SeerCreditDenialReason;
     isOutOfCredits?: boolean;
     query?: string;
+    referrer?: SeerExplorerChatReferrer;
   } | null>(null);
   const previousPRStatesRef = useRef<Record<string, RepoPRState>>({});
   // The most recent in-flight chat message or user-input response per conversation. Only its
@@ -288,6 +290,7 @@ export const useSeerExplorer = () => {
       /** The pending prompt this send took from chat state, put back if it fails. */
       pendingChatPrompt: ChatPrompt | null;
       query: string;
+      referrer: SeerExplorerChatReferrer | undefined;
       requestId: string;
       retryBlockId: string | undefined;
       retryInputRevision: number | null | undefined;
@@ -321,6 +324,7 @@ export const useSeerExplorer = () => {
           chat_prompt: params.chatPrompt?.text,
           chat_prompt_context: params.chatPrompt?.context,
           model_selection: params.modelSelection,
+          referrer: params.referrer,
         },
       });
     },
@@ -329,6 +333,13 @@ export const useSeerExplorer = () => {
         setRequestError(null);
       }
       if (params.runId === null) {
+        // Tracked once the run exists, so a failed send and its resend count once.
+        trackAnalytics('seer.explorer.session_created', {
+          referrer: params.pageName,
+          entry_point: params.referrer,
+          surface: 'global_panel',
+          organization,
+        });
         // Prefer the UUID; fall back to the numeric run_id for legacy runs.
         const createdRunId = response.sentry_run_id ?? response.run_id;
         setCreatedChat({runId: createdRunId, selection: params.modelSelection});
@@ -386,6 +397,8 @@ export const useSeerExplorer = () => {
           chatKey: params.chatKey,
           query: params.query,
           chatPrompt: params.pendingChatPrompt ?? undefined,
+          // A question put back above the composer carries its own referrer.
+          referrer: params.pendingChatPrompt ? undefined : params.referrer,
           isOutOfCredits: error.status === 402,
           creditDenialReason:
             denialReason === 'not_enough_credits' || denialReason === 'daily_cap_exceeded'
@@ -479,12 +492,14 @@ export const useSeerExplorer = () => {
     creditDenialReason?: SeerCreditDenialReason;
     isOutOfCredits?: boolean;
     query?: string;
+    referrer?: SeerExplorerChatReferrer;
   } | null>(
     () =>
       requestError?.chatKey === chatKey
         ? {
             query: requestError.query,
             chatPrompt: requestError.chatPrompt,
+            referrer: requestError.referrer,
             creditDenialReason: requestError.creditDenialReason,
             isOutOfCredits: requestError.isOutOfCredits,
           }
@@ -558,7 +573,8 @@ export const useSeerExplorer = () => {
       query: string,
       retry?: {blockId: string; insertIndex: number; inputRevision?: number | null},
       explicitRunId?: SeerExplorerRunId | null,
-      explicitChatPrompt?: ChatPrompt | null
+      explicitChatPrompt?: ChatPrompt | null,
+      referrer?: SeerExplorerChatReferrer
     ) => {
       if (!orgSlug) {
         return;
@@ -581,6 +597,9 @@ export const useSeerExplorer = () => {
         dispatch({type: 'set chat prompt', payload: null});
       }
 
+      // A forwarded query names its entry point; a reply to an "Ask Seer" question carries it.
+      const entryPoint = referrer ?? chatPrompt?.referrer;
+
       const pageName = getPageReferrer();
 
       const {snapshot, screenshot} = capturePageContext({
@@ -593,14 +612,6 @@ export const useSeerExplorer = () => {
         surface: 'global_panel',
         organization,
       });
-
-      if (effectiveRunId === null) {
-        trackAnalytics('seer.explorer.session_created', {
-          referrer: pageName,
-          surface: 'global_panel',
-          organization,
-        });
-      }
 
       const blocks = apiData?.session?.blocks || [];
 
@@ -633,6 +644,8 @@ export const useSeerExplorer = () => {
         chatKey: sendChatKey,
         sentMessage,
         query,
+        // Only a new run records where it started.
+        referrer: effectiveRunId === null ? entryPoint : undefined,
         chatPrompt,
         pendingChatPrompt: usesPendingChatPrompt ? pendingChatPrompt : null,
         requestId,

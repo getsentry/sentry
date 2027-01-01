@@ -234,6 +234,7 @@ function AgentsChartContent({widget}: {widget: Widget}) {
           openChatPrompt({
             prompt: t('What would you like to know about the "%s" chart?', widget.title),
             context: llmContext,
+            referrer: 'ask_seer.conversations_chart',
           })
       : undefined
   );

@@ -2,6 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import * as analytics from 'sentry/utils/analytics';
 import {
   SeerExplorerChatStateProvider,
   useSeerExplorerChatState,
@@ -119,4 +120,57 @@ describe('useSeerHarnessV2Chat', () => {
       expect(result.current.state.newChatId).toBe(newChatId);
     }
   );
+
+  it('tracks a new conversation once, with its entry point, after a failed send', async () => {
+    const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+    MockApiClient.addMockResponse({url: base, method: 'POST', statusCode: 500, body: {}});
+    const {result} = renderHookWithProviders(() => useSeerHarnessV2Chat(), {
+      organization,
+      additionalWrapper: SeerExplorerChatStateProvider,
+    });
+    const send = () =>
+      act(() =>
+        result.current.sendMessage(
+          'dsn',
+          undefined,
+          undefined,
+          undefined,
+          'command_palette.tab'
+        )
+      );
+
+    send();
+    await waitFor(() =>
+      expect(result.current.requestError).toEqual(
+        expect.objectContaining({query: 'dsn', referrer: 'command_palette.tab'})
+      )
+    );
+    expect(trackAnalytics).not.toHaveBeenCalled();
+
+    MockApiClient.addMockResponse({
+      url: base,
+      method: 'POST',
+      body: {conversation: {id: CONVERSATION_ID}},
+    });
+    MockApiClient.addMockResponse({
+      url: `${base}${CONVERSATION_ID}/messages/`,
+      method: 'GET',
+      body: {
+        messages: [],
+        queuedMessages: [],
+        events: [{type: 'run_completed', id: 'e1'}],
+      },
+    });
+    send();
+    await waitFor(() => expect(result.current.runId).toBe(CONVERSATION_ID));
+
+    expect(trackAnalytics).toHaveBeenCalledTimes(1);
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'seer.explorer.session_created',
+      expect.objectContaining({
+        entry_point: 'command_palette.tab',
+        surface: 'global_panel',
+      })
+    );
+  });
 });
