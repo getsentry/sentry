@@ -22,6 +22,7 @@ ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
 ERROR_RATE = SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
 AI_COST = SeriesKey(1, "prod", Signal.AI_CALLS, Metric.COST)
+TOOL_FAILURES = SeriesKey(1, "prod", Signal.AI_TOOLS, Metric.FAILURE_RATE, "search")
 
 
 def minute(i: int) -> Minute:
@@ -112,6 +113,14 @@ def test_ai_cost_opens_on_a_dollar_a_minute_over_five_sampled_calls(
     run_actions(tracker, AI_COST, 12)
     episode = tracker.state.series_states[AI_COST].active_episode
     assert (episode and episode.open_ratio) == expected_ratio
+
+
+def test_tool_failure_spike_opens_an_episode() -> None:
+    failures = steady(0.01, 10, dict.fromkeys(range(10), 0.5))
+    tracker = DeviationTracker(
+        {TOOL_FAILURES: failures, samples_key(TOOL_FAILURES): steady(50.0, 10)}, Baseline({})
+    )
+    assert run_actions(tracker, TOOL_FAILURES, 10) == [(2, "open")]
 
 
 def test_each_flagged_minute_extends_recovery() -> None:

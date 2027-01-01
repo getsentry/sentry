@@ -536,6 +536,12 @@ AI_SLICES = (
         "gen_ai.request.model",
         (*SPAN_COUNTS, Metric.FAILURE_RATE),
     ),
+    SpanSignal(
+        Signal.AI_TOOLS,
+        "gen_ai.operation.type:tool",
+        "gen_ai.tool.name",
+        (*SPAN_COUNTS, Metric.FAILURE_RATE),
+    ),
 )
 
 
