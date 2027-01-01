@@ -47,10 +47,7 @@ export function EventTraceView({group, event, organization}: EventTraceViewProps
     !!traceId && !eventHasSyntheticTrace(event) && !issueTypeConfig.spanEvidence.enabled;
 
   const project = useProjectFromId({project_id: event.projectID});
-  const canHaveAgentRun =
-    hasTracePreview &&
-    organization.features.includes('issue-details-agent-run') &&
-    !!project?.hasInsightsAgentMonitoring;
+  const canHaveAgentRun = hasTracePreview && !!project?.hasInsightsAgentMonitoring;
   // Like the waterfall, only look for the agent run once the section is near the viewport.
   const [isInView, setIsInView] = useState(false);
   const markInView = useCallback(() => setIsInView(true), []);

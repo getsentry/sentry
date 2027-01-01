@@ -141,11 +141,6 @@ describe('EventTraceView', () => {
   });
 
   describe('agent runs', () => {
-    const agentOrganization = {
-      ...organization,
-      features: [...organization.features, 'issue-details-agent-run'],
-    };
-
     beforeEach(() => {
       ProjectsStore.loadInitialData([
         ProjectFixture({id: group.project.id, hasInsightsAgentMonitoring: true}),
@@ -216,10 +211,9 @@ describe('EventTraceView', () => {
         ],
       });
 
-      render(
-        <EventTraceView group={group} event={event} organization={agentOrganization} />,
-        {organization: agentOrganization}
-      );
+      render(<EventTraceView group={group} event={event} organization={organization} />, {
+        organization,
+      });
 
       expect(await screen.findByTestId('agent-activity-skeleton')).toBeInTheDocument();
       trace.resolve();
@@ -232,7 +226,7 @@ describe('EventTraceView', () => {
       ).toBeTruthy();
       expect(screen.getByRole('radio', {name: 'Agent Activity'})).toBeChecked();
       expect(trackAnalytics).toHaveBeenCalledWith('issue_details.agent_run.viewed', {
-        organization: agentOrganization,
+        organization,
       });
       expect(screen.getByRole('button', {name: 'View Full Trace'})).toHaveAttribute(
         'href',
@@ -274,10 +268,9 @@ describe('EventTraceView', () => {
         ],
       });
 
-      render(
-        <EventTraceView group={group} event={event} organization={agentOrganization} />,
-        {organization: agentOrganization}
-      );
+      render(<EventTraceView group={group} event={event} organization={organization} />, {
+        organization,
+      });
 
       expect(await screen.findByText('POST /checkout')).toBeInTheDocument();
       expect(screen.queryByTestId('agent-activity-skeleton')).not.toBeInTheDocument();
