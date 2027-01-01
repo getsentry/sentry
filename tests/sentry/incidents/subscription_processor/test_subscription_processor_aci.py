@@ -11,6 +11,7 @@ import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from django.utils import timezone
+from sentry_protos.snuba.v1.endpoint_time_series_pb2 import TimeSeriesRequest, TimeSeriesResponse
 from urllib3.response import HTTPResponse
 
 from sentry.constants import ObjectStatus
@@ -30,6 +31,7 @@ from sentry.snuba.models import QuerySubscription, SnubaQuery
 from sentry.testutils.cases import BaseMetricsTestCase
 from sentry.testutils.factories import DEFAULT_EVENT_DATA
 from sentry.testutils.helpers.features import with_feature
+from sentry.utils.snuba_rpc import timeseries_rpc
 from sentry.workflow_engine.models.data_condition import Condition, DataCondition
 from sentry.workflow_engine.models.detector import Detector
 from sentry.workflow_engine.types import DetectorPriorityLevel
@@ -307,7 +309,27 @@ class ProcessUpdateComparisonAlertTest(ProcessUpdateBaseClass):
             dataset=Dataset.EventsAnalyticsPlatform.value,
             type=SnubaQuery.Type.PERFORMANCE.value,
         )
+        comparison_requests: list[TimeSeriesRequest] = []
+        comparison_responses: list[TimeSeriesResponse] = []
+
+        def record_timeseries_rpc(requests: list[TimeSeriesRequest]) -> list[TimeSeriesResponse]:
+            responses = timeseries_rpc(requests)
+            comparison_requests.extend(requests)
+            comparison_responses.extend(responses)
+            return responses
+
+        timeseries_rpc_patch = patch(
+            "sentry.incidents.utils.process_update_helpers.snuba_rpc.timeseries_rpc",
+            side_effect=record_timeseries_rpc,
+        )
+        timeseries_rpc_patch.start()
+        self.addCleanup(timeseries_rpc_patch.stop)
+
         self.send_update(self.critical_threshold + 1, timedelta(minutes=-10))
+
+        assert [request.routing_hint for request in comparison_requests] == [""]
+        routing_hint = comparison_responses[0].routing_hint
+        assert routing_hint
 
         # Shouldn't trigger, since there should be no data in the comparison period
         assert self.get_detector_state(detector) == DetectorPriorityLevel.OK
@@ -342,25 +364,28 @@ class ProcessUpdateComparisonAlertTest(ProcessUpdateBaseClass):
         self.store_spans(spans)
 
         self.metrics.incr.reset_mock()
-        self.send_update(2, timedelta(minutes=-9))
+        comparison_requests.clear()
+        self.send_update(2, timedelta(minutes=-9), routing_hint=routing_hint)
         # Shouldn't trigger, since there are 4 events in the comparison period, and 2/4 == 50%
         assert self.get_detector_state(detector) == DetectorPriorityLevel.OK
 
-        self.send_update(4, timedelta(minutes=-8))
+        self.send_update(4, timedelta(minutes=-8), routing_hint=routing_hint)
         # Shouldn't trigger, since there are 4 events in the comparison period, and 4/4 == 100%
         assert self.get_detector_state(detector) == DetectorPriorityLevel.OK
 
-        self.send_update(6, timedelta(minutes=-7))
+        self.send_update(6, timedelta(minutes=-7), routing_hint=routing_hint)
         # Shouldn't trigger: 6/4 == 150%, but we want > 150%
         assert self.get_detector_state(detector) == DetectorPriorityLevel.OK
 
-        self.send_update(7, timedelta(minutes=-6))
+        self.send_update(7, timedelta(minutes=-6), routing_hint=routing_hint)
         # Should trigger: 7/4 == 175% > 150%
         assert self.get_detector_state(detector) == DetectorPriorityLevel.HIGH
 
         # Check that we successfully resolve
-        self.send_update(6, timedelta(minutes=-5))
+        self.send_update(6, timedelta(minutes=-5), routing_hint=routing_hint)
         assert self.get_detector_state(detector) == DetectorPriorityLevel.OK
+        assert len(comparison_requests) == 5
+        assert all(request.routing_hint == routing_hint for request in comparison_requests)
 
     @patch("sentry.incidents.utils.process_update_helpers.metrics")
     def test_is_unresolved_comparison_query(self, helper_metrics: MagicMock) -> None:

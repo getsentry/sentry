@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 
 class QuerySubscriptionUpdateValues(TypedDict):
     data: list[dict[str, Any]]
+    routing_hint: NotRequired[str]
 
 
 class QuerySubscriptionUpdate(TypedDict):

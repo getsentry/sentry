@@ -131,6 +131,7 @@ def get_eap_aggregation_value(
         )
 
         rpc_time_series_request = add_start_end_conditions(rpc_time_series_request, start, end)
+        rpc_time_series_request.routing_hint = subscription_update["values"].get("routing_hint", "")
 
         rpc_response = snuba_rpc.timeseries_rpc([rpc_time_series_request])[0]
         if len(rpc_response.result_timeseries):
