@@ -37,6 +37,7 @@ from sentry.sentry_apps.tasks.sentry_apps import (
     regenerate_service_hooks_for_installation,
     send_alert_webhook_v2,
     send_metric_alert_webhook,
+    send_resource_change_webhook,
     send_webhooks,
     workflow_notification,
 )
@@ -1345,7 +1346,15 @@ class TestSendResourceChangeWebhook(TestCase):
             assert_no_errors=False,
         )
 
-        with self.tasks():
+        # Capture the per-installation webhook tasks instead of running them eagerly.
+        # Eagerly, the published app's ClientError would escape .delay() and end the
+        # loop in _process_resource_change, so whether the other installation got its
+        # webhook would depend on the order the installation query returns rows in,
+        # which has no ORDER BY.
+        with (
+            self.tasks(),
+            patch.object(send_resource_change_webhook, "delay") as delay_webhook,
+        ):
             post_process_group(
                 is_new=True,
                 is_regression=False,
@@ -1356,30 +1365,40 @@ class TestSendResourceChangeWebhook(TestCase):
                 eventstream_type=EventStreamEventType.Error.value,
             )
 
-        # In ALWAYS_EAGER mode, the ClientError from the published app propagates
-        # (not caught by @ignore_unpublished_app_errors) and exits the for loop in
-        # _process_resource_change before the unpublished app's webhook is sent.
-        assert len(safe_urlopen.mock_calls) == 1
-        assert safe_urlopen.mock_calls[0].kwargs["url"] == self.sentry_app_1.webhook_url
+        assert delay_webhook.call_count == 2
+        webhook_tasks = {
+            call.kwargs["installation_id"]: call.kwargs for call in delay_webhook.mock_calls
+        }
+        assert webhook_tasks.keys() == {self.install_1.id, self.install_2.id}
+
+        # Run each task on its own, as a worker would. The published app's 404 is
+        # raised (the task's retry policy ignores ClientError); the unpublished app's
+        # 404 is swallowed by @ignore_unpublished_app_errors.
+        with pytest.raises(ClientError):
+            send_resource_change_webhook(**webhook_tasks[self.install_1.id])
+        send_resource_change_webhook(**webhook_tasks[self.install_2.id])
+
+        assert [call.kwargs["url"] for call in safe_urlopen.mock_calls] == [
+            self.sentry_app_1.webhook_url,
+            self.sentry_app_2.webhook_url,
+        ]
 
         # APP_CREATE (success) x2 -> UPDATE_WEBHOOK (success) x2 -> GRANT_EXCHANGER (success) x2 ->
-        # PREPARE_WEBHOOK (failure, exception propagates) ->
-        # SEND_WEBHOOK (success) x2 -> SEND_WEBHOOK (halt) x1
+        # PREPARE_WEBHOOK (success) -> SEND_WEBHOOK (success) x2 -> SEND_WEBHOOK (success) x2 ->
+        # SEND_WEBHOOK (halt) x2
         assert_count_of_metric(
-            mock_record=mock_record, outcome=EventLifecycleOutcome.STARTED, outcome_count=10
+            mock_record=mock_record, outcome=EventLifecycleOutcome.STARTED, outcome_count=13
         )
         assert_count_of_metric(
-            mock_record=mock_record, outcome=EventLifecycleOutcome.SUCCESS, outcome_count=8
+            mock_record=mock_record, outcome=EventLifecycleOutcome.SUCCESS, outcome_count=11
         )
         assert_count_of_metric(
-            mock_record=mock_record, outcome=EventLifecycleOutcome.HALTED, outcome_count=1
-        )
-        assert_count_of_metric(
-            mock_record=mock_record, outcome=EventLifecycleOutcome.FAILURE, outcome_count=1
+            mock_record=mock_record, outcome=EventLifecycleOutcome.HALTED, outcome_count=2
         )
         assert_many_halt_metrics(
             mock_record,
             [
+                f"send_and_save_webhook_request.{SentryAppWebhookHaltReason.GOT_CLIENT_ERROR}_404",
                 f"send_and_save_webhook_request.{SentryAppWebhookHaltReason.GOT_CLIENT_ERROR}_404",
             ],
         )
