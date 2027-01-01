@@ -4,6 +4,7 @@ import {
   parseAsNativeArrayOf,
   parseAsString,
   parseAsStringLiteral,
+  throttle,
   useQueryStates,
 } from 'nuqs';
 
@@ -125,7 +126,7 @@ export function useFiltersInLocationQuery() {
   const [query, setQuery] = useQueryStates(replayDetailFilterParsers, {
     history: 'replace',
     shallow: true,
-    throttleMs: 0,
+    limitUrlUpdates: throttle(0),
   });
 
   const setFilter = useCallback(
