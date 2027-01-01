@@ -21,6 +21,7 @@ from sentry.incidents.typings.metric_detector import (
     OpenPeriodContext,
 )
 from sentry.models.activity import Activity
+from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupopenperiod import create_open_period, get_latest_open_period
 from sentry.models.organization import Organization
 from sentry.models.team import Team
@@ -32,6 +33,7 @@ from sentry.notifications.notification_action.metric_alert_registry.handlers.ema
 from sentry.notifications.notification_action.metric_alert_registry.handlers.utils import (
     get_detector_serializer,
 )
+from sentry.notifications.types import FallthroughChoiceType
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
@@ -235,6 +237,62 @@ class TestEmailMetricAlertHandler(MetricAlertHandlerBase):
             "referrer": ["metric_alert_email"],
             "notification_uuid": [notification_uuid],
         }
+
+    def _invoke_issue_owners_action(self, fallthrough_type: str | None) -> None:
+        action = self.create_action(
+            type=Action.Type.EMAIL,
+            integration_id=None,
+            config={"target_identifier": None, "target_type": ActionTarget.ISSUE_OWNERS},
+            data={"fallthrough_type": fallthrough_type} if fallthrough_type else {},
+        )
+        invocation = ActionInvocation(
+            event_data=self.event_data,
+            action=action,
+            detector=self.detector,
+            notification_uuid=str(uuid.uuid4()),
+            workflow_id=self.workflow.id,
+        )
+        with self.tasks():
+            self.handler.invoke_legacy_registry(invocation)
+
+    def test_issue_owners_falls_back_to_active_members(self) -> None:
+        # Nobody is assigned, so the fallthrough decides who is emailed.
+        self._invoke_issue_owners_action(FallthroughChoiceType.ACTIVE_MEMBERS.value)
+        assert [message.to for message in mail.outbox] == [[self.user.email]]
+
+    def test_issue_owners_falls_back_to_all_members(self) -> None:
+        other_user = self.create_user(email="other-member@example.com")
+        self.create_member(user=other_user, organization=self.organization, teams=[self.team])
+        self._invoke_issue_owners_action(FallthroughChoiceType.ALL_MEMBERS.value)
+        assert sorted(message.to[0] for message in mail.outbox) == sorted(
+            [self.user.email, other_user.email]
+        )
+
+    def test_issue_owners_emails_only_the_assigned_user(self) -> None:
+        assignee = self.create_user(email="assignee@example.com")
+        self.create_member(user=assignee, organization=self.organization, teams=[self.team])
+        GroupAssignee.objects.create(group=self.group, project=self.project, user_id=assignee.id)
+
+        self._invoke_issue_owners_action(FallthroughChoiceType.ACTIVE_MEMBERS.value)
+        assert [message.to for message in mail.outbox] == [[assignee.email]]
+
+    def test_issue_owners_emails_only_the_assigned_team(self) -> None:
+        team_member = self.create_user(email="team-member@example.com")
+        assigned_team = self.create_team(organization=self.organization)
+        self.create_member(user=team_member, organization=self.organization, teams=[assigned_team])
+        self.project.add_team(assigned_team)
+        GroupAssignee.objects.create(group=self.group, project=self.project, team=assigned_team)
+
+        self._invoke_issue_owners_action(FallthroughChoiceType.ACTIVE_MEMBERS.value)
+        assert [message.to for message in mail.outbox] == [[team_member.email]]
+
+    def test_issue_owners_fallthrough_no_one(self) -> None:
+        self._invoke_issue_owners_action(FallthroughChoiceType.NO_ONE.value)
+        assert mail.outbox == []
+
+    def test_issue_owners_without_fallthrough_sends_nothing(self) -> None:
+        self._invoke_issue_owners_action(None)
+        assert mail.outbox == []
 
     def test_send_rendered_email_with_enhanced_privacy(self) -> None:
         self.organization.flags.enhanced_privacy = True

@@ -131,6 +131,8 @@ class NotificationContext:
     # sent through the workflow engine.
     workflow_id: int | None = None
     workflow_name: str | None = None
+    # Who to email when an ISSUE_OWNERS email action finds no owners (FallthroughChoiceType value).
+    fallthrough_type: str | None = None
 
     @classmethod
     def from_action_model(cls, action: Action) -> NotificationContext:
@@ -159,6 +161,7 @@ class NotificationContext:
                 target_identifier=action.config.get("target_identifier"),
                 target_display=None,
                 target_type=ActionTarget(action.config.get("target_type")),
+                fallthrough_type=action.data.get("fallthrough_type"),
             )
         return cls(
             id=action.id,
