@@ -225,12 +225,10 @@ export function FiltersBar({
   );
   const isNavigationTypeSwitcherShown = showsNavigationTypeSwitcher(
     activeGlobalFilters,
-    organization,
     isNavigationTypeExperimentEnabled
   );
   const visibleGlobalFilters = activeGlobalFilters.filter(
-    filter =>
-      !hidesNavigationTypeChip(filter, organization, isNavigationTypeSwitcherShown)
+    filter => !hidesNavigationTypeChip(filter, isNavigationTypeSwitcherShown)
   );
   const tagKeysInMultipleDatasets = getTagKeysInMultipleDatasets(visibleGlobalFilters);
 

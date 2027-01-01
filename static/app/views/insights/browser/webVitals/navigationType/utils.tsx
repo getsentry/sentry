@@ -1,7 +1,5 @@
-import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   DashboardFilterKeys,
   type DashboardFilters,
@@ -16,7 +14,6 @@ import {
   isNavigationTypeGlobalFilter,
   isSwitcherQuery,
   isWebVitalsPrebuiltDashboard,
-  WEB_VITALS_NAVIGATION_TYPE_FEATURE,
   type NavigationTypeBucket,
 } from './settings';
 
@@ -26,17 +23,13 @@ type NavigationTypeExperiment = {
   supportsThresholds: boolean;
 };
 
-/** `isEnabled` is false outside the web vitals dashboards or without the flag. */
+/** `isEnabled` is false outside the web vitals dashboards. */
 export function useNavigationTypeExperiment(
   prebuiltId?: PrebuiltDashboardId
 ): NavigationTypeExperiment {
-  const organization = useOrganization();
   const location = useLocation();
 
-  const isEnabled =
-    defined(prebuiltId) &&
-    isWebVitalsPrebuiltDashboard(prebuiltId) &&
-    organization.features.includes(WEB_VITALS_NAVIGATION_TYPE_FEATURE);
+  const isEnabled = defined(prebuiltId) && isWebVitalsPrebuiltDashboard(prebuiltId);
 
   const globalFilters =
     getDashboardFiltersFromURL(location.query)?.[DashboardFilterKeys.GLOBAL_FILTER] ?? [];
@@ -48,12 +41,10 @@ export function useNavigationTypeExperiment(
 // Only the switcher's own filter counts, so a hand-added chip filters data
 // without touching thresholds.
 export function navigationTypeSuppressesThresholds(
-  dashboardFilters: DashboardFilters | undefined,
-  organization: Organization | null
+  dashboardFilters: DashboardFilters | undefined
 ): boolean {
   const switcherFilter = getSwitcherFilter(
-    dashboardFilters?.[DashboardFilterKeys.GLOBAL_FILTER],
-    organization
+    dashboardFilters?.[DashboardFilterKeys.GLOBAL_FILTER]
   );
   if (!switcherFilter) {
     return false;
@@ -65,13 +56,8 @@ export function navigationTypeSuppressesThresholds(
 // Nothing else writes a temporary navigation type filter, and only a narrowed
 // selection is temporary, so this also answers "is a narrowed selection active".
 export function getSwitcherFilter(
-  globalFilters: GlobalFilter[] | undefined,
-  organization: Organization | null
+  globalFilters: GlobalFilter[] | undefined
 ): GlobalFilter | undefined {
-  if (!organization?.features.includes(WEB_VITALS_NAVIGATION_TYPE_FEATURE)) {
-    return undefined;
-  }
-
   return globalFilters?.find(
     filter => isNavigationTypeGlobalFilter(filter) && filter.isTemporary
   );
@@ -81,13 +67,8 @@ export function getSwitcherFilter(
 // state, which is how the copy gets the switcher too.
 export function showsNavigationTypeSwitcher(
   globalFilters: GlobalFilter[],
-  organization: Organization,
   isWebVitalsDashboard: boolean
 ): boolean {
-  if (!organization.features.includes(WEB_VITALS_NAVIGATION_TYPE_FEATURE)) {
-    return false;
-  }
-
   if (isWebVitalsDashboard) {
     return true;
   }
@@ -96,26 +77,11 @@ export function showsNavigationTypeSwitcher(
   return Boolean(filter && isSwitcherQuery(filter.value));
 }
 
-/**
- * The prebuilt config can't be flag gated, so without the flag its empty
- * default stays hidden. A chip that actually filters always shows, or it would
- * be an active filter nobody can see.
- */
+// The switcher replaces the chip. Without it the chip always shows, or it would
+// be an active filter nobody can see.
 export function hidesNavigationTypeChip(
   filter: GlobalFilter,
-  organization: Organization,
   isSwitcherShown: boolean
 ): boolean {
-  if (!isNavigationTypeGlobalFilter(filter)) {
-    return false;
-  }
-
-  if (isSwitcherShown) {
-    return true;
-  }
-
-  return (
-    !organization.features.includes(WEB_VITALS_NAVIGATION_TYPE_FEATURE) &&
-    filter.value === ''
-  );
+  return isSwitcherShown && isNavigationTypeGlobalFilter(filter);
 }
