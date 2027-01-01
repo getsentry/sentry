@@ -517,6 +517,10 @@ def retire_connect_integration(connect_integration_id: int, forge_integration_id
         # The last of those moves to finish queues it too.
         _set_connect_to_retire(forge_integration_id, connect_integration_id, add=True)
         return False
+    if not disabled:
+        # Another retire may have disabled it since it was loaded: that one's uninstall
+        # can still fail, so it must stay queued.
+        integration.refresh_from_db(fields=["status"])
     if not disabled and (integration.status != ObjectStatus.DISABLED or linked.exists()):
         # Still in use. A later move queues it again.
         _set_connect_to_retire(forge_integration_id, connect_integration_id, add=False)

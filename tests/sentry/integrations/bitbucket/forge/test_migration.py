@@ -433,6 +433,22 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
         assert self.pending_retire() == []
 
     @responses.activate
+    def test_keeps_the_uninstall_queued_when_another_retire_disabled_connect(self) -> None:
+        self.finish_move()
+        loaded = Integration.objects.get(id=self.connect.id)
+        # Another retire disables it after this one loaded it.
+        self.connect.update(status=ObjectStatus.DISABLED)
+        responses.delete(ADDON_URL, status=503)
+
+        with (
+            patch.object(Integration.objects, "get_or_none", return_value=loaded),
+            pytest.raises(ApiError),
+        ):
+            retire_connect_integration(self.connect.id, self.forge.id)
+
+        assert self.pending_retire() == [self.connect.id]
+
+    @responses.activate
     def test_stops_retrying_when_the_app_was_already_uninstalled(self) -> None:
         self.finish_move()
         responses.delete(ADDON_URL, status=401)
