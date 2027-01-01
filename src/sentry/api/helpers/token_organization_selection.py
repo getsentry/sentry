@@ -1,0 +1,127 @@
+"""Lets a user choose the organizations that a token can access."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
+
+from rest_framework import serializers
+from rest_framework.request import Request
+
+from sentry import options
+from sentry.api.decorators import require_sudo
+from sentry.api.exceptions import RecentSignInRequired, SsoRequired
+from sentry.api.helpers.organization_sso import get_organization_ids_requiring_sso
+from sentry.auth.principal import require_user
+from sentry.models.apitoken import ApiToken
+from sentry.models.apitokenorganization import ApiTokenOrganization
+from sentry.models.organizationmembermapping import OrganizationMemberMapping
+from sentry.users.services.user.service import user_service
+from sentry.utils.auth import AUTH_TIME_SESSION_KEY
+from sudo.settings import COOKIE_AGE as SUDO_COOKIE_AGE
+
+
+def are_token_organizations_enabled() -> bool:
+    return options.get("api.token-organizations.enabled")
+
+
+@dataclass(frozen=True)
+class OrganizationSelection:
+    """The organizations the user chose, checked by `check_organization_selection`."""
+
+    kept: frozenset[int]
+    added: frozenset[int]
+
+
+class NotAMember(serializers.ValidationError):
+    def __init__(self) -> None:
+        super().__init__({"organizationIds": ["Choose only organizations you're a member of."]})
+
+
+class TokenOrganizationIdsField(serializers.ListField):
+    child = serializers.IntegerField()
+
+    def to_internal_value(self, data: list[object]) -> list[int]:
+        if not are_token_organizations_enabled():
+            raise serializers.ValidationError("You can't choose organizations yet.")
+        return super().to_internal_value(data)
+
+
+def check_organization_selection(
+    request: Request,
+    organization_ids: Iterable[int],
+    current_ids: Collection[int],
+) -> OrganizationSelection:
+    """
+    Check that the user may give a token these organizations. Adding one takes a recent sign-in,
+    and SSO if the organization requires it. Keeping or removing one takes neither.
+
+    This can call other cells, so don't call it in a transaction.
+    """
+    user_id = require_user(request).id
+    chosen = frozenset(organization_ids)
+    member_of = {
+        org.id: org for org in user_service.get_organizations(user_id=user_id, only_visible=True)
+    }
+    if not chosen <= member_of.keys():
+        raise NotAMember
+
+    kept = chosen.intersection(current_ids)
+    added = chosen - kept
+    requiring_sso = get_organization_ids_requiring_sso(request, user_id, added)
+    if requiring_sso:
+        raise SsoRequired(
+            organization=member_of[min(requiring_sso)], request=request, link_identity=True
+        )
+    if added:
+        require_recent_sign_in(request)
+    return OrganizationSelection(kept=kept, added=added)
+
+
+def lock_added_memberships(user_id: int, selection: OrganizationSelection) -> None:
+    """
+    Check again that the user is in the organizations they add, and keep them from leaving one
+    until the transaction ends. Otherwise the token could keep an organization they just left.
+
+    Call it before locking the token or authorization, which is the order that removing a
+    member uses.
+    """
+    member_of = set(
+        OrganizationMemberMapping.objects.select_for_update()
+        .filter(user_id=user_id, organization_id__in=selection.added)
+        .order_by("id")
+        .values_list("organization_id", flat=True)
+    )
+    if not selection.added <= member_of:
+        raise NotAMember
+
+
+def get_organization_names(user_id: int, organization_ids: Collection[int]) -> list[str]:
+    organizations = user_service.get_organizations(user_id=user_id, only_visible=True)
+    return sorted(org.name for org in organizations if org.id in organization_ids)
+
+
+def require_recent_sign_in(request: Request) -> None:
+    """Like `require_sudo`, but also covers users who have no password to confirm."""
+    require_sudo(request)
+    if require_user(request).has_usable_password():
+        return
+    signed_in_at = request.session.get(AUTH_TIME_SESSION_KEY)
+    if not isinstance(signed_in_at, (int, float)) or time.time() - signed_in_at > SUDO_COOKIE_AGE:
+        raise RecentSignInRequired
+
+
+def save_token_organizations(token: ApiToken, selection: OrganizationSelection) -> None:
+    """
+    Limit a personal token to the selection. Call it in a transaction that created or locked
+    the token.
+    """
+    organizations = ApiTokenOrganization.objects.filter(api_token=token)
+    # An organization that another request removed since the check stays removed.
+    organizations.exclude(organization_id__in=selection.kept).delete()
+    ApiTokenOrganization.objects.bulk_create(
+        ApiTokenOrganization(api_token=token, organization_id=organization_id)
+        for organization_id in selection.added
+    )
+    token.update(all_organizations=False)

@@ -321,6 +321,15 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Whether people choose the organizations that a personal token can access. Every process has to
+# enforce the choice before this is turned on.
+register(
+    "api.token-organizations.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 register(
     "api.permission-scope-audit.enabled",
     type=Bool,

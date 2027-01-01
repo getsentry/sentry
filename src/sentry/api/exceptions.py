@@ -11,7 +11,10 @@ from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied
 
 from sentry.models.organization import Organization
-from sentry.organizations.services.organization.model import RpcOrganization
+from sentry.organizations.services.organization.model import (
+    RpcOrganization,
+    RpcOrganizationSummary,
+)
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 
@@ -102,19 +105,38 @@ class SsoRequired(SentryAPIException):
 
     def __init__(
         self,
-        organization: Organization | RpcOrganization,
+        organization: Organization | RpcOrganizationSummary,
         request: HttpRequest,
         after_login_redirect: str | None = None,
+        link_identity: bool = False,
     ) -> None:
+        """
+        Pass `link_identity` when the user may be able to access the organization without SSO.
+        Otherwise the login page sends them back without offering it.
+        """
         login_url = reverse("sentry-auth-organization", args=[organization.slug])
         if is_using_customer_domain(request):
             login_url = organization.absolute_url(path=login_url)
 
+        query_params = {}
+        if link_identity:
+            query_params["link"] = "1"
         if after_login_redirect:
-            query_params = {REDIRECT_FIELD_NAME: after_login_redirect}
+            query_params[REDIRECT_FIELD_NAME] = after_login_redirect
+        if query_params:
             login_url = construct_link_with_query(path=login_url, query_params=query_params)
 
         super().__init__(loginUrl=login_url, organizationSlug=organization.slug)
+
+
+class RecentSignInRequired(SentryAPIException):
+    """The user has no password to confirm, so they have to sign in again instead."""
+
+    # Not a 401, which the web app treats as the end of the session.
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "recent-sign-in-required"
+    auth_challenge = True
+    message = "Sign in again to continue."
 
 
 class TokenOrganizationRequired(SentryAPIException):

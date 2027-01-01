@@ -1,6 +1,11 @@
+import logging
+
+from django.db import router, transaction
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.fields import CharField
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -13,6 +18,14 @@ from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.endpoints.api_tokens import get_appropriate_user_id
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.helpers.token_organization_selection import (
+    OrganizationSelection,
+    TokenOrganizationIdsField,
+    check_organization_selection,
+    get_organization_names,
+    lock_added_memberships,
+    save_token_organizations,
+)
 from sentry.api.permissions import (
     DisallowAgentToken,
     DisallowImpersonatedTokenCreation,
@@ -20,13 +33,28 @@ from sentry.api.permissions import (
 )
 from sentry.api.serializers import serialize
 from sentry.api.utils import to_valid_int_id
+from sentry.auth.principal import is_acting_user, require_user
+from sentry.hybridcloud.models.outbox import (
+    OutboxDatabaseError,
+    OutboxFlushError,
+    outbox_context,
+)
 from sentry.models.apitoken import ApiToken
+from sentry.security.utils import capture_security_activity
 
-ALLOWED_FIELDS = ["name", "tokenId"]
+ALLOWED_FIELDS = ["name", "tokenId", "organizationIds"]
+
+logger = logging.getLogger(__name__)
 
 
-class ApiTokenNameSerializer(serializers.Serializer):
-    name = CharField(max_length=255, allow_blank=True, required=True)
+class ApiTokenUpdateSerializer(serializers.Serializer):
+    name = CharField(max_length=255, allow_blank=True, required=False)
+    organizationIds = TokenOrganizationIdsField(required=False)
+
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        if not attrs:
+            raise serializers.ValidationError({"name": ["This field is required."]})
+        return attrs
 
 
 @control_silo_endpoint
@@ -66,23 +94,67 @@ class ApiTokenDetailsEndpoint(Endpoint):
     def get(self, request: Request, instance: ApiToken) -> Response:
         return Response(serialize(instance, request.user, include_token=False))
 
+    @extend_schema(request=ApiTokenUpdateSerializer)
     @method_decorator(never_cache)
     def put(self, request: Request, instance: ApiToken) -> Response:
         keys = list(request.data.keys())
         if any(key not in ALLOWED_FIELDS for key in keys):
             return Response(
-                {"error": "Only auth token name can be edited after creation"}, status=403
+                {"error": "You can only edit a token's name and organizations."},
+                status=403,
             )
 
-        serializer = ApiTokenNameSerializer(data=request.data)
+        serializer = ApiTokenUpdateSerializer(data=request.data)
 
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
 
         result = serializer.validated_data
 
-        instance.name = result.get("name")
-        instance.save()
+        selection: OrganizationSelection | None = None
+        if "organizationIds" in result:
+            if not is_acting_user(request.user, instance.user_id):
+                raise PermissionDenied("Only the token's owner can choose its organizations.")
+            selection = check_organization_selection(
+                request,
+                result["organizationIds"],
+                instance.organization_ids or (),
+            )
+
+        try:
+            with outbox_context(transaction.atomic(router.db_for_write(ApiToken))):
+                if selection is not None:
+                    lock_added_memberships(instance.user_id, selection)
+                # Two edits at once must not mix their organizations.
+                instance = ApiToken.objects.select_for_update().get(id=instance.id)
+                if "name" in result:
+                    instance.update(name=result["name"])
+                if selection is not None:
+                    save_token_organizations(instance, selection)
+        except ApiToken.DoesNotExist:
+            raise ResourceDoesNotExist(detail="Invalid token ID")
+        except (OutboxDatabaseError, OutboxFlushError):
+            # The change is saved, and its outbox reaches the cells on a later run.
+            logger.warning(
+                "api_tokens.outbox-flush-failure", extra={"token_id": instance.id}, exc_info=True
+            )
+
+        if selection is not None and selection.added:
+            user = require_user(request)
+            capture_security_activity(
+                account=user,
+                type="token-organizations-added",
+                actor=user,
+                ip_address=request.META["REMOTE_ADDR"],
+                context={
+                    "token_label": (
+                        f'Your personal token "{instance.name}"'
+                        if instance.name
+                        else f"Your personal token ending in {instance.token_last_characters}"
+                    ),
+                    "organizations": get_organization_names(user.id, selection.added),
+                },
+            )
 
         return Response(serialize(instance, request.user, include_token=False), status=200)
 

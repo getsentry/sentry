@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import NotRequired, TypedDict, cast
@@ -6,6 +7,7 @@ from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.apiapplication import ApiApplicationSerializerResponse
 from sentry.auth.principal import RequestPrincipal
 from sentry.models.apitoken import ApiToken
+from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.types.token import AuthTokenType
 
 
@@ -20,6 +22,8 @@ class ApiTokenSerializerResponse(TypedDict):
     token: NotRequired[str]
     refreshToken: NotRequired[str]
     tokenLastCharacters: str | None
+    # Only on personal tokens. Null means every organization the user belongs to.
+    organizationIds: NotRequired[list[str] | None]
 
 
 @register(ApiToken)
@@ -35,10 +39,24 @@ class ApiTokenSerializer(Serializer[ApiTokenSerializerResponse]):
             for d in serialize({i.application for i in item_list if i.application_id}, user)
         }
 
+        organization_ids = defaultdict[int | None, list[str]](list)
+        limited = [
+            item.id
+            for item in item_list
+            if item.application_id is None and not item.all_organizations
+        ]
+        # These are only in the control silo, so don't query them without a reason.
+        if limited:
+            for row in ApiTokenOrganization.objects.filter(api_token__in=limited).order_by(
+                "organization_id"
+            ):
+                organization_ids[row.api_token_id].append(str(row.organization_id))
+
         attrs: dict[ApiToken, dict[str, object]] = {}
         for item in item_list:
             attrs[item] = {
-                "application": (apps.get(item.application.client_id) if item.application else None)
+                "application": (apps.get(item.application.client_id) if item.application else None),
+                "organization_ids": (None if item.all_organizations else organization_ids[item.id]),
             }
         return attrs
 
@@ -59,6 +77,8 @@ class ApiTokenSerializer(Serializer[ApiTokenSerializerResponse]):
             "state": cast(str | None, attrs.get("state")),
             "tokenLastCharacters": obj.token_last_characters,
         }
+        if obj.application_id is None:
+            data["organizationIds"] = cast(list[str] | None, attrs["organization_ids"])
         if not attrs["application"]:
             include_token = kwargs.get("include_token", True)
             if include_token:

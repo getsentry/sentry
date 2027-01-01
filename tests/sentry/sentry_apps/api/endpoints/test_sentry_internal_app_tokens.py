@@ -144,6 +144,7 @@ class GetSentryInternalAppTokenTest(SentryInternalAppTokenTest):
         # should not include tokens from other internal app
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(self.token.id)
+        assert "organizationIds" not in response.data[0]
 
     def no_access_for_members(self) -> None:
         user = self.create_user(email="meep@example.com")

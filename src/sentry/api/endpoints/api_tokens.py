@@ -18,6 +18,15 @@ from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.helpers.token_organization_selection import (
+    OrganizationSelection,
+    TokenOrganizationIdsField,
+    are_token_organizations_enabled,
+    check_organization_selection,
+    lock_added_memberships,
+    require_recent_sign_in,
+    save_token_organizations,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import serialize
 from sentry.auth.elevated_mode import has_elevated_mode
@@ -60,6 +69,14 @@ def is_creation_rate_limited(ip_address: str) -> bool:
 class ApiTokenSerializer(serializers.Serializer):
     name = CharField(max_length=255, allow_blank=True, required=False)
     scopes = serializers.MultipleChoiceField(required=True, choices=list(settings.SENTRY_SCOPES))
+    organizationIds = TokenOrganizationIdsField(required=False)
+
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        if are_token_organizations_enabled() and "organizationIds" not in attrs:
+            raise serializers.ValidationError(
+                {"organizationIds": ["Choose the organizations this token can access."]}
+            )
+        return attrs
 
     def validate_scopes(self, scopes: set[str]) -> set[str]:
         bundles = scopes & settings.SENTRY_SCOPE_BUNDLES.keys()
@@ -126,6 +143,13 @@ class ApiTokensEndpoint(Endpoint):
             result = serializer.validated_data
             require_sudo(request)
 
+            selection: OrganizationSelection | None = None
+            if "organizationIds" in result:
+                selection = check_organization_selection(
+                    request, result["organizationIds"], current_ids=()
+                )
+                require_recent_sign_in(request)
+
             ip_address = request.META["REMOTE_ADDR"]
             if is_creation_rate_limited(ip_address):
                 capture_security_activity(
@@ -148,6 +172,8 @@ class ApiTokensEndpoint(Endpoint):
                 # when replication fails. The outbox_context is just to flag
                 # that this is an outbox-producing operation.
                 with outbox_context(transaction.atomic(router.db_for_write(ApiToken))):
+                    if selection is not None:
+                        lock_added_memberships(user.id, selection)
                     token = ApiToken.objects.create(
                         user_id=user.id,
                         name=result.get("name", None),
@@ -155,6 +181,8 @@ class ApiTokensEndpoint(Endpoint):
                         scope_list=result["scopes"],
                         expires_at=None,
                     )
+                    if selection is not None:
+                        save_token_organizations(token, selection)
             except (OutboxDatabaseError, OutboxFlushError):
                 if token is None:
                     raise

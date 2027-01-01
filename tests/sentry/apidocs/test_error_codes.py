@@ -110,6 +110,7 @@ def test_publishes_auth_challenges() -> None:
         "2fa-required",
         "member-disabled-over-limit",
         "primary-email-verification-required",
+        "recent-sign-in-required",
         "sso-required",
         "staff-required",
         "sudo-required",
