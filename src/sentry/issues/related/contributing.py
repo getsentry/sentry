@@ -16,6 +16,7 @@ from sentry import search
 from sentry.api.event_search import SearchFilter
 from sentry.api.helpers.group_index.index import parse_and_convert_issue_search_query
 from sentry.api.helpers.group_index.validators import ValidationError
+from sentry.exceptions import InvalidSearchQuery
 from sentry.incidents.grouptype import MetricIssue
 from sentry.issues.related.types import (
     ContributingMeta,
@@ -74,7 +75,7 @@ def contributing_issues(ctx: RelatedIssuesContext) -> RelationTypeResult:
     start, end = _search_range(open_period, snuba_query["time_window"])
     try:
         group_ids = _search_issues(ctx, snuba_query, start, end)
-    except ValidationError:
+    except (ValidationError, InvalidSearchQuery):
         return _result(
             RelationTypeStatus.NOT_APPLICABLE, detail=UNSUPPORTED_QUERY_DETAIL, event=event
         )
