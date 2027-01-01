@@ -1,5 +1,6 @@
 import {useCallback, useMemo} from 'react';
 import {useNavigate} from 'react-router';
+import {useQueryState} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -31,13 +32,14 @@ import {TraceLayoutTabKeys} from 'sentry/views/performance/traceDetails/useTrace
 function useAgentActivityLink(event: Event) {
   const organization = useOrganization();
   const location = useLocation();
+  const [referrer] = useQueryState('referrer');
 
   return useCallback(
     (nodeId?: string) => {
       const traceTarget = getTraceTargetFromEvent(
         event,
         organization,
-        {...location, query: {groupId: event.groupID, referrer: location.query.referrer}},
+        {...location, query: {groupId: event.groupID, referrer: referrer ?? undefined}},
         TraceViewSources.ISSUE_DETAILS
       );
       if (typeof traceTarget === 'string') {
@@ -48,7 +50,7 @@ function useAgentActivityLink(event: Event) {
         nodeId ? [`span-${nodeId}`] : undefined
       );
     },
-    [event, organization, location]
+    [event, organization, location, referrer]
   );
 }
 

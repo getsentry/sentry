@@ -388,12 +388,21 @@ describe('AgentActivityFullTraceButton', () => {
         event={event}
         failingNodeId={agentRun.failingNode.id}
       />,
-      {organization}
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: '/issues/1/', query: {referrer: 'issue-stream'}},
+        },
+      }
     );
 
     const link = screen.getByRole('button', {name: 'View Full Trace'});
     expect(link).toHaveAttribute('href', expect.stringContaining(`/trace/${traceId}/`));
     expect(link).toHaveAttribute('href', expect.stringContaining('tab=ai-spans'));
     expect(link).toHaveAttribute('href', expect.stringContaining('node=span-tool-span'));
+    expect(link).toHaveAttribute(
+      'href',
+      expect.stringContaining('referrer=issue-stream')
+    );
   });
 });
