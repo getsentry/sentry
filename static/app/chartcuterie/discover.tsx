@@ -12,64 +12,54 @@ import type {EventsStats} from 'sentry/types/organization';
 import type {AnomalyPeriod} from './anomalyPeriod';
 import {makeAnomalyPeriodGrid, makeAnomalyPeriodMarkers} from './anomalyPeriod';
 import {
-  DEFAULT_FONT_FAMILY,
   higherResolutionSlackChartSize,
   makeSlackChartDefaults,
   RUBIK_FONT_FAMILY,
-  slackChartSize,
 } from './slack';
 import type {RenderDescriptor} from './types';
 import {ChartType} from './types';
 
-interface DiscoverChartVariant {
-  fontFamily: string;
-  previousPeriodChartType: ChartType;
-  size: Pick<RenderDescriptor, 'devicePixelRatio' | 'height' | 'width'>;
-  top5DailyChartType: ChartType;
-  top5PeriodChartType: ChartType;
-  top5PeriodLineChartType: ChartType;
-  totalDailyChartType: ChartType;
-  totalPeriodChartType: ChartType;
-}
+const TOTAL_PERIOD_CHART_TYPES = [
+  ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
+  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
+];
 
-const STANDARD_VARIANT: DiscoverChartVariant = {
-  totalPeriodChartType: ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
-  totalDailyChartType: ChartType.SLACK_DISCOVER_TOTAL_DAILY,
-  top5PeriodChartType: ChartType.SLACK_DISCOVER_TOP5_PERIOD,
-  top5PeriodLineChartType: ChartType.SLACK_DISCOVER_TOP5_PERIOD_LINE,
-  top5DailyChartType: ChartType.SLACK_DISCOVER_TOP5_DAILY,
-  previousPeriodChartType: ChartType.SLACK_DISCOVER_PREVIOUS_PERIOD,
-  fontFamily: DEFAULT_FONT_FAMILY,
-  size: slackChartSize,
-};
+const TOTAL_DAILY_CHART_TYPES = [
+  ChartType.SLACK_DISCOVER_TOTAL_DAILY,
+  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_DAILY,
+];
 
-const HIGHER_RESOLUTION_VARIANT: DiscoverChartVariant = {
-  totalPeriodChartType: ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
-  totalDailyChartType: ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_DAILY,
-  top5PeriodChartType: ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD,
-  top5PeriodLineChartType: ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD_LINE,
-  top5DailyChartType: ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_DAILY,
-  previousPeriodChartType: ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_PREVIOUS_PERIOD,
-  fontFamily: RUBIK_FONT_FAMILY,
-  size: higherResolutionSlackChartSize,
-};
+const TOP5_PERIOD_CHART_TYPES = [
+  ChartType.SLACK_DISCOVER_TOP5_PERIOD,
+  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD,
+];
 
-function makeDiscoverChartVariant(
-  theme: Theme,
-  variant: DiscoverChartVariant
-): Array<RenderDescriptor<ChartType>> {
+const TOP5_PERIOD_LINE_CHART_TYPES = [
+  ChartType.SLACK_DISCOVER_TOP5_PERIOD_LINE,
+  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD_LINE,
+];
+
+const TOP5_DAILY_CHART_TYPES = [
+  ChartType.SLACK_DISCOVER_TOP5_DAILY,
+  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_DAILY,
+];
+
+const PREVIOUS_PERIOD_CHART_TYPES = [
+  ChartType.SLACK_DISCOVER_PREVIOUS_PERIOD,
+  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_PREVIOUS_PERIOD,
+];
+
+export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartType>> {
   const discoverxAxis = createXAxisOptions({
     theme,
     splitNumber: 3,
     isGroupedByDate: true,
-    axisLabel: {fontSize: 11, fontFamily: variant.fontFamily},
+    axisLabel: {fontSize: 11, fontFamily: RUBIK_FONT_FAMILY},
   });
 
-  const slackChartDefaults = makeSlackChartDefaults(theme, variant.fontFamily);
-  const discoverCharts: Array<RenderDescriptor<ChartType>> = [];
+  const slackChartDefaults = makeSlackChartDefaults(theme, RUBIK_FONT_FAMILY);
 
-  discoverCharts.push({
-    key: variant.totalPeriodChartType,
+  const totalPeriodChart = {
     getOption: (
       data:
         | {seriesName: string; stats: EventsStats; anomalyPeriod?: AnomalyPeriod}
@@ -129,11 +119,10 @@ function makeDiscoverChartVariant(
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...variant.size,
-  });
+    ...higherResolutionSlackChartSize,
+  };
 
-  discoverCharts.push({
-    key: variant.totalDailyChartType,
+  const totalDailyChart = {
     getOption: (
       data:
         | {seriesName: string; stats: EventsStats}
@@ -187,11 +176,10 @@ function makeDiscoverChartVariant(
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...variant.size,
-  });
+    ...higherResolutionSlackChartSize,
+  };
 
-  discoverCharts.push({
-    key: variant.top5PeriodChartType,
+  const top5PeriodChart = {
     getOption: (
       data:
         | {stats: Record<string, EventsStats>}
@@ -240,11 +228,10 @@ function makeDiscoverChartVariant(
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...variant.size,
-  });
+    ...higherResolutionSlackChartSize,
+  };
 
-  discoverCharts.push({
-    key: variant.top5PeriodLineChartType,
+  const top5PeriodLineChart = {
     getOption: (
       data:
         | {stats: Record<string, EventsStats>}
@@ -291,11 +278,10 @@ function makeDiscoverChartVariant(
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...variant.size,
-  });
+    ...higherResolutionSlackChartSize,
+  };
 
-  discoverCharts.push({
-    key: variant.top5DailyChartType,
+  const top5DailyChart = {
     getOption: (
       data:
         | {stats: Record<string, EventsStats>}
@@ -342,11 +328,10 @@ function makeDiscoverChartVariant(
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...variant.size,
-  });
+    ...higherResolutionSlackChartSize,
+  };
 
-  discoverCharts.push({
-    key: variant.previousPeriodChartType,
+  const previousPeriodChart = {
     getOption: (
       data:
         | {seriesName: string; stats: EventsStats}
@@ -443,19 +428,15 @@ function makeDiscoverChartVariant(
         series: [...areaSeries, ...lineSeries],
       };
     },
-    ...variant.size,
-  });
+    ...higherResolutionSlackChartSize,
+  };
 
-  return discoverCharts;
-}
-
-export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartType>> {
-  const discoverChartVariants: DiscoverChartVariant[] = [
-    STANDARD_VARIANT,
-    HIGHER_RESOLUTION_VARIANT,
+  return [
+    ...TOTAL_PERIOD_CHART_TYPES.map(key => ({key, ...totalPeriodChart})),
+    ...TOTAL_DAILY_CHART_TYPES.map(key => ({key, ...totalDailyChart})),
+    ...TOP5_PERIOD_CHART_TYPES.map(key => ({key, ...top5PeriodChart})),
+    ...TOP5_PERIOD_LINE_CHART_TYPES.map(key => ({key, ...top5PeriodLineChart})),
+    ...TOP5_DAILY_CHART_TYPES.map(key => ({key, ...top5DailyChart})),
+    ...PREVIOUS_PERIOD_CHART_TYPES.map(key => ({key, ...previousPeriodChart})),
   ];
-
-  return discoverChartVariants.flatMap(variant =>
-    makeDiscoverChartVariant(theme, variant)
-  );
 }
