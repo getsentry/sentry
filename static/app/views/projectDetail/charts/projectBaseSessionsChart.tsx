@@ -7,8 +7,6 @@ import {InfoTip} from '@sentry/scraps/info';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BarChart} from 'sentry/components/charts/barChart';
-import type {ZoomRenderProps} from 'sentry/components/charts/chartZoom';
-import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import type {LineChartProps} from 'sentry/components/charts/lineChart';
 import {LineChart} from 'sentry/components/charts/lineChart';
@@ -17,11 +15,13 @@ import {StackedAreaChart} from 'sentry/components/charts/stackedAreaChart';
 import {HeaderTitleLegend} from 'sentry/components/charts/styles';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {RELEASE_LINES_THRESHOLD} from 'sentry/components/charts/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {EChartEventHandler, Series} from 'sentry/types/echarts';
 import type {Organization} from 'sentry/types/organization';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {MINUTES_THRESHOLD_TO_DISPLAY_SECONDS} from 'sentry/utils/sessions';
 import {displayCrashFreePercent} from 'sentry/views/explore/releases/utils';
@@ -61,6 +61,16 @@ export function ProjectBaseSessionsChart({
   const {projects, environments, datetime} = selection;
   const {start, end, period, utc} = datetime;
 
+  const chartZoomProps = useChartZoom({});
+  const zoomRenderProps = {
+    ...chartZoomProps,
+    period,
+    start: start ? getUtcToLocalDateObject(start) : undefined,
+    end: end ? getUtcToLocalDateObject(end) : undefined,
+    utc: utc ?? undefined,
+    showTimeInTooltip: true,
+  };
+
   const {releaseSeries} = useReleaseSeries({
     utc,
     period,
@@ -81,59 +91,55 @@ export function ProjectBaseSessionsChart({
     <Fragment>
       {getDynamicText({
         value: (
-          <ChartZoom period={period} start={start} end={end} utc={utc}>
-            {zoomRenderProps => (
-              <Request
-                selection={selection}
-                organization={organization}
-                onTotalValuesChange={onTotalValuesChange}
-                displayMode={displayMode}
-                disablePrevious={disablePrevious}
-                query={query}
-              >
-                {({
-                  errored,
-                  loading,
-                  reloading,
-                  timeseriesData,
-                  previousTimeseriesData,
-                  additionalSeries,
-                }) => {
-                  if (errored) {
-                    return (
-                      <ErrorPanel>
-                        <IconWarning variant="muted" size="lg" />
-                      </ErrorPanel>
-                    );
-                  }
+          <Request
+            selection={selection}
+            organization={organization}
+            onTotalValuesChange={onTotalValuesChange}
+            displayMode={displayMode}
+            disablePrevious={disablePrevious}
+            query={query}
+          >
+            {({
+              errored,
+              loading,
+              reloading,
+              timeseriesData,
+              previousTimeseriesData,
+              additionalSeries,
+            }) => {
+              if (errored) {
+                return (
+                  <ErrorPanel>
+                    <IconWarning variant="muted" size="lg" />
+                  </ErrorPanel>
+                );
+              }
 
-                  return (
-                    <TransitionChart loading={loading} reloading={reloading}>
-                      <TransparentLoadingMask visible={reloading} />
+              return (
+                <TransitionChart loading={loading} reloading={reloading}>
+                  <TransparentLoadingMask visible={reloading} />
 
-                      <HeaderTitleLegend>
-                        {title}
-                        {help && <InfoTip size="sm" position="top" title={help} />}
-                      </HeaderTitleLegend>
+                  <HeaderTitleLegend>
+                    {title}
+                    {help && <InfoTip size="sm" position="top" title={help} />}
+                  </HeaderTitleLegend>
 
-                      <Chart
-                        theme={theme}
-                        zoomRenderProps={zoomRenderProps}
-                        reloading={reloading}
-                        timeSeries={timeseriesData}
-                        previousTimeSeries={
-                          previousTimeseriesData ? [previousTimeseriesData] : undefined
-                        }
-                        releaseSeries={releaseSeries}
-                        displayMode={displayMode}
-                        additionalSeries={additionalSeries}
-                      />
-                    </TransitionChart>
-                  );
-                }}
-              </Request>
-            )}
-          </ChartZoom>
+                  <Chart
+                    theme={theme}
+                    zoomRenderProps={zoomRenderProps}
+                    reloading={reloading}
+                    timeSeries={timeseriesData}
+                    previousTimeSeries={
+                      previousTimeseriesData ? [previousTimeseriesData] : undefined
+                    }
+                    releaseSeries={releaseSeries}
+                    displayMode={displayMode}
+                    additionalSeries={additionalSeries}
+                  />
+                </TransitionChart>
+              );
+            }}
+          </Request>
         ),
         fixed: `${title} Chart`,
       })}
@@ -152,7 +158,7 @@ type ChartProps = {
   reloading: boolean;
   theme: Theme;
   timeSeries: Series[];
-  zoomRenderProps: ZoomRenderProps;
+  zoomRenderProps: Omit<LineChartProps, 'series'>;
   additionalSeries?: LineSeriesOption[];
   previousTimeSeries?: Series[];
 };
