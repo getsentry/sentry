@@ -26,13 +26,20 @@ from sentry.notifications.platform.templates.seer import (
 from sentry.notifications.utils.actions import BlockKitMessageAction
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.agent.client_models import (
+    AgentTurn,
+    MemoryBlock,
     PendingUserInput,
     RepoPRState,
     SeerRunState,
 )
 from sentry.seer.autofix.single_run import single_run_stopping_point
 from sentry.seer.autofix.utils import AutofixStoppingPoint, CodingAgentProviderType
-from sentry.seer.credits import OUT_OF_CREDITS, SeerCreditDenialReason, get_run_denial_reason
+from sentry.seer.credits import (
+    OUT_OF_CREDITS,
+    OUT_OF_CREDITS_BLOCK_ID_PREFIX,
+    SeerCreditDenialReason,
+    get_run_denial_reason,
+)
 from sentry.seer.endpoints.agent_request import (
     AgentApprovalRequestSerializer,
 )
@@ -757,8 +764,10 @@ class SlackAgentEntrypoint(
         # The operator's per-run lock makes this read-then-write safe.
         replies = SlackSeerAgentReplyCache.get(run_id=run_id)
 
-        next_reply = _next_agent_reply(cache_payload=cache_payload, state=state, replies=replies)
-        if next_reply:
+        reply_failed = False
+        while next_reply := _next_agent_reply(
+            cache_payload=cache_payload, state=state, replies=replies
+        ):
             key, data = next_reply
             message_ts = send_thread_update(install=install, thread=thread, data=data)
             if message_ts:
@@ -767,6 +776,7 @@ class SlackAgentEntrypoint(
                     reply["pr_status_hash"] = _hash_pr_status(data.repo_pr_states)
                     reply["missing_scope_settings_url"] = data.missing_scope_settings_url
                 SlackSeerAgentReplyCache.set(run_id=run_id, key=key, reply=reply)
+                replies = {**replies, key: reply}
             else:
                 # send_thread_update records why as a halt and doesn't raise, so this refresh isn't
                 # retried. The reply is posted on the run's next Seer completion hook, if there is one.
@@ -779,6 +789,8 @@ class SlackAgentEntrypoint(
                         "reply_key": key,
                     },
                 )
+                reply_failed = True
+                break
 
         replies = SlackSeerAgentReplyCache.get(run_id=run_id)
         # Keyed by push: a failed retry leaves the PR's number and commit unchanged.
@@ -788,9 +800,11 @@ class SlackAgentEntrypoint(
             if _is_pr_out_of_credits(pr)
             and (key := f"pr_out_of_credits:{pr.repo_name}:{pr.idempotency_key}") not in replies
         ]
-        if pr_keys:
+        if pr_keys and not reply_failed:
             # A turn gets one notice in total, shared by its failed PRs and the run itself.
-            turn_key = _out_of_credits_key(state)
+            turns = state.get_turns()
+            has_queued_turn_started = state.status == "processing" and len(turns) > 1
+            turn_key = _out_of_credits_key(turns[:-1] if has_queued_turn_started else turns)
             notice = replies.get(turn_key)
             message_ts = (
                 notice["message_ts"]
@@ -863,9 +877,12 @@ def _is_pr_out_of_credits(pr: RepoPRState) -> bool:
     return pr.pr_creation_status == "error" and pr.pr_creation_error_code == OUT_OF_CREDITS
 
 
-def _out_of_credits_key(state: SeerRunState) -> str:
+def _is_out_of_credits(answer: MemoryBlock) -> bool:
+    return answer.id.startswith(OUT_OF_CREDITS_BLOCK_ID_PREFIX)
+
+
+def _out_of_credits_key(turns: Sequence[AgentTurn]) -> str:
     """The reply key of the latest turn's out-of-credits notice, shared by the run and its PRs."""
-    turns = state.get_turns()
     return f"out_of_credits:{turns[-1].blocks[0].id}" if turns else "out_of_credits"
 
 
@@ -945,33 +962,37 @@ def _next_agent_reply(
             "I sent you a message."
         )
         repo_pr_states: list[RepoPRState] = []
-    elif not processing and state.failure_reason == OUT_OF_CREDITS:
-        # Replace Seer's plain-text notice with the out-of-credits notification.
-        key = _out_of_credits_key(state)
-        if key in replies:
-            return None
-        return key, SeerAgentOutOfCredits(
-            organization_id=organization_id, denial_reason=get_run_denial_reason(state)
-        )
     else:
         # A queued turn can already be running, so only the turns before it have their answer.
         turns = state.get_turns()[: -1 if processing else None]
-        answers = [turn.answer for turn in reversed(turns) if turn.answer]
+        answers = [
+            (
+                _out_of_credits_key([turn]) if _is_out_of_credits(turn.answer) else turn.answer.id,
+                turn.answer,
+            )
+            for turn in reversed(turns)
+            if turn.answer
+        ]
         if not answers:
             # The run finished without ever answering.
             key = "error"
             return None if processing or key in replies else (key, error)
         # Queued turns can finish before their refresh runs, so post the oldest recent answer missing.
         since = datetime.now(UTC) - timedelta(hours=1)
-        answer = None
-        for missed in answers:
+        missing = None
+        for key, answer in answers:
             # Only look back an hour, or an expired reply cache would get old answers posted again.
-            if missed.id in replies or datetime.fromisoformat(missed.timestamp) < since:
+            if key in replies or datetime.fromisoformat(answer.timestamp) < since:
                 break
-            answer = missed
-        if answer is None:
+            missing = key, answer
+        if missing is None:
             return None
-        key = answer.id
+        key, answer = missing
+        if _is_out_of_credits(answer):
+            # Replace Seer's plain-text notice with the out-of-credits notification.
+            return key, SeerAgentOutOfCredits(
+                organization_id=organization_id, denial_reason=get_run_denial_reason(state)
+            )
         summary = answer.message.content or ""
         repo_pr_states = _get_repo_pr_states(state)
 
