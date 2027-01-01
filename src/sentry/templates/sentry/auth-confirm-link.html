@@ -44,7 +44,7 @@
         <p>
           <button class="btn btn-primary" name="op" value="confirm" type="submit">Continue</button>
         </p>
-      {% else %}
+      {% elif allow_new_user %}
         <p>Would you like to associate this {{ provider }} account with your Sentry account? If not, we'll go ahead and create a new account for you.</p>
 
         <div class="sso-grid">
@@ -53,6 +53,17 @@
           </div>
           <div class="column">
             <button class="btn btn-primary" name="op" value="confirm" type="submit">Merge accounts</button>
+          </div>
+        </div>
+      {% else %}
+        <p>Would you like to associate this {{ provider }} account with your Sentry account?</p>
+
+        <div class="sso-grid">
+          <div class="column">
+            <button class="btn btn-default" name="op" value="cancel" type="submit">Cancel</button>
+          </div>
+          <div class="column">
+            <button class="btn btn-primary" name="op" value="confirm" type="submit">Link account</button>
           </div>
         </div>
       {% endif %}

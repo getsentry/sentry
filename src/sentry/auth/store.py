@@ -18,6 +18,10 @@ class AuthHelperSessionStore(PipelineSessionStore):
     referrer = redis_property("referrer")
     verified_email = redis_property("verified_email")
     verification_email_sent = redis_property("verification_email_sent")
+    # Set when a signed-in member confirms the identity link but is sent through
+    # MFA first; honored once on return so the link completes without a second
+    # confirmation click.
+    sso_confirmed = redis_property("sso_confirmed")
 
     def mark_session(self) -> None:
         super().mark_session()
