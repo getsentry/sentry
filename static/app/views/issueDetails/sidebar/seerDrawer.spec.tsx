@@ -372,6 +372,8 @@ describe('SeerDrawer', () => {
         body: {
           autofix: {
             ...makeExplorerAutofixData({}),
+            // PR-watch polling stops once a run has been quiet for an hour.
+            updated_at: new Date().toISOString(),
             repo_pr_states: {'org/repo': {pr_creation_status: 'completed'}},
           },
         },
