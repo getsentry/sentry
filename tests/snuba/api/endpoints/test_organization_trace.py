@@ -716,9 +716,11 @@ class OrganizationEventsTraceEndpointTest(
         data = response.data
         assert len(data) == 1
 
-        # The root span doesn't have any of the additional attributes and returns defaults
-        assert data[0]["additional_attributes"]["gen_ai.request.model"] == ""
-        assert data[0]["additional_attributes"]["gen_ai.usage.total_tokens"] == 0
+        # The root span doesn't have any of the additional attributes, so
+        # they stay absent instead of returning protobuf defaults ("" / 0)
+        # that cannot be told apart from real zero values.
+        assert "gen_ai.request.model" not in data[0]["additional_attributes"]
+        assert "gen_ai.usage.total_tokens" not in data[0]["additional_attributes"]
 
         assert data[0]["children"][0]["additional_attributes"]["gen_ai.request.model"] == "gpt-4o"
         assert data[0]["children"][0]["additional_attributes"]["gen_ai.usage.total_tokens"] == 100
