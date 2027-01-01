@@ -1,12 +1,12 @@
 import {useEffect} from 'react';
-import {parseAsStringLiteral, useQueryState} from 'nuqs';
+import {parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
 
 import {QUERY_SPEEDS, type QuerySpeed} from 'sentry/components/querySpeedMenu';
 import {defined} from 'sentry/utils/defined';
-import {decodeScalar} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
+import {Mode} from 'sentry/views/explore/queryParams/mode';
+import {TAB_QUERY_PARSERS} from 'sentry/views/explore/queryParams/parsers';
 
 import {useGetSavedQuery} from './useGetSavedQueries';
 import {SAMPLING_MODE, type SamplingMode} from './useProgressiveQuery';
@@ -15,6 +15,11 @@ import {Tab} from './useTab';
 export type ExploreQuerySpeed = QuerySpeed;
 
 const querySpeedParser = parseAsStringLiteral(QUERY_SPEEDS);
+const EXPLORE_STATE_PARSERS = {
+  ...TAB_QUERY_PARSERS,
+  id: parseAsScalar,
+  extrapolate: parseAsScalar,
+};
 
 export function useExploreQuerySpeed(): {
   enabled: boolean;
@@ -31,16 +36,14 @@ export function useExploreQuerySpeed(): {
   speed: ExploreQuerySpeed;
 } {
   const organization = useOrganization();
-  const location = useLocation();
   const enabled = organization.features.includes('low-priority-queries');
   const [urlSpeed, setUrlSpeed] = useQueryState('queryPriority', querySpeedParser);
-  const savedQueryId = decodeScalar(location.query.id);
-  const samplesTab = decodeScalar(location.query.mode) !== Mode.AGGREGATE;
-  const table = decodeScalar(location.query.table);
+  const [{id: savedQueryId, mode, table, extrapolate}] =
+    useQueryStates(EXPLORE_STATE_PARSERS);
+  const samplesTab = mode !== Mode.AGGREGATE;
   const onUnsupportedTab =
     samplesTab && (table === Tab.TRACE || table === Tab.ATTRIBUTE_BREAKDOWNS);
-  const lockedToBalanced =
-    enabled && (decodeScalar(location.query.extrapolate) === '0' || onUnsupportedTab);
+  const lockedToBalanced = enabled && (extrapolate === '0' || onUnsupportedTab);
   // An explicit URL value wins, including Balanced. The saved query fills in
   // only when the param is absent, so a bookmark that only has the id still
   // opens on the stored speed.
