@@ -1,4 +1,5 @@
 import datetime
+import logging
 
 import sentry_sdk
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -27,6 +28,9 @@ from sentry.models.organization import Organization
 from sentry.snuba.dataset import Dataset
 from sentry.tagstore.types import TagKeySerializer, TagKeySerializerResponse
 from sentry.utils.numbers import format_grouped_length
+from sentry.utils.snuba import QuerySizeExceeded
+
+logger = logging.getLogger(__name__)
 
 
 @extend_schema(tags=["Discover"])
@@ -127,15 +131,31 @@ class OrganizationTagsEndpoint(OrganizationEndpoint):
                 else:
                     backend = tagstore.backend
 
-                results = backend.get_tag_keys_for_projects(
-                    filter_params["project_id"],
-                    [env.id for env in filter_params.get("environment_objects", [])],
-                    start,
-                    end,
-                    use_cache=request.GET.get("use_cache", "0") == "1",
-                    dataset=dataset,
-                    tenant_ids={"organization_id": organization.id},
-                )
+                try:
+                    results = backend.get_tag_keys_for_projects(
+                        filter_params["project_id"],
+                        [env.id for env in filter_params.get("environment_objects", [])],
+                        start,
+                        end,
+                        use_cache=request.GET.get("use_cache", "0") == "1",
+                        dataset=dataset,
+                        tenant_ids={"organization_id": organization.id},
+                    )
+                except QuerySizeExceeded:
+                    # Orgs with thousands of projects produce a project_id filter larger
+                    # than Snuba accepts. Retrying can't succeed, so fail with a 400 the
+                    # client won't retry instead of a 500.
+                    logger.warning(
+                        "organization_tags.query_too_long",
+                        extra={
+                            "organization_id": organization.id,
+                            "num_projects": len(filter_params["project_id"]),
+                            "dataset": dataset.value,
+                        },
+                    )
+                    raise ParseError(
+                        detail="Too many projects selected to load tags. Select fewer projects and try again."
+                    )
 
                 # Filter out device.class from tags since it's already specified as a field in the frontend.
                 # This prevents the tag from being displayed twice.
