@@ -7,7 +7,6 @@ import {getDuration} from '@sentry/scraps/duration';
 import {t} from 'sentry/locale';
 import {escape} from 'sentry/utils';
 import {defined} from 'sentry/utils/defined';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 
 type SeriesDetailsRenderer = (seriesNames: string[], timestamp: number) => string;
@@ -38,11 +37,9 @@ export function useIncompleteBucketTooltipDetails(
   completeThrough: number | undefined
 ): SeriesDetailsRenderer | undefined {
   const theme = useTheme();
-  const organization = useOrganization();
-  const hasFeature = organization.features.includes('measured-ingestion-delay-ui');
 
   return useMemo<SeriesDetailsRenderer | undefined>(() => {
-    if (!hasFeature || !defined(completeThrough)) {
+    if (!defined(completeThrough)) {
       return;
     }
 
@@ -74,5 +71,5 @@ export function useIncompleteBucketTooltipDetails(
     }
 
     return notes.size > 0 ? (_, timestamp) => notes.get(timestamp) ?? '' : undefined;
-  }, [series, completeThrough, hasFeature, theme]);
+  }, [series, completeThrough, theme]);
 }
