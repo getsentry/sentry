@@ -198,7 +198,12 @@ class SeerContextIntegration(IntegrationInstallation):
                 access_description=self.access_description, name=self.app.name
             )
         ]
-        names = self.app.granted_organization_names(self.model.metadata)
+        # A single organization is already in the integration's name.
+        names = (
+            self.app.granted_organization_names(self.model.metadata)
+            if self.app.allows_multiple_organizations
+            else None
+        )
         if names:
             instructions.append(
                 ngettext(

@@ -26,6 +26,11 @@ from sentry.integrations.supabase.integration import (
     SupabaseIntegration,
     SupabaseIntegrationProvider,
 )
+from sentry.integrations.vercelseer.client import VERCEL_SEER
+from sentry.integrations.vercelseer.integration import (
+    VercelSeerIntegration,
+    VercelSeerIntegrationProvider,
+)
 
 CLIENT_ID = "sentry-app-id"
 CLIENT_SECRET = "sentry-app-secret"
@@ -48,6 +53,8 @@ class ProviderSpec:
     revoke_matcher: Callable[[str], Any]
     token_status: int = 200
     token_response_extra: dict[str, Any] = field(default_factory=dict)
+    # Set this if the provider's organization ids have a fixed format.
+    organization_id: str | None = None
     # The request a provider makes to check that the grant covers an organization, if any.
     grant_check_url: Callable[[str], str] | None = None
 
@@ -60,7 +67,7 @@ class ProviderSpec:
 
     @property
     def external_id(self) -> str:
-        return f"{self.key}-org"
+        return self.organization_id or f"{self.key}-org"
 
     @property
     def settings(self) -> dict[str, str]:
@@ -165,4 +172,26 @@ PLANETSCALE_SPEC = ProviderSpec(
     ),
 )
 
-SPECS = [SUPABASE_SPEC, LINEAR_SPEC, PLANETSCALE_SPEC]
+VERCEL_SEER_SPEC = ProviderSpec(
+    app=VERCEL_SEER,
+    integration_cls=VercelSeerIntegration,
+    provider_cls=VercelSeerIntegrationProvider,
+    organization_id_field="id",
+    organization_id="team_example",
+    organization_metadata={"team_id": "team_example"},
+    wrap_organizations=lambda teams: {
+        "teams": teams,
+        "pagination": {"count": len(teams), "next": None, "prev": None},
+    },
+    token_client_params={"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET},
+    token_client_headers={"Accept": "application/json"},
+    token_response_extra={"scope": "openid offline_access"},
+    # The team is a query parameter, so every team is checked at one URL.
+    grant_check_url=lambda name: f"{VERCEL_SEER.api_url}/v10/projects",
+    revoke_status=200,
+    revoke_matcher=lambda refresh_token: matchers.urlencoded_params_matcher(
+        {"token": refresh_token}
+    ),
+)
+
+SPECS = [SUPABASE_SPEC, LINEAR_SPEC, PLANETSCALE_SPEC, VERCEL_SEER_SPEC]

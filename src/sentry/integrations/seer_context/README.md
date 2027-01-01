@@ -31,10 +31,14 @@ an integration.
    - `organization_change_error`. It's shown when a Sentry organization that already has a
      grant authorizes other provider organizations: the user has to uninstall the
      integration, then install it again once the uninstall's scheduled deletion has run.
-   - `allows_multiple_organizations`, which is `False`. When it is `True`, override
-     `granted_organizations` if `organizations_url` lists organizations the grant doesn't
-     cover, and `granted_organization_names` so Seer queries only those. The configuration
-     page then also explains how to change the organizations.
+   - `granted_organizations`, which keeps every listed organization. Override it if
+     `organizations_url` lists organizations the grant doesn't cover.
+   - `granted_organization_names`, which sets no limit. Override it so Seer queries only the
+     organizations the grant covers.
+   - `allows_multiple_organizations`, which is `False`: a grant that covers several
+     organizations fails with `multiple_organizations_error`. When it is `True`, override
+     `granted_organization_names` too. The configuration page then lists the organizations
+     and explains how to change them.
 2. Subclass `SeerContextIntegration`, `SeerContextIntegrationProvider` and
    `SeerContextOrgMonitoringProvider`. Each sets `app`; `key` and `provider_key` are taken
    from `app.key`. See `supabase/integration.py`.

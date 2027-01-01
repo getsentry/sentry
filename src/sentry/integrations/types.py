@@ -112,6 +112,7 @@ class IntegrationProviderSlug(StrEnum):
     LINEAR = "linear"
     SUPABASE = "supabase"
     PLANETSCALE = "planetscale"
+    VERCEL_SEER = "vercelseer"
 
 
 MONITORING_PROVIDERS: frozenset[str] = frozenset(
@@ -129,6 +130,7 @@ OAUTH_GRANT_ORG_MONITORING_PROVIDERS: frozenset[str] = frozenset(
         IntegrationProviderSlug.LINEAR.value,
         IntegrationProviderSlug.SUPABASE.value,
         IntegrationProviderSlug.PLANETSCALE.value,
+        IntegrationProviderSlug.VERCEL_SEER.value,
     }
 )
 
