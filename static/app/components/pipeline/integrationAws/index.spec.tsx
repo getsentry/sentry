@@ -125,6 +125,37 @@ describe('AWS role setup', () => {
     );
   });
 
+  it('takes the account ID from the RoleArn the stack outputs', async () => {
+    const advance = jest.fn();
+    render(<AwsRoleStep {...makeStepProps({stepData, advance})} />);
+
+    await userEvent.click(screen.getByRole('textbox', {name: 'AWS Account ID'}));
+    await userEvent.paste(roleArn);
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    await waitFor(() =>
+      expect(advance).toHaveBeenCalledWith({
+        accountId: '123456789012',
+        region: 'us-east-1',
+      })
+    );
+  });
+
+  it('rejects Sentry’s workload role ARN in place of the account ID', async () => {
+    const advance = jest.fn();
+    render(<AwsRoleStep {...makeStepProps({stepData, advance})} />);
+
+    await userEvent.click(screen.getByRole('textbox', {name: 'AWS Account ID'}));
+    await userEvent.paste(stepData.principalArn);
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(advance).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', {name: 'AWS Account ID'})).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
+  });
+
   it('rejects an account ID that is not 12 digits before submitting', async () => {
     const advance = jest.fn();
     render(<AwsRoleStep {...makeStepProps({stepData, advance})} />);
