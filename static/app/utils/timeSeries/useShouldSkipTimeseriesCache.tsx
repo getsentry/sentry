@@ -1,7 +1,7 @@
+import {parseAsString, useQueryState} from 'nuqs';
+
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {decodeScalar} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
 
 // Keep in sync with CACHEABLE_DATASETS in src/sentry/api/helpers/timeseries_cache.py
 const CACHEABLE_DATASETS = new Set<DiscoverDatasets>([
@@ -16,8 +16,7 @@ const CACHEABLE_DATASETS = new Set<DiscoverDatasets>([
  * backend caches get the param.
  */
 export function useShouldSkipTimeseriesCache(dataset: DiscoverDatasets | undefined) {
-  const location = useLocation();
-  const value = decodeScalar(location.query.skipCache);
+  const [value] = useQueryState('skipCache', parseAsString);
   return (
     (value === '1' || value === 'true') &&
     defined(dataset) &&
