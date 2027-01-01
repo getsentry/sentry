@@ -14,6 +14,7 @@ import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTra
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {getTraceNodeAttribute} from './aiTraceNodes';
+import {parseJsonItems} from './jsonItems';
 import type {AITraceSpanNode} from './types';
 
 /**
@@ -82,27 +83,20 @@ export interface Memory {
 }
 
 /**
- * Parses `gen_ai.memory.records` into records, or null when it isn't a parseable
- * JSON array. An element that isn't a record object is kept whole as `content`
- * so nothing is silently dropped.
+ * Parses `gen_ai.memory.records` into records, or null when it isn't valid
+ * JSON. An item that isn't a record object is kept whole as `content` so nothing
+ * is silently dropped.
  */
 function parseMemoryRecords(raw: unknown): MemoryRecord[] | null {
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  const items: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
-  return items.map((item): MemoryRecord => {
-    const result = memoryRecordSchema.safeParse(item);
-    return result.success && result.data.content !== undefined
-      ? result.data
-      : {content: item};
-  });
+  const items = parseJsonItems(raw);
+  return (
+    items?.map((item): MemoryRecord => {
+      const result = memoryRecordSchema.safeParse(item);
+      return result.success && result.data.content !== undefined
+        ? result.data
+        : {content: item};
+    }) ?? null
+  );
 }
 
 /**
