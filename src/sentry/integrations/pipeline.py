@@ -299,13 +299,12 @@ def _install_integration_transaction(
                 )
                 # If we don't need a default identity, we don't have to throw an error
                 if provider.needs_default_identity:
-                    proper_name = idp.get_provider().name
                     raise IntegrationError(
                         _(
                             "The provided %(proper_name)s account is linked to a different Sentry user. "
                             "To continue linking the current Sentry user, please use a different %(proper_name)s account."
                         )
-                        % ({"proper_name": proper_name})
+                        % ({"proper_name": provider.name})
                     )
 
     default_auth_id = None
