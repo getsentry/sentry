@@ -179,6 +179,15 @@ def test_trace_link_localizes_downstream_and_closes_after_all_changes_end() -> N
     assert not correlator.step(START + 46 * MINUTE, [])
 
 
+def test_slow_database_outranks_the_tool_it_breaks() -> None:
+    tool = ORDERS._replace(signal=Signal.AI_TOOLS, metric=Metric.FAILURE_RATE, dim_value="search")
+    orders, failures = _episode(ORDERS), _episode(tool, change_type=ChangeType.SPIKE)
+    failures.open_ratio = 20
+    actions = Correlator().step(START, [("open", orders), ("open", failures)])
+
+    assert actions[0].root is orders
+
+
 def test_generic_service_trace_touch_is_not_a_cross_project_link() -> None:
     totals = SeriesKey(2, "production", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
     correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint(totals)}))

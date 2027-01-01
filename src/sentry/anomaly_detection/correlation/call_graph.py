@@ -127,7 +127,7 @@ class CallGraph:
     def _can_reach(self, key: SeriesKey, service: Service) -> bool:
         """Whether a request that went through what `key` measures could go on to `service`.
 
-        - A whole service or an endpoint: yes, if its service calls `service` at all.
+        - A whole service, an endpoint or a tool: yes, if its service calls `service` at all.
         - An HTTP domain: only if a service answering on that domain is, or calls, `service`.
         - A database: never.
         """
