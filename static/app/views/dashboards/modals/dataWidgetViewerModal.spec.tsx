@@ -295,6 +295,48 @@ describe('Modals -> DataWidgetViewerModal', () => {
     );
   });
 
+  it('toggles Confidence from the Layers menu of a heat map', async () => {
+    const organization = OrganizationFixture({
+      features: ['discover-query', 'data-browsing-time-series-confidence'],
+    });
+    const aggregate = 'count(value,latency,distribution,none)';
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: []},
+    });
+
+    render(
+      <DataWidgetViewerModal
+        {...modalProps}
+        organization={organization}
+        widget={WidgetFixture({
+          displayType: DisplayType.HEATMAP,
+          widgetType: WidgetType.TRACEMETRICS,
+          queries: [
+            {
+              name: '',
+              conditions: '',
+              fields: [aggregate],
+              aggregates: [aggregate],
+              columns: [],
+              orderby: '',
+            },
+          ],
+        })}
+      />,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
+    await userEvent.click(
+      screen.getByRole('option', {name: 'Confidence', selected: true})
+    );
+
+    expect(
+      screen.getByRole('option', {name: 'Confidence', selected: false})
+    ).toBeInTheDocument();
+  });
+
   it('notes that dropped data ignores the filters and environment', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',

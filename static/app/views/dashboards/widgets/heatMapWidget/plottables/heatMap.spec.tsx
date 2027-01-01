@@ -47,6 +47,29 @@ function heatMapSeries(bucketCount: number): HeatMapSeries {
 describe('HeatMap', () => {
   const theme = ThemeFixture();
 
+  it.each([
+    {confidences: [undefined, null], expected: 'full'},
+    {confidences: ['high', null], expected: 'high'},
+    {confidences: ['high', 'low'], expected: 'mixed'},
+    {confidences: ['low', null], expected: 'mixed'},
+    {confidences: ['low', 'low'], expected: 'low'},
+  ] as const)(
+    'has $expected confidence when its cells have $confidences',
+    ({confidences, expected}) => {
+      const heatMap = new HeatMap({
+        ...heatMapSeries(2),
+        values: confidences.map((confidence, i) => ({
+          xAxis: i * HOUR,
+          yAxis: 0,
+          zAxis: 1,
+          confidence,
+        })),
+      });
+
+      expect(heatMap.confidence).toBe(expected);
+    }
+  );
+
   function lowConfidenceCells(heatMap: HeatMap) {
     return heatMap
       .toSeries({theme, showConfidence: true})

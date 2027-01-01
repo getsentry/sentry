@@ -1,4 +1,4 @@
-import {Fragment, memo, useCallback, useEffect, useMemo, useState} from 'react';
+import {Fragment, memo, useCallback, useEffect, useId, useMemo, useState} from 'react';
 import {useLocation, useNavigate, useNavigationType} from 'react-router';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -8,6 +8,7 @@ import moment from 'moment-timezone';
 import {createLoader, parseAsString} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
+import {BoundaryContextProvider} from '@sentry/scraps/boundaryContext';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -18,6 +19,7 @@ import type {SelectValue} from '@sentry/scraps/select';
 import type {Theme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {t, tct} from 'sentry/locale';
@@ -133,12 +135,13 @@ const EMPTY_QUERY_NAME = '(Empty Query Condition)';
 
 const shouldWidgetCardChartMemo = (prevProps: any, props: any) => {
   const selectionMatches = props.selection === prevProps.selection;
+  const confidenceMatches = props.showConfidence === prevProps.showConfidence;
   const isNotTopNWidget =
     props.widget.displayType !== DisplayType.TOP_N && !defined(props.widget.limit);
-  return selectionMatches && isNotTopNWidget;
+  return selectionMatches && confidenceMatches && isNotTopNWidget;
 };
 
-// WidgetCardChartContainer and WidgetCardChart rerenders if selection was changed.
+// WidgetCardChartContainer and WidgetCardChart rerenders if selection or showConfidence was changed.
 // This is required because we want to prevent ECharts interactions from causing
 // unnecessary rerenders which can break legends and zoom functionality.
 const MemoizedWidgetCardChartContainer = memo(
@@ -253,6 +256,7 @@ export function DataWidgetViewerModal(props: Props) {
     queryPriority,
     widgetInterval,
   } = props;
+  const bodyId = useId();
   const {selection} = usePageFilters();
   const theme = useTheme();
   const location = useLocation();
@@ -352,7 +356,8 @@ export function DataWidgetViewerModal(props: Props) {
   const chartLayers = useWidgetChartLayers({
     widget: primaryWidget,
     interval: widgetInterval,
-    enabled: canUseTimeseriesVisualization,
+    enabled:
+      canUseTimeseriesVisualization || primaryWidget.displayType === DisplayType.HEATMAP,
   });
   const hasUserQuery =
     widget.queries.some(query => query.conditions) ||
@@ -571,15 +576,26 @@ export function DataWidgetViewerModal(props: Props) {
               layerControl={chartLayers.layerControl}
             />
           ) : (
-            <MemoizedWidgetCardChartContainer
-              selection={modalSelection}
-              dashboardFilters={dashboardFilters}
-              // Top N charts rely on the orderby of the table
-              widget={primaryWidget}
-              tableItemLimit={widget.limit ?? undefined}
-              noPadding
-              widgetInterval={widgetInterval}
-            />
+            <Fragment>
+              {chartLayers.layerControl ? (
+                <Flex justify="end">
+                  <ChartLayersControl
+                    triggerLabel="title"
+                    {...chartLayers.layerControl}
+                  />
+                </Flex>
+              ) : null}
+              <MemoizedWidgetCardChartContainer
+                selection={modalSelection}
+                dashboardFilters={dashboardFilters}
+                // Top N charts rely on the orderby of the table
+                widget={primaryWidget}
+                tableItemLimit={widget.limit ?? undefined}
+                noPadding
+                widgetInterval={widgetInterval}
+                showConfidence={chartLayers.showConfidence}
+              />
+            </Fragment>
           )}
         </Stack>
       )}
@@ -667,36 +683,39 @@ export function DataWidgetViewerModal(props: Props) {
   return (
     <SavedDashboardQueryPriorityProvider priority={queryPriority}>
       <Header title={widget.title} description={widget.description} />
-      <Body>
-        {widget.displayType === DisplayType.AGENTS_TRACES_TABLE ? (
-          <Stack height="100%">
-            <Stack overflowY="auto" flexShrink={0} maxHeight="50%">
+      {/* The body clips menus, so they have to fit in it rather than in the page */}
+      <BoundaryContextProvider value={bodyId}>
+        <Body id={bodyId}>
+          {widget.displayType === DisplayType.AGENTS_TRACES_TABLE ? (
+            <Stack height="100%">
+              <Stack overflowY="auto" flexShrink={0} maxHeight="50%">
+                {chartAndFilters}
+              </Stack>
+              <AgentsTracesTableWidgetVisualization
+                limit={FULL_TABLE_ITEM_LIMIT}
+                tableWidths={widget.tableWidths}
+                dashboardFilters={dashboardFilters}
+              />
+            </Stack>
+          ) : shouldRenderTable ? (
+            <WidgetViewerQueries
+              cursor={cursor ?? undefined}
+              dashboardFilters={dashboardFilters}
+              modalSelection={modalSelection}
+              onIssuesDataFetched={onIssuesDataFetched}
+              tableWidget={tableWidget}
+              widget={widget}
+              widgetInterval={widgetInterval}
+            >
+              {renderTable}
+            </WidgetViewerQueries>
+          ) : (
+            <Stack height="100%" overflowY="auto">
               {chartAndFilters}
             </Stack>
-            <AgentsTracesTableWidgetVisualization
-              limit={FULL_TABLE_ITEM_LIMIT}
-              tableWidths={widget.tableWidths}
-              dashboardFilters={dashboardFilters}
-            />
-          </Stack>
-        ) : shouldRenderTable ? (
-          <WidgetViewerQueries
-            cursor={cursor ?? undefined}
-            dashboardFilters={dashboardFilters}
-            modalSelection={modalSelection}
-            onIssuesDataFetched={onIssuesDataFetched}
-            tableWidget={tableWidget}
-            widget={widget}
-            widgetInterval={widgetInterval}
-          >
-            {renderTable}
-          </WidgetViewerQueries>
-        ) : (
-          <Stack height="100%" overflowY="auto">
-            {chartAndFilters}
-          </Stack>
-        )}
-      </Body>
+          )}
+        </Body>
+      </BoundaryContextProvider>
       <Footer>
         <Flex align="center" justify="between" gap="md" flex="1">
           {renderTotalResults(totalResults, widget.widgetType)}

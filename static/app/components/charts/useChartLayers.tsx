@@ -30,17 +30,21 @@ interface UseChartLayersParams {
   /**
    * The chart's plotted data. The Confidence layer can only be selected when some of it is low confidence.
    */
-  plottables: Plottable[];
+  plottables: Array<Pick<Plottable, 'confidence'>>;
   source: DroppedDataAnalyticsSource;
   anomalies?: {disabledReason?: string};
   enabled?: boolean;
   hidden?: boolean;
+  /**
+   * What the chart draws. Heat maps can only draw the Confidence layer.
+   */
+  visualization?: 'timeSeries' | 'heatMap';
 }
 
 /**
- * The context layers drawn on a time series chart, and the Layers control for
- * the ones people can turn off. The dataset and the organization's feature
- * flags decide which layers the chart offers.
+ * The context layers drawn on a chart, and the Layers control for the ones
+ * people can turn off. The visualization, the dataset, and the organization's
+ * feature flags decide which layers the chart offers.
  */
 export function useChartLayers({
   anomalies,
@@ -50,9 +54,16 @@ export function useChartLayers({
   source,
   enabled = true,
   hidden = false,
+  visualization = 'timeSeries',
 }: UseChartLayersParams) {
   const organization = useOrganization();
-  const annotationLayer = useAnnotationLayer({dataset, interval, enabled, hidden});
+  const areTimeSeriesLayersEnabled = enabled && visualization === 'timeSeries';
+  const annotationLayer = useAnnotationLayer({
+    dataset,
+    interval,
+    enabled: areTimeSeriesLayersEnabled,
+    hidden,
+  });
 
   const isConfidenceEnabled =
     enabled &&
@@ -62,14 +73,19 @@ export function useChartLayers({
   const hasLowConfidence = hasLowConfidencePlottables(plottables);
   const isConfidenceLayerSelected = hasLowConfidence && isConfidenceLayerOn;
 
-  const isAnomaliesEnabled = enabled && defined(anomalies);
+  const isAnomaliesEnabled = areTimeSeriesLayersEnabled && defined(anomalies);
   // Off by default, since every chart that shows it makes a detection request
   const [isAnomaliesLayerOn, setIsAnomaliesLayerOn] = useState(false);
   const canShowAnomalies = isAnomaliesEnabled && !defined(anomalies.disabledReason);
 
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
-    {source, enabled, hidden, showAnnotationTabs: annotationLayer.isEnabled}
+    {
+      source,
+      enabled: areTimeSeriesLayersEnabled,
+      hidden,
+      showAnnotationTabs: annotationLayer.isEnabled,
+    }
   );
 
   const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled

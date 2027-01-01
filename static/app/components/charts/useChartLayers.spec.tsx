@@ -347,6 +347,36 @@ describe('useChartLayers', () => {
     expect(droppedDataRequest).not.toHaveBeenCalled();
   });
 
+  it('offers only the Confidence layer on heat maps', () => {
+    const {result} = renderHookWithProviders(
+      () =>
+        useChartLayers({
+          anomalies: {},
+          dataset: DiscoverDatasets.SPANS,
+          interval: '1h',
+          plottables: [{confidence: 'low'}],
+          source: 'explore',
+          visualization: 'heatMap',
+        }),
+      {
+        organization: OrganizationFixture({
+          features: [
+            'data-browsing-time-series-confidence',
+            'explore-data-fidelity-annotations',
+            'timeseries-annotations',
+          ],
+        }),
+      }
+    );
+
+    expect(result.current.layerControl?.layers).toEqual([
+      expect.objectContaining({value: 'confidence', selected: true, disabled: false}),
+    ]);
+    expect(result.current.showConfidence).toBe(true);
+    expect(result.current.annotations).toBeUndefined();
+    expect(droppedDataRequest).not.toHaveBeenCalled();
+  });
+
   describe('confidence', () => {
     const confidenceOrganization = OrganizationFixture({
       features: [

@@ -1,14 +1,17 @@
-import {useCallback} from 'react';
+import {Fragment, useCallback} from 'react';
 import {useQueryStates} from 'nuqs';
 
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
+import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
+import {useChartLayers} from 'sentry/components/charts/useChartLayers';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {getUtcDateString} from 'sentry/utils/dates';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
-import {useOrganization} from 'sentry/utils/useOrganization';
+import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {WidgetLoadingPanel} from 'sentry/views/dashboards/widgets/common/widgetLoadingPanel';
 import {
   HeatMapWidgetVisualization,
@@ -56,7 +59,6 @@ export function MetricsHeatMap({
   title,
   queryLabel,
 }: MetricsHeatMapProps) {
-  const organization = useOrganization();
   const visualize = useMetricVisualize();
   const visualizes = useMetricVisualizes();
   const metricLabel = useMetricLabel();
@@ -65,6 +67,16 @@ export function MetricsHeatMap({
   const [, setZoomQueryParams] = useQueryStates(ZOOM_QUERY_PARSERS, {history: 'push'});
 
   const {series: heatMapSeries, isPending, isPartial, isFetching, error} = heatMapData;
+  const heatMap = heatMapSeries ? new HeatMap(heatMapSeries) : null;
+
+  const [interval] = useChartInterval();
+  const {layerControl, showConfidence} = useChartLayers({
+    dataset: DiscoverDatasets.TRACEMETRICS,
+    interval,
+    plottables: heatMap ? [heatMap] : [],
+    source: 'explore',
+    visualization: 'heatMap',
+  });
 
   const aggregate = visualize.yAxis;
   const chartTitle =
@@ -118,18 +130,16 @@ export function MetricsHeatMap({
   ) {
     // We are no longer pending any data, and none has come back
     visualization = <Widget.WidgetError error={t('No data')} />;
-  } else if (heatMapSeries) {
+  } else if (heatMap) {
     // Show a loading spinner over the existing data while chunks are loading.
     // This improves perception of performance over a spinner that blocks the
     // UI.
     visualization = (
       <Container position="relative" height="100%">
         <HeatMapWidgetVisualization
-          plottables={[new HeatMap(heatMapSeries)]}
+          plottables={[heatMap]}
           onZoom={handleZoom}
-          showConfidence={organization.features.includes(
-            'data-browsing-time-series-confidence'
-          )}
+          showConfidence={showConfidence}
         />
         {isFetching || isPending ? <LoadingOverlay /> : null}
       </Container>
@@ -151,7 +161,12 @@ export function MetricsHeatMap({
     <WidgetWrapper>
       <Widget
         Title={<Widget.WidgetTitle title={chartTitle} />}
-        Actions={actions}
+        Actions={
+          <Fragment>
+            {layerControl ? <ChartLayersControl {...layerControl} /> : null}
+            {actions}
+          </Fragment>
+        }
         Visualization={visualization}
         Footer={footer}
         height={STACKED_GRAPH_HEIGHT}

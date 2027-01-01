@@ -12,7 +12,7 @@ import {
   type HeatMapSelectionMenuParams,
   type HeatMapZoomContext,
 } from 'sentry/views/dashboards/widgets/heatMapWidget/heatMapWidgetVisualization';
-import {HeatMap} from 'sentry/views/dashboards/widgets/heatMapWidget/plottables/heatMap';
+import type {HeatMap} from 'sentry/views/dashboards/widgets/heatMapWidget/plottables/heatMap';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
@@ -70,16 +70,20 @@ export function isSpansHeatMap(visualize: Visualize, organization: Organization)
 interface SpansHeatMapProps {
   chartIndex: number;
   heatMap: SpansHeatMapResult;
+  plottables: [HeatMap] | null;
+  showConfidence: boolean;
   yAxis: SpansHeatMapYAxis;
 }
 
-export function SpansHeatMap({chartIndex, heatMap, yAxis}: SpansHeatMapProps) {
+export function SpansHeatMap({
+  chartIndex,
+  heatMap,
+  plottables,
+  showConfidence,
+  yAxis,
+}: SpansHeatMapProps) {
   const organization = useOrganization();
-  const {data, percentiles, error, isPending} = heatMap;
-  const plottables = useMemo<[HeatMap] | null>(
-    () => (data ? [new HeatMap(data)] : null),
-    [data]
-  );
+  const {percentiles, error, isPending} = heatMap;
   const overlayLines = useMemo<HeatMapOverlayLine[]>(
     () =>
       SPANS_HEAT_MAP_PERCENTILES.flatMap(aggregate => {
@@ -199,9 +203,7 @@ export function SpansHeatMap({chartIndex, heatMap, yAxis}: SpansHeatMapProps) {
       plottables={plottables}
       overlayLines={overlayLines}
       renderSelectionMenu={renderSelectionMenu}
-      showConfidence={organization.features.includes(
-        'data-browsing-time-series-confidence'
-      )}
+      showConfidence={showConfidence}
       showCursor
     />
   );
