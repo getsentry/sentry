@@ -13,10 +13,12 @@ export function usePerformanceUsageStats({
   organization,
   dateRange,
   projectIds,
+  categories = ['transaction_indexed'],
 }: {
   dateRange: PageFilterDatetime;
   organization: Organization;
   projectIds: PageFilters['projects'];
+  categories?: string[];
 }) {
   const {start, end, period} = dateRange;
 
@@ -29,7 +31,7 @@ export function usePerformanceUsageStats({
       groupBy: ['outcome', 'reason'],
       field: 'sum(quantity)',
       utc: true,
-      category: 'transaction_indexed',
+      category: categories,
       project: projectIds ?? ALL_ACCESS_PROJECTS,
       referrer: 'trace-view-warnings',
     },
@@ -49,6 +51,8 @@ export function usePerformanceUsageStats({
         'transaction_usage_exceeded',
         'span_usage_exceeded',
         'log_bytes_usage_exceeded',
+        'profile_duration_usage_exceeded',
+        'profile_duration_ui_usage_exceeded',
       ].includes(group.by.reason)
     ),
   };

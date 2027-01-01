@@ -80,15 +80,55 @@ export function ContinuousProfilingBillingRequirementBanner({
     return null;
   }
 
+  const budgetOption = getProfilingBudgetOption(subscription, dataCategory);
+  if (!budgetOption) {
+    return null;
+  }
+
+  const action = (
+    <ProfilingBudgetAction
+      budgetOption={budgetOption}
+      dataCategory={dataCategory}
+      organization={organization}
+      referrer="profiling-onboarding"
+      source="profiling_onboarding"
+      subscription={subscription}
+    />
+  );
+  switch (budgetOption.type) {
+    case 'business-trial':
+      return <BusinessTrialBanner action={action} categoryInfo={categoryInfo} />;
+    case 'product-trial':
+      return <ProductTrialBanner action={action} categoryInfo={categoryInfo} />;
+    case 'budget':
+      return (
+        <OnDemandOrPaygBanner
+          action={action}
+          categoryInfo={categoryInfo}
+          subscription={subscription}
+        />
+      );
+    default:
+      return null;
+  }
+}
+
+type ProfilingBudgetOption =
+  | {type: 'business-trial'}
+  | {trial: ProductTrial; type: 'product-trial'}
+  | {type: 'budget'};
+
+/**
+ * How an organization with no profiling budget can start profiling: a Business plan
+ * trial, a product trial, or a pay-as-you-go budget. Returns null while a product
+ * trial is running.
+ */
+export function getProfilingBudgetOption(
+  subscription: Subscription,
+  dataCategory: DataCategory.PROFILE_DURATION | DataCategory.PROFILE_DURATION_UI
+): ProfilingBudgetOption | null {
   if (subscription.canTrial) {
-    return (
-      <BusinessTrialBanner
-        dataCategory={dataCategory}
-        categoryInfo={categoryInfo}
-        subscription={subscription}
-        organization={organization}
-      />
-    );
+    return {type: 'business-trial'};
   }
 
   const trial = getProductTrial(subscription.productTrials ?? null, dataCategory);
@@ -99,40 +139,105 @@ export function ContinuousProfilingBillingRequirementBanner({
       if (trial.isStarted) {
         return null;
       }
+      return {type: 'product-trial', trial};
+    }
+  }
+
+  return {type: 'budget'};
+}
+
+interface ProfilingBudgetActionProps {
+  budgetOption: ProfilingBudgetOption;
+  dataCategory: DataCategory.PROFILE_DURATION | DataCategory.PROFILE_DURATION_UI;
+  organization: Organization;
+  referrer: string;
+  source: string;
+  subscription: Subscription;
+}
+
+export function ProfilingBudgetAction({
+  budgetOption,
+  dataCategory,
+  organization,
+  referrer,
+  source,
+  subscription,
+}: ProfilingBudgetActionProps) {
+  switch (budgetOption.type) {
+    case 'business-trial':
       return (
-        <ProductTrialBanner
-          trial={trial}
-          dataCategory={dataCategory}
-          categoryInfo={categoryInfo}
+        <UpgradeOrTrialButton
+          source={source}
+          action="trial"
           subscription={subscription}
           organization={organization}
         />
       );
-    }
+    case 'product-trial':
+      return (
+        <StartProductTrialButton
+          organization={organization}
+          source={source}
+          trial={budgetOption.trial}
+        />
+      );
+    case 'budget':
+      return (
+        <AddEventsCTA
+          organization={organization}
+          subscription={subscription}
+          buttonProps={{variant: 'primary', size: 'sm', style: {textDecoration: 'none'}}}
+          eventTypes={[getCategoryInfoFromPlural(dataCategory)?.name as EventType]}
+          action={
+            organization.access?.includes('org:billing')
+              ? UsageAction.ADD_EVENTS
+              : UsageAction.REQUEST_ADD_EVENTS
+          }
+          referrer={referrer}
+          source={source}
+        />
+      );
+    default:
+      return null;
   }
+}
+
+function StartProductTrialButton({
+  organization,
+  source,
+  trial,
+}: {
+  organization: Organization;
+  source: string;
+  trial: ProductTrial;
+}) {
+  const [isStartingTrial, setIsStartingTrial] = useState(false);
 
   return (
-    <OnDemandOrPaygBanner
-      dataCategory={dataCategory}
-      categoryInfo={categoryInfo}
-      subscription={subscription}
+    <StartTrialButton
+      size="sm"
       organization={organization}
+      source={source}
+      requestData={{
+        productTrial: {category: trial.category, reasonCode: trial.reasonCode},
+      }}
+      aria-label={t('Start trial')}
+      variant="primary"
+      handleClick={() => setIsStartingTrial(true)}
+      onTrialStarted={() => setIsStartingTrial(true)}
+      onTrialFailed={() => setIsStartingTrial(false)}
+      busy={isStartingTrial}
+      disabled={isStartingTrial}
     />
   );
 }
 
 interface ProductBannerProps {
+  action: React.ReactNode;
   categoryInfo: BilledDataCategoryInfo;
-  dataCategory: DataCategory.PROFILE_DURATION | DataCategory.PROFILE_DURATION_UI;
-  organization: Organization;
-  subscription: Subscription;
 }
 
-function BusinessTrialBanner({
-  organization,
-  categoryInfo,
-  subscription,
-}: ProductBannerProps) {
+function BusinessTrialBanner({action, categoryInfo}: ProductBannerProps) {
   return (
     <Alert variant="info">
       <Heading as="h3">{t('Try Sentry Business for Free')}</Heading>
@@ -144,29 +249,12 @@ function BusinessTrialBanner({
           )}
         </Text>
       </AlertBody>
-      <div>
-        <UpgradeOrTrialButton
-          source="profiling_onboarding"
-          action="trial"
-          subscription={subscription}
-          organization={organization}
-        />
-      </div>
+      <div>{action}</div>
     </Alert>
   );
 }
 
-interface ProductTrialBannerProps extends ProductBannerProps {
-  trial: ProductTrial;
-}
-
-function ProductTrialBanner({
-  organization,
-  categoryInfo,
-  trial,
-}: ProductTrialBannerProps) {
-  const [isStartingTrial, setIsStartingTrial] = useState(false);
-
+function ProductTrialBanner({action, categoryInfo}: ProductBannerProps) {
   return (
     <Alert variant="info">
       <Heading as="h3">
@@ -180,38 +268,16 @@ function ProductTrialBanner({
           )}
         </Text>
       </AlertBody>
-      <div>
-        <StartTrialButton
-          size="sm"
-          organization={organization}
-          source="profiling_onboarding"
-          requestData={{
-            productTrial: {category: trial.category, reasonCode: trial.reasonCode},
-          }}
-          aria-label={t('Start trial')}
-          variant="primary"
-          handleClick={() => setIsStartingTrial(true)}
-          onTrialStarted={() => setIsStartingTrial(true)}
-          onTrialFailed={() => setIsStartingTrial(false)}
-          busy={isStartingTrial}
-          disabled={isStartingTrial}
-        />
-      </div>
+      <div>{action}</div>
     </Alert>
   );
 }
 
 function OnDemandOrPaygBanner({
-  dataCategory,
-  organization,
+  action,
   categoryInfo,
   subscription,
-}: ProductBannerProps) {
-  const eventTypes: EventType[] = [
-    getCategoryInfoFromPlural(dataCategory)?.name as EventType,
-  ];
-  const hasBillingPerms = organization.access?.includes('org:billing');
-
+}: ProductBannerProps & {subscription: Subscription}) {
   return (
     <Alert variant="info">
       <Heading as="h3">
@@ -228,19 +294,7 @@ function OnDemandOrPaygBanner({
           )}
         </Text>
       </AlertBody>
-      <div>
-        <AddEventsCTA
-          organization={organization}
-          subscription={subscription}
-          buttonProps={{variant: 'primary', size: 'sm', style: {textDecoration: 'none'}}}
-          eventTypes={eventTypes}
-          action={
-            hasBillingPerms ? UsageAction.ADD_EVENTS : UsageAction.REQUEST_ADD_EVENTS
-          }
-          referrer="profiling-onboarding"
-          source="profiling_onboarding"
-        />
-      </div>
+      <div>{action}</div>
     </Alert>
   );
 }

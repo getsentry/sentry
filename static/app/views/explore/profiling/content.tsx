@@ -34,6 +34,7 @@ import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {ExploreQuotaExceededAlert} from 'sentry/views/explore/components/exploreQuotaExceededAlert';
 import {
   ExploreBodyContent,
   ExploreBodySearch,
@@ -159,9 +160,14 @@ function ProfilingContentInner() {
           <ExploreBodyContent>
             <ExploreContentSection gap="md">
               {showOnboardingPanel ? (
+                // Onboarding shows its own billing banner for orgs without a profiling budget.
                 <Onboarding />
               ) : (
                 <Fragment>
+                  <ExploreQuotaExceededAlert
+                    referrer="profiling-landing"
+                    traceItemDataset="profiles"
+                  />
                   {organization.features.includes(
                     'profiling-global-suspect-functions'
                   ) && (
