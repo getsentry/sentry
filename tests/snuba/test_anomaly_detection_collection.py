@@ -299,7 +299,11 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
                         {"gen_ai.request.model": "model-a", "gen_ai.response.model": "model-a"},
                         "internal_error",
                     ),
-                    ("ai_client", {"gen_ai.request.model": "model-b"}, "ok"),
+                    (
+                        "ai_client",
+                        {"gen_ai.request.model": "model-b", "gen_ai.cost.total_tokens": 0.5},
+                        "ok",
+                    ),
                 )
             ]
         )
@@ -317,6 +321,12 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             (Signal.AI_MODELS, "model-a"): 0.5,
             (Signal.AI_MODELS, "model-b"): 0.0,
         }
+        cost = SeriesKey(self.project.id, "production", Signal.AI_CALLS, Metric.COST)
+        assert series[cost] == {start: 0.5}
+        quiet = build(
+            collect(self.organization, [self.project], end, end + timedelta(minutes=1), "1m")
+        )
+        assert quiet[cost] == {end: 0.0}
 
     def test_unnamed_database_spans_do_not_consume_slice_slots(self) -> None:
         start = before_now(minutes=20).replace(second=0, microsecond=0)

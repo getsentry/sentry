@@ -21,6 +21,7 @@ USERS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT_UNIQUE_USER)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
 ERROR_RATE = SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
+AI_COST = SeriesKey(1, "prod", Signal.AI_CALLS, Metric.COST)
 
 
 def minute(i: int) -> Minute:
@@ -90,6 +91,27 @@ def test_drop_opens_on_eight_flagged_minutes_and_is_silence_only_at_zero(
         if (action := tracker.step_series(REQUESTS, rule, minute(i))) and action[0] == "open"
     ]
     assert opened == expected_actions
+
+
+@pytest.mark.parametrize(
+    ("usual", "spike", "samples", "expected_ratio"),
+    [
+        (2.0, 5.0, 5.0, 2.0),
+        (0.0, 2.0, 5.0, 3.0),
+        (0.01, 0.9, 5.0, None),
+        (2.0, 5.0, 4.0, None),
+    ],
+)
+def test_ai_cost_opens_on_a_dollar_a_minute_over_five_sampled_calls(
+    usual: float, spike: float, samples: float, expected_ratio: float | None
+) -> None:
+    costs = steady(usual, 12, dict.fromkeys(range(12), spike))
+    tracker = DeviationTracker(
+        {AI_COST: costs, samples_key(AI_COST): steady(samples, 12)}, Baseline({})
+    )
+    run_actions(tracker, AI_COST, 12)
+    episode = tracker.state.series_states[AI_COST].active_episode
+    assert (episode and episode.open_ratio) == expected_ratio
 
 
 def test_each_flagged_minute_extends_recovery() -> None:

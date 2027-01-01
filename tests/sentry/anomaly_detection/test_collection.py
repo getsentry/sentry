@@ -591,6 +591,25 @@ class TestCollection(TestCase):
             (START + 30 * MINUTE - timedelta(days=1), START + 31 * MINUTE),
         ]
 
+    @with_feature("projects:anomaly-detector-ai-signals")
+    def test_ai_environments_are_scanned_once_per_cache_period(self) -> None:
+        with (
+            mock.patch(RAW_SNQL, return_value={"data": []}),
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_table_query", return_value={"data": []}) as table,
+        ):
+            for minutes in (0, 1, 30):
+                start = START + minutes * MINUTE
+                collect(self.organization, [self.project], start, start + MINUTE, "1m")
+
+        scans = [
+            call.kwargs["params"].end
+            for call in table.call_args_list
+            if call.kwargs["query_string"] == measurements.AI_CALLS.query
+            and call.kwargs["params"].end - call.kwargs["params"].start > timedelta(days=1)
+        ]
+        assert scans == [START + MINUTE, START + 31 * MINUTE]
+
     def test_bypassed_environment_cache_is_neither_read_nor_written(self) -> None:
         lookback = START - timedelta(days=1)
         keys = {
