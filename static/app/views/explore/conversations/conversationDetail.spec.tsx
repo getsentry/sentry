@@ -992,6 +992,47 @@ describe('ConversationDetailPage sub-conversations', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('waits for the turn a sub-conversation joins while more spans are loading', async () => {
+    const [firstTurn, secondTurn] = CONVERSATION_BODY;
+    // The page ends in a turn without a reply. Its tool calls, and the sub-conversation
+    // they started, move to the second turn when that loads.
+    const firstPage = [
+      firstTurn!,
+      spanFixture({
+        span_id: 'span-tool',
+        'span.name': 'task',
+        'precise.start_ts': 1500,
+        'precise.finish_ts': 1600,
+        'gen_ai.operation.type': 'tool',
+        'gen_ai.tool.name': 'task',
+      }),
+      spanFixture({
+        span_id: 'span-tools-only',
+        'span.name': 'tools only turn',
+        'precise.start_ts': 1601,
+        'precise.finish_ts': 1602,
+        'gen_ai.input.messages': JSON.stringify([{role: 'user', content: 'Go on'}]),
+      }),
+    ];
+    mockApis(null, firstPage, {}, {conversationTree: TREE, nextCursor: 'next'});
+    mockApis(null, [secondTurn!], {}, {conversationTree: TREE, cursor: 'next'});
+    mockSubConversations();
+    renderPage();
+
+    expect(await screen.findByText('First answer')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'conversations.detail.tree-view',
+        expect.objectContaining({child_count: 1})
+      )
+    );
+    expect(screen.queryByText('researcher')).not.toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Jump to end'}));
+
+    expect(await screen.findByText('researcher')).toBeInTheDocument();
+  });
+
   it('links to the conversations above it', async () => {
     mockApis(
       null,
