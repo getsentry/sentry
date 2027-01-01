@@ -230,7 +230,7 @@ export function generateReleaseMarkLines(
   const isDefaultPeriod = !(pageStart || pageEnd || pageStatsPeriod);
 
   if (statsPeriod) {
-    const parsedStatsPeriod = parseStatsPeriod(statsPeriod, null);
+    const parsedStatsPeriod = parseStatsPeriod(statsPeriod, {withOffset: true});
     start = parsedStatsPeriod.start;
     end = parsedStatsPeriod.end;
   }

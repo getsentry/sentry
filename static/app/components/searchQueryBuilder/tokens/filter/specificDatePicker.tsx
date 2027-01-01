@@ -1,23 +1,21 @@
-import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import styled from '@emotion/styled';
-import {mergeRefs} from '@react-aria/utils';
+import {Temporal} from '@js-temporal/polyfill';
 import {IconArrow} from '@sentry/icons/arrow';
-import moment from 'moment-timezone';
 
 import {Button} from '@sentry/scraps/button';
-import {Checkbox} from '@sentry/scraps/checkbox';
 import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
-import {Input} from '@sentry/scraps/input';
-import {Flex, Grid} from '@sentry/scraps/layout';
+import {parseDate, useTimezone} from '@sentry/scraps/dateTime';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Overlay} from '@sentry/scraps/overlay';
 
-import {DatePicker} from 'sentry/components/calendar';
+import {DatePicker, TimeField, TimezoneControl} from 'sentry/components/calendar';
 import {useSearchQueryBuilderLayout} from 'sentry/components/searchQueryBuilder/context';
 import type {CustomComboboxMenuProps} from 'sentry/components/searchQueryBuilder/tokens/combobox';
 import {Token} from 'sentry/components/searchSyntax/parser';
 import {t} from 'sentry/locale';
-import {DEFAULT_DAY_START_TIME, getInternalDate} from 'sentry/utils/dates';
+import {formatIsoDateTime} from 'sentry/utils/dates';
 
 import {parseFilterValueDate} from './parsers/date/parser';
 
@@ -26,42 +24,37 @@ interface SearchBarDatePickerProps extends CustomComboboxMenuProps<
 > {
   handleSelectDateTime: (value: string) => void;
   isOpen: boolean;
+  /**
+   * Whether a day matches everything that happened on it, so that it needs no time.
+   */
+  isWholeDay: boolean;
   dateString?: string;
   handleBack?: () => void;
   handleSave?: (value: string) => void;
 }
 
-type TimeInputProps = {
-  disabled: boolean;
-  setTime: (newTime: string) => void;
-  time: string;
-  ref?: React.Ref<HTMLInputElement>;
-};
+type TimeInputProps = {setTime: (newTime: string) => void; time: string};
 
-const ISO_DATE_FORMAT = 'YYYY-MM-DD';
+const DEFAULT_TIME = '00:00:00';
 
-function createDateStringFromSelection({
-  date = new Date(),
-  time,
-  utc,
-}: {
-  date?: Date;
-  time?: string;
-  utc?: boolean;
-}) {
-  const dateString = moment(date).local().format(ISO_DATE_FORMAT);
+function getDay(date: Date, timezone: string) {
+  return Temporal.Instant.fromEpochMilliseconds(date.getTime())
+    .toZonedDateTimeISO(timezone)
+    .toPlainDate();
+}
 
-  if (!time) {
-    return dateString;
-  }
-
-  const dateWithTimeString = `${dateString}T${time}`;
-
-  if (utc) {
-    return dateWithTimeString + 'Z';
-  }
-
-  return dateWithTimeString + moment().format('Z');
+/**
+ * Formats what the pickers show, a calendar day and a time in `timezone`, as a filter
+ * value.
+ */
+function createDateString(
+  date: Temporal.PlainDate,
+  time: string | undefined,
+  timezone: string
+) {
+  return time
+    ? formatIsoDateTime(date.toZonedDateTime({timeZone: timezone, plainTime: time}))
+    : date.toString();
 }
 
 export function SpecificDatePicker({
@@ -71,6 +64,7 @@ export function SpecificDatePicker({
   handleBack,
   handleSave,
   isOpen,
+  isWholeDay,
   overlayProps,
 }: SearchBarDatePickerProps) {
   const {menuPresentation, portalTarget} = useSearchQueryBuilderLayout();
@@ -87,116 +81,107 @@ export function SpecificDatePicker({
     return parsed;
   }, [dateString]);
 
-  // DatePicker needs a Date object, but if we pass it in as-is it may
-  // display the wrong date due to timezone differences.
-  const internalDate = useMemo<Date | undefined>(() => {
+  const userTimezone = useTimezone();
+  // A value that already has a time keeps it
+  const includeTime = !isWholeDay || Boolean(parsedToken?.time);
+  // The timezone for a new value, until it has a day to go with
+  const [newValueUtc, setNewValueUtc] = useState(false);
+  // Values without an offset are in UTC
+  const valueUtc = parsedToken ? !parsedToken.tz || parsedToken.tz === 'Z' : newValueUtc;
+  const utc = userTimezone === 'UTC' || valueUtc;
+  const timezone = utc ? 'UTC' : userTimezone;
+
+  // A value can have any offset, so convert it to the timezone that the picker shows.
+  const value = useMemo(() => {
     if (!parsedToken) {
+      return null;
+    }
+    const {date, time, tz} = parsedToken;
+    return parseDate(`${date}T${time ?? DEFAULT_TIME}${tz ?? 'Z'}`, timezone);
+  }, [parsedToken, timezone]);
+
+  const [now] = useState(() => new Date());
+  const day = value?.toPlainDate();
+  const time = value?.toPlainTime().toString({smallestUnit: 'second'}) ?? DEFAULT_TIME;
+
+  const handleChangeUtc = (newUtc: boolean) => {
+    if (!value) {
+      setNewValueUtc(newUtc);
       return;
     }
-
-    return getInternalDate(parsedToken.date, true);
-  }, [parsedToken]);
-
-  const time = parsedToken?.time;
-  const utc = !parsedToken?.tz || parsedToken?.tz === 'Z' ? true : false;
-  const hasTime = Boolean(parsedToken?.time);
+    handleSelectDateTime(
+      formatIsoDateTime(value.withTimeZone(newUtc ? 'UTC' : userTimezone))
+    );
+  };
 
   const datePicker = (
     <StyledPositionWrapper {...overlayProps} visible={isOpen}>
       <SearchBarDatePickerOverlay
         data-test-id="specific-date-picker"
-        data-menu-presentation={menuPresentation}
+        data-date-picker
         ref={popoverRef}
         // Otherwise clicks will propagate to the grid and close the dropdown
         onClick={e => e.stopPropagation()}
+        // Otherwise the grid moves focus out of the picker
+        onKeyDown={e => {
+          if (e.key === 'Tab') {
+            e.stopPropagation();
+          }
+        }}
       >
         {isOpen ? (
           <Fragment>
             <DatePicker
-              date={internalDate}
-              onChange={newDate => {
-                if (newDate instanceof Date) {
-                  handleSelectDateTime(
-                    createDateStringFromSelection({date: newDate, time, utc})
-                  );
-                }
-              }}
+              date={day}
+              onChange={newDate =>
+                handleSelectDateTime(
+                  createDateString(newDate, includeTime ? time : undefined, timezone)
+                )
+              }
             />
-            <ControlsWrapper>
-              <CheckboxLabel>
-                <Checkbox
-                  checked={hasTime}
-                  onChange={e => {
-                    if (e.target.checked) {
-                      handleSelectDateTime(
-                        createDateStringFromSelection({
-                          date: internalDate,
-                          time: DEFAULT_DAY_START_TIME,
-                          utc,
-                        })
-                      );
-                    } else {
-                      handleSelectDateTime(
-                        createDateStringFromSelection({date: internalDate, utc: true})
-                      );
-                    }
-                  }}
-                />
-                {t('Include time')}
-              </CheckboxLabel>
-              <Flex align="center" marginTop="md" gap="xl">
+            {includeTime && (
+              <Grid
+                columns="1fr max-content"
+                gap="md"
+                align="center"
+                padding="lg"
+                borderTopColor="secondary"
+              >
                 <TimeInput
-                  disabled={!hasTime}
-                  time={time ?? DEFAULT_DAY_START_TIME}
-                  setTime={newTime => {
+                  time={time}
+                  setTime={newTime =>
                     handleSelectDateTime(
-                      createDateStringFromSelection({
-                        date: internalDate,
-                        time: newTime,
-                        utc,
-                      })
-                    );
-                  }}
+                      createDateString(day ?? getDay(now, timezone), newTime, timezone)
+                    )
+                  }
                 />
-                <UtcPickerLabel>
-                  {t('UTC')}
-                  <Checkbox
-                    disabled={!hasTime}
-                    onChange={e => {
-                      handleSelectDateTime(
-                        createDateStringFromSelection({
-                          date: internalDate,
-                          time,
-                          utc: e.target.checked,
-                        })
-                      );
-                    }}
-                    checked={utc}
-                  />
-                </UtcPickerLabel>
-              </Flex>
-            </ControlsWrapper>
-            <ButtonsFooter>
-              <Grid flow="column" align="center" gap="md">
-                <Button
-                  size="xs"
-                  icon={<IconArrow direction="left" />}
-                  onClick={handleBack}
-                >
-                  {t('Back')}
-                </Button>
-                <Button
-                  size="xs"
-                  variant="primary"
-                  disabled={!dateString}
-                  onClick={() => {
-                    handleSave?.(dateString!);
-                  }}
-                >
-                  {t('Save')}
-                </Button>
+                <TimezoneControl
+                  date={value ? new Date(value.epochMilliseconds) : now}
+                  utc={utc}
+                  onChange={handleChangeUtc}
+                />
               </Grid>
-            </ButtonsFooter>
+            )}
+            <Flex justify="end" gap="md" padding="md lg" borderTopColor="secondary">
+              <Button
+                size="xs"
+                variant="transparent"
+                icon={<IconArrow direction="left" />}
+                onClick={handleBack}
+              >
+                {t('Back')}
+              </Button>
+              <Button
+                size="xs"
+                variant="primary"
+                disabled={!dateString}
+                onClick={() => {
+                  handleSave?.(dateString!);
+                }}
+              >
+                {t('Save')}
+              </Button>
+            </Flex>
           </Fragment>
         ) : null}
       </SearchBarDatePickerOverlay>
@@ -213,49 +198,37 @@ export function SpecificDatePicker({
  * back to the search bar. We make sure to keep focus within the input
  * until the user is done making changes.
  */
-function TimeInput({ref, disabled, time, setTime}: TimeInputProps) {
-  const [localTime, setLocalTime] = useState(time);
-  const [isFocused, setIsFocused] = useState(false);
-  const timeInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect, react/no-deriving-state-in-effects
-    setLocalTime(time);
-  }, [time]);
+function TimeInput({time, setTime}: TimeInputProps) {
+  const [draft, setDraft] = useState(time);
+  const [previousTime, setPreviousTime] = useState(time);
+  if (time !== previousTime) {
+    setPreviousTime(time);
+    setDraft(time);
+  }
 
   return (
-    <StyledInput
-      ref={mergeRefs(ref, timeInputRef)}
-      aria-label={t('Time')}
-      disabled={disabled}
-      type="time"
-      data-test-id="search-bar-date-picker-time-input"
-      onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-        const newStartTime = e.target.value || DEFAULT_DAY_START_TIME;
-        setLocalTime(newStartTime);
-
-        if (!isFocused) {
-          setTime(newStartTime);
-        }
-      }}
-      onBlur={() => {
-        setTime(localTime);
-        setIsFocused(false);
-      }}
-      onFocus={() => setIsFocused(true)}
-      onKeyDown={e => {
+    <Container
+      // The time segments stop this event from bubbling
+      onKeyDownCapture={e => {
         if (e.key === 'Enter') {
-          setTime(localTime);
-          timeInputRef.current?.blur();
+          setTime(draft);
         }
-        e.stopPropagation();
       }}
-      onClick={e => {
-        e.stopPropagation();
-      }}
-      value={localTime}
-      step={1}
-    />
+      onKeyDown={e => e.stopPropagation()}
+    >
+      <TimeField
+        aria-label={t('Time')}
+        size="sm"
+        withSeconds
+        value={draft}
+        onChange={setDraft}
+        onBlur={() => {
+          if (draft !== time) {
+            setTime(draft);
+          }
+        }}
+      />
+    </Container>
   );
 }
 
@@ -265,56 +238,5 @@ const StyledPositionWrapper = styled('div')<{visible?: boolean}>`
 `;
 
 const SearchBarDatePickerOverlay = styled(Overlay)`
-  min-width: 332px;
-  min-height: 380px;
   cursor: default;
-
-  &[data-menu-presentation='panel'] {
-    .rdrCalendarWrapper,
-    .rdrMonth {
-      width: 100%;
-    }
-  }
-`;
-
-const StyledInput = styled(Input)`
-  resize: none;
-`;
-
-const ControlsWrapper = styled('div')`
-  padding: ${p => p.theme.space.lg} ${p => p.theme.space.xl};
-  border-top: 1px solid ${p => p.theme.tokens.border.secondary};
-`;
-
-const UtcPickerLabel = styled('label')`
-  color: ${p => p.theme.tokens.content.primary};
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  margin: 0;
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  user-select: none;
-  gap: ${p => p.theme.space.md};
-  cursor: pointer;
-
-  &:has(:disabled) {
-    cursor: not-allowed;
-    color: ${p => p.theme.tokens.content.disabled};
-  }
-`;
-
-const CheckboxLabel = styled('label')`
-  display: inline-flex;
-  align-items: center;
-  margin: 0;
-  gap: ${p => p.theme.space.md};
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  color: ${p => p.theme.tokens.content.primary};
-  cursor: pointer;
-`;
-
-const ButtonsFooter = styled(ControlsWrapper)`
-  display: flex;
-  justify-content: flex-end;
 `;

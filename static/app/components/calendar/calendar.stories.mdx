@@ -1,0 +1,137 @@
+---
+title: Calendar
+description: Date, date range, and time pickers built on React Aria, with platform pickers on touch devices.
+source: sentry/components/calendar
+---
+
+import {Fragment, useState} from 'react';
+import {Temporal} from '@js-temporal/polyfill';
+
+import {
+  DateField,
+  DatePicker,
+  DateRangePicker,
+  TimeField,
+  TimezoneControl,
+} from 'sentry/components/calendar';
+import * as Storybook from 'sentry/stories';
+
+export function DatePickerDemo() {
+  const [date, setDate] = useState(() => Temporal.PlainDate.from('2026-06-15'));
+  return (
+    <Fragment>
+      <p>{date.toString()}</p>
+      <DatePicker date={date} onChange={setDate} />
+    </Fragment>
+  );
+}
+
+export function DateRangePickerDemo(/** @type {{maxDateRange?: number}} */ props) {
+  const [range, setRange] = useState(() => ({
+    startDate: Temporal.PlainDate.from('2026-06-09'),
+    endDate: Temporal.PlainDate.from('2026-06-18'),
+  }));
+  return (
+    <Fragment>
+      <p>
+        {range.startDate.toString()} – {range.endDate.toString()}
+      </p>
+      <DateRangePicker {...props} {...range} onChange={setRange} />
+    </Fragment>
+  );
+}
+
+export function DateFieldDemo() {
+  const [date, setDate] = useState(() => Temporal.Now.plainDateISO());
+  return <DateField aria-label="Date" date={date} onChange={setDate} />;
+}
+
+export function TimeFieldDemo(
+  /** @type {{value: string, withSeconds?: boolean}} */ props
+) {
+  const [time, setTime] = useState(props.value);
+  return <TimeField {...props} aria-label="Time" value={time} onChange={setTime} />;
+}
+
+export function TimezoneControlDemo() {
+  const [utc, setUtc] = useState(false);
+  return <TimezoneControl date={new Date()} utc={utc} onChange={setUtc} />;
+}
+
+These pickers use `Temporal.PlainDate` and 24-hour time strings. They follow the date format of the user's region, and times follow their 12 or 24-hour clock preference. On devices whose main input is touch, they render native `date` and `time` inputs that open the platform's own picker in the format of the device.
+
+> [!NOTE]
+> A `PlainDate` has no timezone. To show the day of a point in time, choose the timezone first: `parseDate(date, timezone)?.toPlainDate()`.
+
+## DatePicker
+
+Use `DatePicker` to select one day. `minDate` and `maxDate` limit the days that can be selected.
+
+<Storybook.Demo>
+  <DatePickerDemo />
+</Storybook.Demo>
+```jsx
+<DatePicker date={date} onChange={setDate} />
+```
+
+## DateRangePicker
+
+Use `DateRangePicker` to select a first and last day, by clicking, dragging, or with the keyboard. The first day is reported as a one-day range until the last day is selected.
+
+Pair it with a `DateField` for each end of the range. Touch devices have no platform picker for ranges, so `DateRangePicker` renders nothing there.
+
+<Storybook.Demo>
+  <DateRangePickerDemo />
+</Storybook.Demo>
+```jsx
+<DateRangePicker startDate={startDate} endDate={endDate} onChange={setRange} />
+```
+
+`maxDateRange` limits how many days can be selected, including the first and last one. It applies after the first day is selected, so a range can start on any day.
+
+<Storybook.Demo>
+  <DateRangePickerDemo maxDateRange={7} />
+</Storybook.Demo>
+```jsx
+<DateRangePicker
+  maxDateRange={7}
+  startDate={startDate}
+  endDate={endDate}
+  onChange={setRange}
+/>
+```
+
+## DateField
+
+Use `DateField` to type a date. A day outside of `minDate` and `maxDate` becomes the nearest day that can be selected once the field loses focus.
+
+<Storybook.Demo>
+  <DateFieldDemo />
+</Storybook.Demo>
+```jsx
+<DateField aria-label="Date" date={date} onChange={setDate} />
+```
+
+## TimeField
+
+Use `TimeField` to enter a time. `value` is always in 24-hour format, whichever clock the user sees.
+
+<Storybook.Demo>
+  <TimeFieldDemo value="21:30" />
+  <TimeFieldDemo value="21:30:15" withSeconds />
+</Storybook.Demo>
+```jsx
+<TimeField aria-label="Time" value="21:30" onChange={setTime} />
+<TimeField aria-label="Time" value="21:30:15" withSeconds onChange={setTime} />
+```
+
+## TimezoneControl
+
+Use `TimezoneControl` next to a time to switch it between the user's timezone and UTC. When it changes, convert the value so that it stays the same moment. Users whose timezone is UTC have nothing to switch, so they only see its name.
+
+<Storybook.Demo>
+  <TimezoneControlDemo />
+</Storybook.Demo>
+```jsx
+<TimezoneControl date={date} utc={utc} onChange={setUtc} />
+```

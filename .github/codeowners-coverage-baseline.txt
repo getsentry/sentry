@@ -288,7 +288,6 @@ src/sudo/signals.py
 src/sudo/utils.py
 static/app/__mocks__/api.tsx
 static/app/__mocks__/prismjs.tsx
-static/app/__mocks__/react-date-range.tsx
 static/app/__mocks__/react-lazyload.tsx
 static/app/actionCreators/account.spec.tsx
 static/app/actionCreators/account.tsx
@@ -401,11 +400,7 @@ static/app/components/badge/groupPriority.tsx
 static/app/components/badge/iconCellSignal.tsx
 static/app/components/banner.spec.tsx
 static/app/components/banner.tsx
-static/app/components/calendar/calendar.stories.tsx
-static/app/components/calendar/calendarStylesWrapper.tsx
-static/app/components/calendar/datePicker.tsx
-static/app/components/calendar/dateRangePicker.tsx
-static/app/components/calendar/index.tsx
+static/app/components/calendar/**
 static/app/components/card.tsx
 static/app/components/carousel.spec.tsx
 static/app/components/carousel.tsx

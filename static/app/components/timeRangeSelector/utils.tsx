@@ -1,11 +1,17 @@
 import {Fragment} from 'react';
-import moment from 'moment-timezone';
+import {Temporal} from '@js-temporal/polyfill';
 
-import {DateTime, useTimezone} from '@sentry/scraps/dateTime';
+import {DateTime, parseDate, useTimezone} from '@sentry/scraps/dateTime';
 
 import {DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
 import type {DateString} from 'sentry/types/core';
+import {
+  formatIsoDateTime,
+  getDateFromTimestampAssumeUtc,
+  getUserTimezone,
+} from 'sentry/utils/dates';
+import {DAY, SECOND} from 'sentry/utils/formatters';
 
 import {TimeRangeItemLabel} from './timeRangeItemLabel';
 import type {TimeRangeItem} from './types';
@@ -18,15 +24,16 @@ type RelativeUnitsMapping = Record<
   {convertToDaysMultiplier: number; label: (num: number) => string; searchKey: string}
 >;
 
-const DATE_TIME_FORMAT = 'YYYY-MM-DDTHH:mm:ss';
-
 const STATS_PERIOD_REGEX = /^(\d+)([smhdw])$/;
 const RELATIVE_PERIOD_REGEX = /^(\d+)([mhdw])$/;
 
-const PERIOD_UNIT_TO_MOMENT_UNIT: Record<
-  PeriodUnit,
-  moment.unitOfTime.DurationConstructor
-> = {s: 'seconds', m: 'minutes', h: 'hours', d: 'days', w: 'weeks'};
+const PERIOD_UNIT_TO_DURATION_UNIT = {
+  s: 'seconds',
+  m: 'minutes',
+  h: 'hours',
+  d: 'days',
+  w: 'weeks',
+} as const satisfies Record<PeriodUnit, keyof Temporal.DurationLike>;
 
 const SUPPORTED_RELATIVE_PERIOD_UNITS: RelativeUnitsMapping = {
   m: {
@@ -87,27 +94,29 @@ const parseRelativePeriodString = (relativePeriodString: string) => {
  * time that is the current time less the statsPeriod.
  *
  * @param statsPeriod Relative stats period
- * @param outputFormat Format of outputted start/end date
+ * @param options.utc Return dates in UTC instead of the user's timezone
+ * @param options.withOffset Include the UTC offset in the dates
  * @return Object containing start and end date as YYYY-MM-DDTHH:mm:ss
  *
  */
 export function parseStatsPeriod(
   statsPeriod: string,
-  outputFormat: string | null = DATE_TIME_FORMAT,
-  utc = false
+  {utc, withOffset}: {utc?: boolean; withOffset?: boolean} = {}
 ): {end: string; start: string} {
   const {value, unit} = parseStatsPeriodString(statsPeriod);
 
-  const momentUnit = PERIOD_UNIT_TO_MOMENT_UNIT[unit];
+  const timezone = utc ? 'UTC' : (getUserTimezone() ?? Temporal.Now.timeZoneId());
+  const end = Temporal.Instant.fromEpochMilliseconds(Date.now()).toZonedDateTimeISO(
+    timezone
+  );
+  const start = end.subtract({[PERIOD_UNIT_TO_DURATION_UNIT[unit]]: value});
 
-  const format = outputFormat === null ? undefined : outputFormat;
+  const format = (date: Temporal.ZonedDateTime) =>
+    withOffset
+      ? formatIsoDateTime(date)
+      : date.toPlainDateTime().toString({smallestUnit: 'second'});
 
-  const momentFn = utc ? moment.utc : moment;
-
-  return {
-    start: momentFn().subtract(value, momentUnit).format(format),
-    end: momentFn().format(format),
-  };
+  return {start: format(start), end: format(end)};
 }
 
 export function getDefaultRelativePeriodLabel(period: string): string | undefined {
@@ -157,6 +166,14 @@ export function getAbsoluteSummary(
   return <AbsoluteRangeSummary start={start} end={end} utc={Boolean(utc)} />;
 }
 
+/**
+ * Page filters serialize UTC without an offset.
+ */
+export function parsePageFilterDate(date: Date | string, timezone: string) {
+  const instant = date instanceof Date ? date : getDateFromTimestampAssumeUtc(date);
+  return instant && parseDate(instant, timezone);
+}
+
 function AbsoluteRangeSummary({
   start,
   end,
@@ -170,31 +187,61 @@ function AbsoluteRangeSummary({
   // override also decides whether the range covers full days.
   const viewerTimezone = useTimezone();
   const timezone = utc ? 'UTC' : viewerTimezone;
-  // Page filters serialize UTC without an offset. Convert at this boundary so
-  // the formatter receives instants, including when displaying the viewer's timezone.
-  const startDate = moment.utc(start).tz(timezone);
-  const endDate = moment.utc(end).tz(timezone);
+  const startDate = parsePageFilterDate(start, timezone);
+  const endDate = parsePageFilterDate(end, timezone);
+  if (!startDate || !endDate) {
+    return t('Invalid period');
+  }
+
+  // Whole days start in the first second of a day and end in the last one
   const showDateOnly =
-    startDate.isSame(startDate.clone().startOf('day'), 'second') &&
-    endDate.isSame(endDate.clone().endOf('day'), 'second');
+    startDate.epochMilliseconds - startDate.startOfDay().epochMilliseconds < SECOND &&
+    endDate.startOfDay().add({days: 1}).epochMilliseconds - endDate.epochMilliseconds <=
+      SECOND;
 
   return (
     <Fragment>
       <DateTime
-        date={startDate.toDate()}
+        date={startDate.epochMilliseconds}
         mode={showDateOnly ? 'date' : 'dateTime'}
         timezone={timezone}
         showTimezone={!showDateOnly && utc}
       />
       {'–'}
       <DateTime
-        date={endDate.toDate()}
+        date={endDate.epochMilliseconds}
         mode={showDateOnly ? 'date' : 'dateTime'}
         timezone={timezone}
         showTimezone={!showDateOnly && utc}
       />
     </Fragment>
   );
+}
+
+/**
+ * Returns which part of a range has to change before it can be applied, if any.
+ */
+export function getDateRangeError(
+  start: Temporal.PlainDateTime | undefined,
+  end: Temporal.PlainDateTime | undefined,
+  {maxDateRange, timezone}: {timezone: string; maxDateRange?: number}
+): 'dates' | 'times' | null {
+  if (!start || !end) {
+    return null;
+  }
+  // Page filters reset ranges that are any longer than this, so measure the exact time.
+  // Not every day in a timezone has 24 hours.
+  const duration =
+    end.toZonedDateTime(timezone).epochMilliseconds -
+    start.toZonedDateTime(timezone).epochMilliseconds;
+  const isTooLong = !!maxDateRange && duration > maxDateRange * DAY;
+  if (isTooLong) {
+    return 'dates';
+  }
+  if (Temporal.PlainDateTime.compare(start, end) > 0) {
+    return start.toPlainDate().equals(end.toPlainDate()) ? 'times' : 'dates';
+  }
+  return null;
 }
 
 export function makeItem(
@@ -350,6 +397,11 @@ export function getArbitraryRelativePeriod(arbitraryPeriod?: string | null) {
   return {[arbitraryPeriod]: SUPPORTED_RELATIVE_PERIOD_UNITS[unit]!.label(value)};
 }
 
+function getPeriodDays(period: string) {
+  const {value, unit} = parseRelativePeriodString(period);
+  return value * SUPPORTED_RELATIVE_PERIOD_UNITS[unit]!.convertToDaysMultiplier;
+}
+
 /**
  * Returns an object with sorted relative time periods, where the period with the most
  * recent start time comes first (e.g. 1H — 2H - 1D — 7D…)
@@ -368,9 +420,7 @@ export function getSortedRelativePeriods(
     const [periodA] = a;
     const [periodB] = b;
 
-    return moment(parseStatsPeriod(periodB).start).diff(
-      moment(parseStatsPeriod(periodA).start)
-    );
+    return getPeriodDays(periodA) - getPeriodDays(periodB);
   });
   return Object.fromEntries(invalidPeriods.concat(sortedValidPeriods));
 }

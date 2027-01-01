@@ -291,7 +291,9 @@ describe('SearchQueryBuilder', () => {
     expect(screen.getByTestId('search-query-builder-panel')).toContainElement(datePicker);
     expect(screen.getByTestId('search-query-builder')).not.toContainElement(datePicker);
 
-    await userEvent.type(await screen.findByTestId('date-picker'), '2017-10-17');
+    await userEvent.click(
+      await screen.findByRole('button', {name: /Monday, October 16, 2017/})
+    );
     const panel = screen.getByTestId('search-query-builder-panel');
     await userEvent.click(panel);
     expect(datePicker).toBeInTheDocument();
@@ -299,7 +301,10 @@ describe('SearchQueryBuilder', () => {
     expect(datePicker).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
     await waitFor(() => {
-      expect(onChange).toHaveBeenCalledWith('age:>2017-10-17', expect.anything());
+      expect(onChange).toHaveBeenCalledWith(
+        'age:>2017-10-16T00:00:00Z',
+        expect.anything()
+      );
     });
   });
 

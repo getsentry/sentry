@@ -1,22 +1,17 @@
+import {Temporal} from '@js-temporal/polyfill';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {setDateToTime, shouldUse24Hours} from './dates';
+import {formatIsoDateTime, shouldUse24Hours} from './dates';
 
 describe('utils.dates', () => {
-  describe('setDateToTime', () => {
-    it('can set new time for current date', () => {
-      const date = new Date();
-      const newDate = setDateToTime(date, '11:11');
-      expect(newDate).toEqual(new Date(1508166680000));
-    });
-
-    it('can set new time (including seconds) for current date', () => {
-      const date = new Date();
-      const newDate = setDateToTime(date, '11:11:11');
-      expect(newDate).toEqual(new Date(1508166671000));
-    });
+  it.each([
+    ['UTC', '2026-12-10T05:00:00Z'],
+    ['America/New_York', '2026-12-10T00:00:00-05:00'],
+  ])('formats a date with the offset of %s', (timezone, expected) => {
+    const date = Temporal.Instant.from('2026-12-10T05:00:00.789Z');
+    expect(formatIsoDateTime(date.toZonedDateTimeISO(timezone))).toBe(expected);
   });
 
   describe('user clock preferences', () => {

@@ -524,6 +524,7 @@ const base = defineConfig({
                   'MenuComponents.ResetButton',
                 ],
               },
+              {source: 'sentry/components/calendar', names: ['TimezoneControl']},
               {
                 source: '@sentry/scraps/layout',
                 names: ['Flex', 'Stack', 'Grid', 'Container'],

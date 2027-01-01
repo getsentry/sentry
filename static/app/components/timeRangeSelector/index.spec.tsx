@@ -4,7 +4,7 @@ import {ConfigFixture} from 'sentry-fixture/config';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {fireEvent, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import {TimeRangeSelector} from 'sentry/components/timeRangeSelector';
 import {translateSentryRoute} from 'sentry/router/translateSentryRoute';
@@ -79,19 +79,32 @@ describe('TimeRangeSelector', () => {
     await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
     expect(screen.getByTestId('date-range')).toBeInTheDocument();
 
-    const fromDateInput = screen.getByTestId('date-range-primary-from');
-    const toDateInput = screen.getByTestId('date-range-primary-to');
-    expect(fromDateInput).toHaveValue('2017-10-02');
-    expect(toDateInput).toHaveValue('2017-10-16');
-    expect(screen.getByTestId('startTime')).toHaveValue('22:41');
-    expect(screen.getByTestId('endTime')).toHaveValue('22:41');
+    expect(
+      screen.getAllByRole('button', {
+        name: /^Selected Range: Monday, October 2 to Monday, October 16, 2017/,
+      })
+    ).toHaveLength(2);
+    expect(screen.getByRole('group', {name: 'Start time'})).toHaveAccessibleDescription(
+      'Selected Time: 10:41 PM'
+    );
+    expect(screen.getByRole('group', {name: 'End time'})).toHaveAccessibleDescription(
+      'Selected Time: 10:41 PM'
+    );
 
-    fireEvent.change(fromDateInput, {target: {value: '2017-10-03'}});
-    fireEvent.change(toDateInput, {target: {value: '2017-10-04'}});
+    await userEvent.click(
+      screen.getByRole('button', {name: /^Tuesday, October 3, 2017/})
+    );
+    await userEvent.click(
+      screen.getByRole('button', {name: /^Wednesday, October 4, 2017/})
+    );
 
     // Selecting new date range resets time inputs to start/end of day
-    expect(screen.getByTestId('startTime')).toHaveValue('00:00');
-    expect(screen.getByTestId('endTime')).toHaveValue('23:59');
+    expect(screen.getByRole('group', {name: 'Start time'})).toHaveAccessibleDescription(
+      'Selected Time: 12:00 AM'
+    );
+    expect(screen.getByRole('group', {name: 'End time'})).toHaveAccessibleDescription(
+      'Selected Time: 11:59 PM'
+    );
 
     // onChange is called after clicking Apply
     await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
@@ -110,27 +123,39 @@ describe('TimeRangeSelector', () => {
     await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
     expect(await screen.findByTestId('date-range')).toBeInTheDocument();
 
-    const fromDateInput = screen.getByTestId('date-range-primary-from');
-    const toDateInput = screen.getByTestId('date-range-primary-to');
-    expect(fromDateInput).toHaveValue('2017-10-02');
-    expect(toDateInput).toHaveValue('2017-10-16');
+    expect(
+      screen.getAllByRole('button', {
+        name: /Selected Range: Tuesday, October 3 to Tuesday, October 17, 2017/,
+      })
+    ).toHaveLength(2);
+    expect(screen.getByRole('group', {name: 'Start time'})).toHaveAccessibleDescription(
+      'Selected Time: 02:41 AM'
+    );
+    expect(screen.getByRole('group', {name: 'End time'})).toHaveAccessibleDescription(
+      'Selected Time: 02:41 AM'
+    );
 
-    expect(screen.getByTestId('startTime')).toHaveValue('22:41');
-    expect(screen.getByTestId('endTime')).toHaveValue('22:41');
-
-    fireEvent.change(fromDateInput, {target: {value: '2017-10-03'}});
-    fireEvent.change(toDateInput, {target: {value: '2017-10-04'}});
+    await userEvent.click(
+      screen.getByRole('button', {name: /^Wednesday, October 4, 2017/})
+    );
+    await userEvent.click(
+      screen.getByRole('button', {name: /^Thursday, October 5, 2017/})
+    );
 
     // Selecting new date range resets time inputs to start/end of day
-    expect(screen.getByTestId('startTime')).toHaveValue('00:00');
-    expect(screen.getByTestId('endTime')).toHaveValue('23:59');
+    expect(screen.getByRole('group', {name: 'Start time'})).toHaveAccessibleDescription(
+      'Selected Time: 12:00 AM'
+    );
+    expect(screen.getByRole('group', {name: 'End time'})).toHaveAccessibleDescription(
+      'Selected Time: 11:59 PM'
+    );
 
     // onChange is called after clicking Apply
     await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
     expect(onChange).toHaveBeenLastCalledWith({
       relative: null,
-      start: new Date('2017-10-03T00:00:00Z'), // utc time
-      end: new Date('2017-10-04T23:59:59Z'), // utc time
+      start: new Date('2017-10-04T00:00:00Z'), // utc time
+      end: new Date('2017-10-05T23:59:59Z'), // utc time
       utc: true,
     });
   });
@@ -159,13 +184,14 @@ describe('TimeRangeSelector', () => {
     await userEvent.click(screen.getByRole('button', {expanded: false}));
     await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
 
-    await userEvent.click(screen.getByTestId('startTime'));
-    fireEvent.change(screen.getByTestId('startTime'), {target: {value: '05:00'}});
-    expect(screen.getByTestId('startTime')).toHaveFocus();
-
-    await userEvent.click(screen.getByTestId('endTime'));
-    fireEvent.change(screen.getByTestId('endTime'), {target: {value: '05:00'}});
-    expect(screen.getByTestId('endTime')).toHaveFocus();
+    for (const name of ['Start time', 'End time']) {
+      const hour = within(screen.getByRole('group', {name})).getByRole('spinbutton', {
+        name: /hour/,
+      });
+      await userEvent.click(hour);
+      await userEvent.keyboard('{ArrowDown}');
+      expect(hour).toHaveFocus();
+    }
 
     for (const fieldChanged of ['start', 'end']) {
       expect(trackAnalytics).toHaveBeenCalledWith(
@@ -184,11 +210,14 @@ describe('TimeRangeSelector', () => {
     await userEvent.click(screen.getByRole('button', {expanded: false}));
     await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
 
-    // Local time is 22:41:20-0500 -- this is what date picker should show
-    expect(screen.getByTestId('startTime')).toHaveValue('22:41');
-    expect(screen.getByTestId('endTime')).toHaveValue('22:41');
+    expect(screen.getByRole('group', {name: 'Start time'})).toHaveAccessibleDescription(
+      'Selected Time: 02:41 AM'
+    );
+    expect(screen.getByRole('group', {name: 'End time'})).toHaveAccessibleDescription(
+      'Selected Time: 02:41 AM'
+    );
 
-    await userEvent.click(screen.getByRole('checkbox', {name: 'UTC'}));
+    await userEvent.click(screen.getByRole('radio', {name: 'EDT'}));
 
     // onChange is called after clicking Apply
     await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
@@ -206,19 +235,194 @@ describe('TimeRangeSelector', () => {
     await userEvent.click(screen.getByRole('button', {expanded: false}));
     await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
 
-    // Local time is 22:41:20-0500 -- this is what date picker should show
-    expect(screen.getByTestId('startTime')).toHaveValue('22:41');
-    expect(screen.getByTestId('endTime')).toHaveValue('22:41');
+    expect(screen.getByRole('group', {name: 'Start time'})).toHaveAccessibleDescription(
+      'Selected Time: 10:41 PM'
+    );
+    expect(screen.getByRole('group', {name: 'End time'})).toHaveAccessibleDescription(
+      'Selected Time: 10:41 PM'
+    );
 
-    await userEvent.click(screen.getByRole('checkbox', {name: 'UTC'}));
+    await userEvent.click(screen.getByRole('radio', {name: 'UTC'}));
 
     await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
     expect(onChange).toHaveBeenLastCalledWith({
       relative: null,
-      start: new Date('2017-10-09T22:41:20.000Z'),
-      end: new Date('2017-10-16T22:41:20.000Z'),
+      start: new Date('2017-10-10T02:41:20.000Z'),
+      end: new Date('2017-10-17T02:41:20.000Z'),
       utc: true,
     });
+  });
+
+  it('keeps the selected moments when switching between timezones', async () => {
+    render(<ExampleTimeRangeSelector utc />);
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
+    await userEvent.click(
+      screen.getByRole('button', {name: /^Wednesday, October 4, 2017/})
+    );
+
+    const startTime = screen.getByRole('group', {name: 'Start time'});
+    expect(startTime).toHaveAccessibleDescription('Selected Time: 12:00 AM');
+
+    await userEvent.click(screen.getByRole('radio', {name: 'EDT'}));
+    expect(startTime).toHaveAccessibleDescription('Selected Time: 08:00 PM');
+    expect(
+      screen.getAllByRole('button', {
+        name: /^Selected Range: Tuesday, October 3 to Wednesday, October 4, 2017/,
+      })
+    ).toHaveLength(2);
+
+    await userEvent.click(screen.getByRole('radio', {name: 'UTC'}));
+    expect(startTime).toHaveAccessibleDescription('Selected Time: 12:00 AM');
+
+    await userEvent.click(screen.getByRole('radio', {name: 'EDT'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
+    expect(onChange).toHaveBeenLastCalledWith({
+      relative: null,
+      start: new Date('2017-10-04T00:00:00Z'),
+      end: new Date('2017-10-04T23:59:59Z'),
+      utc: false,
+    });
+  });
+
+  it('applies a one-day range after selecting a single day', async () => {
+    render(<ExampleTimeRangeSelector utc />);
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
+    await userEvent.click(
+      screen.getByRole('button', {name: /^Wednesday, October 4, 2017/})
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      relative: null,
+      start: new Date('2017-10-04T00:00:00Z'),
+      end: new Date('2017-10-04T23:59:59Z'),
+      utc: true,
+    });
+  });
+
+  it('can move the start time past the end time before changing the end time', async () => {
+    render(
+      <ExampleTimeRangeSelector
+        utc
+        start={new Date('2017-10-10T01:00:00Z')}
+        end={new Date('2017-10-10T02:00:00Z')}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: /Absolute date/}));
+
+    const startTime = screen.getByRole('group', {name: 'Start time'});
+    const endTime = screen.getByRole('group', {name: 'End time'});
+
+    await userEvent.click(within(startTime).getByRole('spinbutton', {name: /hour/}));
+    await userEvent.keyboard('3');
+    expect(startTime).toBeInvalid();
+    expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
+
+    await userEvent.click(within(endTime).getByRole('spinbutton', {name: /hour/}));
+    await userEvent.keyboard('4');
+    expect(startTime).toBeValid();
+    await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      relative: null,
+      start: new Date('2017-10-10T03:00:00Z'),
+      end: new Date('2017-10-10T04:00:00Z'),
+      utc: true,
+    });
+  });
+
+  it('keeps the times when dates are typed', async () => {
+    render(
+      <ExampleTimeRangeSelector
+        utc
+        start={new Date('2017-10-10T01:00:00Z')}
+        end={new Date('2017-10-11T02:00:00Z')}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: /Absolute date/}));
+
+    const startDate = screen.getByRole('group', {name: 'Start date'});
+    const endDate = screen.getByRole('group', {name: 'End date'});
+
+    await userEvent.click(within(startDate).getByRole('spinbutton', {name: /day/}));
+    await userEvent.keyboard('12');
+    expect(startDate).toBeInvalid();
+    expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
+
+    await userEvent.click(within(endDate).getByRole('spinbutton', {name: /day/}));
+    await userEvent.keyboard('14');
+    expect(startDate).toBeValid();
+    expect(
+      screen.getAllByRole('button', {
+        name: /^Selected Range: Thursday, October 12 to Saturday, October 14, 2017/,
+      })
+    ).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      relative: null,
+      start: new Date('2017-10-12T01:00:00Z'),
+      end: new Date('2017-10-14T02:00:00Z'),
+      utc: true,
+    });
+  });
+
+  it('shows the month of a typed date', async () => {
+    render(<ExampleTimeRangeSelector />);
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
+
+    const startDate = screen.getByRole('group', {name: 'Start date'});
+    await userEvent.click(within(startDate).getByRole('spinbutton', {name: /month/}));
+    await userEvent.keyboard('9');
+    expect(screen.getByRole('grid', {name: 'September 2017'})).toBeInTheDocument();
+  });
+
+  it('cannot apply typed dates that are too far apart', async () => {
+    render(<ExampleTimeRangeSelector maxDateRange={14} />);
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
+
+    const startDate = screen.getByRole('group', {name: 'Start date'});
+    await userEvent.click(within(startDate).getByRole('spinbutton', {name: /month/}));
+    await userEvent.keyboard('9');
+    expect(startDate).toBeInvalid();
+    expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
+  });
+
+  it('counts whole days toward the longest range', async () => {
+    render(
+      <ExampleTimeRangeSelector
+        utc
+        maxDateRange={3}
+        start={new Date('2017-10-10T00:00:00Z')}
+        end={new Date('2017-10-11T23:59:59Z')}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: /Absolute date/}));
+
+    const endDate = screen.getByRole('group', {name: 'End date'});
+    await userEvent.click(within(endDate).getByRole('spinbutton', {name: /day/}));
+    await userEvent.keyboard('13');
+    expect(endDate).toBeInvalid();
+    expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
+
+    await userEvent.click(within(endDate).getByRole('spinbutton', {name: /day/}));
+    await userEvent.keyboard('12');
+    expect(endDate).toBeValid();
+    expect(screen.getByRole('button', {name: 'Apply'})).toBeEnabled();
   });
 
   it('uses the default absolute date', async () => {
@@ -235,8 +439,12 @@ describe('TimeRangeSelector', () => {
     await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
 
     // Time inputs show local time
-    expect(screen.getByTestId('startTime')).toHaveValue('20:00');
-    expect(screen.getByTestId('endTime')).toHaveValue('19:59');
+    expect(screen.getByRole('group', {name: 'Start time'})).toHaveAccessibleDescription(
+      'Selected Time: 08:00 PM'
+    );
+    expect(screen.getByRole('group', {name: 'End time'})).toHaveAccessibleDescription(
+      'Selected Time: 07:59 PM'
+    );
   });
 
   it('can select arbitrary relative time ranges', async () => {

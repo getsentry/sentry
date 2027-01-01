@@ -1,29 +1,25 @@
-import {useId, useState} from 'react';
-import type {Range} from 'react-date-range';
+import {Fragment, useState} from 'react';
 import {useMatches} from 'react-router';
 import styled from '@emotion/styled';
-import moment from 'moment-timezone';
+import {Temporal} from '@js-temporal/polyfill';
 
-import {Checkbox} from '@sentry/scraps/checkbox';
+import {useTimezone} from '@sentry/scraps/dateTime';
+import {Container, Grid} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
-import {DateRangePicker} from 'sentry/components/calendar';
+import {DateField, DateRangePicker, TimeField} from 'sentry/components/calendar';
+import type {DateRange as SelectedDateRange} from 'sentry/components/calendar/types';
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {
-  getEndOfDay,
-  getStartOfPeriodAgo,
-  isValidTime,
-  setDateToTime,
-} from 'sentry/utils/dates';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 
-import {TimePicker} from './timePicker';
+import {getDateRangeError} from './utils';
 
-const getTimeStringFromDate = (date: Date) => moment(date).local().format('HH:mm');
+const END_OF_DAY = '23:59:59';
 
-type ChangeData = {end?: Date; hasDateRangeErrors?: boolean; start?: Date};
+type ChangeData = {end?: Temporal.PlainDateTime; start?: Temporal.PlainDateTime};
 
 type Props = {
   analyticsRoutePath: string;
@@ -31,21 +27,16 @@ type Props = {
   /**
    * End date value for absolute date selector
    */
-  end: Date | null;
+  end: Temporal.PlainDateTime | null;
   /**
    * Callback when value changes
    */
   onChange: (data: ChangeData) => void;
 
   /**
-   * handle UTC checkbox change
-   */
-  onChangeUtc: () => void;
-
-  /**
    * Start date value for absolute date selector
    */
-  start: Date | null;
+  start: Temporal.PlainDateTime | null;
 
   className?: string;
 
@@ -65,11 +56,6 @@ type Props = {
   organization?: Organization;
 
   /**
-   * Should we have a time selector?
-   */
-  showTimePicker?: boolean;
-
-  /**
    * Use UTC
    */
   utc?: boolean | null;
@@ -82,81 +68,50 @@ function BaseDateRange({
   maxDateRange,
   maxPickableDays = MAX_PICKABLE_DAYS,
   onChange,
-  onChangeUtc,
   organization,
-  showTimePicker,
   start: startProp,
   utc,
 }: Props) {
-  const [hasStartErrors, setHasStartErrors] = useState(false);
-  const [hasEndErrors, setHasEndErrors] = useState(false);
-  const utcInputId = useId();
-  const [now] = useState(() => new Date());
+  const userTimezone = useTimezone();
+  const timezone = utc ? 'UTC' : userTimezone;
+  const [now] = useState(() => Temporal.Instant.fromEpochMilliseconds(Date.now()));
 
-  const handleSelectDateRange = (range: Range) => {
-    const {startDate, endDate} = range;
-    const end = endDate ? getEndOfDay(endDate) : endDate;
+  const start = startProp ?? undefined;
+  const end = endProp ?? undefined;
 
-    onChange({start: startDate, end});
+  const handleSelectDateRange = ({startDate, endDate}: SelectedDateRange) =>
+    onChange({
+      start: startDate.toPlainDateTime(),
+      end: endDate.toPlainDateTime(END_OF_DAY),
+    });
+
+  const handleChangeDate = (field: 'start' | 'end', date: Temporal.PlainDate) => {
+    // Without a range yet, the first date selects its whole day
+    onChange({
+      start:
+        field === 'start' || !start ? date.toPlainDateTime(start?.toPlainTime()) : start,
+      end:
+        field === 'end' || !end
+          ? date.toPlainDateTime(end?.toPlainTime() ?? END_OF_DAY)
+          : end,
+    });
   };
 
-  const handleChangeStart = (e: React.ChangeEvent<HTMLInputElement>) => {
-    // Safari does not support "time" inputs, so we don't have access to
-    // `e.target.valueAsDate`, must parse as string
-    //
-    // Time will be in 24hr e.g. "21:00"
-    const start = startProp ?? '';
-    const end = endProp ?? undefined;
-    const startTime = e.target.value;
-    const newStartTime = setDateToTime(start, startTime);
-
-    if (!startTime || !isValidTime(startTime) || (end && newStartTime > end)) {
-      setHasStartErrors(true);
-      onChange({hasDateRangeErrors: true});
-      return;
-    }
-
+  const handleChangeTime = (field: 'start' | 'end', time: string) => {
     trackAnalytics('dateselector.time_changed', {
       organization: organization ?? null,
-      field_changed: 'start',
-      time: startTime,
+      field_changed: field,
+      time,
       path: analyticsRoutePath,
     });
 
-    onChange({start: newStartTime, end, hasDateRangeErrors: hasEndErrors});
-
-    setHasStartErrors(false);
-  };
-
-  const handleChangeEnd = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const start = startProp ?? undefined;
-    const end = endProp ?? '';
-    const endTime = e.target.value;
-    const newEndTime = setDateToTime(end, endTime);
-
-    if (!endTime || !isValidTime(endTime) || (start && start > newEndTime)) {
-      setHasEndErrors(true);
-      onChange({hasDateRangeErrors: true});
-      return;
-    }
-
-    trackAnalytics('dateselector.time_changed', {
-      organization: organization ?? null,
-      field_changed: 'end',
-      time: endTime,
-      path: analyticsRoutePath,
+    // The inputs don't show seconds, so keep them
+    const {hour, minute} = Temporal.PlainTime.from(time);
+    onChange({
+      start: field === 'start' ? start?.with({hour, minute}) : start,
+      end: field === 'end' ? end?.with({hour, minute}) : end,
     });
-
-    onChange({start, end: newEndTime, hasDateRangeErrors: hasStartErrors});
-
-    setHasEndErrors(false);
   };
-
-  const start = startProp ?? '';
-  const end = endProp ?? '';
-
-  const startTime = getTimeStringFromDate(new Date(start));
-  const endTime = getTimeStringFromDate(new Date(end));
 
   // Restraints on the time range that you can select
   // Can't select dates in the future b/c we're not fortune tellers (yet)
@@ -165,49 +120,108 @@ function BaseDateRange({
   // Subtract additional day  because we force the end date to be inclusive,
   // so when you pick Jan 1 the time becomes Jan 1 @ 23:59:59,
   // (or really, Jan 2 @ 00:00:00 - 1 second), while the start time is at 00:00
-  let minDate = getStartOfPeriodAgo('days', maxPickableDays - 1);
+  const today = now.toZonedDateTimeISO(timezone).toPlainDate();
+  const minDate = today.subtract({days: maxPickableDays - 1});
 
-  let maxDate = now;
-
-  // if the start and end date are the same, it means the user can still select another date,
-  // at this point we want to apply the maxDateRange
-  const startDate = moment(start).local();
-  const endDate = moment(end).local();
-  const isSameDay = startDate.isSame(endDate, 'day');
-  if (maxDateRange && isSameDay) {
-    minDate = moment(new Date(start)).subtract(maxDateRange, 'days').toDate();
-    const newMaxDate = moment(new Date(end)).add(maxDateRange, 'days').toDate();
-    maxDate = newMaxDate > maxDate ? maxDate : newMaxDate;
-  }
+  const fieldProps = {
+    error: getDateRangeError(start, end, {maxDateRange, timezone}),
+    minDate,
+    maxDate: today,
+  };
 
   return (
     <div className={className} data-test-id="date-range">
       <DateRangePicker
-        startDate={startDate.toDate()}
-        endDate={endDate.toDate()}
+        autoFocus
+        startDate={start?.toPlainDate()}
+        endDate={end?.toPlainDate()}
         minDate={minDate}
-        maxDate={maxDate}
+        maxDate={today}
+        maxDateRange={maxDateRange}
         onChange={handleSelectDateRange}
       />
-      {showTimePicker && (
-        <TimeAndUtcPicker>
-          <StyledTimePicker
-            start={startTime}
-            end={endTime}
-            onChangeStart={handleChangeStart}
-            onChangeEnd={handleChangeEnd}
-            hasStartErrors={hasStartErrors}
-            hasEndErrors={hasEndErrors}
-          />
-          <UtcPicker>
-            <Checkbox onChange={onChangeUtc} checked={utc || false} id={utcInputId} />
-            <UtcPickerLabel htmlFor={utcInputId}>{t('UTC')}</UtcPickerLabel>
-          </UtcPicker>
-        </TimeAndUtcPicker>
-      )}
+      <Fields columns="max-content 1fr 1fr" gap="md" align="center" padding="lg">
+        <DateTimeFields
+          label={t('Start')}
+          dateLabel={t('Start date')}
+          timeLabel={t('Start time')}
+          value={start}
+          {...fieldProps}
+          onChangeDate={date => handleChangeDate('start', date)}
+          onChangeTime={time => handleChangeTime('start', time)}
+        />
+        <DateTimeFields
+          label={t('End')}
+          dateLabel={t('End date')}
+          timeLabel={t('End time')}
+          value={end}
+          {...fieldProps}
+          onChangeDate={date => handleChangeDate('end', date)}
+          onChangeTime={time => handleChangeTime('end', time)}
+        />
+      </Fields>
     </div>
   );
 }
+
+interface DateTimeFieldsProps {
+  dateLabel: string;
+  error: 'dates' | 'times' | null;
+  label: string;
+  maxDate: Temporal.PlainDate;
+  minDate: Temporal.PlainDate;
+  onChangeDate: (date: Temporal.PlainDate) => void;
+  onChangeTime: (time: string) => void;
+  timeLabel: string;
+  value: Temporal.PlainDateTime | undefined;
+}
+
+function DateTimeFields({
+  label,
+  dateLabel,
+  timeLabel,
+  value,
+  minDate,
+  maxDate,
+  error,
+  onChangeDate,
+  onChangeTime,
+}: DateTimeFieldsProps) {
+  return (
+    <Fragment>
+      <Text size="sm" variant="muted" aria-hidden>
+        {label}
+      </Text>
+      <Container column={value ? undefined : '2 / -1'}>
+        <DateField
+          aria-label={dateLabel}
+          aria-invalid={error === 'dates'}
+          size="sm"
+          date={value?.toPlainDate()}
+          minDate={minDate}
+          maxDate={maxDate}
+          onChange={onChangeDate}
+        />
+      </Container>
+      {value && (
+        <TimeField
+          aria-label={timeLabel}
+          aria-invalid={error === 'times'}
+          size="sm"
+          value={value.toPlainTime().toString({smallestUnit: 'minute'})}
+          onChange={onChangeTime}
+        />
+      )}
+    </Fragment>
+  );
+}
+
+const Fields = styled(Grid)`
+  /* Touch devices have no calendar above the fields to separate them from */
+  &:not(:first-child) {
+    border-top: 1px solid ${p => p.theme.tokens.border.secondary};
+  }
+`;
 
 function DateRangeWithAnalyticsPath(props: Omit<Props, 'analyticsRoutePath'>) {
   const matches = useMatches();
@@ -219,34 +233,4 @@ export const DateRange = styled(DateRangeWithAnalyticsPath)`
   display: flex;
   flex-direction: column;
   border-left: 1px solid ${p => p.theme.tokens.border.primary};
-`;
-
-const TimeAndUtcPicker = styled('div')`
-  display: flex;
-  align-items: center;
-  margin: 0 ${p => p.theme.space.xl};
-  padding: ${p => p.theme.space.xs} 0;
-  border-top: 1px solid ${p => p.theme.tokens.border.secondary};
-`;
-
-const StyledTimePicker = styled(TimePicker)`
-  && {
-    margin-left: 0;
-  }
-`;
-
-const UtcPicker = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex: 1;
-  gap: ${p => p.theme.space.xs};
-`;
-
-const UtcPickerLabel = styled('label')`
-  margin: 0;
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  color: inherit;
 `;

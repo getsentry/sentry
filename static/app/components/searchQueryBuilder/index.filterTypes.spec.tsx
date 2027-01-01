@@ -16,6 +16,8 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
+import {DateTimeProvider} from '@sentry/scraps/dateTime';
+
 import {
   SearchQueryBuilder,
   type SearchQueryBuilderProps,
@@ -2481,7 +2483,7 @@ describe('SearchQueryBuilder', () => {
 
         // Changes operator and fills in the current date (ISO format)
         expect(
-          await screen.findByRole('row', {name: 'age:>=2017-10-17T02:41:20.000Z'})
+          await screen.findByRole('row', {name: 'age:>=2017-10-17T02:41:20Z'})
         ).toBeInTheDocument();
       });
 
@@ -2541,79 +2543,124 @@ describe('SearchQueryBuilder', () => {
         });
       });
 
-      it('can set an absolute date', async () => {
+      it('sets an absolute date in the timezone of the user', async () => {
         const mockOnChange = jest.fn();
         render(
-          <SearchQueryBuilder
-            {...defaultProps}
-            onChange={mockOnChange}
-            initialQuery="age:-24h"
-          />
+          <DateTimeProvider value={{timezone: 'America/New_York'}}>
+            <SearchQueryBuilder
+              {...defaultProps}
+              onChange={mockOnChange}
+              initialQuery="age:-24h"
+            />
+          </DateTimeProvider>
         );
         await userEvent.click(
           screen.getByRole('button', {name: 'Edit value for filter: age'})
         );
         await userEvent.click(await screen.findByRole('option', {name: 'Absolute date'}));
-        const dateInput = await screen.findByTestId('date-picker');
-        await userEvent.type(dateInput, '2017-10-17');
+        expect(await screen.findByRole('radio', {name: 'EDT'})).toBeChecked();
+        await userEvent.click(
+          await screen.findByRole('button', {name: /Monday, October 16, 2017/})
+        );
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         await waitFor(() => {
-          expect(mockOnChange).toHaveBeenCalledWith('age:>2017-10-17', expect.anything());
+          expect(mockOnChange).toHaveBeenCalledWith(
+            'age:>2017-10-16T00:00:00-04:00',
+            expect.anything()
+          );
         });
       });
 
-      it('can set an absolute date with time (UTC)', async () => {
+      it('shows a day without a time as midnight in UTC', async () => {
+        render(
+          <DateTimeProvider value={{timezone: 'America/New_York'}}>
+            <SearchQueryBuilder {...defaultProps} initialQuery="age:>2017-10-17" />
+          </DateTimeProvider>
+        );
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Edit value for filter: age'})
+        );
+
+        expect(await screen.findByRole('radio', {name: 'UTC'})).toBeChecked();
+        expect(
+          await screen.findByRole('group', {name: 'Time'})
+        ).toHaveAccessibleDescription('Selected Time: 12:00:00 AM');
+        expect(
+          await screen.findByRole('button', {name: /Tuesday, October 17, 2017 selected/})
+        ).toBeInTheDocument();
+      });
+
+      it('has no time when the filter matches a whole day', async () => {
         const mockOnChange = jest.fn();
         render(
           <SearchQueryBuilder
             {...defaultProps}
             onChange={mockOnChange}
-            initialQuery="age:>2017-10-17"
+            initialQuery="age:2017-10-17"
           />
         );
         await userEvent.click(
           screen.getByRole('button', {name: 'Edit value for filter: age'})
         );
         await userEvent.click(
-          await screen.findByRole('checkbox', {name: 'Include time'})
+          await screen.findByRole('button', {name: /Monday, October 16, 2017/})
         );
+        expect(screen.queryByRole('group', {name: 'Time'})).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => {
+          expect(mockOnChange).toHaveBeenCalledWith('age:2017-10-16', expect.anything());
+        });
+      });
+
+      it('can switch an absolute date with time to the local timezone', async () => {
+        const mockOnChange = jest.fn();
+        render(
+          <DateTimeProvider value={{timezone: 'America/New_York'}}>
+            <SearchQueryBuilder
+              {...defaultProps}
+              onChange={mockOnChange}
+              initialQuery="age:>2017-07-17T02:00:00Z"
+            />
+          </DateTimeProvider>
+        );
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Edit value for filter: age'})
+        );
+        // Names and uses the offset of that day, not of today
+        await userEvent.click(await screen.findByRole('radio', {name: 'EDT'}));
+        expect(
+          screen.getByRole('button', {name: /Sunday, July 16, 2017 selected/})
+        ).toBeInTheDocument();
 
         await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
 
         await waitFor(() => {
           expect(mockOnChange).toHaveBeenCalledWith(
-            'age:>2017-10-17T00:00:00Z',
+            'age:>2017-07-16T22:00:00-04:00',
             expect.anything()
           );
         });
       });
 
-      it('can set an absolute date with time (local)', async () => {
-        const mockOnChange = jest.fn();
+      it('shows a date with another offset in the local timezone', async () => {
         render(
-          <SearchQueryBuilder
-            {...defaultProps}
-            onChange={mockOnChange}
-            initialQuery="age:>2017-10-17"
-          />
+          <DateTimeProvider value={{timezone: 'America/New_York'}}>
+            <SearchQueryBuilder
+              {...defaultProps}
+              initialQuery="age:>2017-07-17T02:00:00+02:00"
+            />
+          </DateTimeProvider>
         );
         await userEvent.click(
           screen.getByRole('button', {name: 'Edit value for filter: age'})
         );
-        await userEvent.click(
-          await screen.findByRole('checkbox', {name: 'Include time'})
-        );
-        await userEvent.click(await screen.findByRole('checkbox', {name: 'UTC'}));
 
-        await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
-
-        await waitFor(() => {
-          expect(mockOnChange).toHaveBeenCalledWith(
-            'age:>2017-10-17T00:00:00+00:00',
-            expect.anything()
-          );
-        });
+        expect(await screen.findByRole('radio', {name: 'EDT'})).toBeChecked();
+        expect(
+          await screen.findByRole('group', {name: 'Time'})
+        ).toHaveAccessibleDescription('Selected Time: 08:00:00 PM');
       });
 
       it('displays absolute date value correctly (just date)', async () => {

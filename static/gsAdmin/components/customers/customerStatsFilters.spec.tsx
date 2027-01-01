@@ -1,13 +1,19 @@
-import moment from 'moment-timezone';
+import {ConfigFixture} from 'sentry-fixture/config';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
+import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategoryExact} from 'sentry/types/core';
 
 import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilters';
+
+afterEach(() => {
+  ConfigStore.loadInitialData(ConfigFixture());
+});
 
 it('preserves on-demand calendar dates when the viewer is west of UTC', () => {
   render(
@@ -27,24 +33,29 @@ it('preserves on-demand calendar dates when the viewer is west of UTC', () => {
 });
 
 it('starts absolute billing periods at local midnight', async () => {
-  moment.tz.setDefault('America/New_York');
-  try {
-    render(
-      <CustomerStatsFilters
-        dataType={DataCategoryExact.ERROR}
-        onChange={() => {}}
-        organization={OrganizationFixture()}
-        onDemandPeriodStart="2018-09-25"
-        onDemandPeriodEnd="2018-10-25"
-      />
-    );
-    await userEvent.click(screen.getByRole('button', {name: /On-Demand/}));
-    await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
-    expect(screen.getByTestId('startTime')).toHaveValue('00:00');
-    expect(screen.getByTestId('endTime')).toHaveValue('00:00');
-  } finally {
-    moment.tz.setDefault('UTC');
-  }
+  const user = UserFixture();
+  ConfigStore.loadInitialData(
+    ConfigFixture({
+      user: {...user, options: {...user.options, timezone: 'America/New_York'}},
+    })
+  );
+  render(
+    <CustomerStatsFilters
+      dataType={DataCategoryExact.ERROR}
+      onChange={() => {}}
+      organization={OrganizationFixture()}
+      onDemandPeriodStart="2018-09-25"
+      onDemandPeriodEnd="2018-10-25"
+    />
+  );
+  await userEvent.click(screen.getByRole('button', {name: /On-Demand/}));
+  await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
+  expect(
+    await screen.findByRole('group', {name: 'Start time'})
+  ).toHaveAccessibleDescription('Selected Time: 12:00 AM');
+  expect(screen.getByRole('group', {name: 'End time'})).toHaveAccessibleDescription(
+    'Selected Time: 12:00 AM'
+  );
 });
 
 it('keeps other filters when changing the period and restores the previous period on Back', async () => {

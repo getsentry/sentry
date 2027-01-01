@@ -358,19 +358,6 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
               border-color: ${theme.tokens.border.primary};
             }
           }
-
-          /* Global Selection header date picker */
-          .rdrCalendarWrapper {
-            background: ${theme.tokens.background.primary};
-            color: ${theme.tokens.content.primary};
-          }
-          .rdrDayDisabled {
-            background-color: ${theme.tokens.background.secondary};
-            color: ${theme.tokens.content.disabled};
-          }
-          .rdrMonthAndYearPickers select {
-            color: ${theme.tokens.content.primary};
-          }
         `
       : ''
   }

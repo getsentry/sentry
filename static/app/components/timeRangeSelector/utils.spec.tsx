@@ -1,5 +1,5 @@
 import {Fragment} from 'react';
-import moment from 'moment-timezone';
+import {Temporal} from '@js-temporal/polyfill';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
@@ -11,6 +11,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {
   getAbsoluteSummary,
   getArbitraryRelativePeriod,
+  getDateRangeError,
   getRelativeSummary,
   parseStatsPeriod,
 } from './utils';
@@ -53,15 +54,17 @@ describe('parseStatsPeriod', () => {
   });
 
   it('parses a range of hours', () => {
-    const {start, end} = parseStatsPeriod('2h');
-
-    expect(moment(end).diff(moment(start), 'hours')).toBe(2);
+    expect(parseStatsPeriod('2h', {utc: true})).toEqual({
+      start: '2001-11-15T10:34:56',
+      end: '2001-11-15T12:34:56',
+    });
   });
 
   it('parses a range of seconds', () => {
-    const {start, end} = parseStatsPeriod('3600s');
-
-    expect(moment(end).diff(moment(start), 'seconds')).toBe(3600);
+    expect(parseStatsPeriod('3600s', {utc: true, withOffset: true})).toEqual({
+      start: '2001-11-15T11:34:56Z',
+      end: '2001-11-15T12:34:56Z',
+    });
   });
 
   it('throws when the period is malformed', () => {
@@ -124,5 +127,19 @@ describe('getAbsoluteSummary', () => {
 
     expect(screen.getByText('Dec 31, 2024 5:00 PM')).toBeInTheDocument();
     expect(screen.getByText('Jan 1, 2025 6:00 PM')).toBeInTheDocument();
+  });
+});
+
+describe('getDateRangeError', () => {
+  it('measures days without daylight saving in UTC', () => {
+    const start = Temporal.PlainDateTime.from('2017-11-04T00:00:00');
+    const end = Temporal.PlainDateTime.from('2017-11-06T23:59:59');
+
+    const getError = (maxDateRange: number, timezone: string) =>
+      getDateRangeError(start, end, {maxDateRange, timezone});
+    expect(getError(3, 'UTC')).toBeNull();
+    expect(getError(2, 'UTC')).toBe('dates');
+    // Page filters would reset this range, which is an hour longer than three days
+    expect(getError(3, 'America/New_York')).toBe('dates');
   });
 });

@@ -1,26 +1,14 @@
+import type {Temporal} from '@js-temporal/polyfill';
 import moment from 'moment-timezone';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import type {TableDataRow} from './discover/discoverQuery';
 
-export const DEFAULT_DAY_START_TIME = '00:00:00';
 const DATE_FORMAT_NO_TIMEZONE = 'YYYY/MM/DD HH:mm:ss';
 const MILLISECOND_TIMESTAMP = 100_000_000_000;
 const MICROSECOND_TIMESTAMP = 100_000_000_000_000;
 const NANOSECOND_TIMESTAMP = 100_000_000_000_000_000;
-
-/**
- * Checks if string is valid time. Only accepts 24 hour format.
- *
- * Chrome's time input will (at least for US locale), allow you to input 12
- * hour format with AM/PM but the raw value is in 24 hour.
- *
- * Safari does not do any validation so you could get a value of > 24 hours
- */
-export function isValidTime(str: string): boolean {
-  return moment(str, 'HH:mm', true).isValid();
-}
 
 /**
  * Given a date object, format in datetime in UTC
@@ -92,101 +80,16 @@ export function getUtcToLocalDateObject(date: moment.MomentInput): Date {
 }
 
 /**
- * Sets time (hours + minutes) of the current date object
- *
- * @param timeStr Time in 24hr format (HH:mm)
- */
-export function setDateToTime(dateObj: string | Date, timeStr: string): Date {
-  const [hours, minutes, seconds] = timeStr.split(':').map(t => parseInt(t, 10)) as [
-    number,
-    number,
-    number,
-  ];
-
-  const date = new Date(+dateObj);
-
-  date.setHours(hours, minutes);
-
-  if (seconds !== undefined) {
-    date.setSeconds(seconds);
-  }
-
-  return date;
-}
-
-/**
  * Given a UTC timestamp, return a system date object with the same date
  * e.g. given: system is -0700 (PST),
  * 1/1/2001 @ 22:00 UTC, return:  1/1/2001 @ 22:00 -0700 (PST)
  */
-export function getUtcToSystem(dateObj: moment.MomentInput): Date {
+function getUtcToSystem(dateObj: moment.MomentInput): Date {
   // This is required because if your system timezone !== user configured timezone
   // then there will be a mismatch of dates with `react-date-picker`
   //
   // We purposely strip the timezone when formatting from the utc timezone
   return new Date(moment.utc(dateObj).format(DATE_FORMAT_NO_TIMEZONE));
-}
-
-/**
- * Given a timestamp, format to user preference timezone, and strip timezone to
- * return a system date object with the same date
- *
- * e.g. given: system is -0700 (PST) and user preference is -0400 (EST),
- * 1/1/2001 @ 22:00 UTC --> 1/1/2001 @ 18:00 -0400 (EST) -->
- * return:  1/1/2001 @ 18:00 -0700 (PST)
- */
-export function getLocalToSystem(dateObj: moment.MomentInput): Date {
-  // This is required because if your system timezone !== user configured timezone
-  // then there will be a mismatch of dates with `react-date-picker`
-  //
-  // We purposely strip the timezone when formatting from the utc timezone
-  return new Date(moment(dateObj).format(DATE_FORMAT_NO_TIMEZONE));
-}
-
-/**
- * Get the beginning of day (e.g. midnight)
- */
-function getStartOfDay(date: moment.MomentInput): Date {
-  return moment(date)
-    .startOf('day')
-    .startOf('hour')
-    .startOf('minute')
-    .startOf('second')
-    .local()
-    .toDate();
-}
-
-/**
- * Get tomorrow at midnight so that default endtime is inclusive of today
- */
-export function getEndOfDay(date: moment.MomentInput): Date {
-  return moment(date)
-    .add(1, 'day')
-    .startOf('hour')
-    .startOf('minute')
-    .startOf('second')
-    .subtract(1, 'second')
-    .local()
-    .toDate();
-}
-
-export function getPeriodAgo(
-  period: moment.unitOfTime.DurationConstructor,
-  unit: number
-): moment.Moment {
-  return moment().local().subtract(unit, period);
-}
-
-/**
- * Get the start of the day (midnight) for a period ago
- *
- * e.g. 2 weeks ago at midnight
- */
-export function getStartOfPeriodAgo(
-  period: moment.unitOfTime.DurationConstructor,
-  unit: number
-): Date {
-  return getStartOfDay(getPeriodAgo(period, unit));
 }
 
 /**
@@ -247,4 +150,13 @@ export function getDateFromTimestampAssumeUtc(value: unknown): Date | null {
       : value;
 
   return getDateFromTimestamp(withTz);
+}
+
+/**
+ * Formats a date and time with its UTC offset, e.g. 2026-12-10T00:00:00-05:00.
+ */
+export function formatIsoDateTime(date: Temporal.ZonedDateTime): string {
+  return date.timeZoneId === 'UTC'
+    ? date.toInstant().toString({smallestUnit: 'second'})
+    : date.toString({smallestUnit: 'second', timeZoneName: 'never'});
 }

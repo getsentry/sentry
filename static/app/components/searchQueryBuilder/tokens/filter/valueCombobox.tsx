@@ -65,7 +65,7 @@ import {useKeyPress} from 'sentry/utils/useKeyPress';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {parseMultiSelectFilterValue} from './parsers/string/parser';
-import {getDefaultAbsoluteDateValue} from './valueSuggestions/date';
+import {getDefaultAbsoluteDateValue, isWholeDayFilter} from './valueSuggestions/date';
 import {shouldUseDefaultNumericSuggestions} from './valueSuggestions/numeric';
 import {SeverityValueIndicator} from './valueSuggestions/severity/severityValueIndicator';
 import {isSeverityFilterKey} from './valueSuggestions/severity/utils';
@@ -627,6 +627,7 @@ function ValueComboboxCustomMenu(
       <SpecificDatePicker
         {...props}
         dateString={inputValue || getDefaultAbsoluteDateValue(token)}
+        isWholeDay={isWholeDayFilter(token)}
         handleSelectDateTime={onSelectAbsoluteDate}
         handleBack={onBackFromAbsoluteDate}
         handleSave={onSaveAbsoluteDate}

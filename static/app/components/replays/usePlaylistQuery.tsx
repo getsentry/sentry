@@ -20,11 +20,9 @@ export function usePlaylistQuery(
   const eventViewQuery: Query = {query, referrer, project, environment};
 
   if (typeof statsPeriod === 'string') {
-    const {start: playlistStart, end: playlistEnd} = parseStatsPeriod(
-      statsPeriod,
-      undefined,
-      true
-    );
+    const {start: playlistStart, end: playlistEnd} = parseStatsPeriod(statsPeriod, {
+      utc: true,
+    });
     eventViewQuery.playlistStart = playlistStart;
     eventViewQuery.playlistEnd = playlistEnd;
   } else if (start && end) {

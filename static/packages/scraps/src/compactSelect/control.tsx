@@ -373,6 +373,8 @@ export function Control<Value extends SelectKey>({
           // Focus on first selected item
           if (firstSelectedOption) {
             firstSelectedOption.focus();
+            // React Aria doesn't scroll to it when a pointer opened the menu
+            firstSelectedOption.scrollIntoView?.({block: 'nearest'});
             return;
           }
 

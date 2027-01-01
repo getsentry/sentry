@@ -22,6 +22,17 @@ export function getDefaultAbsoluteDateValue(token: TokenResult<Token.FILTER>) {
   return '';
 }
 
+/**
+ * "is <day>" matches that whole day. The other operators compare with one moment, and so
+ * do relative dates, which turn into "is after" or "is before" with an absolute date.
+ */
+export function isWholeDayFilter(token: TokenResult<Token.FILTER>) {
+  return (
+    token.value.type === Token.VALUE_ISO_8601_DATE &&
+    (token.operator === TermOperator.DEFAULT || token.operator === TermOperator.EQUAL)
+  );
+}
+
 function getRelativeDateSign(token: TokenResult<Token.FILTER>) {
   if (token.value.type === Token.VALUE_ISO_8601_DATE) {
     switch (token.operator) {
