@@ -905,4 +905,98 @@ describe('ConversationsOverviewPage', () => {
       await screen.findByRole('row', {name: 'conversation.generationDuration:>10ms'})
     ).toBeInTheDocument();
   });
+
+  describe('when a search finds no conversations', () => {
+    const conversationsUrl = `/organizations/${organization.slug}/agents/conversations/`;
+    const missingConversationIdQuery = `(${LLM_QUERY} !has:gen_ai.conversation.id)`;
+
+    function mockLlmCallsWithoutConversationId(query: string, data: unknown[]) {
+      return MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {data},
+        match: [
+          MockApiClient.matchQuery({
+            query: `${missingConversationIdQuery} and (${query})`,
+          }),
+        ],
+      });
+    }
+
+    async function search(query: string) {
+      await userEvent.click(
+        await screen.findByRole('combobox', {name: 'Add a search term'})
+      );
+      await userEvent.paste(query);
+      await userEvent.keyboard('{Enter}');
+    }
+
+    beforeEach(() => {
+      PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    });
+
+    it('switches to LLM Calls if matches have no conversation ID', async () => {
+      const llmCallsRequest = mockLlmCallsWithoutConversationId('trace:abc', [
+        {id: 'llm-span-id'},
+      ]);
+      const {router} = render(<ConversationsOverviewPage />, {organization});
+
+      await search('trace:abc');
+
+      expect(
+        await screen.findByRole('tab', {name: 'LLM Calls', selected: true})
+      ).toBeInTheDocument();
+      expect(router.location.query).toEqual(
+        expect.objectContaining({query: 'trace:abc', table: 'spans'})
+      );
+      expect(llmCallsRequest).toHaveBeenCalledTimes(1);
+
+      await userEvent.click(screen.getByRole('tab', {name: 'Conversations'}));
+      expect(await screen.findByText('No results found')).toBeVisible();
+      expect(
+        screen.getByRole('tab', {name: 'Conversations', selected: true})
+      ).toBeInTheDocument();
+      expect(llmCallsRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays on Conversations if no LLM calls match either', async () => {
+      const llmCallsRequest = mockLlmCallsWithoutConversationId('trace:abc', []);
+      render(<ConversationsOverviewPage />, {organization});
+
+      await search('trace:abc');
+
+      await waitFor(() => expect(llmCallsRequest).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText('No results found')).toBeVisible();
+      expect(
+        screen.getByRole('tab', {name: 'Conversations', selected: true})
+      ).toBeInTheDocument();
+    });
+
+    it('stays on Conversations if only errors are shown', async () => {
+      const conversationsRequest = MockApiClient.addMockResponse({
+        url: conversationsUrl,
+        body: [],
+      });
+      const llmCallsRequest = mockLlmCallsWithoutConversationId('trace:abc', [
+        {id: 'llm-span-id'},
+      ]);
+      render(<ConversationsOverviewPage />, {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/agents/`,
+            query: {errorsOnly: 'true'},
+          },
+        },
+      });
+
+      await search('trace:abc');
+
+      await waitFor(() => expect(conversationsRequest).toHaveBeenCalledTimes(2));
+      expect(await screen.findByText('No results found')).toBeVisible();
+      expect(llmCallsRequest).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole('tab', {name: 'Conversations', selected: true})
+      ).toBeInTheDocument();
+    });
+  });
 });

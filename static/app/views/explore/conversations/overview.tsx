@@ -1,4 +1,4 @@
-import {Fragment, type ReactNode, useCallback, useEffect, useMemo} from 'react';
+import {Fragment, type ReactNode, useCallback, useEffect, useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsString, parseAsStringLiteral, useQueryState} from 'nuqs';
@@ -53,6 +53,8 @@ import {ErrorsOnlyToggle} from './components/errorsOnlyToggle';
 import {SaveConversationQueryButton} from './components/saveConversationQueryButton';
 import {useConversationDirectHitRedirect} from './hooks/useConversationDirectHitRedirect';
 import {useConversations, type Conversation} from './hooks/useConversations';
+import {useErrorsOnlyFilter} from './hooks/useErrorsOnlyFilter';
+import {useLlmCallsSearchFallback} from './hooks/useLlmCallsSearchFallback';
 import {useShowConversationOnboarding} from './hooks/useShowConversationOnboarding';
 import {
   CONVERSATION_SEARCH_PLACEHOLDER,
@@ -151,15 +153,30 @@ export default function ConversationsOverviewPage() {
   useVisitQuery(pageId ?? undefined);
 
   const {unsetCursor} = useTableCursor();
+  const {errorsOnly} = useErrorsOnlyFilter();
+  // Only a new search can switch tabs, so people can go back to Conversations.
+  const [hasNewSearch, setHasNewSearch] = useState(false);
 
   const handleTabChange = useCallback(
     (tab: AgentsTableTab) => {
       setSelectedTab(tab);
+      setHasNewSearch(false);
       unsetCursor();
       setSpansCursor(null);
     },
     [setSelectedTab, setSpansCursor, unsetCursor]
   );
+
+  const {isChecking: isCheckingLlmCalls} = useLlmCallsSearchFallback({
+    enabled:
+      isConversationsTab &&
+      hasNewSearch &&
+      !errorsOnly &&
+      !isConversationsFetching &&
+      !conversationsError &&
+      conversations.length === 0,
+    onFallback: useCallback(() => setSelectedTab('spans'), [setSelectedTab]),
+  });
 
   useEffect(() => {
     trackAnalytics('conversations.page-view', {organization});
@@ -210,6 +227,7 @@ export default function ConversationsOverviewPage() {
           return;
         }
         setSearchQuery(newQuery);
+        setHasNewSearch(newQuery !== '');
         unsetCursor();
         setSpansCursor(null);
       },
@@ -265,7 +283,10 @@ export default function ConversationsOverviewPage() {
         )}
         <AgentsTable
           activeTab={activeTab}
-          conversations={conversationsResult}
+          conversations={{
+            ...conversationsResult,
+            isFetching: isConversationsFetching || isCheckingLlmCalls,
+          }}
           hasAgenticSpans={hasAgenticSpans || isOnboardingError}
           hasConversations={hasConversations || isOnboardingError}
           onConversationOnboardingDismiss={refetchOnboarding}
