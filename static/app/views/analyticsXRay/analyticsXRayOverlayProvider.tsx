@@ -1,6 +1,9 @@
-import {Fragment, lazy, Suspense} from 'react';
+import {Fragment, lazy, Suspense, useEffect} from 'react';
 
-import {useAnalyticsXRayActive} from 'sentry/utils/analytics/analyticsXRay';
+import {
+  setAnalyticsXRayCapturing,
+  useAnalyticsXRayActive,
+} from 'sentry/utils/analytics/analyticsXRay';
 
 const AnalyticsXRayOverlay = lazy(() =>
   import('sentry/views/analyticsXRay/analyticsXRayOverlay').then(module => ({
@@ -21,6 +24,11 @@ export function AnalyticsXRayOverlayProvider({
 }: AnalyticsXRayOverlayProviderProps) {
   const showAreas = useAnalyticsXRayActive('areas');
   const showButtons = useAnalyticsXRayActive('buttons');
+
+  // Captured events feed the click flashes, which belong to the areas mode.
+  useEffect(() => {
+    setAnalyticsXRayCapturing(showAreas);
+  }, [showAreas]);
 
   return (
     <Fragment>

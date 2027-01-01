@@ -11,6 +11,10 @@ import {
   skipped,
   type SendResult,
 } from 'sentry/utils/analytics/analyticsDebug';
+import {
+  isAnalyticsXRayCapturing,
+  recordAnalyticsXRayEvent,
+} from 'sentry/utils/analytics/analyticsXRay';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {getErrorLogAttributes} from 'sentry/utils/getErrorLogAttributes';
 import {uniqueId} from 'sentry/utils/guid';
@@ -149,6 +153,11 @@ export function rawTrackAnalyticsEvent(
 ) {
   if (!eventKey && !eventName) {
     return;
+  }
+  // Every SaaS event passes through here: trackAnalytics, button clicks and
+  // page views.
+  if (isAnalyticsXRayCapturing()) {
+    recordAnalyticsXRayEvent({eventKey});
   }
   try {
     // apply custom function map parameters

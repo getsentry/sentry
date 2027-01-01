@@ -10,15 +10,205 @@ import {Link} from '@sentry/scraps/link';
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {SentryTrackingProvider} from 'sentry/scrapsProviders/tracking';
 import {ConfigStore} from 'sentry/stores/configStore';
-import {setAnalyticsXRayEnabled} from 'sentry/utils/analytics/analyticsXRay';
+import {
+  setAnalyticsXRayCapturing,
+  recordAnalyticsXRayEvent,
+  registerAnalyticsEventMap,
+  setAnalyticsXRayEnabled,
+} from 'sentry/utils/analytics/analyticsXRay';
 
 import {AnalyticsXRayOverlay} from './analyticsXRayOverlay';
 
-function rect(top: number): DOMRect {
-  return new DOMRect(20, top, 100, 30);
+function rect(): DOMRect {
+  return {
+    top: 100,
+    left: 20,
+    width: 100,
+    height: 30,
+    bottom: 130,
+    right: 120,
+    x: 20,
+    y: 100,
+    toJSON: () => ({}),
+  };
+}
+
+function trackSomething(_key: string) {}
+
+function TrackedButton({
+  children,
+}: {
+  analyticsEventKey: string;
+  analyticsEventName: string;
+  children: React.ReactNode;
+}) {
+  return <button type="button">{children}</button>;
 }
 
 describe('AnalyticsXRayOverlay', () => {
+  beforeAll(() => {
+    registerAnalyticsEventMap({
+      'test_area.saved': 'Test Area: Saved',
+      'test_area.row_opened': 'Test Area: Row Opened',
+      'stack-trace.download_clicked': null,
+      'performance_views.transactionEvents.sort': null,
+    });
+  });
+
+  beforeEach(() => {
+    // jsdom does no layout; every element would be skipped as invisible.
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect());
+    // The overlay rescans on an interval; keep timers moving so a tick never
+    // lands outside act().
+    jest.useFakeTimers({advanceTimers: true});
+  });
+
+  afterEach(() => {
+    try {
+      cleanup();
+      jest.runOnlyPendingTimers();
+    } finally {
+      jest.useRealTimers();
+      setAnalyticsXRayCapturing(false);
+      jest.restoreAllMocks();
+    }
+  });
+
+  it('names the event a button can emit when it is hovered, before any click', async () => {
+    render(
+      <div>
+        <button type="button" onClick={() => trackSomething('test_area.saved')}>
+          Save
+        </button>
+        <AnalyticsXRayOverlay showAreas showButtons={false} />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Save'}));
+
+    expect(
+      await screen.findByText('on click: test_area.saved ("Test Area: Saved")')
+    ).toBeInTheDocument();
+  });
+
+  it('badges only the controls inside an open modal', async () => {
+    render(
+      <div>
+        <button type="button" onClick={() => trackSomething('test_area.row_opened')}>
+          Open row
+        </button>
+        <div role="dialog" aria-modal="true">
+          <button type="button" onClick={() => trackSomething('test_area.saved')}>
+            Save
+          </button>
+        </div>
+        <AnalyticsXRayOverlay showAreas showButtons={false} />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Save'}));
+    expect(
+      await screen.findByText('on click: test_area.saved ("Test Area: Saved")')
+    ).toBeInTheDocument();
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Open row'}));
+    expect(screen.queryByText(/test_area\.row_opened/)).not.toBeInTheDocument();
+  });
+
+  it('treats analyticsEventName as the name of the key, not a second event', async () => {
+    render(
+      <div>
+        <TrackedButton
+          analyticsEventKey="test_area.saved"
+          analyticsEventName="Test Area: Saved"
+        >
+          Save
+        </TrackedButton>
+        <AnalyticsXRayOverlay showAreas showButtons={false} />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Save'}));
+
+    expect(
+      await screen.findByText('on click: test_area.saved ("Test Area: Saved")')
+    ).toBeInTheDocument();
+  });
+
+  it('finds keys with hyphens or capitals', async () => {
+    render(
+      <div>
+        <button
+          type="button"
+          onClick={() => trackSomething('stack-trace.download_clicked')}
+        >
+          Download
+        </button>
+        <button
+          type="button"
+          onClick={() => trackSomething('performance_views.transactionEvents.sort')}
+        >
+          Sort
+        </button>
+        <AnalyticsXRayOverlay showAreas showButtons={false} />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Download'}));
+    expect(
+      await screen.findByText('on click: stack-trace.download_clicked')
+    ).toBeInTheDocument();
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Sort'}));
+    expect(
+      await screen.findByText('on click: performance_views.transactionEvents.sort')
+    ).toBeInTheDocument();
+  });
+
+  it('labels the innermost control when tracked controls are nested', async () => {
+    render(
+      <div>
+        <div
+          role="button"
+          aria-label="Open row"
+          onClick={() => trackSomething('test_area.row_opened')}
+        >
+          <button type="button" onClick={() => trackSomething('test_area.saved')}>
+            Save
+          </button>
+        </div>
+        <AnalyticsXRayOverlay showAreas showButtons={false} />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Save'}));
+
+    expect(
+      await screen.findByText('on click: test_area.saved ("Test Area: Saved")')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/test_area\.row_opened/)).not.toBeInTheDocument();
+  });
+
+  it('flashes the clicked element with the events it emitted', async () => {
+    render(
+      <div>
+        <button
+          type="button"
+          onClick={() => recordAnalyticsXRayEvent({eventKey: 'test_area.saved'})}
+        >
+          Save
+        </button>
+        <AnalyticsXRayOverlay showAreas showButtons={false} />
+      </div>
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    expect(await screen.findByText('fired: test_area.saved')).toBeInTheDocument();
+  });
+});
+
+describe('AnalyticsXRayOverlay areas', () => {
   // jsdom does no layout and has no Range#getBoundingClientRect.
   const originalRangeRect = Range.prototype.getBoundingClientRect;
   let measuredText: string[] = [];
@@ -29,7 +219,7 @@ describe('AnalyticsXRayOverlay', () => {
     Range.prototype.getBoundingClientRect = function (this: Range) {
       const text = this.cloneContents().textContent ?? '';
       measuredText.push(text);
-      return rect(text.includes('Replays') ? 200 : 100);
+      return new DOMRect(20, text.includes('Replays') ? 200 : 100, 100, 30);
     };
     // AnalyticsArea renders its markers only while the mode is on for an
     // employee.

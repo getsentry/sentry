@@ -14,7 +14,7 @@ import {DEPLOY_PREVIEW_CONFIG, NODE_ENV} from 'sentry/constants';
 import {t, toggleLocaleDebug} from 'sentry/locale';
 import {useNotificationPermission} from 'sentry/serviceWorker/client/useNotificationPermission';
 import {
-  setAnalyticsXRayEnabled,
+  toggleAnalyticsXRay,
   useAnalyticsXRayEnabled,
   useCanUseAnalyticsXRay,
 } from 'sentry/utils/analytics/analyticsXRay';
@@ -124,10 +124,13 @@ export function UIDebuggingCommandPaletteActions() {
             'analytics',
             'analytics area',
             'tracking',
+            'events',
+            'amplitude',
+            'reload',
             'debug',
             'overlay',
           ]}
-          onAction={() => setAnalyticsXRayEnabled('areas', !analyticsXRayEnabled)}
+          onAction={() => toggleAnalyticsXRay('areas')}
         />
       )}
       {canUseAnalyticsXRay && (
@@ -147,9 +150,7 @@ export function UIDebuggingCommandPaletteActions() {
             'debug',
             'overlay',
           ]}
-          onAction={() =>
-            setAnalyticsXRayEnabled('buttons', !analyticsXRayButtonsEnabled)
-          }
+          onAction={() => toggleAnalyticsXRay('buttons')}
         />
       )}
       <CMDKAction
