@@ -299,6 +299,11 @@ class SourceMapDebugEndpoint(ProjectEndpoint):
             abs_paths = get_abs_paths_in_event(event_data)
             # Read once for all the frames.
             release_bundle_urls = get_release_bundle_urls(project, release) if abs_paths else None
+            # Release files are shared by all abs paths, so look them up once instead of per path.
+            release_file_cache = ReleaseFileLookupCache(project, release, event.dist)
+            release_file_cache.prefetch_basic_files(
+                name for abs_path in abs_paths for name in ReleaseFile.normalize(abs_path)
+            )
             for abs_path in abs_paths:
                 path_data = ReleaseLookupData(
                     abs_path,
@@ -306,6 +311,7 @@ class SourceMapDebugEndpoint(ProjectEndpoint):
                     release,
                     event,
                     release_bundle_urls.urls if release_bundle_urls is not None else None,
+                    release_file_cache,
                 ).to_dict()
                 release_process_abs_path_data[abs_path] = path_data
             if release_bundle_urls is not None:
@@ -422,6 +428,108 @@ def get_scraping_data_for_frame(
     return scraping_data
 
 
+class ReleaseFileLookupCache:
+    """
+    The `ReleaseFile` lookups of a release, shared by the `ReleaseLookupData` of every abs path
+    in an event so that each query runs once per request rather than once per abs path.
+    """
+
+    def __init__(self, project: Project, release: Release, dist: str | None) -> None:
+        self.project = project
+        self.release = release
+        self.dist = dist
+        # Un-zipped release files by name. A name maps to an empty list once it was looked up.
+        self._basic_files_by_name: dict[str, list[ReleaseFile]] = {}
+        self._artifact_index_release_files: list[ReleaseFile] | None = None
+        self._dist_matched_artifact_index_release_file: ReleaseFile | None = None
+        self._dist_matched_artifact_index_loaded = False
+        # The "files" of artifact indexes, by `ReleaseFile` id.
+        self._artifact_index_files: dict[int, Any] = {}
+        # Release bundles by ident.
+        self._release_bundles: dict[str, ReleaseFile] = {}
+
+    def prefetch_basic_files(self, names: Iterable[str]) -> None:
+        missing = set(names).difference(self._basic_files_by_name)
+        if not missing:
+            return
+
+        release_files = list(
+            ReleaseFile.objects.filter(
+                organization_id=self.project.organization_id,
+                release_id=self.release.id,
+                name__in=missing,
+                artifact_count=1,  # Filter for un-zipped files
+            ).select_related("file")
+        )
+        maybe_renew_releasefiles(release_files)
+
+        for name in missing:
+            self._basic_files_by_name[name] = []
+        for release_file in release_files:
+            self._basic_files_by_name[release_file.name].append(release_file)
+
+    def get_basic_files(self, names: Sequence[str]) -> list[ReleaseFile]:
+        self.prefetch_basic_files(names)
+        return [
+            release_file
+            for name in dict.fromkeys(names)
+            for release_file in self._basic_files_by_name[name]
+        ]
+
+    def get_artifact_index_release_files(self) -> list[ReleaseFile]:
+        if self._artifact_index_release_files is not None:
+            return self._artifact_index_release_files
+
+        self._artifact_index_release_files = list(
+            ReleaseFile.objects.filter(
+                organization_id=self.project.organization_id,
+                release_id=self.release.id,
+                file__type="release.artifact-index",
+            ).select_related("file")[:ARTIFACT_INDEX_LOOKUP_LIMIT]
+        )  # limit by something sane in case people have a large number of dists for the same release
+        maybe_renew_releasefiles(self._artifact_index_release_files)
+
+        return self._artifact_index_release_files
+
+    def get_dist_matched_artifact_index_release_file(self) -> ReleaseFile | None:
+        if self._dist_matched_artifact_index_loaded:
+            return self._dist_matched_artifact_index_release_file
+
+        self._dist_matched_artifact_index_release_file = (
+            ReleaseFile.objects.filter(
+                organization_id=self.project.organization_id,
+                release_id=self.release.id,
+                ident=ReleaseFile.get_ident(ARTIFACT_INDEX_FILENAME, self.dist),
+                file__type=ARTIFACT_INDEX_TYPE,
+            )
+            .select_related("file")
+            .get_or_none()
+        )
+        self._dist_matched_artifact_index_loaded = True
+        if self._dist_matched_artifact_index_release_file:
+            maybe_renew_releasefiles([self._dist_matched_artifact_index_release_file])
+
+        return self._dist_matched_artifact_index_release_file
+
+    def get_artifact_index_files(self, artifact_index_file: ReleaseFile) -> Any:
+        if artifact_index_file.id not in self._artifact_index_files:
+            raw_data = json.load(artifact_index_file.file.getfile())
+            self._artifact_index_files[artifact_index_file.id] = raw_data.get("files")
+        return self._artifact_index_files[artifact_index_file.id]
+
+    def get_release_bundle(self, archive_ident: str) -> ReleaseFile:
+        if archive_ident not in self._release_bundles:
+            archive_file = ReleaseFile.objects.select_related("file").get(
+                organization_id=self.project.organization_id,
+                release_id=self.release.id,
+                file__type="release.bundle",
+                ident=archive_ident,
+            )
+            maybe_renew_releasefiles([archive_file])
+            self._release_bundles[archive_ident] = archive_file
+        return self._release_bundles[archive_ident]
+
+
 class ReleaseLookupData:
     def __init__(
         self,
@@ -430,6 +538,7 @@ class ReleaseLookupData:
         release: Release,
         event: Event | GroupEvent,
         release_bundle_urls: Mapping[str, set[int]] | None = None,
+        release_file_cache: ReleaseFileLookupCache | None = None,
     ) -> None:
         self.abs_path = abs_path
         self.project = project
@@ -437,6 +546,12 @@ class ReleaseLookupData:
         self.event = event
         # See `get_release_bundle_urls`.
         self.release_bundle_urls = release_bundle_urls
+        # See `ReleaseFileLookupCache`.
+        self.release_file_cache = (
+            release_file_cache
+            if release_file_cache is not None
+            else ReleaseFileLookupCache(project, release, event.dist)
+        )
 
         self.matching_source_file_names = ReleaseFile.normalize(abs_path)
 
@@ -450,10 +565,6 @@ class ReleaseLookupData:
         self.source_map_reference: str | None = None
         # The location where Sentry will look for the source map (relative to the source file), e.g. "bundle.min.js.map"
         self.matching_source_map_name: str | None = None
-
-        # Cached db objects across operations
-        self.artifact_index_release_files: list[ReleaseFile] | None = None
-        self.dist_matched_artifact_index_release_file: ReleaseFile | None = None
 
         self._find_source_file_in_basic_uploaded_files()
         self._find_source_file_in_artifact_indexes()
@@ -491,18 +602,12 @@ class ReleaseLookupData:
         if self.source_file_lookup_result == "found":
             return
 
-        basic_release_source_files = list(
-            ReleaseFile.objects.filter(
-                organization_id=self.project.organization_id,
-                release_id=self.release.id,
-                name__in=self.matching_source_file_names,
-                artifact_count=1,  # Filter for un-zipped files
-            ).select_related("file")
+        basic_release_source_files = self.release_file_cache.get_basic_files(
+            self.matching_source_file_names
         )
 
         if len(basic_release_source_files) > 0:
             self.source_file_lookup_result = "wrong-dist"
-            maybe_renew_releasefiles(basic_release_source_files)
 
         for possible_release_file in basic_release_source_files:
             # Chck if dist matches
@@ -538,11 +643,12 @@ class ReleaseLookupData:
             return
 
         dist_matched_artifact_index_release_file = (
-            self._get_dist_matched_artifact_index_release_file()
+            self.release_file_cache.get_dist_matched_artifact_index_release_file()
         )
         if dist_matched_artifact_index_release_file is not None:
-            raw_data = json.load(dist_matched_artifact_index_release_file.file.getfile())
-            files = raw_data.get("files")
+            files = self.release_file_cache.get_artifact_index_files(
+                dist_matched_artifact_index_release_file
+            )
             for potential_source_file_name in self.matching_source_file_names:
                 matching_file = files.get(potential_source_file_name)
                 if matching_file is not None:
@@ -550,13 +656,7 @@ class ReleaseLookupData:
                     self.source_file_lookup_result = "found"
                     archive_ident = matching_file.get("archive_ident")
                     if archive_ident is not None:
-                        archive_file = ReleaseFile.objects.select_related("file").get(
-                            organization_id=self.project.organization_id,
-                            release_id=self.release.id,
-                            file__type="release.bundle",
-                            ident=archive_ident,
-                        )
-                        maybe_renew_releasefiles([archive_file])
+                        archive_file = self.release_file_cache.get_release_bundle(archive_ident)
                         with ReleaseArchive(archive_file.file.getfile()) as archive:
                             source_file, headers = archive.get_file_by_url(
                                 self.found_source_file_name
@@ -578,9 +678,8 @@ class ReleaseLookupData:
                             )
                     return
 
-        for artifact_index_file in self._get_artifact_index_release_files():
-            raw_data = json.load(artifact_index_file.file.getfile())
-            files = raw_data.get("files")
+        for artifact_index_file in self.release_file_cache.get_artifact_index_release_files():
+            files = self.release_file_cache.get_artifact_index_files(artifact_index_file)
             for potential_source_file_name in self.matching_source_file_names:
                 if files.get(potential_source_file_name) is not None:
                     self.source_file_lookup_result = "wrong-dist"
@@ -633,18 +732,12 @@ class ReleaseLookupData:
         if self.source_map_lookup_result == "found":
             return
 
-        basic_release_source_map_files = list(
-            ReleaseFile.objects.filter(
-                organization_id=self.project.organization_id,
-                release_id=self.release.id,
-                name=matching_source_map_name,
-                artifact_count=1,  # Filter for un-zipped files
-            ).select_related("file")
+        basic_release_source_map_files = self.release_file_cache.get_basic_files(
+            [matching_source_map_name]
         )
 
         if len(basic_release_source_map_files) > 0:
             self.source_map_lookup_result = "wrong-dist"
-            maybe_renew_releasefiles(basic_release_source_map_files)
         for basic_release_source_map_file in basic_release_source_map_files:
             if basic_release_source_map_file.ident == ReleaseFile.get_ident(
                 basic_release_source_map_file.name, self.event.dist
@@ -657,18 +750,18 @@ class ReleaseLookupData:
             return
 
         dist_matched_artifact_index_release_file = (
-            self._get_dist_matched_artifact_index_release_file()
+            self.release_file_cache.get_dist_matched_artifact_index_release_file()
         )
         if dist_matched_artifact_index_release_file is not None:
-            raw_data = json.load(dist_matched_artifact_index_release_file.file.getfile())
-            files = raw_data.get("files")
+            files = self.release_file_cache.get_artifact_index_files(
+                dist_matched_artifact_index_release_file
+            )
             if files.get(matching_source_map_name) is not None:
                 self.source_map_lookup_result = "found"
                 return
 
-        for artifact_index_file in self._get_artifact_index_release_files():
-            raw_data = json.load(artifact_index_file.file.getfile())
-            files = raw_data.get("files")
+        for artifact_index_file in self.release_file_cache.get_artifact_index_release_files():
+            files = self.release_file_cache.get_artifact_index_files(artifact_index_file)
             if files.get(matching_source_map_name) is not None:
                 self.source_map_lookup_result = "wrong-dist"
                 return
@@ -715,42 +808,6 @@ class ReleaseLookupData:
                 artifact_bundle_id__in=bundle_ids,
             ).order_by("-artifact_bundle_id")
         )
-
-    def _get_artifact_index_release_files(self) -> list[ReleaseFile]:
-        # Cache result
-        if self.artifact_index_release_files is not None:
-            return self.artifact_index_release_files
-
-        self.artifact_index_release_files = list(
-            ReleaseFile.objects.filter(
-                organization_id=self.project.organization_id,
-                release_id=self.release.id,
-                file__type="release.artifact-index",
-            ).select_related("file")[:ARTIFACT_INDEX_LOOKUP_LIMIT]
-        )  # limit by something sane in case people have a large number of dists for the same release
-        maybe_renew_releasefiles(self.artifact_index_release_files)
-
-        return self.artifact_index_release_files
-
-    def _get_dist_matched_artifact_index_release_file(self) -> ReleaseFile | None:
-        # Cache result
-        if self.dist_matched_artifact_index_release_file is not None:
-            return self.dist_matched_artifact_index_release_file
-
-        self.dist_matched_artifact_index_release_file = (
-            ReleaseFile.objects.filter(
-                organization_id=self.project.organization_id,
-                release_id=self.release.id,
-                ident=ReleaseFile.get_ident(ARTIFACT_INDEX_FILENAME, self.event.dist),
-                file__type=ARTIFACT_INDEX_TYPE,
-            )
-            .select_related("file")
-            .get_or_none()
-        )
-        if self.dist_matched_artifact_index_release_file:
-            maybe_renew_releasefiles([self.dist_matched_artifact_index_release_file])
-
-        return self.dist_matched_artifact_index_release_file
 
 
 class ReleaseBundleUrls(NamedTuple):
