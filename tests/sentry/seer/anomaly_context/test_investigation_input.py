@@ -15,6 +15,7 @@ from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs.measurements import collect, series_query
 from sentry.api.endpoints.timeseries import INGESTION_DELAY
 from sentry.auth.access import ServiceAccountAccess
+from sentry.ingestion_delay.status import IngestionDelayStatus, IngestionStatus
 from sentry.investigations.services.anomaly import (
     AnomalyInput,
     start_detector_investigation_workflow,
@@ -37,6 +38,13 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         self.start = before_now(minutes=10).replace(second=0, microsecond=0)
         self.production = self.create_environment(project=self.project, name="production")
         self.other = self.create_project(organization=self.organization)
+        # Stored spans are marked as received at their backdated start, so a real measurement
+        # would report a long delay and leave out the minutes under test.
+        ingestion_delay_patcher = patch(
+            "sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status", return_value=None
+        )
+        self.ingestion_delay = ingestion_delay_patcher.start()
+        self.addCleanup(ingestion_delay_patcher.stop)
 
     def test_rate_uses_only_the_triggering_project_and_environment(self) -> None:
         self._error(environment="production")
@@ -277,6 +285,27 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         assert errors["incident_peak"] == 1
         assert len(errors["incident_values"]) <= 10
+
+    def test_span_minutes_after_the_measured_cutoff_are_left_out(self) -> None:
+        self.ingestion_delay.return_value = IngestionDelayStatus(
+            delay_seconds=60.0,
+            complete_through=self.start + timedelta(minutes=1, seconds=30),
+            status=IngestionStatus.HEALTHY,
+        )
+        self.store_spans(
+            [
+                self.create_span(
+                    {"is_segment": True, "sentry_tags": {"environment": "production"}},
+                    start_ts=self.start + timedelta(minutes=offset, seconds=10),
+                    duration=50,
+                )
+                for offset in (0, 1, 1, 1)
+            ]
+        )
+
+        requests = self._context(Signal.REQUESTS, Metric.COUNT)["series"][0]
+
+        assert requests["incident_peak"] == 1
 
     def test_the_unfinished_minute_does_not_choose_the_top_values(self) -> None:
         releases = [(f"v{i}", 0) for i in range(5)] + [("late", 10)] * 3

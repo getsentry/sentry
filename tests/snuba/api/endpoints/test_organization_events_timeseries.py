@@ -861,10 +861,7 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
         self.end = before_now(hours=25)
         self.start = self.end - timedelta(hours=1)
         response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            },
+            {"organizations:visibility-explore-view": True},
             skip_past_windows=None,
         )
         assert response.status_code == 200, response.content
@@ -883,10 +880,7 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
         self.end = before_now(hours=25)
         self.start = self.end - timedelta(hours=1)
         response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            },
+            {"organizations:visibility-explore-view": True},
             skip_past_windows=False,
         )
         assert response.status_code == 200, response.content
@@ -903,23 +897,12 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
         self.end = before_now()
         self.start = self.end - timedelta(hours=1)
         response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            },
+            {"organizations:visibility-explore-view": True},
             skip_past_windows=True,
         )
         assert response.status_code == 200, response.content
         assert mock_lookup.call_count == 1
         assert response.data["meta"]["ingestion"] == {"status": "unknown"}
-
-    @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
-    def test_ingestion_delay_absent_without_flag(self, mock_measure: MagicMock) -> None:
-        response = self._do_request({"organizations:visibility-explore-view": True})
-        assert response.status_code == 200, response.content
-        assert "ingestion" not in response.data["meta"]
-        # The measurement costs a snuba query, so it must not run when unflagged.
-        assert not mock_measure.called
 
     @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
     def test_ingestion_delay_present(self, mock_measure: MagicMock) -> None:
@@ -929,12 +912,7 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             complete_through=complete_through,
             status=IngestionStatus.HEALTHY,
         )
-        response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            }
-        )
+        response = self._do_request({"organizations:visibility-explore-view": True})
         assert response.status_code == 200, response.content
         assert response.data["meta"]["ingestion"] == {
             "status": "healthy",
@@ -950,12 +928,7 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             complete_through=None,
             status=IngestionStatus.UNKNOWN,
         )
-        response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            }
-        )
+        response = self._do_request({"organizations:visibility-explore-view": True})
         assert response.status_code == 200, response.content
         assert response.data["meta"]["ingestion"] == {"status": "unknown"}
 
@@ -964,12 +937,7 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
         self, mock_measure: MagicMock
     ) -> None:
         mock_measure.side_effect = Exception("snuba is down")
-        response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            }
-        )
+        response = self._do_request({"organizations:visibility-explore-view": True})
         assert response.status_code == 200, response.content
         assert "ingestion" not in response.data["meta"]
 
@@ -981,12 +949,7 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             complete_through=complete_through,
             status=IngestionStatus.HEALTHY,
         )
-        response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            }
-        )
+        response = self._do_request({"organizations:visibility-explore-view": True})
         assert response.status_code == 200, response.content
         assert response.data["meta"]["ingestion"]["delaySeconds"] == 42.5
         assert (
@@ -1004,12 +967,7 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             complete_through=complete_through,
             status=IngestionStatus.HEALTHY,
         )
-        response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            }
-        )
+        response = self._do_request({"organizations:visibility-explore-view": True})
         assert response.status_code == 200, response.content
 
         boundary_ms = complete_through.timestamp() * 1000
@@ -1028,12 +986,7 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             complete_through=None,
             status=IngestionStatus.UNKNOWN,
         )
-        response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            }
-        )
+        response = self._do_request({"organizations:visibility-explore-view": True})
         assert response.status_code == 200, response.content
         assert "completeThrough" not in response.data["meta"]["ingestion"]
         assert not any(
@@ -1053,12 +1006,7 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             status=IngestionStatus.HEALTHY,
         )
         mock_retention.return_value = 1  # 1 day
-        response = self._do_request(
-            {
-                "organizations:visibility-explore-view": True,
-                "organizations:measured-ingestion-delay-metadata": True,
-            }
-        )
+        response = self._do_request({"organizations:visibility-explore-view": True})
         assert response.status_code == 200, response.content
 
         rows = response.data["timeSeries"][0]["values"]

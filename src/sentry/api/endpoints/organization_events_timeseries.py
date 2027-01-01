@@ -348,18 +348,12 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     raise ParseError(
                         detail=f"Invalid yAxis '{axis}': expected a function or equation"
                     )
-            include_measured_ingestion_delay_metadata = features.has(
-                "organizations:measured-ingestion-delay-metadata",
-                organization,
-                actor=request.user,
-            )
             # Only the EAP RPC datasets allow measured ingestion delay metadata.
             pool = ContextPropagatingThreadPoolExecutor(max_workers=1)
             try:
                 ingestion_delay_future = (
                     pool.submit(_get_ingestion_delay_status_in_thread, dataset, snuba_params)
-                    if include_measured_ingestion_delay_metadata
-                    and isinstance(dataset, type)
+                    if isinstance(dataset, type)
                     and issubclass(dataset, RPCBase)
                     and _window_needs_ingestion_delay(snuba_params)
                     else None

@@ -87,6 +87,14 @@ class OrganizationEventsEndpointTestBase(
         self.transaction_data = load_data("transaction", timestamp=self.ten_mins_ago)
         self.features: dict[str, bool] = {}
 
+        # The lookup depends on the current time and adds `meta.ingestion` to responses, so it is
+        # off by default. Tests that cover it patch the same function with their own status.
+        ingestion_delay_patcher = mock.patch(
+            "sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status", return_value=None
+        )
+        ingestion_delay_patcher.start()
+        self.addCleanup(ingestion_delay_patcher.stop)
+
     def with_default_stats_period(self, data: dict[str, Any] | None = None) -> dict[str, Any]:
         """Ensure EAP queries stay on tier 1 unless the test sets an explicit window."""
         query = {} if data is None else dict(data)
@@ -7625,17 +7633,13 @@ class OrganizationEventsErrorsDatasetEndpointTest(OrganizationEventsEndpointTest
 
 
 class OrganizationEventsIngestionDelayTest(OrganizationEventsEndpointTestBase):
-    def _do_request(self, flagged: bool = True, dataset: str = "spans") -> Response:
+    def _do_request(self, dataset: str = "spans") -> Response:
         query: dict[str, Any] = {
             "field": ["count()"],
             "project": [self.project.id],
             "dataset": dataset,
         }
-        features = {
-            "organizations:discover-basic": True,
-            "organizations:measured-ingestion-delay-metadata": flagged,
-        }
-        return self.do_request(query, features=features)
+        return self.do_request(query, features={"organizations:discover-basic": True})
 
     @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
     def test_ingestion_absent_for_a_non_eap_dataset(self, mock_measure: mock.MagicMock) -> None:

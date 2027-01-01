@@ -3289,7 +3289,6 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         }
         features = {
             "organizations:discover-basic": True,
-            "organizations:measured-ingestion-delay-metadata": True,
             "organizations:explore-incremental-timeseries": True,
         }
         with freeze_time(now):
@@ -3335,7 +3334,6 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
                 },
                 features={
                     "organizations:visibility-explore-view": True,
-                    "organizations:measured-ingestion-delay-metadata": True,
                     "organizations:explore-incremental-timeseries": True,
                 },
             )
@@ -3395,7 +3393,6 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
                 },
                 features={
                     "organizations:visibility-explore-view": True,
-                    "organizations:measured-ingestion-delay-metadata": True,
                     "organizations:explore-incremental-timeseries": True,
                 },
             )
@@ -3405,38 +3402,6 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         stored_keys = [call.args[0] for call in cache_set.call_args_list]
         assert not any(key.startswith("complete_through:") for key in stored_keys)
         assert "ingestion" not in response.data["meta"]
-
-    def test_cache_write_skips_cutoff_without_ingestion_delay_lookup(self) -> None:
-        # Without the measured ingestion delay flag no cutoff is ever written, so a cache
-        # write must not spend a round trip clearing one.
-        with (
-            mock.patch(
-                "sentry.api.helpers.timeseries_cache.default_cache.set",
-                wraps=default_cache.set,
-            ) as cache_set,
-            mock.patch(
-                "sentry.api.helpers.timeseries_cache.default_cache.delete",
-                wraps=default_cache.delete,
-            ) as cache_delete,
-        ):
-            response = self._do_request(
-                data={
-                    "statsPeriod": "24h",
-                    "interval": "1h",
-                    "yAxis": "count()",
-                    "query": "transaction:foo OR transaction:bar",
-                    "project": self.project.id,
-                    "dataset": "spans",
-                    "referrer": "api.dashboards.widget.line-chart",
-                },
-                features={
-                    "organizations:visibility-explore-view": True,
-                    "organizations:explore-incremental-timeseries": True,
-                },
-            )
-        assert response.status_code == 200, response.content
-        assert cache_set.call_count == 1
-        assert cache_delete.call_count == 0
 
     def test_cache_merge_keeps_buckets_before_refresh_window(self) -> None:
         event_counts = [6, 0, 6, 3, 0, 3]
