@@ -166,8 +166,8 @@ function TraceAiConversationsContent({
     : null;
 
   return (
-    <Container flex="1" minHeight="0" borderColor="primary" radius="md" overflow="hidden">
-      <Stack height="100%">
+    <Flex flex="1" minHeight="0" borderColor="primary" radius="md" overflow="hidden">
+      <Stack flex="1" minWidth="0">
         <Stack minHeight="0" flex="1">
           {tabsRootProps => (
             <Tabs
@@ -262,6 +262,7 @@ function TraceAiConversationsContent({
                             selectedSpanId={selection?.spanId ?? null}
                             selectedMessage={selection?.message ?? null}
                             onSelectSpan={handleSelectSpan}
+                            onDeselectSpan={() => setSelection(null)}
                           />
                         </TabPanels.Item>
                         <TabPanels.Item key="timeline">
@@ -279,7 +280,7 @@ function TraceAiConversationsContent({
           )}
         </Stack>
       </Stack>
-    </Container>
+    </Flex>
   );
 }
 
@@ -311,11 +312,13 @@ function TraceConversationTranscript({
   selectedSpanId,
   selectedMessage,
   onSelectSpan,
+  onDeselectSpan,
 }: {
   error: boolean;
   isLoading: boolean;
   nodeTraceMap: Map<string, string>;
   nodes: AITraceSpanNode[];
+  onDeselectSpan: () => void;
   onSelectSpan: (spanId: string, message?: MessageBubble) => void;
   selectedMessage: MessageBubble | null;
   selectedSpanId: string | null;
@@ -372,13 +375,16 @@ function TraceConversationTranscript({
             </Flex>
           </ConversationLeftPanel>
         }
-        right={
+        isDetailOpen={Boolean(selectedNode)}
+        onCloseDetail={onDeselectSpan}
+        right={isSheet =>
           selectedNode ? (
             <ConversationSpanDetail
               node={selectedNode}
               traceId={nodeTraceMap.get(selectedNode.id) ?? ''}
               activeTab={detailTab}
               onTabChange={setDetailTab}
+              onClose={isSheet ? onDeselectSpan : undefined}
               embedded
             />
           ) : (

@@ -14,6 +14,7 @@ import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
 interface AiSpanDetailsProps {
   node: AITraceSpanNode;
   traceId: string;
+  onClose?: () => void;
 }
 
 export function AiSpanNodeDetails({
@@ -29,7 +30,7 @@ export function AiSpanNodeDetails({
   return <AiSpanDetails node={node} traceId={traceId} />;
 }
 
-export function AiSpanDetails({node, traceId}: AiSpanDetailsProps) {
+export function AiSpanDetails({node, traceId, onClose}: AiSpanDetailsProps) {
   const location = useLocation();
   const [activeTab, setActiveTab] = useState<DetailTab>('input');
 
@@ -42,6 +43,7 @@ export function AiSpanDetails({node, traceId}: AiSpanDetailsProps) {
       traceId={traceId}
       activeTab={activeTab}
       onTabChange={setActiveTab}
+      onClose={onClose}
       avgDuration={avgSpanDuration ? avgSpanDuration / 1000 : undefined}
       embedded
     />

@@ -13,7 +13,6 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
-  ConversationDetailPanel,
   ConversationLeftPanel,
   ConversationSplitLayout,
 } from 'sentry/views/explore/conversations/components/conversationLayout';
@@ -60,9 +59,15 @@ function useAiSpanSelection(nodes: AITraceSpanNode[]) {
     [organization, setNode]
   );
 
+  const handleDeselectNode = useCallback(() => {
+    setSelectedNodeKey(null);
+    setNode(null);
+  }, [setNode]);
+
   return {
     selectedNode,
     handleSelectNode,
+    handleDeselectNode,
     isExplicitSelection: selectedNode?.id === selectedNodeKey,
   };
 }
@@ -167,7 +172,8 @@ export function AiSpansSplitView({
   nodes: AITraceSpanNode[];
   traceSlug: string;
 }) {
-  const {selectedNode, handleSelectNode, isExplicitSelection} = useAiSpanSelection(nodes);
+  const {selectedNode, handleSelectNode, handleDeselectNode, isExplicitSelection} =
+    useAiSpanSelection(nodes);
 
   if (nodes.length === 0) {
     return <EmptyState title={t('No AI spans found')} padding="3xl" />;
@@ -189,12 +195,16 @@ export function AiSpansSplitView({
           </Flex>
         </ConversationLeftPanel>
       }
-      right={
-        <ConversationDetailPanel>
-          {selectedNode ? (
-            <AiSpanDetails node={selectedNode} traceId={traceSlug} />
-          ) : null}
-        </ConversationDetailPanel>
+      isDetailOpen={isExplicitSelection}
+      onCloseDetail={handleDeselectNode}
+      right={isSheet =>
+        selectedNode ? (
+          <AiSpanDetails
+            node={selectedNode}
+            traceId={traceSlug}
+            onClose={isSheet ? handleDeselectNode : undefined}
+          />
+        ) : null
       }
     />
   );

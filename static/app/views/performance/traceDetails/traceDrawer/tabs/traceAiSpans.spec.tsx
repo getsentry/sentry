@@ -1,6 +1,12 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 import {SpanFields} from 'sentry/views/insights/types';
@@ -187,5 +193,28 @@ describe('AiSpansSplitView', () => {
     );
 
     expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('shows span details in a bottom sheet when narrow and the user selects a span', async () => {
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(398);
+    const {router} = render(
+      <AiSpansSplitView
+        traceSlug="trace-id"
+        nodes={makeAiNodes(['first-agent', 'second-agent'])}
+      />,
+      {organization}
+    );
+
+    const span = screen.getByRole('button', {name: /^second-agent/});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await userEvent.click(span);
+    const sheet = await screen.findByRole('dialog', {name: 'Span details'});
+    expect(within(sheet).getByText('second-agent')).toBeInTheDocument();
+    await waitFor(() => expect(router.location.query.node).toBe('span-second-agent'));
+
+    await userEvent.click(within(sheet).getByRole('button', {name: 'Close'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(router.location.query.node).toBeUndefined());
   });
 });

@@ -1,6 +1,13 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {SpanFields} from 'sentry/views/insights/types';
@@ -460,5 +467,31 @@ describe('TraceAiConversations', () => {
 
     await userEvent.click(screen.getByRole('tab', {name: 'Transcript'}));
     expect(await screen.findByText('model-b answer')).toBeInTheDocument();
+  });
+
+  it('shows message details in a bottom sheet when narrow', async () => {
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(398);
+    render(
+      <TraceAiConversations
+        traceSlug={TRACE_ID}
+        allAiNodes={[generationA]}
+        conversationIds={[CONVERSATION_A]}
+      />,
+      {organization}
+    );
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Transcript'}));
+    const message = await screen.findByText('model-a answer');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await userEvent.click(message);
+    const sheet = await screen.findByRole('dialog', {name: 'Span details'});
+    expect(within(sheet).getByRole('tab', {name: 'Output'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    await userEvent.click(within(sheet).getByRole('button', {name: 'Close'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });
