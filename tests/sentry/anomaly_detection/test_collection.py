@@ -53,6 +53,7 @@ from sentry.snuba.rpc_dataset_common import LimitBy as SpanLimitBy
 from sentry.snuba.rpc_dataset_common import TableQuery
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.features import with_feature
 from sentry.utils import snuba_rpc
 from sentry.utils.snuba import SnubaError
 
@@ -324,6 +325,29 @@ class TestCollection(TestCase):
         ):
             with pytest.raises(IncompleteCollection, match="partition limit"):
                 collect(self.organization, [self.project], START, START + MINUTE, "1m")
+
+    @with_feature("projects:anomaly-detector-ai-signals")
+    def test_failed_ai_query_keeps_other_signals(self) -> None:
+        def discover(*, query_string: str, **kwargs: object) -> dict[str, list[dict[str, Any]]]:
+            if query_string == "gen_ai.operation.type:ai_client":
+                raise SnubaError("query failure")
+            if query_string == REQUEST_QUERY:
+                return {"data": [{"environment": "prod", "transaction": "/a", "count()": 1}]}
+            return {"data": []}
+
+        with (
+            mock.patch(RAW_SNQL, return_value={"data": []}),
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_table_query", side_effect=discover),
+            mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
+        ):
+            rows = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+
+        assert {row.key.signal for row in rows} == {
+            Signal.ERRORS,
+            Signal.REQUESTS,
+            Signal.ENDPOINTS,
+        }
 
     def test_merges_null_and_empty_environment_slices(self) -> None:
         # Null and empty environments are separate LIMIT BY partitions of the ""

@@ -36,6 +36,7 @@ from sentry.anomaly_detection.correlation.footprint import (
     TraceFootprint,
 )
 from sentry.anomaly_detection.inputs.measurements import (
+    AI_SLICES,
     ERROR_RELEASE,
     FAILED_QUERY,
     REQUEST_QUERY,
@@ -92,7 +93,7 @@ _UNTRACEABLE_CHANGES = frozenset({ChangeType.DROP, ChangeType.SILENCE})
 _ERROR_SIGNALS = frozenset(
     {Signal.ERRORS, Signal.ERROR_RATE, Signal.ERRORS_BY_RELEASE, Signal.NEW_ISSUE}
 )
-_SLICED_SPAN_SIGNALS = {span_signal.name: span_signal for span_signal in SPAN_SLICES}
+_SLICED_SPAN_SIGNALS = {span_signal.name: span_signal for span_signal in (*SPAN_SLICES, *AI_SLICES)}
 # One summary query per entry: whole services (REQUESTS), then endpoints, databases
 # and HTTP domains.
 _SUMMARY_SIGNALS = (REQUESTS, *SPAN_SLICES)

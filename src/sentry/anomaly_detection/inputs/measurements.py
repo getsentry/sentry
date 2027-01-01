@@ -15,6 +15,7 @@ aggregate to `AGGREGATES`, and a dataset with a collector in `_collect_project`.
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -43,6 +44,7 @@ from snuba_sdk import (
     Query,
 )
 
+from sentry import features
 from sentry.anomaly_detection.contracts import (
     Hour,
     Metric,
@@ -72,10 +74,13 @@ from sentry.snuba.referrer import Referrer
 from sentry.snuba.rpc_dataset_common import LimitBy as SpanLimitBy
 from sentry.snuba.spans_rpc import Spans
 from sentry.utils import snuba_rpc
+from sentry.utils.snuba import SnubaError
 
 if TYPE_CHECKING:
     from sentry.models.organization import Organization
     from sentry.models.project import Project
+
+logger = logging.getLogger(__name__)
 
 Interval = Literal["1m", "1h"]
 # A Snuba dataset that keeps its own environment inventory.
@@ -509,6 +514,14 @@ SPAN_SLICES = (
         (*SPAN_LATENCY, Metric.FAILURE_RATE),
     ),
 )
+AI_SLICES = (
+    SpanSignal(
+        Signal.AI_MODELS,
+        "gen_ai.operation.type:ai_client",
+        "gen_ai.request.model",
+        (*SPAN_COUNTS, Metric.FAILURE_RATE),
+    ),
+)
 
 
 class SeriesQuery(TypedDict):
@@ -532,7 +545,9 @@ class FiringSeries(SeriesQuery, total=False):
     dimension_value: str
 
 
-_SPAN_SIGNALS = {signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES)}
+_SPAN_SIGNALS = {
+    signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES, *AI_SLICES)
+}
 _ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.id"}
 
 
@@ -615,6 +630,12 @@ class SpanCollector[T: datetime]:
         yield from self._series(FAILED_REQUESTS, self._totals(FAILED_REQUESTS), served=served)
         for signal in SPAN_SLICES:
             yield from self._series(signal, self._slices(signal))
+        if features.has("projects:anomaly-detector-ai-signals", self.window.project):
+            try:
+                for signal in AI_SLICES:
+                    yield from self._series(signal, self._slices(signal))
+            except (SnubaError, IncompleteCollection):
+                logger.exception("anomaly_detection.ai_collection_failed")
 
     def _slice(self, signal: SpanSignal, env: str, dim_value: str = "") -> SeriesSlice:
         return SeriesSlice(self.window.project.id, env, signal.name, dim_value)
@@ -815,7 +836,8 @@ def collect(
     """Collect measurements in [start, end), with bucket-aligned UTC timestamps.
 
     Group discovery bounds the active environments and slices. Only covered
-    request and error scopes can report zero; query failures propagate.
+    request and error scopes can report zero; query failures propagate, except for
+    AI signals.
     """
     if interval == "1m":
         return _collect(organization, projects, start, end, timedelta(minutes=1), as_minute)

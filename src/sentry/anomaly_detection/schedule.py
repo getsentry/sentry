@@ -227,7 +227,7 @@ def _scoped_detectors(organization_id: int, max_projects: int) -> list[Detector]
         .filter(project__organization_id=organization_id)
         .order_by("project_id", "id")
         .distinct("project_id")
-        .select_related("project")
+        .select_related("project__organization")
         # process_detectors reads this to log evaluations, as the detector cache provides it.
         .annotate(project_organization_id=F("project__organization_id"))[: max_projects + 1]
     )
