@@ -10,25 +10,23 @@ import type {SnapshotDetailsApiResponse} from 'sentry/views/preprod/types/snapsh
 
 import {SnapshotEntityHeader} from './snapshotEntityHeader';
 
-const vcsInfo = PreprodVcsInfoFullFixture({
-  provider: 'github',
-  head_repo_name: 'getsentry/sentry',
-  head_ref: 'seer/spans-table',
-  head_sha: '169d99deadbeef',
-  pr_number: 125782,
+const snapshotDetails = SnapshotDetailsFixture({
+  vcs_info: PreprodVcsInfoFullFixture({
+    provider: 'github',
+    head_repo_name: 'getsentry/sentry',
+    head_ref: 'seer/spans-table',
+    head_sha: '169d99deadbeef',
+    pr_number: 125782,
+  }),
 });
 
-function renderHeader(overrides: Partial<SnapshotDetailsApiResponse> = {}) {
-  return render(
-    <SnapshotEntityHeader
-      data={SnapshotDetailsFixture({vcs_info: vcsInfo, ...overrides})}
-    />
-  );
+function ExampleSnapshotEntityHeader(overrides: Partial<SnapshotDetailsApiResponse>) {
+  return <SnapshotEntityHeader data={{...snapshotDetails, ...overrides}} />;
 }
 
 describe('SnapshotEntityHeader title', () => {
   it('names the app, as plain text', () => {
-    renderHeader();
+    render(<ExampleSnapshotEntityHeader />);
 
     expect(
       screen.getByRole('heading', {level: 2, name: 'App, sentry-frontend'})
@@ -37,7 +35,7 @@ describe('SnapshotEntityHeader title', () => {
   });
 
   it('falls back to the same label the GitHub check uses', () => {
-    renderHeader({app_id: null});
+    render(<ExampleSnapshotEntityHeader app_id={null} />);
 
     expect(
       screen.getByRole('heading', {level: 2, name: 'App, Unknown App'})
@@ -53,7 +51,7 @@ describe('SnapshotEntityHeader title', () => {
 
 describe('SnapshotEntityHeader metadata', () => {
   it('renders the pull request, branch and commit in that order', () => {
-    renderHeader();
+    render(<ExampleSnapshotEntityHeader />);
 
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(3);
@@ -63,7 +61,7 @@ describe('SnapshotEntityHeader metadata', () => {
   });
 
   it('links the pull request, branch and commit out', () => {
-    renderHeader();
+    render(<ExampleSnapshotEntityHeader />);
 
     const pr = screen.getByRole('link', {name: 'Pull request #125782'});
     expect(pr).toHaveAttribute('href', 'https://github.com/getsentry/sentry/pull/125782');
@@ -80,13 +78,15 @@ describe('SnapshotEntityHeader metadata', () => {
   });
 
   it('renders each item as text when it cannot be linked', () => {
-    renderHeader({
-      vcs_info: {
-        pr_number: 125782,
-        head_ref: 'seer/spans-table',
-        head_sha: '169d99deadbeef',
-      },
-    });
+    render(
+      <ExampleSnapshotEntityHeader
+        vcs_info={{
+          pr_number: 125782,
+          head_ref: 'seer/spans-table',
+          head_sha: '169d99deadbeef',
+        }}
+      />
+    );
 
     expect(screen.getByText('#125782')).toBeInTheDocument();
     expect(screen.getByText('seer/spans-table')).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe('SnapshotEntityHeader metadata', () => {
   });
 
   it('drops each item the build has no data for', () => {
-    renderHeader({vcs_info: {}});
+    render(<ExampleSnapshotEntityHeader vcs_info={{}} />);
 
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
   });
@@ -103,20 +103,24 @@ describe('SnapshotEntityHeader metadata', () => {
 
 describe('SnapshotEntityHeader approval', () => {
   it('shows a needs-approval tag while approval is required', () => {
-    renderHeader();
+    render(<ExampleSnapshotEntityHeader />);
 
     expect(screen.getByText('Needs approval')).toBeInTheDocument();
   });
 
   it('shows Approved instead of Failed once force approved', () => {
-    renderHeader({comparison_state: 'failed', approval_status: 'approved'});
+    render(
+      <ExampleSnapshotEntityHeader comparison_state="failed" approval_status="approved" />
+    );
 
     expect(screen.getByText('Approved')).toBeInTheDocument();
     expect(screen.queryByText('Failed')).not.toBeInTheDocument();
   });
 
   it('explains an auto-approval', async () => {
-    renderHeader({approval_status: 'auto_approved', approvers: []});
+    render(
+      <ExampleSnapshotEntityHeader approval_status="auto_approved" approvers={[]} />
+    );
 
     await userEvent.hover(screen.getByText('Auto-approved'));
 
@@ -128,39 +132,45 @@ describe('SnapshotEntityHeader approval', () => {
 
 describe('SnapshotEntityHeader approvers', () => {
   it('names the approvers inside the approval tag', () => {
-    renderHeader({
-      approval_status: 'approved',
-      approvers: [
-        SnapshotApproverFixture({name: 'Alice Chen'}),
-        SnapshotApproverFixture({source: 'github', name: null, username: 'bob-lee'}),
-      ],
-    });
+    render(
+      <ExampleSnapshotEntityHeader
+        approval_status="approved"
+        approvers={[
+          SnapshotApproverFixture({name: 'Alice Chen'}),
+          SnapshotApproverFixture({source: 'github', name: null, username: 'bob-lee'}),
+        ]}
+      />
+    );
 
     expect(screen.getByText('Approved by: Alice Chen, bob-lee')).toBeInTheDocument();
   });
 
   it('names a GitHub approver by its login rather than as an unknown author', () => {
-    renderHeader({
-      approval_status: 'approved',
-      approvers: [{source: 'github', username: 'bob-lee'}],
-    });
+    render(
+      <ExampleSnapshotEntityHeader
+        approval_status="approved"
+        approvers={[{source: 'github', username: 'bob-lee'}]}
+      />
+    );
 
     expect(screen.getByText('Approved by: bob-lee')).toBeInTheDocument();
   });
 
   it('still names them when the comparison never succeeded', () => {
-    renderHeader({
-      comparison_state: 'failed',
-      approval_status: 'approved',
-      approvers: [SnapshotApproverFixture({name: 'Alice Chen'})],
-    });
+    render(
+      <ExampleSnapshotEntityHeader
+        comparison_state="failed"
+        approval_status="approved"
+        approvers={[SnapshotApproverFixture({name: 'Alice Chen'})]}
+      />
+    );
 
     expect(screen.getByText('Approved')).toBeInTheDocument();
     expect(screen.getByText('Approved by: Alice Chen')).toBeInTheDocument();
   });
 
   it('renders nothing when nobody has approved', () => {
-    renderHeader();
+    render(<ExampleSnapshotEntityHeader />);
 
     expect(screen.queryByText(/^Approved by:/)).not.toBeInTheDocument();
   });
