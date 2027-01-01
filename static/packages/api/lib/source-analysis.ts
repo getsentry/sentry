@@ -196,7 +196,7 @@ function parseModule(
       ts.isImportDeclaration(statement) &&
       ts.isStringLiteral(statement.moduleSpecifier)
     ) {
-      if (statement.importClause?.isTypeOnly) continue;
+      if (statement.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
       const target = sourceModule(
         file,
         statement.moduleSpecifier.text,
