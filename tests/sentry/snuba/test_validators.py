@@ -347,6 +347,29 @@ class SnubaQueryValidatorTest(TestCase):
                 assert not validator.is_valid()
                 assert str(validator.errors["aggregate"][0]).startswith(f"Invalid Metric: {error}")
 
+    @with_feature("organizations:classifiers-ui")
+    def test_eap_classifier_equation_aggregate(self) -> None:
+        data = {
+            **self._spans_equation_data(""),
+            "query": "has:tags[sentry.enrichment.refusal,number]",
+            "eventTypes": [SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT.name.lower()],
+        }
+        matches = "count_unique_if(`tags[sentry.enrichment.refusal,number]:>=0.8`,user)"
+        aggregate = f"equation|{matches} / count_unique(user) * 100"
+        validator = SnubaQueryValidator(data={**data, "aggregate": aggregate}, context=self.context)
+        assert validator.is_valid(), validator.errors
+        assert validator.validated_data["aggregate"] == aggregate
+
+        validator = SnubaQueryValidator(
+            data={**data, "aggregate": "equation|failure_rate() * 100"}, context=self.context
+        )
+        assert not validator.is_valid()
+        assert validator.errors["aggregate"] == [
+            ErrorDetail(
+                string="Invalid Metric: failure_rate not allowed in arithmetic", code="invalid"
+            )
+        ]
+
     @with_feature(["organizations:ourlogs-enabled", "organizations:spans-monitor-equations"])
     def test_eap_logs_equation_aggregate(self) -> None:
         validator = SnubaQueryValidator(

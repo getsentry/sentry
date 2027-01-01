@@ -27,7 +27,9 @@ from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
 from sentry.models.environment import Environment
 from sentry.models.project import Project
 from sentry.search.eap.constants import VALID_GRANULARITIES
-from sentry.search.eap.spans.validator import validate_spans_equation_aggregate
+from sentry.search.eap.enrichment_attributes.definitions import ENRICHMENT_DEFINITIONS
+from sentry.search.eap.spans.definitions import SPAN_DEFINITIONS
+from sentry.search.eap.spans.validator import validate_equation_aggregate
 from sentry.search.eap.trace_metrics.validator import validate_trace_metrics_aggregate
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.entity_subscription import (
@@ -288,6 +290,12 @@ class SnubaQueryValidator(BaseDataSourceValidator[QuerySubscription]):
             and SnubaQueryEventType.EventType.TRACE_ITEM_SPAN in event_types
         )
 
+        is_enrichment = (
+            dataset == Dataset.EventsAnalyticsPlatform
+            and event_types
+            and SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT in event_types
+        )
+
         if is_trace_metrics:
             validate_trace_metrics_aggregate(aggregate)
         elif is_spans and is_equation(aggregate):
@@ -299,8 +307,18 @@ class SnubaQueryValidator(BaseDataSourceValidator[QuerySubscription]):
                 raise serializers.ValidationError(
                     {"aggregate": _("Invalid Metric: Span monitors do not support equations.")}
                 )
-            validate_spans_equation_aggregate(
-                aggregate, self.context["organization"], [self.context["project"]]
+            validate_equation_aggregate(
+                aggregate,
+                self.context["organization"],
+                [self.context["project"]],
+                SPAN_DEFINITIONS,
+            )
+        elif is_enrichment and is_equation(aggregate):
+            validate_equation_aggregate(
+                aggregate,
+                self.context["organization"],
+                [self.context["project"]],
+                ENRICHMENT_DEFINITIONS,
             )
         else:
             try:
