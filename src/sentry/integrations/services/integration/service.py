@@ -324,6 +324,20 @@ class IntegrationService(RpcService):
 
     @rpc_method
     @abstractmethod
+    def get_custom_mcp_headers(
+        self,
+        *,
+        integration_id: int,
+        organization_id: int,
+        revision: str,
+        url: str,
+        force_refresh: bool,
+    ) -> dict[str, str] | None:
+        """Return Seer-encrypted headers for this exact active connection only."""
+        pass
+
+    @rpc_method
+    @abstractmethod
     def get_access_token(
         self, *, integration_id: int, organization_id: int, force_refresh: bool = False
     ) -> RpcAccessToken | None:
