@@ -613,6 +613,21 @@ class GroupTestSnubaPerformanceIssue(TestCase, SnubaTestCase, PerformanceIssueTe
             == self.event_b.event_id
         )
 
+    def test_filter_by_event_id(self) -> None:
+        groups = Group.objects.filter_by_event_id(
+            [self.project.id],
+            self.event_a.event_id,
+            tenant_ids={"organization_id": self.project.organization_id},
+        )
+        assert list(groups) == [self.group]
+
+        missing = Group.objects.filter_by_event_id(
+            [self.project.id],
+            "f" * 32,
+            tenant_ids={"organization_id": self.project.organization_id},
+        )
+        assert list(missing) == []
+
     def test_latest_event(self) -> None:
         # No filter
         assert _get_latest(self.group).event_id == self.event_a.event_id

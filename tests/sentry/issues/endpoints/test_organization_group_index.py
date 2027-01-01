@@ -64,7 +64,7 @@ from sentry.search.snuba.executors import PostgresSnubaQueryExecutor
 from sentry.sentry_apps.models.platformexternalissue import PlatformExternalIssue
 from sentry.silo.base import SiloMode
 from sentry.snuba.referrer import Referrer
-from sentry.testutils.cases import APITestCase, SnubaTestCase
+from sentry.testutils.cases import APITestCase, PerformanceIssueTestCase, SnubaTestCase
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.analytics import (
     assert_last_analytics_event,
@@ -77,13 +77,14 @@ from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus, PriorityLevel
 from sentry.users.models.user_option import UserOption
 from sentry.utils import json
+from sentry.utils.samples import load_data
 from sentry.utils.snuba import SnubaQueryParams
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from tests.sentry.feedback import mock_feedback_event
 from tests.sentry.issues.test_utils import SearchIssueTestMixin
 
 
-class GroupListTest(APITestCase, SnubaTestCase, SearchIssueTestMixin):
+class GroupListTest(APITestCase, SnubaTestCase, SearchIssueTestMixin, PerformanceIssueTestCase):
     endpoint = "sentry-api-0-organization-group-index"
 
     def setUp(self) -> None:
@@ -647,6 +648,26 @@ class GroupListTest(APITestCase, SnubaTestCase, SearchIssueTestMixin):
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(event.group.id)
         assert response.data[0]["matchingEventId"] == event_id
+
+    def test_lookup_by_issue_platform_event_id(self) -> None:
+        perf_event = self.create_performance_issue(
+            event_data=load_data(
+                "transaction-n-plus-one",
+                event_id="d" * 32,
+                timestamp=before_now(minutes=1),
+                start_timestamp=before_now(minutes=1, seconds=1),
+            ),
+            project_id=self.project.id,
+        )
+        assert perf_event.group is not None
+
+        self.login_as(user=self.user)
+
+        response = self.get_success_response(query="d" * 32)
+        assert response["X-Sentry-Direct-Hit"] == "1"
+        assert len(response.data) == 1
+        assert response.data[0]["id"] == str(perf_event.group.id)
+        assert response.data[0]["matchingEventId"] == "d" * 32
 
     def test_lookup_by_event_id_incorrect_project_id(self) -> None:
         self.store_event(

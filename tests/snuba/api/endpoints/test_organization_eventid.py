@@ -2,8 +2,10 @@ import pytest
 from django.test import override_settings
 from django.urls import NoReverseMatch, reverse
 
-from sentry.testutils.cases import APITestCase, SnubaTestCase
+from sentry.services.eventstore.models import GroupEvent
+from sentry.testutils.cases import APITestCase, PerformanceIssueTestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.utils.samples import load_data
 
 
 class EventIdLookupEndpointTest(APITestCase, SnubaTestCase):
@@ -118,3 +120,41 @@ class EventIdLookupEndpointTest(APITestCase, SnubaTestCase):
         resp = self.client.get(url, format="json")
 
         assert resp.status_code == 400
+
+
+class EventIdLookupIssuePlatformTest(APITestCase, SnubaTestCase, PerformanceIssueTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.org = self.create_organization(owner=self.user)
+        self.project = self.create_project(organization=self.org)
+
+        self.perf_event = self.create_performance_issue(
+            event_data=load_data(
+                "transaction-n-plus-one",
+                event_id="d" * 32,
+                timestamp=before_now(minutes=1),
+                start_timestamp=before_now(minutes=1, seconds=1),
+            ),
+            project_id=self.project.id,
+        )
+        assert self.perf_event.group is not None
+        self.login_as(user=self.user)
+
+    def test_issue_platform_event(self) -> None:
+        assert isinstance(self.perf_event, GroupEvent)
+        assert self.perf_event.group is not None
+        assert self.perf_event.occurrence is not None
+        url = reverse(
+            "sentry-api-0-event-id-lookup",
+            kwargs={"organization_id_or_slug": self.org.slug, "event_id": self.perf_event.event_id},
+        )
+        response = self.client.get(url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert response.data["organizationSlug"] == self.org.slug
+        assert response.data["projectSlug"] == self.project.slug
+        assert response.data["groupId"] == str(self.perf_event.group.id)
+        assert response.data["eventId"] == str(self.perf_event.event_id)
+        assert response.data["event"]["id"] == str(self.perf_event.event_id)
+        assert response.data["event"]["occurrence"] is not None
+        assert response.data["event"]["occurrence"]["id"] == self.perf_event.occurrence.id

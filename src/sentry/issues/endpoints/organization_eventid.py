@@ -25,11 +25,14 @@ from sentry.apidocs.examples.organization_examples import OrganizationExamples
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.search.eap.occurrences.query_utils import build_event_id_in_filter
 from sentry.search.eap.rpc_utils import and_trace_item_filters
 from sentry.services import eventstore
+from sentry.services.eventstore.models import Event, GroupEvent
+from sentry.snuba.dataset import Dataset
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils.validators import INVALID_ID_DETAILS, is_event_id
 
@@ -93,38 +96,65 @@ class EventIdLookupEndpoint(OrganizationEndpoint):
         if not project_slugs_by_id:
             raise ResourceDoesNotExist()
 
-        try:
-            snuba_filter = eventstore.Filter(
-                conditions=[["event.type", "!=", "transaction"]],
-                project_ids=list(project_slugs_by_id.keys()),
-                event_ids=[event_id],
-            )
-            eap_conditions = and_trace_item_filters(
-                build_event_id_in_filter([event_id]),
-                TraceItemFilter(
-                    comparison_filter=ComparisonFilter(
-                        key=AttributeKey(name="type", type=AttributeKey.TYPE_STRING),
-                        op=ComparisonFilter.OP_NOT_EQUALS,
-                        value=AttributeValue(val_str="transaction"),
-                    )
+        # Error events live in Events, occurrence events in IssuePlatform;
+        # we don't know which dataset holds this event_id until we query.
+        event: Event | GroupEvent | None = None
+        found_dataset: Dataset | None = None
+        for dataset in (Dataset.Events, Dataset.IssuePlatform):
+            if dataset == Dataset.Events:
+                conditions = [["event.type", "!=", "transaction"]]
+                eap_conditions = and_trace_item_filters(
+                    build_event_id_in_filter([event_id]),
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=AttributeKey(name="type", type=AttributeKey.TYPE_STRING),
+                            op=ComparisonFilter.OP_NOT_EQUALS,
+                            value=AttributeValue(val_str="transaction"),
+                        )
+                    ),
+                )
+            else:
+                # Issue platform rows have no event.type column, and occurrence
+                # events may be backed by a transaction event, so the
+                # transaction exclusion must not apply to this dataset.
+                conditions = []
+                eap_conditions = build_event_id_in_filter([event_id])
+
+            events = eventstore.backend.get_events(
+                filter=eventstore.Filter(
+                    conditions=conditions,
+                    project_ids=list(project_slugs_by_id.keys()),
+                    event_ids=[event_id],
                 ),
-            )
-            event = eventstore.backend.get_events(
-                filter=snuba_filter,
                 eap_conditions=eap_conditions,
                 limit=1,
+                dataset=dataset,
                 tenant_ids={"organization_id": organization.id},
-            )[0]
-        except IndexError:
-            raise ResourceDoesNotExist()
-        else:
-            sentry_sdk.set_attribute("event.type", event.get_event_type())
-            return Response(
-                {
-                    "organizationSlug": organization.slug,
-                    "projectSlug": project_slugs_by_id[event.project_id],
-                    "groupId": str(event.group_id),
-                    "eventId": str(event.event_id),
-                    "event": serialize(event, request.user),
-                }
             )
+            if events:
+                event = events[0]
+                found_dataset = dataset
+                break
+
+        if event is None:
+            raise ResourceDoesNotExist()
+
+        if found_dataset == Dataset.IssuePlatform and isinstance(event, Event):
+            # Convert to a GroupEvent so the serializer can lazy-load the
+            # occurrence from the occurrence_id in the Snuba row.
+            try:
+                if event.group is not None:
+                    event = event.for_group(event.group)
+            except Group.DoesNotExist:
+                pass
+
+        sentry_sdk.set_attribute("event.type", event.get_event_type())
+        return Response(
+            {
+                "organizationSlug": organization.slug,
+                "projectSlug": project_slugs_by_id[event.project_id],
+                "groupId": str(event.group_id),
+                "eventId": str(event.event_id),
+                "event": serialize(event, request.user),
+            }
+        )
