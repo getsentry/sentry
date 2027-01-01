@@ -1,5 +1,5 @@
 import {MutableSearch} from './mutableSearch';
-import {WildcardOperators} from './parser';
+import {WildcardOperators} from './wildcardOperators';
 
 describe('MutableSearch', () => {
   describe('fromQueryObject', () => {

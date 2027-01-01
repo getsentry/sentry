@@ -4,10 +4,9 @@ import {
   ABYTE_UNITS,
   DurationUnit,
   FractionUnit,
-  RATE_UNIT_LABELS,
-  RateUnit,
   SizeUnit,
 } from 'sentry/utils/discover/fields';
+import {RATE_UNIT_LABELS, RateUnit} from 'sentry/utils/discover/rateUnit';
 import {formatAbbreviatedNumber, formatDollars} from 'sentry/utils/formatters';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {convertDuration} from 'sentry/utils/unitConversion/convertDuration';

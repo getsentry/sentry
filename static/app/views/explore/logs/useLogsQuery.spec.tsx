@@ -16,10 +16,10 @@ import type {Organization} from 'sentry/types/organization';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
+import {LOGS_REFRESH_INTERVAL_KEY} from 'sentry/views/explore/contexts/logs/constants';
 import {
   CONSECUTIVE_PAGES_WITH_MORE_DATA,
   LOGS_AUTO_REFRESH_KEY,
-  LOGS_REFRESH_INTERVAL_KEY,
 } from 'sentry/views/explore/contexts/logs/logsAutoRefreshContext';
 import {
   LOGS_ANCHOR_TIMESTAMP_KEY,

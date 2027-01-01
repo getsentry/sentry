@@ -52,12 +52,8 @@ import {t} from 'sentry/locale';
 import type {Tag, TagCollection} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {uniq} from 'sentry/utils/array/uniq';
-import {
-  FieldKey,
-  FieldValueType,
-  prettifyTagKey,
-  type FieldDefinition,
-} from 'sentry/utils/fields';
+import {FieldValueType, prettifyTagKey, type FieldDefinition} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {isCtrlKeyPressed} from 'sentry/utils/isCtrlKeyPressed';
 import {fzf} from 'sentry/utils/search/fzf';

@@ -1,4 +1,5 @@
-import {generateReleaseWidgetFieldOptions, SESSIONS_FIELDS} from './fields';
+import {generateReleaseWidgetFieldOptions} from './fields';
+import {SESSIONS_FIELDS} from './sessionsFields';
 
 describe('generateReleaseWidgetFieldOptions', () => {
   const fields = Object.values(SESSIONS_FIELDS);

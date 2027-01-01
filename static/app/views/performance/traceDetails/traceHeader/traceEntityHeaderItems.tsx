@@ -20,7 +20,7 @@ import type {AvatarProject} from 'sentry/types/project';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {getShortEventId} from 'sentry/utils/events';
-import {FieldKey} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 import {getAttributeValue} from 'sentry/utils/fields/getAttributeValue';
 import {generatePlatformIconName} from 'sentry/utils/replays/generatePlatformIconName';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';

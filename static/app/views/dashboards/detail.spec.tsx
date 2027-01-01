@@ -32,7 +32,7 @@ import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import {useGetStarredDashboards} from './hooks/useGetStarredDashboards';
-import {PrebuiltDashboardId} from './utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from './utils/prebuiltDashboardId';
 import {useWidgetBuilderState} from './widgetBuilder/hooks/useWidgetBuilderState';
 import {UNSAVED_FILTERS_MESSAGE} from './constants';
 import CreateDashboard from './create';

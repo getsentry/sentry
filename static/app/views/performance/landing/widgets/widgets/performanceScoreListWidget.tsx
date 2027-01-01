@@ -20,7 +20,8 @@ import {useTransactionWebVitalsScoresQuery} from 'sentry/views/insights/browser/
 import {MODULE_DOC_LINK} from 'sentry/views/insights/browser/webVitals/settings';
 import {ORDER} from 'sentry/views/insights/browser/webVitals/types';
 import {applyStaticWeightsToTimeseries} from 'sentry/views/insights/browser/webVitals/utils/applyStaticWeightsToTimeseries';
-import {Chart, ChartType} from 'sentry/views/insights/common/components/chart';
+import {Chart} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 import {useModuleURL} from 'sentry/views/insights/common/utils/useModuleURL';
 import {Accordion} from 'sentry/views/performance/landing/widgets/components/accordion';
 import {GenericPerformanceWidget} from 'sentry/views/performance/landing/widgets/components/performanceWidget';

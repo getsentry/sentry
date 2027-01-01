@@ -2,14 +2,10 @@ import type {Location} from 'history';
 import round from 'lodash/round';
 import moment from 'moment-timezone';
 
-import type {TagProps} from '@sentry/scraps/badge';
-import {ExternalLink} from '@sentry/scraps/link';
-
 import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {PAGE_URL_PARAM, URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {desktop, mobile} from 'sentry/data/platformCategories';
-import {t, tct} from 'sentry/locale';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Release, SemverVersion, VersionInfo} from 'sentry/types/release';
 import {ReleaseStatus} from 'sentry/types/release';
@@ -192,40 +188,6 @@ export function getReleaseParams({location, releaseBounds}: GetReleaseParams) {
 
   return params;
 }
-
-const adoptionStagesLink = (
-  <ExternalLink href="https://docs.sentry.io/product/releases/health/#adoption-stages" />
-);
-
-export const ADOPTION_STAGE_LABELS: Record<
-  string,
-  {name: string; tooltipTitle: React.ReactNode; variant: TagProps['variant']}
-> = {
-  low_adoption: {
-    name: t('Low Adoption'),
-    tooltipTitle: tct(
-      'This release has a low percentage of sessions compared to other releases in this project. [link:Learn more]',
-      {link: adoptionStagesLink}
-    ),
-    variant: 'warning',
-  },
-  adopted: {
-    name: t('Adopted'),
-    tooltipTitle: tct(
-      'This release has a high percentage of sessions compared to other releases in this project. [link:Learn more]',
-      {link: adoptionStagesLink}
-    ),
-    variant: 'success',
-  },
-  replaced: {
-    name: t('Replaced'),
-    tooltipTitle: tct(
-      'This release was previously Adopted, but now has a lower level of sessions compared to other releases in this project. [link:Learn more]',
-      {link: adoptionStagesLink}
-    ),
-    variant: 'muted',
-  },
-};
 
 export const isMobileRelease = (
   releaseProjectPlatform: PlatformKey,

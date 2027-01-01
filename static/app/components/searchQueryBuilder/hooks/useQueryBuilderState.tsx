@@ -19,7 +19,6 @@ import {
   FilterType,
   TermOperator,
   Token,
-  WildcardOperators,
   type AggregateFilter,
   type ParseResult,
   type ParseResultToken,
@@ -33,6 +32,7 @@ import {
   stringifyToken,
   unescapeRegexDelimiters,
 } from 'sentry/components/searchSyntax/utils';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {defined} from 'sentry/utils/defined';
 
 type QueryBuilderState = {

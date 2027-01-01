@@ -34,7 +34,7 @@ import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
-import {isChartType} from 'sentry/views/insights/common/components/chart';
+import {isChartType} from 'sentry/views/insights/common/components/chartTypes';
 import type {SortedTimeSeries} from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
 

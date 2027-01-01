@@ -22,7 +22,8 @@ import type {
 } from 'sentry/components/searchSyntax/parser';
 import {getKeyLabel, getKeyName} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
-import {FieldKey, FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 
 import {getFilterValueType} from './utils';
 

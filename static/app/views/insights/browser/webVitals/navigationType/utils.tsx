@@ -8,7 +8,7 @@ import {
   type GlobalFilter,
 } from 'sentry/views/dashboards/types';
 import {getDashboardFiltersFromURL} from 'sentry/views/dashboards/utils';
-import type {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
+import type {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltDashboardId';
 
 import {
   bucketsKeepThresholds,

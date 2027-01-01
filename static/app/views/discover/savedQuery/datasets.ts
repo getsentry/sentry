@@ -1,6 +1,7 @@
 import type {Location} from 'history';
 
-import {DiscoverDatasets, SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 

@@ -28,7 +28,8 @@ import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {Actions, updateQuery} from 'sentry/views/discover/table/cellAction';
+import {updateQuery} from 'sentry/views/discover/table/cellAction';
+import {Actions} from 'sentry/views/discover/table/types';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import {
   useEventViewTable,

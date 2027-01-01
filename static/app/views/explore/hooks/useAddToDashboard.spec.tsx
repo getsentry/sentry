@@ -12,7 +12,7 @@ import {
 } from 'sentry/views/explore/queryParams/context';
 import {SpansQueryParamsProvider} from 'sentry/views/explore/spans/spansQueryParamsProvider';
 import {ToolbarSaveAs} from 'sentry/views/explore/toolbar/toolbarSaveAs';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 import {useAddToDashboard} from './useAddToDashboard';
 

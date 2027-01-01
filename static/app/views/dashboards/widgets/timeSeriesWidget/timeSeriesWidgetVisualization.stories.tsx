@@ -17,7 +17,8 @@ import type {
 import {ConfigStore} from 'sentry/stores/configStore';
 import * as Storybook from 'sentry/stories';
 import type {DateString} from 'sentry/types/core';
-import {DurationUnit, RateUnit} from 'sentry/utils/discover/fields';
+import {DurationUnit} from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import {DAY, HOUR, MINUTE} from 'sentry/utils/formatters';
 import type {
   LegendSelection,

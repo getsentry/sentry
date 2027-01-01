@@ -1,5 +1,5 @@
-import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
 import {quoteFilterKey} from 'sentry/components/searchSyntax/utils';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {escapeDoubleQuotes} from 'sentry/utils';
 
 const ALLOWED_WILDCARD_FIELDS = [

@@ -9,7 +9,6 @@ import {MODULES as MOBILE_MODULES} from './mobile/settings';
 import type {DomainView} from './useFilters';
 
 export const OVERVIEW_PAGE_TITLE = t('Overview');
-export const DOMAIN_VIEW_BASE_URL = 'insights';
 export const DOMAIN_VIEW_BASE_TITLE = t('Insights');
 
 export const DOMAIN_VIEW_MODULES: Record<DomainView, ModuleName[]> = {

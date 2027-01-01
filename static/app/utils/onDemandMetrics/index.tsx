@@ -1,6 +1,7 @@
 import type {ParseResult, TokenResult} from 'sentry/components/searchSyntax/parser';
 import {parseSearch, Token} from 'sentry/components/searchSyntax/parser';
-import {AggregationKey, FieldKey, getFieldDefinition} from 'sentry/utils/fields';
+import {AggregationKey, getFieldDefinition} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 
 import {
   ON_DEMAND_METRICS_UNSUPPORTED_TAGS,

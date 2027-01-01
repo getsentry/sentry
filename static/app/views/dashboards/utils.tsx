@@ -23,11 +23,12 @@ import {
   getAggregateAlias,
   isEquation,
   isMeasurement,
-  RateUnit,
   stripEquationPrefix,
 } from 'sentry/utils/discover/fields';
 import {DURATION_UNITS} from 'sentry/utils/discover/fieldUnits';
-import {DisplayModes, type SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
+import type {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
+import {DisplayModes} from 'sentry/utils/discover/types';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {FieldKind} from 'sentry/utils/fields';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';

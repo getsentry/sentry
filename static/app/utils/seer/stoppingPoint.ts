@@ -1,6 +1,6 @@
 import {useMemo} from 'react';
 
-import {AutofixStoppingPoint} from 'sentry/components/events/autofix/types';
+import {AutofixStoppingPoint} from 'sentry/components/events/autofix/autofixStoppingPoint';
 import type {ProjectSeerPreferences} from 'sentry/components/events/autofix/types';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';

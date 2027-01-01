@@ -4,7 +4,8 @@ import {t} from 'sentry/locale';
 import type {EventsStats} from 'sentry/types/organization';
 import type {QueryFieldValue} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {AggregationKey, FieldKey} from 'sentry/utils/fields';
+import {AggregationKey} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 import {EventTypes} from 'sentry/views/alerts/rules/metric/types';
 import {FieldValueKind, type FieldValue} from 'sentry/views/discover/table/types';
 

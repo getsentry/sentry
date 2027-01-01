@@ -10,7 +10,8 @@ import {
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 
-import {PREBUILT_DASHBOARDS, PrebuiltDashboardId} from './utils/prebuiltConfigs';
+import {PREBUILT_DASHBOARDS} from './utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from './utils/prebuiltDashboardId';
 import {OrgDashboards} from './orgDashboards';
 
 describe('OrgDashboards', () => {

@@ -1,9 +1,5 @@
-import {
-  DurationUnit,
-  FractionUnit,
-  RateUnit,
-  SizeUnit,
-} from 'sentry/utils/discover/fields';
+import {DurationUnit, FractionUnit, SizeUnit} from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 
 import {scaleTimeSeriesData} from './scaleTimeSeriesData';

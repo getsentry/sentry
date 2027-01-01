@@ -24,7 +24,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {isEquation} from 'sentry/utils/discover/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 import {useAiQueryContext} from './aiQueryContext';
 import {AskSeerQueryStatusIndicator} from './askSeerQueryStatusIndicator';

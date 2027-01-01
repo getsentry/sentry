@@ -6,15 +6,12 @@ import type {
   FieldDefinitionGetter,
   FilterKeySection,
 } from 'sentry/components/searchQueryBuilder/types';
-import {
-  WildcardOperators,
-  type Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+import type {Token, TokenResult} from 'sentry/components/searchSyntax/parser';
 import {
   getKeyLabel as getFilterKeyLabel,
   getKeyName,
 } from 'sentry/components/searchSyntax/utils';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {t} from 'sentry/locale';
 import type {RecentSearch, Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';

@@ -11,7 +11,7 @@ import {
   getAlertPreviewRequest,
   validateAutomationBuilderState,
 } from './automationFormData';
-import {CONNECTED_MONITORS_ERROR_ID} from './editConnectedMonitors';
+import {CONNECTED_MONITORS_ERROR_ID} from './connectedMonitorsErrorId';
 
 describe('validateAutomationBuilderState', () => {
   const state: AutomationBuilderState = {

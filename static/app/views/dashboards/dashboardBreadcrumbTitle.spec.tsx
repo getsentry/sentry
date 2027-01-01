@@ -11,7 +11,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {PrebuiltDashboardId} from './utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from './utils/prebuiltDashboardId';
 import {DashboardBreadcrumbTitle} from './dashboardBreadcrumbTitle';
 
 const REVISIONS_URL = '/organizations/org-slug/dashboards/1/revisions/';

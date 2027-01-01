@@ -2,7 +2,7 @@ import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {parseFunction} from 'sentry/utils/discover/fields';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import {getIntervalForMetricFunction} from 'sentry/views/insights/database/utils/getIntervalForMetricFunction';
-import {DEFAULT_INTERVAL} from 'sentry/views/insights/settings';
+import {DEFAULT_INTERVAL} from 'sentry/views/insights/defaultInterval';
 
 /**
  * Given a list of requested Y axes and a date range, figures out the most appropriate interval.

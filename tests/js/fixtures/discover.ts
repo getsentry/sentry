@@ -1,5 +1,5 @@
 import type {SavedQuery} from 'sentry/types/organization';
-import {SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
 
 export function DiscoverSavedQueryFixture(params: Partial<SavedQuery> = {}): SavedQuery {
   return {

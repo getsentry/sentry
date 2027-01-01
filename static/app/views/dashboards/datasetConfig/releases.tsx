@@ -17,10 +17,10 @@ import {
 import {
   DISABLED_SORT,
   generateReleaseWidgetFieldOptions,
-  SESSIONS_FIELDS,
   SESSIONS_TAGS,
   TAG_SORT_DENY_LIST,
 } from 'sentry/views/dashboards/widgetBuilder/releaseWidget/fields';
+import {SESSIONS_FIELDS} from 'sentry/views/dashboards/widgetBuilder/releaseWidget/sessionsFields';
 import {
   useReleasesSeriesQuery,
   useReleasesTableQuery,

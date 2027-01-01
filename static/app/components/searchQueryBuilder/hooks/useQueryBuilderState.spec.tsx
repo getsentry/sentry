@@ -5,9 +5,9 @@ import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils
 import {
   TermOperator,
   Token,
-  WildcardOperators,
   type ParseResult,
 } from 'sentry/components/searchSyntax/parser';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
 
 import {

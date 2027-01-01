@@ -2,7 +2,7 @@ import {DashboardFixture} from 'sentry-fixture/dashboard';
 import {WidgetFixture} from 'sentry-fixture/widget';
 import {WidgetQueryFixture} from 'sentry-fixture/widgetQuery';
 
-import {PrebuiltDashboardId} from './prebuiltConfigs';
+import {PrebuiltDashboardId} from './prebuiltDashboardId';
 import {
   getLinkedDashboardPrebuiltIds,
   replacePlaceholderLinkedDashboardIds,

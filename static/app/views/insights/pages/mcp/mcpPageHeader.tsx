@@ -1,10 +1,10 @@
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/domainViewBaseUrl';
 import {
   DomainViewHeader,
   type Props as HeaderProps,
 } from 'sentry/views/insights/pages/domainViewHeader';
-import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/settings';
 
 import {MCP_LANDING_SUB_PATH, MCP_SIDEBAR_LABEL, MODULES} from './settings';
 

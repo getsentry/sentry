@@ -11,7 +11,8 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {openAddToDashboardModal} from 'sentry/actionCreators/modal';
-import {DisplayModes, SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
+import {DisplayModes} from 'sentry/utils/discover/types';
 
 import {QueryList} from './queryList';
 

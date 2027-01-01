@@ -62,3 +62,16 @@ export type FieldValue =
       meta: {name: string; parameters: AggregateParameter[]};
     }
   | {kind: FieldValueKind.EQUATION; meta: {name: string}};
+
+export enum Actions {
+  ADD = 'add',
+  EXCLUDE = 'exclude',
+  SHOW_GREATER_THAN = 'show_greater_than',
+  SHOW_LESS_THAN = 'show_less_than',
+  RELEASE = 'release',
+  DRILLDOWN = 'drilldown',
+  EDIT_THRESHOLD = 'edit_threshold',
+  COPY_TO_CLIPBOARD = 'copy_to_clipboard',
+  OPEN_ROW_IN_EXPLORE = 'open_row_in_explore',
+  COPY_LINK = 'copy_link',
+}

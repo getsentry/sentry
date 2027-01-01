@@ -13,8 +13,9 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
-import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
-import {FieldKey, FieldKind, getFieldDefinition} from 'sentry/utils/fields';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
+import {FieldKind, getFieldDefinition} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 
 import {
   defaultProps,

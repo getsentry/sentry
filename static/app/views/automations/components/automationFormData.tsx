@@ -19,8 +19,8 @@ import type {AlertPreviewRequest} from 'sentry/views/automations/utils/alertPrev
 
 import {actionNodesMap} from './actionNodes';
 import type {AutomationBuilderState} from './automationBuilderContext';
+import {CONNECTED_MONITORS_ERROR_ID} from './connectedMonitorsErrorId';
 import {dataConditionNodesMap} from './dataConditionNodes';
-import {CONNECTED_MONITORS_ERROR_ID} from './editConnectedMonitors';
 
 export interface AutomationFormData {
   allProjects: boolean;

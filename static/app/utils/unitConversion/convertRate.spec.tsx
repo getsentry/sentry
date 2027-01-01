@@ -1,4 +1,4 @@
-import {RateUnit} from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 
 import {convertRate} from './convertRate';
 

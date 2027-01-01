@@ -4,9 +4,10 @@ import type {EventTag} from 'sentry/types/event';
 import {escapeDoubleQuotes} from 'sentry/utils';
 
 import type {Sort} from './discover/fields';
+import type {FieldKey} from './fields/fieldKey';
+import {ISSUE_EVENT_FIELDS_THAT_MAY_CONFLICT_WITH_TAGS} from './fields/fieldKey';
 import * as qs from './url/qs';
 import {safeURL} from './url/safeURL';
-import {ISSUE_EVENT_FIELDS_THAT_MAY_CONFLICT_WITH_TAGS, type FieldKey} from './fields';
 
 // Create a string representation of the regex so we need to create a new regex
 // for each use to avoid carrying over state

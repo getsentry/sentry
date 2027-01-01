@@ -2,11 +2,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {NUM_DESKTOP_COLS} from 'sentry/views/dashboards/constants';
 
-import {
-  getPrebuiltDashboardConfig,
-  PREBUILT_DASHBOARDS,
-  PrebuiltDashboardId,
-} from './prebuiltConfigs';
+import {getPrebuiltDashboardConfig, PREBUILT_DASHBOARDS} from './prebuiltConfigs';
+import {PrebuiltDashboardId} from './prebuiltDashboardId';
 
 // Must match the limits enforced by the backend serializer at
 // src/sentry/api/serializers/rest_framework/dashboard.py.

@@ -30,11 +30,11 @@ import {
   useReleasePageDateZoom,
 } from 'sentry/views/explore/releases/detail/utils';
 import {
-  ADOPTION_STAGE_LABELS,
   getReleaseBounds,
   getReleaseParams,
   isMobileRelease,
 } from 'sentry/views/explore/releases/utils';
+import {ADOPTION_STAGE_LABELS} from 'sentry/views/explore/releases/utils/adoptionStageLabels';
 
 const sessionsAxisIndex = 0;
 const usersAxisIndex = 1;

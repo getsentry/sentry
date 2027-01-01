@@ -41,11 +41,8 @@ import type {
   TabularMeta,
   TabularRow,
 } from 'sentry/views/dashboards/widgets/common/types';
-import {
-  Actions,
-  CellAction,
-  copyToClipboard,
-} from 'sentry/views/discover/table/cellAction';
+import {CellAction, copyToClipboard} from 'sentry/views/discover/table/cellAction';
+import {Actions} from 'sentry/views/discover/table/types';
 import {SpanFields} from 'sentry/views/insights/types';
 
 type FieldRendererGetter = (

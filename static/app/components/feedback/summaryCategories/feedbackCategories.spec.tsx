@@ -8,7 +8,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
-import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 import {FeedbackCategories} from './feedbackCategories';

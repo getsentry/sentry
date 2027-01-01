@@ -1,7 +1,7 @@
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {aggregateOutputType} from 'sentry/utils/discover/fields';
 import {unreachable} from 'sentry/utils/unreachable';
-import {SESSIONS_OPERATIONS} from 'sentry/views/dashboards/widgetBuilder/releaseWidget/fields';
+import {SESSIONS_OPERATIONS} from 'sentry/views/dashboards/widgetBuilder/releaseWidget/sessionsFields';
 
 /**
  * Checks if an aggregate function is a SESSIONS_OPERATION with percentage output type.

@@ -15,13 +15,14 @@ import {
 
 import type {RenderFunctionBaggage} from 'sentry/utils/discover/fieldRenderers';
 import type {Sort} from 'sentry/utils/discover/fields';
-import {DurationUnit, RateUnit} from 'sentry/utils/discover/fields';
+import {DurationUnit} from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import type {
   TabularColumn,
   TabularData,
   TabularRow,
 } from 'sentry/views/dashboards/widgets/common/types';
-import {Actions} from 'sentry/views/discover/table/cellAction';
+import {Actions} from 'sentry/views/discover/table/types';
 
 import {sampleHTTPRequestTableData} from './fixtures/sampleHTTPRequestTableData';
 import type {FieldRenderer} from './tableWidgetVisualization';

@@ -1,7 +1,7 @@
 import {PlatformIcon} from 'platformicons';
 
-import {SupportedLanguages} from 'sentry/components/onboarding/frameworkSuggestionModal';
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import {SupportedLanguages} from 'sentry/components/onboarding/supportedLanguages';
 import {popularPlatformCategories} from 'sentry/data/platformPickerCategories';
 import {platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';

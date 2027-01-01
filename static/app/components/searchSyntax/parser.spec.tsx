@@ -8,9 +8,9 @@ import {
   parseSearch,
   TermOperator,
   Token,
-  WildcardOperators,
 } from './parser';
 import {getKeyLabel, getKeyName, stringifyToken} from './utils';
+import {WildcardOperators} from './wildcardOperators';
 
 type TestCase = {
   /**
