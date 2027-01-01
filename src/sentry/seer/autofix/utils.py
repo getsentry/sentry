@@ -352,7 +352,7 @@ def deduplicate_repositories(
 def write_preference_to_sentry_db(preference: SeerProjectPreference) -> None:
     """Write a single Seer project preference to ProjectOption and SeerProjectRepository.
     Replaces the project's existing SeerProjectRepository rows.
-    TODO(AIML-2753): Add support for writing autofix_automation_tuning"""
+    Ignores preference.autofix_automation_tuning."""
     with transaction.atomic(using=router.db_for_write(SeerProjectRepository)):
         # Only delete SeerProjectRepository for active repos.
         SeerProjectRepository.objects.filter(
