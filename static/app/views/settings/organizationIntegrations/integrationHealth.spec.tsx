@@ -611,15 +611,16 @@ describe('Integration health', () => {
       organization,
       initialRouterConfig: routerConfig('github', 'configurations'),
     });
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Reinstall on GitHub'})
-    );
+    expect(
+      await screen.findByText(/Uninstalling also deletes its code mappings/)
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Reinstall on GitHub'}));
     const installed = GitHubFixture({id: '9', name: 'acme-new'});
     act(() => openPipeline.mock.lastCall![0].onComplete?.(installed as never));
 
     expect(
       await screen.findByText(
-        'acme-new was added as a new installation. Uninstall acme-labs if you no longer need it.'
+        'acme-new was added as a new installation. Uninstall acme-labs if you no longer need it. That also deletes its code mappings and their code owners.'
       )
     ).toBeInTheDocument();
     expect(router.location.pathname).toBe('/settings/org-slug/integrations/github/9/');

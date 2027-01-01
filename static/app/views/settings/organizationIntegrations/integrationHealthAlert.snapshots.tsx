@@ -20,6 +20,14 @@ const integration = OrganizationIntegrationsFixture({
   },
 });
 
+const gitlab = GitHubIntegrationProviderFixture({key: 'gitlab', name: 'GitLab'});
+const gitlabIntegration = {
+  ...integration,
+  domainName: 'gitlab.acme.example/acme-labs',
+  externalId: `gitlab.acme.example:42-${integration.organizationId}`,
+  provider: {...integration.provider, key: 'gitlab', slug: 'gitlab', name: 'GitLab'},
+};
+
 const props = {
   integration,
   provider,
@@ -43,6 +51,19 @@ const props = {
 describe('IntegrationHealthAlert', () => {
   describe.each([400, 900])('container width %s', viewport => {
     it.snapshot('not working', () => <IntegrationHealthAlert {...props} />, {viewport});
+
+    it.snapshot(
+      'may need an uninstall',
+      () => (
+        <IntegrationHealthAlert
+          {...props}
+          provider={gitlab}
+          integration={gitlabIntegration}
+          health={{...props.health, reason: 'configuration_error'}}
+        />
+      ),
+      {viewport}
+    );
 
     it.snapshot(
       'summary',

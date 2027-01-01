@@ -22,6 +22,8 @@ interface IntegrationProblem {
   fix?: IntegrationFix;
   /** The customer may have to allow Sentry's IP addresses. */
   showIpAddresses?: boolean;
+  /** The solution may be to uninstall this installation, which deletes its code mappings. */
+  showUninstallWarning?: boolean;
 }
 
 /** Providers that Sentry logs in to as a user, so signing in again fixes a broken login. */
@@ -60,6 +62,26 @@ function getLoginFix(provider: IntegrationProvider): IntegrationFix | undefined 
     return {type: 'install', label: t('Reconnect %s', provider.name)};
   }
   return undefined;
+}
+
+function getLoginSolution(provider: IntegrationProvider) {
+  switch (provider.key) {
+    case 'perforce':
+      return t('Update it to reconnect.');
+    case 'bitbucket_server':
+      // Its login belongs to the consumer key, which only one Sentry user can hold.
+      return t(
+        'Whoever connected it can sign in again. Anyone else has to add it with a new consumer key, then uninstall this one.'
+      );
+    case 'gitlab':
+      // The install form starts empty. Another group adds a new installation, and leaving out
+      // subgroups stops the sync from finding their repositories.
+      return t(
+        'Sign in again to reconnect. Enter the same group as before, and turn on Include Subgroups if it was on, or Sentry may disable some repositories.'
+      );
+    default:
+      return t('Sign in again to reconnect.');
+  }
 }
 
 /**
@@ -105,6 +127,7 @@ export function getIntegrationProblem(
           fix: provider.canAdd
             ? {type: 'install', label: t('Reinstall on %s', provider.name)}
             : undefined,
+          showUninstallWarning: true,
         };
       }
       return {
@@ -127,6 +150,7 @@ export function getIntegrationProblem(
         fix: provider.canAdd
           ? {type: 'install', label: t('Reinstall on %s', provider.name)}
           : undefined,
+        showUninstallWarning: true,
       };
 
     case 'host_timeout':
@@ -164,14 +188,8 @@ export function getIntegrationProblem(
           cause: t('It may have expired, been revoked, or lost access.'),
           solution: needsUninstall
             ? t('Uninstall this installation, then install it again.')
-            : loginFix.type === 'configure'
-              ? t('Update it to reconnect.')
-              : provider.key === 'bitbucket_server'
-                ? // Its login belongs to the consumer key, which only one Sentry user can hold.
-                  t(
-                    'Whoever connected it can sign in again. Anyone else has to add it with a new consumer key, then uninstall this one.'
-                  )
-                : t('Sign in again to reconnect.'),
+            : getLoginSolution(provider),
+          showUninstallWarning: needsUninstall || provider.key === 'bitbucket_server',
           fix: needsUninstall ? undefined : loginFix,
         };
       }
@@ -220,6 +238,7 @@ export function getIntegrationProblem(
         return {
           ...problem,
           solution: t('Uninstall this installation, then install it again.'),
+          showUninstallWarning: true,
         };
       }
       // GitLab also reports this when the login is missing or can't see the group anymore.
@@ -227,9 +246,10 @@ export function getIntegrationProblem(
         return {
           ...problem,
           solution: t(
-            'Check that it still exists and that you have access to it, then sign in again. If it moved, add it again with the new address and uninstall this one.'
+            'Check that it still exists and that you have access to it, then sign in again. Enter the same group as before, and turn on Include Subgroups if it was on, or Sentry may disable some repositories. If it moved, add it again with the new address and uninstall this one.'
           ),
           fix: loginFix,
+          showUninstallWarning: true,
         };
       }
       // The address is part of the install flow, and changing it adds a new installation.
@@ -241,6 +261,7 @@ export function getIntegrationProblem(
         fix: provider.canAdd
           ? {type: 'install', label: t('Set up %s again', provider.name)}
           : undefined,
+        showUninstallWarning: true,
       };
     }
 

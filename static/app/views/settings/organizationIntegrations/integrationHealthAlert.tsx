@@ -119,6 +119,13 @@ function HealthAlert({
             </Fragment>
           )}
         </div>
+        {canFix && problem.showUninstallWarning && (
+          <Text as="div">
+            {t(
+              "Uninstalling also deletes its code mappings and their code owners, so you'll have to set those up again."
+            )}
+          </Text>
+        )}
         {canFix && (
           <Flex gap="md" wrap="wrap">
             <FixButton
@@ -131,7 +138,7 @@ function HealthAlert({
                 }
                 toast.success(
                   t(
-                    '%s was added as a new installation. Uninstall %s if you no longer need it.',
+                    '%s was added as a new installation. Uninstall %s if you no longer need it. That also deletes its code mappings and their code owners.',
                     installed.name,
                     integration.name
                   )
