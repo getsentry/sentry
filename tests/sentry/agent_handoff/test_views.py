@@ -185,7 +185,7 @@ class AgentHandoffViewTest(TestCase):
         assert organization_context.member.user_id == self.user.id
 
     def test_claim_offers_github_when_enabled(self) -> None:
-        command = f"sentry integration add github {self.organization.slug}/ --github-org <login>"
+        command = f"sentry integration add github {self.organization.slug}/ <account>"
         response = self.claim_api(self.issue())
         assert command not in json.loads(response.content)["flowInstructions"]
 
