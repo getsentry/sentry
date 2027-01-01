@@ -7,13 +7,11 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelItem} from 'sentry/components/panels/panelItem';
-import {Redirect} from 'sentry/components/redirect';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import type {Integration, IntegrationProvider} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getProviderIntegrationStatus} from 'sentry/utils/integrationUtil';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {IntegrationRow} from 'sentry/views/settings/organizationIntegrations/integrationRow';
@@ -45,16 +43,6 @@ function integrationsQueryOptions(orgSlug: string) {
 }
 
 export default function SeerConnectors() {
-  const organization = useOrganization();
-
-  if (!organization.features.includes('seer-infra-telemetry')) {
-    return <Redirect to={normalizeUrl(`/settings/${organization.slug}/seer/`)} />;
-  }
-
-  return <SeerConnectorsContent />;
-}
-
-function SeerConnectorsContent() {
   const organization = useOrganization();
 
   const configQuery = useQuery(configIntegrationsQueryOptions(organization.slug));

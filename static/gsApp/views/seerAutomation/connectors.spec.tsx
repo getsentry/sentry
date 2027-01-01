@@ -3,7 +3,7 @@ import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
-import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import type {Integration, IntegrationProvider} from 'sentry/types/integrations';
 
@@ -11,7 +11,7 @@ import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import SeerConnectors from 'getsentry/views/seerAutomation/connectors';
 
 describe('SeerConnectors', () => {
-  const organization = OrganizationFixture({features: ['seer-infra-telemetry']});
+  const organization = OrganizationFixture();
 
   function makeProvider(params: Partial<IntegrationProvider>): IntegrationProvider {
     return IntegrationProviderFixture({features: ['seer-context'], ...params});
@@ -50,27 +50,6 @@ describe('SeerConnectors', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}));
-  });
-
-  it('redirects when the org lacks the seer-infra-telemetry feature', async () => {
-    const orgWithoutFeature = OrganizationFixture({features: []});
-
-    const {router} = render(<SeerConnectors />, {
-      organization: orgWithoutFeature,
-      initialRouterConfig: {
-        location: {pathname: `/settings/${orgWithoutFeature.slug}/seer/connectors/`},
-        route: '/settings/:orgId/seer/',
-        children: [
-          {path: 'connectors/', element: <div>Connectors page</div>},
-          {index: true, element: <div>Seer settings</div>},
-        ],
-      },
-    });
-
-    await waitFor(() =>
-      expect(router.location.pathname).toBe(`/settings/${orgWithoutFeature.slug}/seer/`)
-    );
-    expect(screen.queryByText('Connectors page')).not.toBeInTheDocument();
   });
 
   it('renders header and only seer-context providers', async () => {
