@@ -1405,6 +1405,55 @@ class HandleUnknownIdentityTest(AuthIdentityHandlerTest):
         assert response is mock_render.return_value
         mock_auth.login.assert_called_once()
 
+    @mock.patch("sentry.auth.helper.auth")
+    @mock.patch("sentry.auth.helper.render_to_response")
+    def test_login_does_not_complete_org_sso_before_confirmation(
+        self, mock_render: mock.MagicMock, mock_auth: mock.MagicMock
+    ) -> None:
+        """op=login authenticates the member but must not complete the org's SSO
+        session yet -- that happens only when they confirm the link. So auth.login
+        is called without an organization_id."""
+        existing_user = self.create_user(email=self.email)
+        mock_auth.login.return_value = True
+
+        mock_form = mock.MagicMock()
+        mock_form.is_valid.return_value = True
+        mock_form.get_user.return_value = existing_user
+
+        self.request.POST = _post_data({"op": "login"})
+        with mock.patch.object(
+            type(self.handler), "_login_form", new_callable=lambda: property(lambda s: mock_form)
+        ):
+            self.handler.handle_unknown_identity(self.state)
+
+        mock_auth.login.assert_called_once()
+        assert mock_auth.login.call_args.kwargs["organization_id"] is None
+
+    @mock.patch("sentry.auth.helper.auth")
+    @mock.patch("sentry.auth.helper.render_to_response")
+    def test_login_through_2fa_does_not_complete_org_sso(
+        self, mock_render: mock.MagicMock, mock_auth: mock.MagicMock
+    ) -> None:
+        """Same invariant when the member is routed through 2FA (auth.login returns
+        False): the pre-2FA login carries no organization_id, so the org's SSO
+        session is not completed before the link is confirmed."""
+        existing_user = self.create_user(email=self.email)
+        mock_auth.login.return_value = False
+        mock_auth.get_login_redirect.return_value = "/organizations/test-org/issues/"
+
+        mock_form = mock.MagicMock()
+        mock_form.is_valid.return_value = True
+        mock_form.get_user.return_value = existing_user
+
+        self.request.POST = _post_data({"op": "login"})
+        with mock.patch.object(
+            type(self.handler), "_login_form", new_callable=lambda: property(lambda s: mock_form)
+        ):
+            self.handler.handle_unknown_identity(self.state)
+
+        mock_auth.login.assert_called_once()
+        assert mock_auth.login.call_args.kwargs["organization_id"] is None
+
     @mock.patch("sentry.auth.helper.messages")
     @mock.patch("sentry.auth.helper.auth")
     @mock.patch("sentry.auth.helper.render_to_response")

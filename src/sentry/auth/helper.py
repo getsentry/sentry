@@ -190,7 +190,7 @@ class AuthIdentityHandler:
     class _NotCompletedSecurityChecks(Exception):
         pass
 
-    def _login(self, user: Any) -> None:
+    def _login(self, user: Any, *, complete_sso: bool = True) -> None:
         metrics.incr(
             "sso.login_attempt",
             tags={
@@ -202,11 +202,16 @@ class AuthIdentityHandler:
 
         after_2fa_url = self.request.build_absolute_uri(reverse("sentry-auth-sso"))
 
+        # Passing organization_id marks the organization's SSO session complete.
+        # When the member is only authenticating to reach the confirmation page
+        # (complete_sso=False), do not mark SSO complete yet: completing it before
+        # they confirm would grant org access while the asserted identity is still
+        # unlinked. The later op=confirm completes SSO.
         user_was_logged_in = auth.login(
             self.request,
             user,
             after_2fa=after_2fa_url,
-            organization_id=self.organization.id,
+            organization_id=self.organization.id if complete_sso else None,
         )
         if not user_was_logged_in:
             raise self._NotCompletedSecurityChecks()
@@ -989,7 +994,11 @@ class AuthIdentityHandler:
                     # If there is no 2fa we don't need to do this and can just
                     # go on.
                     try:
-                        self._login(login_user)
+                        # Authenticate only -- do not complete the org's SSO
+                        # session yet. The member still has to confirm the link
+                        # on the next page; completing SSO here would grant org
+                        # access before the identity is linked.
+                        self._login(login_user, complete_sso=False)
                     except self._NotCompletedSecurityChecks:
                         return self._post_login_redirect()
                 else:
