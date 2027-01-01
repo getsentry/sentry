@@ -66,6 +66,9 @@ function VisualizationCell({detector}: {detector: CronDetector}) {
   const {data: monitorStats, isPending} = useMonitorStats({
     monitors: [detector.dataSources[0].queryObj.id],
     timeWindowConfig,
+    // This page has no environment filter and lists every environment, but the URL
+    // can still carry one saved from another page.
+    environment: [],
   });
 
   return (

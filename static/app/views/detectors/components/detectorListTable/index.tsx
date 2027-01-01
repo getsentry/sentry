@@ -391,6 +391,10 @@ const PositionedGridLineOverlay = styled(GridLineOverlay)`
 `;
 
 const VisualizationHeaderCell = styled(Table.CustomHeaderCell)`
+  display: block;
+  /* Firefox moves this cell to a second row unless it is pinned, because it
+     shares its last column with the expand button */
+  grid-row: 1;
   grid-column: -3 / -1;
   border-left: 1px solid ${p => p.theme.tokens.border.secondary};
   min-height: 50px;

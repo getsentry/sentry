@@ -198,4 +198,51 @@ describe('CronDetectorsList', () => {
     // Updating stats period should cause the monitor stats request to refetch
     expect(monitorStatsRequest).toHaveBeenCalledTimes(2);
   });
+
+  it('shows check-ins for every environment when the URL has an environment filter', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/detectors/',
+      body: [CronDetectorFixture({name: 'Cron Detector'})],
+    });
+
+    const bucketStart = Math.floor(Date.now() / 1000) - 3600;
+    const statsUrl = '/organizations/org-slug/monitors-stats/';
+    MockApiClient.addMockResponse({
+      url: statsUrl,
+      body: {
+        'uuid-foo': [
+          [
+            bucketStart,
+            {
+              production: {
+                ok: 1,
+                error: 0,
+                missed: 0,
+                timeout: 0,
+                in_progress: 0,
+                unknown: 0,
+              },
+            },
+          ],
+        ],
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: statsUrl,
+      body: {'uuid-foo': [[bucketStart, {}]]},
+      match: [MockApiClient.matchQuery({environment: ['other']})],
+    });
+
+    render(<CronDetectorsList />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/detectors/crons/`,
+          query: {environment: 'other'},
+        },
+      },
+    });
+
+    expect(await screen.findByTestId('monitor-checkin-tick')).toBeInTheDocument();
+  });
 });
