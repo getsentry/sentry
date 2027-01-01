@@ -22,6 +22,7 @@ class GithubEnterpriseSearchTest(test_search.GithubSearchTest):
             external_id=9999,
             metadata={
                 "domain_name": "github.example.org",
+                "installation_id": "123456",
                 "account_type": "Organization",
                 "access_token": "123456789",
                 "expires_at": future.replace(microsecond=0).isoformat(),

@@ -35,8 +35,6 @@ from sentry.users.models.identity import Identity
 from sentry.utils.http import absolute_uri
 from sentry.utils.strings import truncatechars
 
-PAGE_LIMIT = 1
-
 
 class GitHubIssuesSpec(SourceCodeIssueIntegration):
     @staticmethod
@@ -190,26 +188,11 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
 
         params_obj: object = kwargs.pop("params", dict[str, object]())
         params: Mapping[str, object] = cast(Mapping[str, object], params_obj)
-        defaults = self.get_project_defaults(group.project_id) if group else {}
-        configured_repo = params.get("repo") or defaults.get("repo")
-        default_repo = str(configured_repo) if configured_repo else ""
-        repo_choices = [self.create_default_repo_choice(default_repo)] if default_repo else []
-
         autocomplete_url = reverse(
             "sentry-integration-github-search", args=[org.slug, self.model.id]
         )
 
-        repo_field: IntegrationIssueConfigField = {
-            "name": "repo",
-            "label": "GitHub Repository",
-            "type": "select",
-            "default": default_repo,
-            "choices": repo_choices,
-            "url": autocomplete_url,
-            "updatesForm": True,
-            "required": True,
-            "prefetch": True,
-        }
+        repo_field = self._get_repo_field(group, params, autocomplete_url)
         assignee_field: IntegrationIssueConfigField = {
             "name": "assignee",
             "label": "Assignee",
@@ -235,6 +218,18 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
         }
 
         return [repo_field, *fields, assignee_field, label_field]
+
+    def _get_repo_field(
+        self, group: Group | None, params: Mapping[str, object], search_url: str
+    ) -> IntegrationIssueConfigField:
+        return self.get_repository_field(
+            group,
+            params,
+            name="repo",
+            label="GitHub Repository",
+            search_url=search_url,
+            updates_form=True,
+        )
 
     def create_issue(self, data: Mapping[str, Any], **kwargs: Any) -> Mapping[str, Any]:
         client = self.get_client()
@@ -288,7 +283,6 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
         self, group: Group, **kwargs: Any
     ) -> list[IntegrationIssueConfigField]:
         params = kwargs.pop("params", {})
-        default_repo, repo_choices = self.get_repository_choices(group, params, PAGE_LIMIT)
 
         org = group.organization
         autocomplete_url = reverse(
@@ -309,16 +303,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             return f"{prefix}: [{issue_short_id}]({absolute_uri(url)})"
 
         return [
-            {
-                "name": "repo",
-                "label": "GitHub Repository",
-                "type": "select",
-                "default": default_repo,
-                "choices": repo_choices,
-                "url": autocomplete_url,
-                "required": True,
-                "updatesForm": True,
-            },
+            self._get_repo_field(group, params, autocomplete_url),
             {
                 "name": "externalIssue",
                 "label": "Issue Number or Title",

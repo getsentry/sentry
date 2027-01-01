@@ -6,6 +6,7 @@ from typing import Any, cast
 
 from django.urls import reverse
 
+from sentry.auth.exceptions import IdentityNotValid
 from sentry.auth.principal import RequestPrincipal
 from sentry.integrations.mixins.issues import IssuePayload
 from sentry.integrations.models.external_issue import ExternalIssue
@@ -13,9 +14,9 @@ from sentry.integrations.source_code_management.issues import SourceCodeIssueInt
 from sentry.integrations.types import IntegrationIssueConfigField
 from sentry.integrations.utils.issue_url import get_issue_url_path
 from sentry.models.group import Group
+from sentry.shared_integrations.constants import ERR_HTML_RESPONSE
 from sentry.shared_integrations.exceptions import (
     ApiError,
-    ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
     IntegrationFormError,
@@ -26,10 +27,6 @@ from sentry.utils.http import absolute_uri
 ISSUE_EXTERNAL_KEY_FORMAT = re.compile(r".+:(.+)#(.+)")
 
 ERR_ISSUE_ID_FORMAT = "Use the issue URL, or the format group/project#123."
-ERR_HTML_RESPONSE = (
-    "GitLab returned a web page instead of an API response. Check that Sentry can reach "
-    "your GitLab instance without signing in."
-)
 
 GITLAB_ISSUE_TITLE_MAX_LENGTH = 255
 
@@ -47,31 +44,16 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
     def get_persisted_default_config_fields(self) -> Sequence[str]:
         return ["project"]
 
-    def get_projects_and_default(
-        self, group: Group | None, params: Mapping[str, object], **kwargs: object
-    ) -> tuple[str, list[tuple[str, str]]]:
-        if group:
-            defaults = self.get_project_defaults(group.project_id)
-        else:
-            defaults = {}
-
-        # XXX: In GitLab repositories are called projects but get_repository_choices
-        # expects the param to be called 'repo', so we need to rename it here.
-        # Django QueryDicts are immutable, so we need to copy it first.
-        params_mut = dict(params)
-        repo = params.get("project") or defaults.get("project")
-        params_mut["repo"] = str(repo) if repo is not None else None
-
-        default_project, project_choices = self.get_repository_choices(group, params_mut)
-        return default_project, project_choices
-
     def create_default_repo_choice(self, default_repo: str) -> tuple[str, str]:
         client = self.get_client()
         try:
             # default_repo should be the project_id
             project = client.get_project(default_repo)
-        except (ApiError, ApiUnauthorized):
-            return ("", "")
+        except (ApiError, IdentityNotValid, ValueError) as e:
+            if isinstance(e, ApiError) and e.code == 404:
+                return ("", "")
+            # The project can still exist. Without a value, the form would drop the selection.
+            return (default_repo, default_repo)
         return (str(project["id"]), project["name_with_namespace"])
 
     @all_silo_function
@@ -82,25 +64,25 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
         fields = super().get_create_issue_config(group, user, **kwargs)
         params_obj: object = kwargs.pop("params", dict[str, object]())
         params: Mapping[str, object] = cast(Mapping[str, object], params_obj)
-        default_project, project_choices = self.get_projects_and_default(group, params, **kwargs)
 
-        org = self.organization
-        autocomplete_url = reverse(
-            "sentry-extensions-gitlab-search", args=[org.slug, self.model.id]
+        return [self._get_project_field(group, params, updates_form=False), *fields]
+
+    def _get_search_url(self) -> str:
+        return reverse(
+            "sentry-extensions-gitlab-search", args=[self.organization.slug, self.model.id]
         )
 
-        return [
-            {
-                "name": "project",
-                "label": "GitLab Project",
-                "type": "select",
-                "url": autocomplete_url,
-                "choices": project_choices,
-                "defaultValue": default_project,
-                "required": True,
-            },
-            *fields,
-        ]
+    def _get_project_field(
+        self, group: Group | None, params: Mapping[str, object], *, updates_form: bool
+    ) -> IntegrationIssueConfigField:
+        return self.get_repository_field(
+            group,
+            params,
+            name="project",
+            label="GitLab Project",
+            search_url=self._get_search_url(),
+            updates_form=updates_form,
+        )
 
     def create_issue(self, data: IssuePayload, **kwargs: object) -> IssuePayload:
         client = self.get_client()
@@ -156,30 +138,15 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
         self, group: Group, **kwargs: Any
     ) -> list[IntegrationIssueConfigField]:
         params = kwargs.pop("params", {})
-        default_project, project_choices = self.get_projects_and_default(group, params, **kwargs)
-
-        org = group.organization
-        autocomplete_url = reverse(
-            "sentry-extensions-gitlab-search", args=[org.slug, self.model.id]
-        )
 
         return [
-            {
-                "name": "project",
-                "label": "GitLab Project",
-                "type": "select",
-                "default": default_project,
-                "choices": project_choices,
-                "url": autocomplete_url,
-                "updatesForm": True,
-                "required": True,
-            },
+            self._get_project_field(group, params, updates_form=True),
             {
                 "name": "externalIssue",
                 "label": "Issue",
                 "default": "",
                 "type": "select",
-                "url": autocomplete_url,
+                "url": self._get_search_url(),
                 "required": True,
             },
             {
@@ -229,7 +196,9 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
             # the ValueError the response parser raises when GitLab answers with a web page.
             if self.is_broken_integration_error(e):
                 message = (
-                    ERR_HTML_RESPONSE if isinstance(e, ValueError) else self.message_from_error(e)
+                    ERR_HTML_RESPONSE.format(provider="GitLab")
+                    if isinstance(e, ValueError)
+                    else self.message_from_error(e)
                 )
                 raise IntegrationConfigurationError(message) from e
             raise IntegrationError(self.message_from_error(e)) from e

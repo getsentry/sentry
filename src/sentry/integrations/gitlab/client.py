@@ -307,7 +307,11 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         return response
 
     def search_projects(
-        self, group: str | int | None = None, query: str | None = None, simple: bool = True
+        self,
+        group: str | int | None = None,
+        query: str | None = None,
+        simple: bool = True,
+        page_number_limit: int | None = None,
     ) -> list[Mapping[str, Any]]:
         """Get projects
 
@@ -341,7 +345,9 @@ class GitLabApiClient(IntegrationProxyClient, RepositoryClient, CommitContextCli
         else:
             path = GitLabApiClientPath.projects
 
-        return self.get_with_pagination(path, gen_params, get_results)
+        return self.get_with_pagination(
+            path, gen_params, get_results, page_number_limit=page_number_limit
+        )
 
     def get_project(self, project_id: str | int) -> MappingApiResponse:
         """Get project

@@ -647,18 +647,6 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
             data={"event_id": "a" * 32, "timestamp": self.min_ago}, project_id=self.project.id
         )
 
-        responses.add(
-            responses.GET,
-            "https://api.github.com/installation/repositories",
-            json={
-                "total_count": 2,
-                "repositories": [
-                    {"id": 1, "full_name": "getsentry/sentry", "name": "sentry"},
-                    {"id": 2, "full_name": "getsentry/other", "name": "other", "archived": True},
-                ],
-            },
-        )
-
         create_config = self.install.get_create_issue_config(group=event.group, user=self.user)
         assert create_config[0]["choices"] == []
 
@@ -672,10 +660,10 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
         data = {"params": {"repo": "getsentry/hello"}}
         assert event.group is not None
         link_config = self.install.get_link_issue_config(group=event.group, **data)
-        assert link_config[0]["choices"] == [
-            ("getsentry/hello", "hello"),
-            ("getsentry/sentry", "sentry"),
-        ]
+        assert link_config[0]["choices"] == [("getsentry/hello", "hello")]
+        assert link_config[0]["prefetch"] is True
+        # The forms must open without waiting for GitHub.
+        assert len(responses.calls) == 0
 
     @responses.activate
     def test_linked_issue_comment(self) -> None:
@@ -683,18 +671,6 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
             data={"event_id": "a" * 32, "timestamp": self.min_ago}, project_id=self.project.id
         )
         feedback_issue = self.create_group(project=self.project, type=FeedbackGroup.type_id)
-
-        responses.add(
-            responses.GET,
-            "https://api.github.com/installation/repositories",
-            json={
-                "total_count": 2,
-                "repositories": [
-                    {"id": 1, "full_name": "getsentry/sentry", "name": "sentry"},
-                    {"id": 2, "full_name": "getsentry/other", "name": "other", "archived": True},
-                ],
-            },
-        )
 
         # link an issue
         data = {"params": {"repo": "getsentry/hello"}}
@@ -741,14 +717,6 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
 
     @responses.activate
     def test_default_repo_link_fields(self) -> None:
-        responses.add(
-            responses.GET,
-            "https://api.github.com/installation/repositories",
-            json={
-                "total_count": 1,
-                "repositories": [{"id": 1, "name": "sentry", "full_name": "getsentry/sentry"}],
-            },
-        )
         event = self.store_event(
             data={"event_id": "a" * 32, "timestamp": self.min_ago}, project_id=self.project.id
         )
@@ -761,7 +729,8 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
                 "project_issue_defaults": {str(group.project_id): {"repo": "getsentry/sentry"}}
             },
         )
-        fields = self.install.get_link_issue_config(group)
+        install = cast(GitHubIntegration, self.integration.get_installation(self.organization.id))
+        fields = install.get_link_issue_config(group)
         for field in fields:
             if field["name"] == "repo":
                 repo_field = field
@@ -770,24 +739,6 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
 
     @responses.activate
     def test_default_repo_create_fields(self) -> None:
-        responses.add(
-            responses.GET,
-            "https://api.github.com/installation/repositories",
-            json={
-                "total_count": 1,
-                "repositories": [{"id": 1, "name": "sentry", "full_name": "getsentry/sentry"}],
-            },
-        )
-        responses.add(
-            responses.POST,
-            "https://api.github.com/graphql",
-            json=assignee_response("MeredithAnya"),
-        )
-        responses.add(
-            responses.GET,
-            "https://api.github.com/repos/getsentry/sentry/labels",
-            json=[{"name": "bug"}, {"name": "enhancement"}],
-        )
         event = self.store_event(
             data={"event_id": "a" * 32, "timestamp": self.min_ago}, project_id=self.project.id
         )
@@ -810,11 +761,6 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
 
     @responses.activate
     def test_default_repo_link_fields_no_repos(self) -> None:
-        responses.add(
-            responses.GET,
-            "https://api.github.com/installation/repositories",
-            json={"total_count": 0, "repositories": []},
-        )
         event = self.store_event(
             data={"event_id": "a" * 32, "timestamp": self.min_ago}, project_id=self.project.id
         )
@@ -826,11 +772,6 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
 
     @responses.activate
     def test_default_repo_create_fields_no_repos(self) -> None:
-        responses.add(
-            responses.GET,
-            "https://api.github.com/installation/repositories",
-            json={"total_count": 0, "repositories": []},
-        )
         event = self.store_event(
             data={"event_id": "a" * 32, "timestamp": self.min_ago}, project_id=self.project.id
         )

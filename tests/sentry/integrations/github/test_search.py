@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
@@ -126,8 +127,8 @@ class GithubSearchTest(APITestCase):
             self._build_repo_query_path(query="ex"),
             json={
                 "items": [
-                    {"name": "example", "full_name": "test/example"},
-                    {"name": "exhaust", "full_name": "test/exhaust"},
+                    {"id": 1, "name": "example", "full_name": "test/example"},
+                    {"id": 2, "name": "exhaust", "full_name": "test/exhaust"},
                 ]
             },
         )
@@ -511,19 +512,59 @@ class GithubSearchTest(APITestCase):
 
     # Distributed System Issues
     @responses.activate
-    def test_search_issues_request_fails(self) -> None:
-        responses.add(
-            responses.GET, self.base_url + "/search/issues?q=repo:example%20ex", status=503
-        )
-        resp = self.client.get(
-            self.url, data={"field": "externalIssue", "query": "ex", "repo": "example"}
-        )
-        assert resp.status_code == 503
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_search_issues_request_fails(self, mock_record: MagicMock) -> None:
+        for status, outcome in (
+            (500, EventLifecycleOutcome.FAILURE),
+            (503, EventLifecycleOutcome.HALTED),
+        ):
+            mock_record.reset_mock()
+            responses.upsert(
+                responses.GET,
+                self.base_url + "/search/issues",
+                body="<html>internal-host.example.com</html>",
+                status=status,
+            )
+            resp = self.client.get(
+                self.url, data={"field": "externalIssue", "query": "ex", "repo": "example"}
+            )
+
+            assert resp.status_code == 400, status
+            assert f"(HTTP {status})" in resp.data["detail"]
+            assert "internal-host" not in resp.data["detail"]
+            assert outcome in [call.args[0] for call in mock_record.mock_calls], status
 
     @responses.activate
-    def test_projects_request_fails(self) -> None:
-        responses.add(
-            responses.GET, self.base_url + "/search/repositories?q=org:test%20ex", status=503
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_projects_request_fails(self, mock_record: MagicMock) -> None:
+        for status, outcome in (
+            (500, EventLifecycleOutcome.FAILURE),
+            (503, EventLifecycleOutcome.HALTED),
+        ):
+            mock_record.reset_mock()
+            responses.upsert(responses.GET, self._build_repo_query_path(query="ex"), status=status)
+            resp = self.client.get(self.url, data={"field": "repo", "query": "ex"})
+
+            assert resp.status_code == 400, status
+            assert f"(HTTP {status})" in resp.data["detail"]
+            assert outcome in [call.args[0] for call in mock_record.mock_calls], status
+
+    @responses.activate
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_prefetch_repo_uninstalled_app(self, mock_record: MagicMock) -> None:
+        self.integration.metadata.pop("access_token")
+        self.integration.save()
+        mint = responses.post(
+            re.compile(rf"{self.base_url}/app/installations/\d+/access_tokens"),
+            status=404,
+            json={"message": "Not Found"},
         )
-        resp = self.client.get(self.url, data={"field": "repo", "query": "ex"})
-        assert resp.status_code == 503
+        with patch.object(self.installation.get_client().__class__, "_get_jwt", return_value="jwt"):
+            resp = self.client.get(self.url, data={"field": "repo", "query": ""})
+
+        assert mint.call_count == 1
+        assert resp.status_code == 400
+        assert "(HTTP 404)" in resp.data["detail"]
+        outcomes = [call.args[0] for call in mock_record.mock_calls]
+        assert EventLifecycleOutcome.HALTED in outcomes
+        assert EventLifecycleOutcome.FAILURE not in outcomes

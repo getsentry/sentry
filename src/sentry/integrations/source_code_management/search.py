@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
+from sentry.auth.exceptions import IdentityNotValid
 from sentry.integrations.api.bases.integration import IntegrationEndpoint
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.source_code_management.issues import SourceCodeIssueIntegration
@@ -18,9 +19,18 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionType,
 )
 from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.utils.halt_reason import halt_if_integration_error
+from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.organizations.services.organization import RpcOrganization
+from sentry.shared_integrations.constants import ERR_HTML_RESPONSE, ERR_UNAUTHORIZED
+from sentry.shared_integrations.exceptions import ApiError, IntegrationError
 
 T = TypeVar("T", bound=SourceCodeIssueIntegration)
+
+PREFETCH_PAGE_LIMIT = 1
+
+# The response parser raises ValueError when the provider answers with a web page.
+PROVIDER_ERRORS = (ApiError, IntegrationError, IdentityNotValid, ValueError)
 
 
 class SourceCodeSearchSerializer(serializers.Serializer[dict[str, str]]):
@@ -82,7 +92,53 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
     def handle_search_repositories(
         self, integration: Integration, installation: T, query: str
     ) -> Response:
-        raise NotImplementedError
+        with self.record_event(
+            SCMIntegrationInteractionType.HANDLE_SEARCH_REPOSITORIES,
+            organization_id=installation.organization_id,
+            integration_id=integration.id,
+        ).capture() as lifecycle:
+            try:
+                # Issue forms send an empty query to load options before the user types.
+                repositories = installation.get_repositories(
+                    query or None, page_number_limit=None if query else PREFETCH_PAGE_LIMIT
+                )
+            except PROVIDER_ERRORS as error:
+                return self.handle_search_repositories_error(installation, error, lifecycle)
+            return Response(
+                [
+                    {"label": repository["name"], "value": repository["identifier"]}
+                    for repository in repositories
+                ]
+            )
+
+    def handle_search_repositories_error(
+        self,
+        installation: T,
+        error: Exception,
+        lifecycle: EventLifecycle,
+    ) -> Response:
+        return self.handle_provider_error(installation, error, lifecycle)
+
+    def handle_provider_error(
+        self,
+        installation: T,
+        error: Exception,
+        lifecycle: EventLifecycle,
+    ) -> Response:
+        halted = halt_if_integration_error(lifecycle, installation, error, not_found_halts=False)
+        if not halted:
+            lifecycle.record_failure(error)
+        # Only an IntegrationError holds a message for users. The text of the other errors can be
+        # the provider's raw response.
+        if isinstance(error, IntegrationError):
+            detail = str(error)
+        elif isinstance(error, IdentityNotValid):
+            detail = ERR_UNAUTHORIZED
+        elif isinstance(error, ValueError) and halted:
+            detail = ERR_HTML_RESPONSE.format(provider=installation.model.get_provider().name)
+        else:
+            detail = installation.message_from_error(error)
+        return Response({"detail": detail}, status=400)
 
     def handle_search_field(
         self, installation: T, field: str, query: str, repo: str | None
@@ -124,6 +180,9 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
                         {"detail": f"{self.repository_field} is a required parameter"},
                         status=400,
                     )
+                # The form sends an empty value until the user picks a repository.
+                if not repo:
+                    return Response([])
 
             return self.handle_search_issues(installation, query, repo)
 

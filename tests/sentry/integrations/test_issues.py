@@ -14,7 +14,6 @@ from sentry.integrations.mixins.issues import IssueSyncIntegration as IssueSyncI
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.project_management.metrics import ProjectManagementEvent
-from sentry.integrations.services.integration import integration_service
 from sentry.integrations.types import EventLifecycleOutcome
 from sentry.integrations.utils.external_issues import GeneratedExternalIssueDetails
 from sentry.integrations.utils.issue_url import get_issue_url_path
@@ -704,37 +703,6 @@ class IssueDefaultTest(TestCase):
         installation = integration.get_installation(organization_id=self.group.organization.id)
         assert isinstance(installation, ExampleIntegration)
         self.installation = installation
-
-    def test_get_repository_choices(self) -> None:
-        default_repo, repo_choice = self.installation.get_repository_choices(self.group, {})
-        assert default_repo == "user/repo"
-        assert repo_choice == [("user/repo", "repo")]
-
-    def test_get_repository_choices_no_repos(self) -> None:
-        with mock.patch.object(self.installation, "get_repositories", return_value=[]):
-            default_repo, repo_choice = self.installation.get_repository_choices(self.group, {})
-            assert default_repo == ""
-            assert repo_choice == []
-
-    def test_get_repository_choices_default_repo(self) -> None:
-        assert self.installation.org_integration is not None
-        org_integration = integration_service.update_organization_integration(
-            org_integration_id=self.installation.org_integration.id,
-            config={"project_issue_defaults": {str(self.group.project_id): {"repo": "user/repo2"}}},
-        )
-        assert org_integration is not None
-        self.installation.org_integration = org_integration
-        with mock.patch.object(
-            self.installation,
-            "get_repositories",
-            return_value=[
-                {"name": "repo1", "identifier": "user/repo1"},
-                {"name": "repo2", "identifier": "user/repo2"},
-            ],
-        ):
-            default_repo, repo_choice = self.installation.get_repository_choices(self.group, {})
-            assert default_repo == "user/repo2"
-            assert repo_choice == [("user/repo1", "repo1"), ("user/repo2", "repo2")]
 
     def test_store_issue_last_defaults_partial_update(self) -> None:
         assert "project" in self.installation.get_persisted_default_config_fields()

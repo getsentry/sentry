@@ -4,15 +4,18 @@ from rest_framework.response import Response
 
 from sentry.api.base import control_silo_endpoint
 from sentry.exceptions import InvalidIdentity
-from sentry.integrations.github.integration import GitHubIntegration, build_repository_query
+from sentry.integrations.github.integration import GitHubIntegration
 from sentry.integrations.github_enterprise.integration import GitHubEnterpriseIntegration
-from sentry.integrations.models.integration import Integration
 from sentry.integrations.source_code_management.issues import SourceCodeIssueIntegration
 from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionType,
     SourceCodeSearchEndpointHaltReason,
 )
-from sentry.integrations.source_code_management.search import SourceCodeSearchEndpoint
+from sentry.integrations.source_code_management.search import (
+    PROVIDER_ERRORS,
+    SourceCodeSearchEndpoint,
+)
+from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.shared_integrations.exceptions import ApiError, IntegrationError
 
 T = TypeVar("T", bound=SourceCodeIssueIntegration)
@@ -55,11 +58,12 @@ class GithubSharedSearchEndpoint(_SearchEndpointBase):
 
             try:
                 response = installation.search_issues(query=f"repo:{repo} {query}")
-            except ApiError as err:
-                if err.code == 403:
+            except PROVIDER_ERRORS as error:
+                if isinstance(error, ApiError) and error.code == 403:
                     lifecycle.record_halt(str(SourceCodeSearchEndpointHaltReason.RATE_LIMITED))
                     return Response({"detail": "Rate limit exceeded"}, status=429)
-                raise
+                assert isinstance(installation, self.installation_class)
+                return self.handle_provider_error(installation, error, lifecycle)
 
             assert isinstance(response, dict)
             return Response(
@@ -69,46 +73,28 @@ class GithubSharedSearchEndpoint(_SearchEndpointBase):
                 ]
             )
 
-    def handle_search_repositories(
-        self, integration: Integration, installation: T, query: str
+    def handle_search_repositories_error(
+        self,
+        installation: T,
+        error: Exception,
+        lifecycle: EventLifecycle,
     ) -> Response:
-        with self.record_event(
-            SCMIntegrationInteractionType.HANDLE_SEARCH_REPOSITORIES,
-            organization_id=installation.organization_id,
-            integration_id=integration.id,
-        ).capture() as lifecycle:
-            assert isinstance(installation, self.installation_class)
-
-            try:
-                if not query:
-                    repositories = installation.get_repositories(page_number_limit=PAGE_LIMIT)
-                    return Response(
-                        [
-                            {"label": repository["name"], "value": repository["identifier"]}
-                            for repository in repositories
-                        ]
-                    )
-
-                full_query = build_repository_query(integration.metadata, integration.name, query)
-                response = installation.get_client().search_repositories(full_query)
-            except ApiError as err:
-                if err.code in {403, 429}:
-                    lifecycle.record_halt(str(SourceCodeSearchEndpointHaltReason.RATE_LIMITED))
-                    return Response({"detail": "Rate limit exceeded"}, status=429)
-                if err.code == 422:
-                    lifecycle.record_halt(
-                        str(SourceCodeSearchEndpointHaltReason.MISSING_REPOSITORY_OR_NO_ACCESS)
-                    )
-                    return Response(
-                        {
-                            "detail": "Repositories could not be searched because they do not exist, or you do not have access to them."
-                        },
-                        status=404,
-                    )
-                raise
-            return Response(
-                [{"label": i["name"], "value": i["full_name"]} for i in response.get("items", [])]
-            )
+        if isinstance(error, ApiError):
+            if error.code in {403, 429}:
+                lifecycle.record_halt(str(SourceCodeSearchEndpointHaltReason.RATE_LIMITED))
+                return Response({"detail": "Rate limit exceeded"}, status=429)
+            if error.code == 422:
+                lifecycle.record_halt(
+                    str(SourceCodeSearchEndpointHaltReason.MISSING_REPOSITORY_OR_NO_ACCESS)
+                )
+                return Response(
+                    {
+                        "detail": "Repositories could not be searched because they do not exist, or you do not have access to them."
+                    },
+                    status=404,
+                )
+        assert isinstance(installation, self.installation_class)
+        return super().handle_search_repositories_error(installation, error, lifecycle)
 
     def handle_search_field(
         self, installation: T, field: str, query: str, repo: str | None

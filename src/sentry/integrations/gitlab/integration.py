@@ -232,7 +232,9 @@ class GitlabIntegration(
         try:
             # Note: gitlab projects are the same things as repos everywhere else
             group = self.get_group_id()
-            resp = self.get_client().search_projects(group, query)
+            resp = self.get_client().search_projects(
+                group, query, page_number_limit=page_number_limit
+            )
             # GitLab returns {"status": "error", ...} when the group is
             # inaccessible. The pagination layer turns that dict into a list
             # of its keys (e.g. ["status", "error"]), which would crash the
@@ -513,11 +515,6 @@ class GitlabIntegration(
 
     def get_group_id(self) -> int | None:
         return self.model.metadata.get("group_id")
-
-    def search_projects(self, query: str | None) -> list[Mapping[str, object]]:
-        client = self.get_client()
-        group_id = self.get_group_id()
-        return client.search_projects(group_id, query)
 
     # TODO(cathy): define in issue ABC
     def search_issues(self, query: str | None, **kwargs: Any) -> list[dict[str, Any]]:
