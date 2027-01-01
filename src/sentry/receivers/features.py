@@ -448,7 +448,8 @@ def record_inbound_filter_toggled(project: Project, **kwargs: object) -> None:
 @alert_rule_created.connect(weak=False)
 def record_alert_rule_created(
     user: User | RpcUser | None,
-    project: Project,
+    organization: Organization,
+    project: Project | None,
     rule_id: int,
     rule_type: str,
     is_api_token: bool,
@@ -460,25 +461,35 @@ def record_alert_rule_created(
     query_type: str | None = None,
     **kwargs: object,
 ) -> None:
-    # NOTE: This intentionally does not fire for the default issue alert rule
-    # that gets created on new project creation.
-    FeatureAdoption.objects.record(
-        organization_id=project.organization_id, feature_slug="alert_rules", complete=True
-    )
+    organization_id = organization.id
+
+    # Record after commit so we are guaranteed not to call Redis inside a transaction
+    def on_commit() -> None:
+        try:
+            FeatureAdoption.objects.record(
+                organization_id=organization_id, feature_slug="alert_rules", complete=True
+            )
+        except Exception:
+            logger.exception(
+                "feature_adoption.alert_rules_failed",
+                extra={"organization_id": organization_id},
+            )
+
+    transaction.on_commit(on_commit, router.db_for_write(FeatureAdoption))
 
     if user and user.is_authenticated:
         user_id = default_user_id = user.id
     else:
         user_id = None
-        default_user_id = project.organization.get_default_owner().id
+        default_user_id = organization.get_default_owner().id
 
     try:
         analytics.record(
             AlertCreatedEvent(
                 user_id=user_id,
                 default_user_id=default_user_id,
-                organization_id=project.organization_id,
-                project_id=project.id,
+                organization_id=organization_id,
+                project_id=project.id if project else None,
                 rule_id=rule_id,
                 rule_type=rule_type,
                 is_api_token=is_api_token,

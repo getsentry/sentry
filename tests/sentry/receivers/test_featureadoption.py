@@ -685,6 +685,7 @@ class FeatureAdoptionTest(TestCase, SnubaTestCase):
 
         alert_rule_created.send(
             user=self.owner,
+            organization=self.organization,
             project=self.project,
             rule_id=rule.id,
             rule_type="issue",

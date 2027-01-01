@@ -158,9 +158,9 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
             organization=project.organization, name=DEFAULT_WORKFLOW_LABEL
         ).exists()
 
-        # Ensure that creating the default workflow does not trigger the
+        # Ensure that creating the default workflow triggers the
         # alert_rule_created signal
-        assert signal_handler.call_count == 0
+        assert signal_handler.call_count == 1
         alert_rule_created.disconnect(signal_handler)
 
     def test_without_default_rules_disable_member_project_creation(self) -> None:

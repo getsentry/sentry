@@ -545,7 +545,11 @@ def record_sourcemaps_received_for_project(
 
 @alert_rule_created.connect(weak=False, dispatch_uid="onboarding.record_alert_rule_created")
 def record_alert_rule_created(
-    user: RequestPrincipal | None, project: Project, rule_type: str, **kwargs: object
+    user: RequestPrincipal | None,
+    organization: Organization,
+    project: Project | None,
+    rule_type: str,
+    **kwargs: object,
 ) -> None:
     # The quick start now only has a task for issue alert rules.
     # Please see https://github.com/getsentry/sentry/blob/c06a3aa5fb104406f2a44994d32983e99bc2a479/static/app/components/onboardingWizard/taskConfig.tsx#L351-L352
@@ -553,10 +557,10 @@ def record_alert_rule_created(
         return
 
     complete_onboarding_task(
-        organization=project.organization,
+        organization=organization,
         task=OnboardingTask.ALERT_RULE,
         user_id=acting_user_id(user) if user is not None else None,
-        project_id=project.id,
+        project_id=project.id if project else None,
     )
 
 
