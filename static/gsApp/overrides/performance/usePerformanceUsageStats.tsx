@@ -1,6 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import type {PageFilters, PageFilterDatetime} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -13,10 +14,12 @@ export function usePerformanceUsageStats({
   organization,
   dateRange,
   projectIds,
+  traceItemDataset,
 }: {
   dateRange: PageFilterDatetime;
   organization: Organization;
   projectIds: PageFilters['projects'];
+  traceItemDataset: 'logs' | 'spans';
 }) {
   const {start, end, period} = dateRange;
 
@@ -29,7 +32,10 @@ export function usePerformanceUsageStats({
       groupBy: ['outcome', 'reason'],
       field: 'sum(quantity)',
       utc: true,
-      category: 'transaction_indexed',
+      category:
+        traceItemDataset === 'logs'
+          ? DATA_CATEGORY_INFO.log_byte.name
+          : DATA_CATEGORY_INFO.transaction_indexed.name,
       project: projectIds ?? ALL_ACCESS_PROJECTS,
       referrer: 'trace-view-warnings',
     },
@@ -44,12 +50,8 @@ export function usePerformanceUsageStats({
   );
 
   return {
-    data: data?.groups?.find(group =>
-      [
-        'transaction_usage_exceeded',
-        'span_usage_exceeded',
-        'log_bytes_usage_exceeded',
-      ].includes(group.by.reason)
-    ),
+    // The reason starts with the billed category, for example `log_byte_usage_exceeded`,
+    // which is not always the category that the query asks for.
+    data: data?.groups?.find(group => group.by.reason?.endsWith('_usage_exceeded')),
   };
 }
