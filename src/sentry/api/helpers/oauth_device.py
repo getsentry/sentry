@@ -8,9 +8,9 @@ from django.db import router, transaction
 from sentry.api.helpers.oauth_consent import (
     OAuthDecision,
     persist_authorization,
-    resolve_organization,
     send_authorization_notice,
 )
+from sentry.api.helpers.oauth_organizations import ApplicationOrganizations
 from sentry.db.models.utils import fits_ascii_column
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apidevicecode import (
@@ -100,7 +100,7 @@ def complete_device_request(
     device_id: int,
     user_id: int,
     decision: OAuthDecision,
-    selected_organization_id: str | None = None,
+    organizations: ApplicationOrganizations | None = None,
     *,
     ip_address: str,
 ) -> Literal["approved", "denied"]:
@@ -119,11 +119,14 @@ def complete_device_request(
         organization_id = None
         gained_access = False
         if decision == "approve":
-            organization_id = resolve_organization(
-                device.application, user_id, selected_organization_id
-            )
+            assert organizations is not None
+            organization_id = organizations.organization_id
             gained_access = persist_authorization(
-                device.application, user_id, device.get_scopes(), organization_id
+                device.application,
+                user_id,
+                device.get_scopes(),
+                organization_id,
+                organizations.selection,
             )
 
         status: Literal["approved", "denied"] = "approved" if decision == "approve" else "denied"
@@ -134,7 +137,8 @@ def complete_device_request(
         )
 
     if gained_access:
-        send_authorization_notice(device.application, user_id, ip_address)
+        assert organizations is not None
+        send_authorization_notice(device.application, user_id, ip_address, organizations.selection)
 
     if decision == "approve":
         metrics.incr(

@@ -14,6 +14,8 @@ from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import RecentSignInRequired, SsoRequired
 from sentry.api.helpers.organization_sso import get_organization_ids_requiring_sso
 from sentry.auth.principal import require_user
+from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.models.apitoken import ApiToken
 from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
@@ -125,3 +127,29 @@ def save_token_organizations(token: ApiToken, selection: OrganizationSelection) 
         for organization_id in selection.added
     )
     token.update(all_organizations=False)
+
+
+def save_authorization_organizations(
+    authorization: ApiAuthorization, selection: OrganizationSelection
+) -> None:
+    """
+    Limit an application to the selection, including the tokens it already has. Call it in a
+    transaction that created or locked the authorization.
+    """
+    organizations = ApiAuthorizationOrganization.objects.filter(api_authorization=authorization)
+    # An organization that another request removed since the check stays removed.
+    removed, _ = organizations.exclude(organization_id__in=selection.kept).delete()
+    ApiAuthorizationOrganization.objects.bulk_create(
+        ApiAuthorizationOrganization(
+            api_authorization=authorization, organization_id=organization_id
+        )
+        for organization_id in selection.added
+    )
+    if not (removed or selection.added or authorization.all_organizations):
+        # Most approvals repeat an earlier one, so its tokens have nothing to send.
+        return
+    authorization.update(all_organizations=False)
+    # This also sends the organizations to the cells. Expired tokens need it too, since the
+    # application can be refreshing one right now.
+    for token in authorization.get_tokens():
+        token.update(all_organizations=False)

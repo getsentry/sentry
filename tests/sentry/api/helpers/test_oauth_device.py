@@ -12,11 +12,14 @@ from sentry.api.helpers.oauth_device import (
     get_prepared_device_request,
     prepare_device_consent,
 )
+from sentry.api.helpers.oauth_organizations import ApplicationOrganizations
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apidevicecode import DeviceCodeStatus
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import control_silo_test
+
+ALL_ORGANIZATIONS = ApplicationOrganizations(organization_id=None, selection=None)
 
 
 @control_silo_test
@@ -72,7 +75,13 @@ class DeviceRequestTest(TestCase):
             == "denied"
         )
         with pytest.raises(InvalidDeviceRequest):
-            complete_device_request(self.device.id, self.user.id, "approve", ip_address="127.0.0.1")
+            complete_device_request(
+                self.device.id,
+                self.user.id,
+                "approve",
+                ALL_ORGANIZATIONS,
+                ip_address="127.0.0.1",
+            )
         self.device.refresh_from_db()
         assert self.device.status == DeviceCodeStatus.DENIED
 
@@ -82,7 +91,11 @@ class DeviceRequestTest(TestCase):
         ):
             with pytest.raises(RuntimeError):
                 complete_device_request(
-                    self.device.id, self.user.id, "approve", ip_address="127.0.0.1"
+                    self.device.id,
+                    self.user.id,
+                    "approve",
+                    ALL_ORGANIZATIONS,
+                    ip_address="127.0.0.1",
                 )
         self.device.refresh_from_db()
         assert self.device.status == DeviceCodeStatus.PENDING
@@ -90,7 +103,13 @@ class DeviceRequestTest(TestCase):
     def test_saves_authorization_with_approval(self) -> None:
         self.device.update(scope_list=["project:read"])
         assert (
-            complete_device_request(self.device.id, self.user.id, "approve", ip_address="127.0.0.1")
+            complete_device_request(
+                self.device.id,
+                self.user.id,
+                "approve",
+                ALL_ORGANIZATIONS,
+                ip_address="127.0.0.1",
+            )
             == "approved"
         )
         self.device.refresh_from_db()

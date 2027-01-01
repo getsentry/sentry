@@ -11,6 +11,7 @@ from sentry.api.helpers.oauth_authorize.request import (
 from sentry.api.helpers.oauth_authorize.response import InvalidAuthorizationRequest
 
 OAUTH_AUTHORIZE_SESSION_TTL = 10 * 60
+MAX_TRANSACTIONS = 5
 
 INVALID_TRANSACTION = (
     "We were unable to complete your request. Please re-initiate the authorization flow."
@@ -71,12 +72,32 @@ def save_authorization_transaction(
         "ts": time.time(),
     }
     session[f"oa2:{transaction_id}"] = payload
+    _drop_oldest_transactions(session)
     return transaction_id
 
 
-def consume_authorization_transaction(
+def _drop_oldest_transactions(session: SessionBase) -> None:
+    # The session is a cookie, and every return from an organization's SSO adds a transaction.
+    entries = {
+        key: entry["ts"]
+        for key, entry in session.items()
+        if key.startswith("oa2:") and isinstance(entry, dict) and "tx" in entry
+    }
+    for key in sorted(entries, key=lambda key: entries[key])[:-MAX_TRANSACTIONS]:
+        del session[key]
+
+
+def discard_authorization_transaction(session: SessionBase, transaction_id: str) -> None:
+    session.pop(f"oa2:{transaction_id}", None)
+
+
+def get_authorization_transaction(
     session: SessionBase, transaction_id: str, user_id: int
 ) -> AuthorizationRequest:
+    """
+    Read a transaction without using it up, so the user can retry after an error that they can
+    fix. Call `discard_authorization_transaction` before you act on the decision.
+    """
     key = f"oa2:{transaction_id}"
     if key in expired_authorize_keys(session, time.time()):
         session.pop(key, None)
@@ -95,8 +116,8 @@ def consume_authorization_transaction(
         session.pop(key, None)
         raise
 
-    del session[key]
     if payload["uid"] != user_id:
+        del session[key]
         raise InvalidAuthorizationRequest(INVALID_TRANSACTION)
 
     return AuthorizationRequest(

@@ -4,6 +4,14 @@
 
 {% block security_body %}
   <p><strong>{{ application.name|sanitize_periods }}</strong> has new access to your Sentry account.</p>
+  {% if organizations %}
+  <p>It can now access these organizations:</p>
+  <ul>
+    {% for organization in organizations %}
+      <li>{{ organization|sanitize_periods }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 {% endblock %}
 
 {% block security_help %}

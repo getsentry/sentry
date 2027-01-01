@@ -27,6 +27,12 @@ from sentry.api.helpers.oauth_device import (
     get_prepared_device_request,
     prepare_device_consent,
 )
+from sentry.api.helpers.oauth_organizations import (
+    ApplicationOrganizations,
+    TokenOrganizationsResponse,
+    check_application_organizations,
+    get_token_organizations,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.organization import (
@@ -60,12 +66,15 @@ class OAuthDeviceConsentResponse(TypedDict):
     stage: Literal["consent"]
     userCode: str
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
+    # Null while people can't choose organizations.
+    tokenOrganizations: TokenOrganizationsResponse | None
 
 
 @dataclass(frozen=True, eq=False)
 class OAuthDeviceConsent:
     user_code: str
     organizations: Sequence[RpcOrganizationMapping]
+    token_organizations: TokenOrganizationsResponse | None
 
 
 class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
@@ -82,6 +91,7 @@ class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
             ),
+            "tokenOrganizations": obj.token_organizations,
         }
 
 
@@ -180,7 +190,11 @@ class OAuthDeviceEndpoint(Endpoint):
         )
         return Response(
             serialize(
-                OAuthDeviceConsent(device.user_code, organizations),
+                OAuthDeviceConsent(
+                    device.user_code,
+                    organizations,
+                    get_token_organizations(request, device.application),
+                ),
                 serializer=OAuthDeviceConsentSerializer(),
             )
         )
@@ -198,16 +212,21 @@ class OAuthDeviceEndpoint(Endpoint):
         decision = serializer.validated_data
         device = get_prepared_device_request(request.session, decision["user_code"], user.id)
         ensure_expected_account(device, user)
-        try:
-            status = complete_device_request(
-                device.id,
-                user.id,
-                decision["op"],
-                decision["selected_organization_id"],
-                ip_address=request.META["REMOTE_ADDR"],
-            )
-        except InvalidOrganizationSelection as exc:
-            raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
+        organizations: ApplicationOrganizations | None = None
+        if decision["op"] == "approve":
+            try:
+                organizations = check_application_organizations(
+                    request, device.application, decision
+                )
+            except InvalidOrganizationSelection as exc:
+                raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
+        status = complete_device_request(
+            device.id,
+            user.id,
+            decision["op"],
+            organizations,
+            ip_address=request.META["REMOTE_ADDR"],
+        )
 
         analytics.record(
             OAuthConsentEvent(

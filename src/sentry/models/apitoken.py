@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from django.utils.encoding import force_str
 
+from sentry import options
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.backup.dependencies import ImportKind, NormalizedModelName, get_model_name
 from sentry.backup.helpers import ImportFlags
@@ -27,7 +28,8 @@ from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushErr
 from sentry.hybridcloud.outbox.base import ControlOutboxProducingManager, ReplicatedControlModel
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.locks import locks
-from sentry.models.apiapplication import ApiApplicationStatus
+from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
+from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apigrant import ApiGrant, ExpiredGrantError, InvalidGrantError
 from sentry.models.apiscopes import HasApiScopes
 from sentry.silo.safety import unguarded_write
@@ -368,6 +370,37 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
         return f"api_token:{token_id}"
 
     @classmethod
+    def issue_to_application(
+        cls,
+        *,
+        application: ApiApplication,
+        user_id: int,
+        scoping_organization_id: int | None,
+        **kwargs: Any,
+    ) -> ApiToken:
+        """
+        Create a token for an application the user authorized. Its organizations are those of
+        the authorization.
+
+        Call it in a transaction. When the user is exchanging a code, lock the code first, as
+        `revoke_authorization` does.
+        """
+        # The lock makes a change to the authorization's organizations wait, so that it finds
+        # this token.
+        authorization = ApiAuthorization.objects.select_for_update().get_or_none(
+            application=application, user_id=user_id, organization_id=scoping_organization_id
+        )
+        if authorization is None and options.get("api.token-organizations.enabled"):
+            raise InvalidGrantError("authorization no longer exists")
+        return cls.objects.create(
+            application=application,
+            user_id=user_id,
+            scoping_organization_id=scoping_organization_id,
+            all_organizations=authorization is None or authorization.all_organizations,
+            **kwargs,
+        )
+
+    @classmethod
     def from_grant(
         cls,
         grant: ApiGrant,
@@ -381,9 +414,9 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
             # one that acts as the approver.
             if grant.service_account_id is not None:
                 raise InvalidGrantError("grant is for a service account")
-            return cls.objects.create(
+            return cls.issue_to_application(
                 application=grant.application,
-                user=grant.user,
+                user_id=grant.user_id,
                 scope_list=grant.get_scopes(),
                 scoping_organization_id=grant.organization_id,
             )

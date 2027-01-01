@@ -4,7 +4,11 @@
 
 {% block security_body %}
 {{ application.name|sanitize_periods }} has new access to your Sentry account.
-{% endblock %}
+{% if organizations %}
+It can now access these organizations:
+
+{% for organization in organizations %}- {{ organization|sanitize_periods }}
+{% endfor %}{% endif %}{% endblock %}
 
 {% block security_help %}{% security_contact as security_email %}Don't recognize this application?
 ---------------------------------

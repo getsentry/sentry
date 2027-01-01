@@ -5,8 +5,10 @@ import pytest
 from sentry.api.helpers.oauth_authorize.request import build_authorization_request
 from sentry.api.helpers.oauth_authorize.response import InvalidAuthorizationRequest
 from sentry.api.helpers.oauth_authorize.transactions import (
+    MAX_TRANSACTIONS,
     OAUTH_AUTHORIZE_SESSION_TTL,
-    consume_authorization_transaction,
+    discard_authorization_transaction,
+    get_authorization_transaction,
     prune_authorization_transactions,
     save_authorization_transaction,
 )
@@ -36,12 +38,11 @@ class AuthorizationTransactionTest(TestCase):
         first = save_authorization_transaction(session, self.authorization, self.user.id)
         second = save_authorization_transaction(session, self.authorization, self.user.id)
 
-        assert consume_authorization_transaction(session, first, self.user.id) == self.authorization
+        assert get_authorization_transaction(session, first, self.user.id) == self.authorization
+        discard_authorization_transaction(session, first)
         with pytest.raises(InvalidAuthorizationRequest):
-            consume_authorization_transaction(session, first, self.user.id)
-        assert (
-            consume_authorization_transaction(session, second, self.user.id) == self.authorization
-        )
+            get_authorization_transaction(session, first, self.user.id)
+        assert get_authorization_transaction(session, second, self.user.id) == self.authorization
 
     def test_expiry_and_device_namespace(self) -> None:
         session = self.client.session
@@ -50,7 +51,7 @@ class AuthorizationTransactionTest(TestCase):
         session["oa2:ABCD-EFGH"] = {"device_code_id": 123, "user_id": self.user.id}
 
         with pytest.raises(InvalidAuthorizationRequest, match="expired"):
-            consume_authorization_transaction(session, expired, self.user.id)
+            get_authorization_transaction(session, expired, self.user.id)
 
         prune_authorization_transactions(session)
         assert session["oa2:ABCD-EFGH"] == {"device_code_id": 123, "user_id": self.user.id}
@@ -60,14 +61,26 @@ class AuthorizationTransactionTest(TestCase):
         transaction = save_authorization_transaction(session, self.authorization, self.user.id)
         other = self.create_user()
         with pytest.raises(InvalidAuthorizationRequest):
-            consume_authorization_transaction(session, transaction, other.id)
+            get_authorization_transaction(session, transaction, other.id)
 
         with pytest.raises(InvalidAuthorizationRequest):
-            consume_authorization_transaction(session, transaction, self.user.id)
+            get_authorization_transaction(session, transaction, self.user.id)
 
     def test_inactive_application(self) -> None:
         session = self.client.session
         transaction = save_authorization_transaction(session, self.authorization, self.user.id)
         self.application.update(status=ApiApplicationStatus.inactive)
         with pytest.raises(InvalidAuthorizationRequest, match="client_id"):
-            consume_authorization_transaction(session, transaction, self.user.id)
+            get_authorization_transaction(session, transaction, self.user.id)
+
+    def test_keeps_only_the_newest(self) -> None:
+        session = self.client.session
+        transactions = [
+            save_authorization_transaction(session, self.authorization, self.user.id)
+            for _ in range(MAX_TRANSACTIONS + 1)
+        ]
+
+        with pytest.raises(InvalidAuthorizationRequest):
+            get_authorization_transaction(session, transactions[0], self.user.id)
+        for transaction in transactions[1:]:
+            get_authorization_transaction(session, transaction, self.user.id)

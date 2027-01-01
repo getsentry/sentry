@@ -53,6 +53,7 @@ class OAuthAuthorizeGetTest(APITestCase):
             "transactionId": response.data["transactionId"],
             "hasExistingConsent": False,
             "organizationOptions": [],
+            "tokenOrganizations": None,
         }
         payload = self.client.session[f"oa2:{response.data['transactionId']}"]
         assert payload["uid"] == self.user.id

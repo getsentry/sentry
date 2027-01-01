@@ -733,7 +733,7 @@ class OAuthTokenView(View):
                             raise InvalidGrantError("invalid device_code")
 
                         # Create the access token for the device flow
-                        token = ApiToken.objects.create(
+                        token = ApiToken.issue_to_application(
                             application=application,
                             user_id=device_code.user.id,
                             scope_list=device_code.scope_list,
@@ -879,12 +879,15 @@ class OAuthTokenView(View):
                     request=request, name="invalid_grant", reason="setup code expired"
                 )
 
-            token = ApiToken.objects.create(
-                application=application,
-                user_id=setup_code.user_id,
-                scope_list=setup_code.scope_list,
-                scoping_organization_id=setup_code.organization_id,
-            )
+            try:
+                token = ApiToken.issue_to_application(
+                    application=application,
+                    user_id=setup_code.user_id,
+                    scope_list=setup_code.scope_list,
+                    scoping_organization_id=setup_code.organization_id,
+                )
+            except InvalidGrantError as e:
+                return self.error(request=request, name="invalid_grant", reason=str(e))
 
         analytics.record(OAuthSetupCodeRedeemedEvent(**analytics_args, outcome="exchanged"))
         metrics.incr("oauth_setup_code.token_exchange", sample_rate=1.0)

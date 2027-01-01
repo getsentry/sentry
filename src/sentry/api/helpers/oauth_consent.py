@@ -4,8 +4,16 @@ from enum import Enum
 from typing import Literal, TypedDict
 
 from django.conf import settings
-from django.db import IntegrityError, router, transaction
+from django.db import router, transaction
 
+from sentry.api.helpers.token_organization_selection import (
+    OrganizationSelection,
+    are_token_organizations_enabled,
+    get_organization_names,
+    lock_added_memberships,
+    save_authorization_organizations,
+)
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
@@ -462,6 +470,14 @@ def has_existing_consent(application: ApiApplication, user_id: int, scopes: Sequ
     except ApiAuthorization.DoesNotExist:
         return False
 
+    # The user has to choose when they never did, or when nothing they chose is left.
+    if are_token_organizations_enabled():
+        available_ids = {
+            org.id for org in user_service.get_organizations(user_id=user_id, only_visible=True)
+        }
+        if available_ids.isdisjoint(authorization.organization_ids or ()):
+            return False
+
     return all(authorization.has_scope(scope) for scope in scopes)
 
 
@@ -470,45 +486,58 @@ def persist_authorization(
     user_id: int,
     scopes: Sequence[str],
     organization_id: int | None,
+    selection: OrganizationSelection | None = None,
 ) -> bool:
     """
     Save the user's consent. Returns whether it gave the application access it didn't have:
-    a first authorization, or one with new scopes.
+    a first authorization, or one with new scopes or organizations.
     """
-    # Catch outside the savepoint so a conflicting insert doesn't prevent the update.
-    try:
-        with transaction.atomic(router.db_for_write(ApiAuthorization)):
-            ApiAuthorization.objects.create(
-                application=application,
-                user_id=user_id,
-                scope_list=list(scopes),
-                organization_id=organization_id,
-            )
-        return True
-    except IntegrityError:
-        if not scopes:
-            return False
-
-        with transaction.atomic(router.db_for_write(ApiAuthorization)):
-            # Serialize scope merges so concurrent approvals retain each other's scopes.
-            authorization = ApiAuthorization.objects.select_for_update().get(
-                application=application, user_id=user_id, organization_id=organization_id
-            )
-            has_new_scopes = not set(scopes).issubset(authorization.scope_list)
+    using = router.db_for_write(ApiAuthorization)
+    with outbox_context(transaction.atomic(using), flush=False, drain_soon=True):
+        if selection is not None:
+            lock_added_memberships(user_id, selection)
+        # The lock serializes scope merges, so concurrent approvals retain each other's scopes.
+        # It also waits for a revocation in progress, and then authorizes the application again.
+        authorization, gained_access = ApiAuthorization.objects.select_for_update().get_or_create(
+            application=application,
+            user_id=user_id,
+            organization_id=organization_id,
+            defaults={
+                "scope_list": list(scopes),
+                # Without a selection, the caller relies on an earlier choice. If the user
+                # revoked it since, the application must not reach every organization.
+                "all_organizations": not are_token_organizations_enabled(),
+            },
+        )
+        if not gained_access and scopes:
+            gained_access = not set(scopes).issubset(authorization.scope_list)
             authorization.scope_list = list(dict.fromkeys([*authorization.scope_list, *scopes]))
             authorization.save(update_fields=["scope_list"])
-        return has_new_scopes
+
+        if selection is not None:
+            save_authorization_organizations(authorization, selection)
+            gained_access = gained_access or bool(selection.added)
+    return gained_access
 
 
-def send_authorization_notice(application: ApiApplication, user_id: int, ip_address: str) -> None:
+def send_authorization_notice(
+    application: ApiApplication,
+    user_id: int,
+    ip_address: str,
+    selection: OrganizationSelection | None = None,
+) -> None:
     """Tell the user that an application got access. Call it after the authorization commits."""
     user = User.objects.get(id=user_id)
+    added = selection.added if selection is not None else ()
     capture_security_activity(
         account=user,
         type="oauth-application-authorized",
         actor=user,
         ip_address=ip_address,
-        context={"application": application},
+        context={
+            "application": application,
+            "organizations": get_organization_names(user_id, added) if added else [],
+        },
     )
 
 
@@ -526,10 +555,18 @@ def revoke_authorization(
     """
     # Codes go first. Deleting one waits for an exchange that has already deleted it, so the
     # token from that exchange is visible below.
-    for model in (ApiGrant, ApiDeviceCode, ApiSetupCode, ApiAuthorization):
+    for model in (ApiGrant, ApiDeviceCode, ApiSetupCode):
         model.objects.filter(
             user_id=user_id, application_id=application_id, organization_id=scoping_organization_id
         ).delete()
+
+    # Wait for an edit that is adding an organization. Its row would otherwise be missed here
+    # and stop the authorization from being deleted.
+    authorizations = ApiAuthorization.objects.filter(
+        user_id=user_id, application_id=application_id, organization_id=scoping_organization_id
+    )
+    list(authorizations.select_for_update().values_list("id"))
+    authorizations.delete()
 
     deleted = set()
     for token in ApiToken.objects.filter(

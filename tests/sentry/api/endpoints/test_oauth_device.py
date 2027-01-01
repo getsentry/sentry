@@ -44,6 +44,7 @@ class OAuthDeviceGetTest(APITestCase):
             "stage": "consent",
             "userCode": self.device.user_code,
             "organizationOptions": [],
+            "tokenOrganizations": None,
         }
         assert self.client.session[f"oa2:{self.device.user_code}"] == {
             "device_code_id": self.device.id,
