@@ -1,5 +1,5 @@
 import {useCallback} from 'react';
-import {useQueryState} from 'nuqs';
+import {throttle, useQueryState} from 'nuqs';
 
 import {getNextSort} from 'sentry/components/tables/getNextSort';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -18,7 +18,7 @@ export function useReplayTableSort() {
     'sort',
     parseAsSort
       .withDefault(DECODED_DEFAULT_REPLAY_LIST_SORT)
-      .withOptions({history: 'push', throttleMs: 0})
+      .withOptions({history: 'push', limitUrlUpdates: throttle(0)})
   );
 
   const handleSortClick = useCallback(
