@@ -39,7 +39,6 @@ from tests.sentry.workflow_engine.endpoints.test_helpers import GATE_FEATURE
     ("module_name", "detector_type"),
     [
         ("sentry.preprod.size_analysis.grouptype", DetectorType.PREPROD_SIZE_ANALYSIS),
-        ("sentry.processing_errors.grouptype", DetectorType.SOURCEMAP_CONFIGURATION),
     ],
 )
 def test_released_issue_type_keeps_detector_discoverable(
@@ -329,7 +328,6 @@ class RegisteredDetectorTypesCompatibilityTest(APITestCase):
         with self.feature(
             {
                 "organizations:issue-preprod-size-analysis-visible": False,
-                "organizations:issue-sourcemap-configuration-visible": False,
             }
         ):
             response = self.get_success_response(self.organization.slug)
@@ -339,7 +337,6 @@ class RegisteredDetectorTypesCompatibilityTest(APITestCase):
         with self.feature(
             {
                 "organizations:issue-preprod-size-analysis-visible": True,
-                "organizations:issue-sourcemap-configuration-visible": True,
             }
         ):
             response = self.get_success_response(self.organization.slug)
@@ -347,6 +344,5 @@ class RegisteredDetectorTypesCompatibilityTest(APITestCase):
             "error",
             "metric_issue",
             "preprod_size_analysis",
-            "sourcemap_configuration",
             "uptime_domain_failure",
         ]

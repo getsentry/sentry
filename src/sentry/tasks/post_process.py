@@ -1399,12 +1399,6 @@ def process_processing_errors_eap(job: PostProcessJob) -> None:
     )
 
 
-def process_processing_issue_detection(job: PostProcessJob) -> None:
-    from sentry.processing_errors.detection import detect_processing_issues
-
-    detect_processing_issues(job)
-
-
 def sdk_crash_monitoring(job: PostProcessJob) -> None:
     from sentry.utils.sdk_crashes.sdk_crash_detection import sdk_crash_detection
 
@@ -1775,7 +1769,6 @@ GROUP_CATEGORY_POST_PROCESS_PIPELINE: dict[
         detect_base_urls_for_uptime,
         check_if_flags_sent,
         process_processing_errors_eap,
-        process_processing_issue_detection,
         process_siem_security_logging,
     ],
     GroupCategory.FEEDBACK: [

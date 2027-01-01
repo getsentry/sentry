@@ -147,25 +147,6 @@ def message_section(model: EventObject, limits: Limits) -> Section | None:
     return Section(title="Message", groups=(Group(items=(Text(model.message),)),))
 
 
-def detection_context_section(model: EventObject, limits: Limits) -> Section | None:
-    # why a detector opened the issue; only detector-backed issue types carry it
-    if not model.detection_context:
-        return None
-    return Section(
-        title="Detection Context",
-        groups=(Group(items=(Text(model.detection_context),)),),
-    )
-
-
-def troubleshooting_hint_section(model: EventObject, limits: Limits) -> Section | None:
-    if not model.troubleshooting_hint:
-        return None
-    return Section(
-        title="Troubleshooting Hint",
-        groups=(Group(items=(Text(model.troubleshooting_hint),)),),
-    )
-
-
 def breadcrumbs_section(model: EventObject, limits: Limits) -> Section | None:
     # a zero cap has to bail here: the slice below is ``[-0:]`` at that point, which is ``[0:]``
     # and would render every breadcrumb instead of none
@@ -333,8 +314,6 @@ def contexts_section(model: EventObject, limits: Limits) -> Section | None:
 EVENT_SECTIONS_WITH_USER: list[SectionFn] = [
     title_section,
     message_section,
-    detection_context_section,
-    troubleshooting_hint_section,
     exceptions_section,
     stacktrace_section,
     csp_section,

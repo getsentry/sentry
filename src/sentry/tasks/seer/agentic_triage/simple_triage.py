@@ -21,7 +21,6 @@ from sentry.issues.grouptype import ReplayRageClickType
 from sentry.issues.search import group_types_from
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
-from sentry.processing_errors.grouptype import LowValueSpanConfigurationType
 from sentry.seer.autofix.constants import FixabilityScoreThresholds
 from sentry.seer.autofix.utils import is_issue_category_eligible
 from sentry.seer.models.run import SeerRunPullRequest
@@ -267,7 +266,7 @@ def _fetch_and_score_agentic(
 
     # Step 1: Get eligible group IDs from Postgres with pagination.
     # Mirrors the search.backend.query filters: unresolved, un-triaged, eligible types.
-    eligible_types = group_types_from([]) | {LowValueSpanConfigurationType.type_id}
+    eligible_types = group_types_from([])
     # Rage clicks can't be autofixed — filter them out.
     eligible_types.discard(ReplayRageClickType.type_id)
     type_ids = sorted(eligible_types)

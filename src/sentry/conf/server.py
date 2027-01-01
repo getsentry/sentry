@@ -966,7 +966,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.preprod.vcs.status_checks.size.tasks",
     "sentry.preprod.vcs.status_checks.snapshots.tasks",
     "sentry.pr_metrics.tasks",
-    "sentry.processing_errors.tasks",
     "sentry.profiles.task",
     "sentry.release_health.tasks",
     "sentry.relocation.tasks.process",
@@ -1117,10 +1116,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "cleanup-anomaly-detection-state": {
         "task": "workflow_engine:sentry.anomaly_detection.schedule.cleanup_anomaly_detection_state",
         "schedule": crontab("0", "*", "*", "*", "*"),
-    },
-    "resolve-stale-sourcemap-detectors": {
-        "task": "workflow_engine:sentry.processing_errors.tasks.resolve_stale_sourcemap_detectors",
-        "schedule": crontab("*/5", "*", "*", "*", "*"),
     },
     "sync-options": {
         "task": "options:sentry.tasks.options.sync_options",

@@ -18,7 +18,6 @@ from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.group import Group
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
-from sentry.processing_errors.grouptype import LowValueSpanConfigurationType
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.autofix.constants import AutofixAutomationTuningSettings
 from sentry.seer.autofix.utils import (
@@ -1924,19 +1923,6 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
         result = fixability_score_strategy([project], max_candidates=10)
 
         assert [candidate.group.id for candidate in result] == [recent.id]
-
-    def test_includes_low_value_span_issues_in_search(self) -> None:
-        project = self.create_project()
-        error_group = self.create_group(project=project)
-        lvs_group = self.create_group(project=project, type=LowValueSpanConfigurationType.type_id)
-
-        with patch(
-            "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
-            return_value={},
-        ):
-            result = fixability_score_strategy([project], max_candidates=10)
-
-        assert {c.group.id for c in result} == {error_group.id, lvs_group.id}
 
     def test_per_project_fetch_limit_scales_with_max_candidates(self) -> None:
         project = self.create_project()
