@@ -120,79 +120,36 @@ function getWorkersAiNote(): ContentBlock {
 }
 
 /**
- * Unlike Node's OpenTelemetry-based auto-instrumentation, these SDKs are NOT
- * auto-instrumented on Cloudflare Workers - the client has to be wrapped
- * explicitly for AI spans to be captured. Vercel AI (enabled via
- * `vercelAIIntegration()`) and Workers AI (native `env.AI` binding) are
- * excluded because they don't require client wrapping.
- *
- * @see https://docs.sentry.io/platforms/javascript/guides/cloudflare/agent-tracing/#instrumentation
+ * The Cloudflare Vite plugin instruments these SDKs at build time. Wrapping the
+ * client as well would record every AI call twice.
  */
-const CLOUDFLARE_WRAP_INTEGRATIONS: readonly AgentIntegration[] = [
-  AgentIntegration.OPENAI,
-  AgentIntegration.ANTHROPIC,
-  AgentIntegration.GOOGLE_GENAI,
-  AgentIntegration.LANGCHAIN,
-  AgentIntegration.LANGGRAPH,
-];
+const CLOUDFLARE_VERIFY_SNIPPETS: Partial<Record<AgentIntegration, string>> = {
+  [AgentIntegration.OPENAI]: `import OpenAI from "openai";
 
-const CLOUDFLARE_WRAP_HELPERS: Partial<Record<AgentIntegration, string>> = {
-  [AgentIntegration.OPENAI]: 'instrumentOpenAiClient',
-  [AgentIntegration.ANTHROPIC]: 'instrumentAnthropicAiClient',
-  [AgentIntegration.GOOGLE_GENAI]: 'instrumentGoogleGenAIClient',
-  [AgentIntegration.LANGCHAIN]: 'createLangChainCallbackHandler',
-  [AgentIntegration.LANGGRAPH]: 'instrumentLangGraph',
-};
-
-const CLOUDFLARE_WRAP_SNIPPETS: Partial<Record<AgentIntegration, string>> = {
-  [AgentIntegration.OPENAI]: `import * as Sentry from "@sentry/cloudflare";
-import OpenAI from "openai";
-
-// Wrap the client so its calls are captured as AI spans
-const client = Sentry.instrumentOpenAiClient(new OpenAI());
+const client = new OpenAI();
 
 const response = await client.responses.create({
   model: "gpt-5.4",
   input: "Tell me a joke",
 });`,
-  [AgentIntegration.ANTHROPIC]: `import * as Sentry from "@sentry/cloudflare";
-import Anthropic from "@anthropic-ai/sdk";
+  [AgentIntegration.ANTHROPIC]: `import Anthropic from "@anthropic-ai/sdk";
 
-// Wrap the client so its calls are captured as AI spans
-const client = Sentry.instrumentAnthropicAiClient(new Anthropic());
+const client = new Anthropic();
 
 const msg = await client.messages.create({
   model: "claude-sonnet-4-6",
   messages: [{ role: "user", content: "Tell me a joke" }],
 });`,
-  [AgentIntegration.GOOGLE_GENAI]: `import * as Sentry from "@sentry/cloudflare";
-import { GoogleGenAI } from "@google/genai";
-
-// Wrap the client so its calls are captured as AI spans
-const client = Sentry.instrumentGoogleGenAIClient(new GoogleGenAI());
-
-const response = await client.models.generateContent({
-  model: "gemini-3-flash-preview",
-  contents: "Why is the sky blue?",
-});`,
-  [AgentIntegration.LANGCHAIN]: `import * as Sentry from "@sentry/cloudflare";
-import { ChatOpenAI } from "@langchain/openai";
+  [AgentIntegration.LANGCHAIN]: `import { ChatOpenAI } from "@langchain/openai";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
-
-// Pass the callback handler so LangChain calls are captured as AI spans
-const callbackHandler = Sentry.createLangChainCallbackHandler();
 
 const chatModel = new ChatOpenAI({ modelName: "gpt-5.4" });
 
-const response = await chatModel.invoke(
-  [
-    new SystemMessage("You are a helpful assistant."),
-    new HumanMessage("Tell me a joke"),
-  ],
-  { callbacks: [callbackHandler] }
-);`,
-  [AgentIntegration.LANGGRAPH]: `import * as Sentry from "@sentry/cloudflare";
-import { ChatOpenAI } from "@langchain/openai";
+const response = await chatModel.invoke([
+  new SystemMessage("You are a helpful assistant."),
+  new HumanMessage("Tell me a joke"),
+]);`,
+  [AgentIntegration.LANGGRAPH]: `import { ChatOpenAI } from "@langchain/openai";
 import { StateGraph, MessagesAnnotation, START, END } from "@langchain/langgraph";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 
@@ -208,9 +165,6 @@ const agent = new StateGraph(MessagesAnnotation)
   .addEdge(START, "agent")
   .addEdge("agent", END);
 
-// Instrument the graph BEFORE compiling so its calls are captured as AI spans
-Sentry.instrumentLangGraph(agent);
-
 const graph = agent.compile({ name: "joke_agent" });
 
 const result = await graph.invoke({
@@ -221,26 +175,43 @@ const result = await graph.invoke({
 });`,
 };
 
-function getCloudflareWrapBlocks(integration: AgentIntegration): ContentBlock[] {
-  const helper = CLOUDFLARE_WRAP_HELPERS[integration];
-  const code = CLOUDFLARE_WRAP_SNIPPETS[integration];
+/**
+ * The Cloudflare Vite plugin does not instrument `@google/genai`, so the client
+ * has to be wrapped explicitly for AI spans to be captured.
+ */
+const CLOUDFLARE_GOOGLE_GENAI_SNIPPET = `import * as Sentry from "@sentry/cloudflare";
+import { GoogleGenAI } from "@google/genai";
 
-  if (!helper || !code) {
-    return [];
-  }
+// Wrap the client so its calls are captured as AI spans
+const client = Sentry.instrumentGoogleGenAIClient(new GoogleGenAI());
 
+const response = await client.models.generateContent({
+  model: "gemini-3-flash-preview",
+  contents: "Why is the sky blue?",
+});`;
+
+function getCloudflareGoogleGenAIBlocks(): ContentBlock[] {
   return [
     {
       type: 'text',
       text: tct(
         "On Cloudflare, [label] isn't auto-instrumented. Wrap your client with [helper] so its calls are captured as AI spans:",
         {
-          label: AGENT_INTEGRATION_LABELS[integration] ?? integration,
-          helper: <code>{helper}</code>,
+          label: AGENT_INTEGRATION_LABELS[AgentIntegration.GOOGLE_GENAI],
+          helper: <code>instrumentGoogleGenAIClient</code>,
         }
       ),
     },
-    {type: 'code', tabs: [{label: 'JavaScript', language: 'javascript', code}]},
+    {
+      type: 'code',
+      tabs: [
+        {
+          label: 'JavaScript',
+          language: 'javascript',
+          code: CLOUDFLARE_GOOGLE_GENAI_SNIPPET,
+        },
+      ],
+    },
   ];
 }
 
@@ -849,8 +820,8 @@ const result = await agent.generate({
       : [];
 
   const isCloudflare = getDeploymentTarget(params) === DeploymentTarget.CLOUDFLARE;
-  const isCloudflareWrap =
-    isCloudflare && CLOUDFLARE_WRAP_INTEGRATIONS.includes(integration);
+  const isCloudflareGoogleGenAI =
+    isCloudflare && integration === AgentIntegration.GOOGLE_GENAI;
   const isCloudflareWorkersAi =
     isCloudflare && integration === AgentIntegration.WORKERS_AI;
 
@@ -864,8 +835,8 @@ Sentry.init({
   tracesSampleRate: 1.0,
 });`;
 
-  // On Node the SDK auto-instruments the integration; on Cloudflare the worker is
-  // wrapped at build time and (for most SDKs) the client is instrumented explicitly below.
+  // On Node the SDK auto-instruments the integration; on Cloudflare the Vite plugin
+  // wraps the Worker and instruments bundled AI dependencies at build time.
   const introText = isCloudflare
     ? tct(
         'Add the Sentry Cloudflare plugin to your [code:vite.config.ts], after the Cloudflare Vite plugin. It wraps your Worker and instruments bundled AI dependencies at build time.',
@@ -932,7 +903,7 @@ Sentry.init({
                   ]
                 : []),
               ...(isCloudflareWorkersAi ? [getWorkersAiNote()] : []),
-              ...(isCloudflareWrap ? getCloudflareWrapBlocks(integration) : []),
+              ...(isCloudflareGoogleGenAI ? getCloudflareGoogleGenAIBlocks() : []),
               ...vercelAiExtraInstrumentation,
             ],
     },
@@ -976,24 +947,41 @@ function getVerifyStep(params: DocsParams): OnboardingStep[] {
     ];
   }
 
-  // On Cloudflare these SDKs only produce spans through the wrapped client shown
-  // in the Configure step, so the raw-SDK verify snippets below don't apply.
-  const isCloudflareWrap =
-    getDeploymentTarget(params) === DeploymentTarget.CLOUDFLARE &&
-    CLOUDFLARE_WRAP_INTEGRATIONS.includes(selected);
+  const isCloudflare = getDeploymentTarget(params) === DeploymentTarget.CLOUDFLARE;
+
+  // The wrapped client is already shown in the Configure step.
+  if (isCloudflare && selected === AgentIntegration.GOOGLE_GENAI) {
+    return [
+      {
+        type: StepType.VERIFY,
+        content: [
+          {
+            type: 'text',
+            text: t(
+              'Trigger your Worker so it makes an AI call through the wrapped client, then confirm the agent spans show up in Sentry.'
+            ),
+          },
+        ],
+      },
+    ];
+  }
 
   const content: ContentBlock[] = [
     {
       type: 'text',
-      text: isCloudflareWrap
-        ? t(
-            'Trigger your Worker so it makes an AI call through the wrapped client, then confirm the agent spans show up in Sentry.'
-          )
-        : t('Verify that your instrumentation works by simply calling your LLM.'),
+      text: t('Verify that your instrumentation works by simply calling your LLM.'),
     },
   ];
 
-  if (isCloudflareWrap) {
+  const cloudflareSnippet = isCloudflare
+    ? CLOUDFLARE_VERIFY_SNIPPETS[selected]
+    : undefined;
+
+  if (cloudflareSnippet) {
+    content.push({
+      type: 'code',
+      tabs: [{label: 'JavaScript', language: 'javascript', code: cloudflareSnippet}],
+    });
     return [{type: StepType.VERIFY, content}];
   }
 

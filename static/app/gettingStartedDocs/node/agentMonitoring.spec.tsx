@@ -124,27 +124,33 @@ describe('node agentMonitoring onboarding', () => {
       expect(code).not.toContain('vercelAIIntegration');
     });
 
-    it('wraps the client explicitly for non-Vercel integrations (not auto-instrumented on Cloudflare)', () => {
-      const code = collectCode(
-        config.configure(
-          makeParams({integration: 'openai', deploymentTarget: 'cloudflare'})
-        )
-      );
+    it.each([
+      ['openai', 'new OpenAI()'],
+      ['anthropic', 'new Anthropic()'],
+      ['langchain', 'chatModel.invoke('],
+      ['langgraph', 'graph.invoke('],
+    ])('relies on the Vite plugin alone for %s', (integration, aiCall) => {
+      const params = makeParams({integration, deploymentTarget: 'cloudflare'});
+      const configureCode = collectCode(config.configure(params));
+      const verifyCode = collectCode(config.verify(params));
 
-      // The plugin wraps the Worker, and the client must be instrumented explicitly
-      expect(code).toContain('sentryCloudflareVitePlugin()');
-      expect(code).toContain('Sentry.instrumentOpenAiClient(');
-      // These integrations don't use the nodejs_compat entrypoint (that's Vercel AI)
-      expect(code).not.toContain('nodejs_compat');
+      expect(configureCode).toContain('sentryCloudflareVitePlugin()');
+      expect(verifyCode).toContain(aiCall);
+      expect(configureCode + verifyCode).not.toMatch(
+        /Sentry\.(instrument|createLangChainCallbackHandler)/
+      );
     });
 
-    it('does not show a raw-SDK verify snippet for wrapped Cloudflare integrations', () => {
-      const code = collectCode(
-        config.verify(makeParams({integration: 'openai', deploymentTarget: 'cloudflare'}))
-      );
+    it('wraps the Google Gen AI client, which the Vite plugin does not instrument', () => {
+      const params = makeParams({
+        integration: 'google_genai',
+        deploymentTarget: 'cloudflare',
+      });
 
-      // The wrapped-client call is shown in the Configure step instead
-      expect(code).toBe('');
+      expect(collectCode(config.configure(params))).toContain(
+        'Sentry.instrumentGoogleGenAIClient('
+      );
+      expect(collectCode(config.verify(params))).toBe('');
     });
 
     it('treats Workers AI as auto-instrumented (no client wrapping)', () => {
