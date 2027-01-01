@@ -63,7 +63,7 @@ describe('CronDetectorDetails - check-ins', () => {
       body: detector,
     });
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/issues/?limit=5&query=is%3Aunresolved%20detector%3A1&statsPeriod=14d',
+      url: '/organizations/org-slug/issues/?limit=5&query=is%3Aunresolved%20monitor%3A1&statsPeriod=14d',
       body: [],
     });
     MockApiClient.addMockResponse({url: '/organizations/org-slug/users/', body: []});

@@ -124,7 +124,7 @@ function ViewAllIssuesButton({
       to={{
         pathname: `/organizations/${organization.slug}/issues/`,
         query: {
-          query: `detector:${detectorId}`,
+          query: `monitor:${detectorId}`,
           project: projectId,
           sort: IssueSortOptions.DATE,
           ...dateParams,

@@ -29,11 +29,7 @@ export function UptimeIssues({project, uptimeDetector}: Props) {
       withChart={false}
       withPagination={false}
       withColumns={['assignee', 'firstSeen', 'lastSeen']}
-      queryParams={{
-        query: `detector:${uptimeDetector.id}`,
-        project: project.id,
-        limit: 1,
-      }}
+      queryParams={{query: `monitor:${uptimeDetector.id}`, project: project.id, limit: 1}}
       renderEmptyMessage={emptyMessage}
       numPlaceholderRows={1}
     />

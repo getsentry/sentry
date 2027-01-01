@@ -176,7 +176,7 @@ describe('MetricDetectorRecentIssues', () => {
 
     const viewAllQuery = new URL(viewAllHref ?? '', 'https://example.com').searchParams;
 
-    expect(viewAllQuery.get('query')).toBe('detector:1');
+    expect(viewAllQuery.get('query')).toBe('monitor:1');
 
     expect(viewAllQuery.get('project')).toBe('2');
 

@@ -39,7 +39,7 @@ describe('DetectorDetailsOngoingIssues', () => {
         expect.objectContaining({
           method: 'GET',
           query: expect.objectContaining({
-            query: `is:unresolved detector:${detector.id}`,
+            query: `is:unresolved monitor:${detector.id}`,
             project: detector.projectId,
             statsPeriod: '90d',
             limit: 5,
@@ -52,7 +52,7 @@ describe('DetectorDetailsOngoingIssues', () => {
     expect(viewAll).toBeInTheDocument();
     expect(viewAll).toHaveAttribute(
       'href',
-      `/organizations/${organization.slug}/issues/?project=${detector.projectId}&query=is%3Aunresolved%20detector%3A${detector.id}&statsPeriod=90d`
+      `/organizations/${organization.slug}/issues/?project=${detector.projectId}&query=is%3Aunresolved%20monitor%3A${detector.id}&statsPeriod=90d`
     );
   });
 
@@ -83,7 +83,7 @@ describe('DetectorDetailsOngoingIssues', () => {
         expect.objectContaining({
           method: 'GET',
           query: expect.objectContaining({
-            query: `is:unresolved detector:${detector.id}`,
+            query: `is:unresolved monitor:${detector.id}`,
             project: detector.projectId,
             start: getUtcDateString(start),
             end: getUtcDateString(end),
@@ -97,7 +97,7 @@ describe('DetectorDetailsOngoingIssues', () => {
     expect(viewAll).toBeInTheDocument();
     expect(viewAll).toHaveAttribute(
       'href',
-      `/organizations/${organization.slug}/issues/?end=${encodeURIComponent(end)}&project=${detector.projectId}&query=is%3Aunresolved%20detector%3A${detector.id}&start=${encodeURIComponent(start)}`
+      `/organizations/${organization.slug}/issues/?end=${encodeURIComponent(end)}&project=${detector.projectId}&query=is%3Aunresolved%20monitor%3A${detector.id}&start=${encodeURIComponent(start)}`
     );
   });
 });

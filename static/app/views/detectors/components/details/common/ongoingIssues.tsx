@@ -23,7 +23,7 @@ export function DetectorDetailsOngoingIssues({
   dateTimeSelection,
 }: DetectorDetailsOngoingIssuesProps) {
   const organization = useOrganization();
-  const query = `is:unresolved detector:${detector.id}`;
+  const query = `is:unresolved monitor:${detector.id}`;
   const {start, end, period} = dateTimeSelection ?? {period: DEFAULT_STATS_PERIOD};
 
   const queryParams = {
