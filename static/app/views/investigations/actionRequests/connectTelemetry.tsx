@@ -182,6 +182,8 @@ function getProviderName(provider: InvestigationConnectTelemetryAction['provider
       return t('Datadog');
     case 'gcp':
       return t('Google Cloud');
+    case 'custom-mcp':
+      return t('Custom MCP Server for Seer');
     case 'grafana':
       return t('Grafana');
     default:
