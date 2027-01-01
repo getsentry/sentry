@@ -59,6 +59,8 @@ import {AddIntegrationButton} from './addIntegrationButton';
 import {InstalledIntegration} from './installedIntegration';
 import {IntegrationButton} from './integrationButton';
 import {IntegrationContext} from './integrationContext';
+import {IntegrationHealthSummary} from './integrationHealthSummary';
+import {isIntegrationBroken, useIntegrationHealth} from './useIntegrationHealth';
 
 // Show the features tab if the org has features for the integration
 const integrationFeatures = ['slack'];
@@ -218,6 +220,8 @@ export default function IntegrationDetailedView() {
     ...makeIntegrationApiOptions({orgSlug: organization.slug, integrationSlug}),
     retry: false,
   });
+
+  const {healthById} = useIntegrationHealth(organization);
 
   const integrationType = 'first_party';
   const provider = information?.providers[0];
@@ -488,6 +492,8 @@ export default function IntegrationDetailedView() {
                 organization={organization}
                 provider={provider}
                 integration={integration}
+                health={healthById.get(integration.id)}
+                onInstall={onInstall}
                 onRemove={onRemove}
                 onDisable={onDisable}
                 data-test-id={integration.id}
@@ -509,7 +515,9 @@ export default function IntegrationDetailedView() {
     );
   }, [
     configurations,
+    healthById,
     provider,
+    onInstall,
     onRemove,
     onDisable,
     featureData,
@@ -648,24 +656,36 @@ export default function IntegrationDetailedView() {
               description={description}
               alerts={alerts}
               upgradeAlert={
-                alertText && (
-                  <Alert.Container>
-                    <Alert
-                      variant="warning"
-                      trailingItems={
-                        <IntegrationUpgradeButton
-                          onInstall={onInstall}
-                          onSelectConfigurations={() => setActiveTab('configurations')}
-                          organization={organization}
-                          outdatedConfigurations={outdatedConfigurations}
-                          provider={provider}
-                        />
-                      }
-                    >
-                      {alertText}
-                    </Alert>
-                  </Alert.Container>
-                )
+                <Fragment>
+                  {provider && (
+                    <IntegrationHealthSummary
+                      brokenIntegrations={configurations.filter(integration =>
+                        isIntegrationBroken(integration, healthById.get(integration.id))
+                      )}
+                      totalCount={configurations.length}
+                      onSelectConfigurations={() => onTabChange('configurations')}
+                      provider={provider}
+                    />
+                  )}
+                  {alertText && (
+                    <Alert.Container>
+                      <Alert
+                        variant="warning"
+                        trailingItems={
+                          <IntegrationUpgradeButton
+                            onInstall={onInstall}
+                            onSelectConfigurations={() => setActiveTab('configurations')}
+                            organization={organization}
+                            outdatedConfigurations={outdatedConfigurations}
+                            provider={provider}
+                          />
+                        }
+                      >
+                        {alertText}
+                      </Alert>
+                    </Alert.Container>
+                  )}
+                </Fragment>
               }
               featureData={featureData}
               author={author}

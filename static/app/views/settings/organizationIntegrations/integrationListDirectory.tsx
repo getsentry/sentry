@@ -50,6 +50,7 @@ import {CreateIntegrationButton} from './createIntegrationButton';
 import {IntegrationRow} from './integrationRow';
 import {legacyWebhooksQueryOptions} from './legacyWebhooksQueryOptions';
 import {ReinstallAlert} from './reinstallAlert';
+import {isIntegrationBroken, useIntegrationHealth} from './useIntegrationHealth';
 
 const FirstPartyIntegrationAlert = OverrideOrDefault({
   overrideName: 'component:first-party-integration-alert',
@@ -333,6 +334,7 @@ export default function IntegrationListDirectory() {
     legacyWebhooks,
   ]);
 
+  const {healthById} = useIntegrationHealth(organization);
   const renderProvider = useCallback(
     (provider: IntegrationProvider) => {
       const providerIntegrations =
@@ -348,6 +350,10 @@ export default function IntegrationListDirectory() {
           status={getProviderIntegrationStatus(providerIntegrations)}
           publishStatus="published"
           configurations={providerIntegrations.length}
+          brokenConfigurations={
+            providerIntegrations.filter(i => isIntegrationBroken(i, healthById.get(i.id)))
+              .length
+          }
           disabledConfigurations={
             providerIntegrations.filter(i => getIntegrationStatus(i) === 'disabled')
               .length
@@ -365,7 +371,7 @@ export default function IntegrationListDirectory() {
         />
       );
     },
-    [organization, integrations]
+    [organization, integrations, healthById]
   );
 
   const renderSentryApp = useCallback(

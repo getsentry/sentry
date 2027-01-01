@@ -18,6 +18,7 @@ describe('InstalledIntegration', () => {
     organization,
     integration: OrganizationIntegrationsFixture(),
     provider: GitHubIntegrationProviderFixture(),
+    onInstall: jest.fn(),
     onRemove: jest.fn(),
     onDisable: jest.fn(),
     trackIntegrationAnalytics: jest.fn(),
