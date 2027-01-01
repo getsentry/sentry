@@ -3,7 +3,7 @@ import {getFocusableTreeWalker} from '@react-aria/focus';
 import {focusWithoutScrolling} from '@react-aria/utils';
 
 type InitialFocusOptions = {
-  target: 'container' | 'first-tabbable' | 'first-tabbable-or-focusable';
+  target: 'container' | 'first-tabbable';
   scrollIntoView?: boolean;
 };
 
@@ -22,13 +22,10 @@ export function useOverlayInitialFocus(
       return;
     }
 
-    let descendant: Node | null = null;
-    if (target !== 'container') {
-      descendant = getFocusableTreeWalker(container, {tabbable: true}).firstChild();
-      if (!descendant && target === 'first-tabbable-or-focusable') {
-        descendant = getFocusableTreeWalker(container).firstChild();
-      }
-    }
+    const descendant =
+      target === 'first-tabbable'
+        ? getFocusableTreeWalker(container, {tabbable: true}).firstChild()
+        : null;
 
     // Focus synchronously. Deferred focus can leave focus on the document body
     // when React Aria makes the rest of the page inert.

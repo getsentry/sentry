@@ -145,8 +145,10 @@ describe('GlobalDrawer', () => {
     const modalTrigger = await screen.findByRole('button', {name: 'Open modal'});
     await userEvent.click(modalTrigger);
 
-    const closeModalButton = await screen.findByRole('button', {name: 'Close Modal'});
-    await waitFor(() => expect(closeModalButton).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus());
+    const closeModalButton = screen.getByRole('button', {name: 'Close Modal'});
+    await userEvent.tab();
+    expect(closeModalButton).toHaveFocus();
     await userEvent.tab({shift: true});
     expect(screen.getByRole('button', {name: 'Modal action'})).toHaveFocus();
     await userEvent.tab();
