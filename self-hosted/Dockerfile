@@ -3,7 +3,7 @@ FROM scratch AS odiff
 ADD --unpack --checksum=sha256:cf5a344223fdbbdd6367a08a412410a0c9e98fea65c9b14efbc745c42f054fb3 \
     https://registry.npmjs.org/odiff-bin/-/odiff-bin-4.3.8.tgz /
 
-FROM ghcr.io/getsentry/image-mirror-library-python:3.13.18-slim-trixie AS application
+FROM ghcr.io/getsentry/image-mirror-library-python:3.14.10-slim-trixie AS application
 
 LABEL maintainer="oss@sentry.io"
 LABEL org.opencontainers.image.title="Sentry"
@@ -96,9 +96,9 @@ LABEL org.opencontainers.image.licenses="https://github.com/getsentry/sentry/blo
 FROM application AS distroless-prep
 USER 0
 # The distroless base has Python at /usr/bin, not /usr/local/bin.
-RUN ln -sf /usr/bin/python3.13 /.venv/bin/python3
+RUN ln -sf /usr/bin/python3.14 /.venv/bin/python3
 
-FROM us-docker.pkg.dev/sentryio/dhi-mirror/python:3.13.18-debian13 AS distroless
+FROM us-docker.pkg.dev/sentryio/dhi-mirror/python:3.14.10-debian13 AS distroless
 
 LABEL maintainer="oss@sentry.io"
 LABEL org.opencontainers.image.title="Sentry"
