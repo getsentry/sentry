@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_SUPERUSER,
+    SEER_BILLING_FEATURE_SYSTEM,
+)
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsRequest,
     CheckSeerCreditsResponse,
@@ -93,6 +97,17 @@ class OrganizationSeerCreditCheckTest(APITestCase):
 
         assert response.data == {"hasEnoughCredits": True, "denialReason": None}
         mock_check_seer_credits.assert_not_called()
+
+    @patch("sentry.seer.endpoints.organization_seer_credit_check.check_seer_operation")
+    def test_rejects_invalid_or_reserved_billing_features(self, mock_check: MagicMock) -> None:
+        for feature in (0, 999999, SEER_BILLING_FEATURE_SYSTEM, SEER_BILLING_FEATURE_SUPERUSER):
+            self.get_error_response(
+                self.organization.slug,
+                operation="agent_chat_message",
+                billing_feature=feature,
+                status_code=400,
+            )
+        mock_check.assert_not_called()
 
     def test_get_returns_400_when_operation_missing(self) -> None:
         self.get_error_response(self.organization.slug, status_code=400)

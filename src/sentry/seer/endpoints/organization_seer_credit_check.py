@@ -6,6 +6,8 @@ from rest_framework.response import Response
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_WEB,
     SEER_BILLING_FEATURE_SEER_AGENT,
+    SEER_BILLING_FEATURE_SUPERUSER,
+    SEER_BILLING_FEATURE_SYSTEM,
     SEER_BILLING_FEATURE_UNSPECIFIED,
     SeerBillingFeature,
 )
@@ -19,15 +21,18 @@ from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.credits import SeerOperation, check_seer_operation, get_denial_reason
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
+# Only the proxy can assign actor exemptions.
+_RESERVED_FEATURES = {
+    SEER_BILLING_FEATURE_UNSPECIFIED,
+    SEER_BILLING_FEATURE_SYSTEM,
+    SEER_BILLING_FEATURE_SUPERUSER,
+}
+
 
 class SeerCreditCheckSerializer(serializers.Serializer[dict[str, str]]):
     operation = serializers.ChoiceField(choices=[operation.value for operation in SeerOperation])
     billing_feature = serializers.ChoiceField(
-        choices=[
-            value
-            for value in SeerBillingFeature.values()
-            if value != SEER_BILLING_FEATURE_UNSPECIFIED
-        ],
+        choices=[value for value in SeerBillingFeature.values() if value not in _RESERVED_FEATURES],
         required=False,
     )
 
