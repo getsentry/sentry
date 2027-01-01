@@ -182,7 +182,9 @@ describe('useOAuthAuthorizeFlow', () => {
       await waitFor(() => expect(result.current.state.status).toBe('consent'));
       expect(decide).not.toHaveBeenCalled();
 
-      act(() => result.current.actions.decide('approve', 'selected-org'));
+      act(() =>
+        result.current.actions.decide('approve', {selectedOrganizationId: 'selected-org'})
+      );
 
       await waitFor(() =>
         expect(decide).toHaveBeenCalledWith(

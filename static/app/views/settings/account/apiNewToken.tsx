@@ -1,5 +1,5 @@
-import {Fragment, useCallback} from 'react';
-import {useNavigate} from 'react-router';
+import {Fragment, useCallback, useEffect, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -10,10 +10,23 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
+import {LoadingError} from 'sentry/components/loadingError';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
+import {OrganizationPicker} from 'sentry/components/tokenOrganizations/organizationPicker';
+import {SignInAgainAlert} from 'sentry/components/tokenOrganizations/signInAgainAlert';
+import {
+  isRecentSignInRequired,
+  isSudoCanceled,
+} from 'sentry/components/tokenOrganizations/signInErrors';
+import {useOrganizationSelection} from 'sentry/components/tokenOrganizations/useOrganizationSelection';
+import {useSignInAgain} from 'sentry/components/tokenOrganizations/useSignInAgain';
+import {
+  useHasTokenOrganizations,
+  useTokenOrganizationOptions,
+} from 'sentry/components/tokenOrganizations/useTokenOrganizationOptions';
 import {
   ATTACHMENT_SENTRY_APP_PERMISSION,
   DISTRIBUTION_SENTRY_APP_PERMISSION,
@@ -32,6 +45,12 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {
+  readStorageValue,
+  removeStorageValue,
+  writeStorageValue,
+} from 'sentry/utils/useSessionStorage';
+import {useUser} from 'sentry/utils/useUser';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {
@@ -118,6 +137,10 @@ function getScopes(values: FormValues, features: Features): string[] {
   ).sort();
 }
 
+const DRAFT_KEY = 'new-personal-token';
+
+type Draft = {userId: string; values: FormValues};
+
 export default function ApiNewToken() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -129,13 +152,33 @@ export default function ApiNewToken() {
     hasPermissionBundles: organization?.features.includes('permission-bundles') ?? false,
   };
 
+  const user = useUser();
+  const {pathname, search} = useLocation();
+  const organizations = useTokenOrganizationOptions({
+    isEnabled: useHasTokenOrganizations(),
+  });
+  const selection = useOrganizationSelection({
+    options: organizations.options ?? [],
+    savedIds: null,
+    storageKey: DRAFT_KEY,
+    userId: user.id,
+  });
+  const signInAgain = useSignInAgain();
+
+  // Keeps the form while the user leaves to sign in. It's only for the return, not for later
+  // visits.
+  const [draft] = useState(() => readStorageValue<Draft | null>(DRAFT_KEY, null));
+  useEffect(() => removeStorageValue(DRAFT_KEY), []);
+  const saveDraft = () =>
+    writeStorageValue(DRAFT_KEY, {userId: user.id, values: form.state.values});
+
   const handleGoBack = useCallback(
     () => navigate(normalizeUrl(API_INDEX_ROUTE)),
     [navigate]
   );
 
   const mutation = useMutation({
-    mutationFn: (data: {name: string; scopes: string[]}) =>
+    mutationFn: (data: {name: string; scopes: string[]; organizationIds?: string[]}) =>
       fetchMutation<NewInternalAppApiToken>({
         url: getApiUrl('/api-tokens/'),
         method: 'POST',
@@ -147,6 +190,10 @@ export default function ApiNewToken() {
       displayNewToken(token.token, handleGoBack);
     },
     onError: (error: RequestError) => {
+      if (isSudoCanceled(error) || isRecentSignInRequired(error)) {
+        toast.dismiss();
+        return;
+      }
       const detail = error.responseJSON?.detail;
       if (error.status === 429 && typeof detail === 'string') {
         toast.error(detail);
@@ -160,16 +207,19 @@ export default function ApiNewToken() {
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {
-      name: '',
-      permissionSelection: '',
-      permissions: {...INITIAL_PERMISSIONS},
-    },
+    defaultValues:
+      draft?.userId === user.id
+        ? draft.values
+        : {name: '', permissionSelection: '', permissions: {...INITIAL_PERMISSIONS}},
     validators: {onDynamic: schema},
     onSubmit: ({value}) => {
       toast.loading(t('Saving changes...'));
       return mutation
-        .mutateAsync({name: value.name, scopes: getScopes(value, features)})
+        .mutateAsync({
+          name: value.name,
+          scopes: getScopes(value, features),
+          organizationIds: organizations.options ? selection.selectedIds : undefined,
+        })
         .catch(() => {});
     },
   });
@@ -208,6 +258,25 @@ export default function ApiNewToken() {
               )}
             </form.AppField>
           </form.FieldGroup>
+          {organizations.isError && <LoadingError onRetry={organizations.refetch} />}
+          {organizations.options && (
+            <Panel>
+              <PanelHeader>{t('Organizations')}</PanelHeader>
+              <PanelBody>
+                <Stack gap="md" padding="xl">
+                  <Text variant="muted">
+                    {t('Choose the organizations this token can access.')}
+                  </Text>
+                  <OrganizationPicker
+                    selection={selection}
+                    returnTo={`${pathname}${search}`}
+                    disabled={mutation.isPending || mutation.isSuccess}
+                    onLeave={saveDraft}
+                  />
+                </Stack>
+              </PanelBody>
+            </Panel>
+          )}
           <Panel>
             <PanelHeader>{t('Permissions')}</PanelHeader>
             <PanelBody>
@@ -278,13 +347,30 @@ export default function ApiNewToken() {
               </DisplayField.Row>
             </PanelBody>
           </Panel>
+          {isRecentSignInRequired(mutation.error) && (
+            <SignInAgainAlert
+              busy={signInAgain.isPending}
+              onSignIn={() => {
+                selection.saveDraft();
+                saveDraft();
+                signInAgain.mutate();
+              }}
+            />
+          )}
           <Flex justify="end" gap="md" padding="md">
             <Button onClick={handleGoBack}>{t('Cancel')}</Button>
             <form.Subscribe
               selector={state => getScopes(state.values, features).length === 0}
             >
               {hasNoScopes => (
-                <form.SubmitButton disabled={mutation.isSuccess || hasNoScopes}>
+                <form.SubmitButton
+                  disabled={
+                    mutation.isSuccess ||
+                    hasNoScopes ||
+                    organizations.isPending ||
+                    organizations.isError
+                  }
+                >
                   {t('Create Token')}
                 </form.SubmitButton>
               )}

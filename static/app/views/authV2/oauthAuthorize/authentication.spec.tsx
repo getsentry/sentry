@@ -302,7 +302,7 @@ describe('OAuth account authentication', () => {
       expect(screen.getByRole('textbox', {name: 'Email'})).toBeDisabled();
       expect(screen.getByRole('button', {name: 'Log in to Sentry'})).toBeDisabled();
       expect(screen.queryByText('New Account')).not.toBeInTheDocument();
-      expect(screen.queryByText('With access only to…')).not.toBeInTheDocument();
+      expect(screen.queryByText('With access to…')).not.toBeInTheDocument();
       expect(screen.getByText('Example Application')).toBeVisible();
       await act(() => {
         delay.resolve();

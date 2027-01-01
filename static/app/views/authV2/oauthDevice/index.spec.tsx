@@ -141,6 +141,141 @@ describe('OAuthDevice', () => {
     );
   });
 
+  it('keeps the selected organization while the user leaves for SSO', async () => {
+    const context = OAuthContextFixture();
+    const organizations = [
+      {id: '1', name: 'First', slug: 'first'},
+      {id: '2', name: 'Secure', slug: 'secure'},
+    ];
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/context/',
+      body: {
+        ...context,
+        application: {...context.application, requiresOrgLevelAccess: true},
+        userCode: 'ABCD-EFGH',
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/',
+      body: {
+        ...consent,
+        organizationOptions: organizations,
+        tokenOrganizations: {selectedIds: null},
+      },
+    });
+    const mockOptions = (ssoRequired: boolean) =>
+      MockApiClient.addMockResponse({
+        url: '/organizations/',
+        body: [
+          {...organizations[0], ssoRequired: false},
+          {...organizations[1], ssoRequired},
+        ],
+      });
+    const approve = MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/',
+      method: 'POST',
+      body: {stage: 'approved'},
+    });
+
+    mockOptions(true);
+    const {unmount} = render(<OAuthDevice />, {initialRouterConfig: {location}});
+    await userEvent.click(await screen.findByRole('button', {name: 'Change'}));
+    await userEvent.click(await screen.findByRole('option', {name: /Secure/}));
+    const sso = await screen.findByRole('button', {name: 'Continue with SSO'});
+    sso.addEventListener('click', event => event.preventDefault());
+    await userEvent.click(sso);
+    unmount();
+
+    mockOptions(false);
+    render(<OAuthDevice />, {initialRouterConfig: {location}});
+    await userEvent.click(await waitForAuthorization());
+
+    await waitFor(() =>
+      expect(approve).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: {op: 'approve', userCode: 'ABCD-EFGH', selectedOrganizationId: '2'},
+        })
+      )
+    );
+  });
+
+  it('keeps the selected organization when the user signs in again', async () => {
+    const context = OAuthContextFixture();
+    const organizations = [
+      {id: '1', name: 'First', slug: 'first'},
+      {id: '2', name: 'Second', slug: 'second'},
+    ];
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/context/',
+      body: {
+        ...context,
+        application: {...context.application, requiresOrgLevelAccess: true},
+        userCode: 'ABCD-EFGH',
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/',
+      body: {
+        ...consent,
+        organizationOptions: organizations,
+        tokenOrganizations: {selectedIds: null},
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/',
+      body: organizations.map(org => ({...org, ssoRequired: false})),
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/',
+      method: 'POST',
+      statusCode: 403,
+      body: {detail: {code: 'recent-sign-in-required', message: 'Sign in again'}},
+    });
+    MockApiClient.addMockResponse({url: '/auth/', method: 'DELETE', body: {}});
+    MockApiClient.addMockResponse({url: '/auth-v2/csrf/', body: {}});
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {
+        serverHostname: 'sentry.example.com',
+        canRegister: false,
+        hasNewsletter: false,
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/login/',
+      method: 'POST',
+      body: {nextUri: '/home/', user: UserFixture()},
+    });
+    render(<OAuthDevice />, {initialRouterConfig: {location}});
+    await userEvent.click(await screen.findByRole('button', {name: 'Change'}));
+    await userEvent.click(await screen.findByRole('option', {name: /Second/}));
+    await userEvent.click(await waitForAuthorization());
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Sign In Again'}));
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Email'}),
+      'user@example.com'
+    );
+    await userEvent.type(await screen.findByLabelText('Password'), 'password');
+    await userEvent.click(screen.getByRole('button', {name: 'Log in to Sentry'}));
+    const approve = MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/',
+      method: 'POST',
+      body: {stage: 'approved'},
+    });
+    await userEvent.click(await waitForAuthorization());
+
+    await waitFor(() =>
+      expect(approve).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: {op: 'approve', userCode: 'ABCD-EFGH', selectedOrganizationId: '2'},
+        })
+      )
+    );
+  });
+
   it('allows editing an expired code in place', async () => {
     MockApiClient.addMockResponse({
       url: '/auth/oauth/device/context/',

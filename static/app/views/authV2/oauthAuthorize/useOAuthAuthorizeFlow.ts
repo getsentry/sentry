@@ -3,6 +3,10 @@ import {useLocation} from 'react-router';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryState, useQueryStates} from 'nuqs';
 
+import {
+  isRecentSignInRequired,
+  isSudoCanceled,
+} from 'sentry/components/tokenOrganizations/signInErrors';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {canRetryOAuthRequest} from 'sentry/views/authV2/oauth/errors';
@@ -14,6 +18,7 @@ import {
 import type {
   AuthorizationParameters,
   AuthorizationConsent,
+  ChosenOrganizations,
   OAuthContext,
   OAuthDecision,
 } from 'sentry/views/authV2/oauth/types';
@@ -95,7 +100,11 @@ export function useOAuthAuthorizeFlow() {
     }
 
     submittedTransaction.current = consent.transactionId;
-    mutate({transactionId: consent.transactionId, op: 'approve'});
+    mutate({
+      transactionId: consent.transactionId,
+      op: 'approve',
+      organizationIds: consent.tokenOrganizations?.selectedIds ?? undefined,
+    });
   }, [autoApprove, consent, mutate, session.switchAccount.isPending]);
 
   // prompt=login: sign out so the existing session cannot satisfy reauthentication.
@@ -141,7 +150,7 @@ export function useOAuthAuthorizeFlow() {
       void contextQuery.refetch();
     },
 
-    decide: (op: OAuthDecision, selectedOrganizationId?: string) => {
+    decide: (op: OAuthDecision, organizations?: ChosenOrganizations) => {
       if (
         consent?.stage === 'consent' &&
         !decision.isPending &&
@@ -149,10 +158,14 @@ export function useOAuthAuthorizeFlow() {
         !session.hasLoggedOut &&
         !session.needsAuthentication
       ) {
-        mutate({transactionId: consent.transactionId, op, selectedOrganizationId});
+        mutate({transactionId: consent.transactionId, op, ...organizations});
       }
     },
   };
+
+  // The request is still valid when the user didn't confirm who they are.
+  const needsSignIn = isRecentSignInRequired(decision.error);
+  const canDecideAgain = needsSignIn || isSudoCanceled(decision.error);
 
   const contextData = contextQuery.data;
   const context: OAuthContext | undefined =
@@ -191,7 +204,7 @@ export function useOAuthAuthorizeFlow() {
     return {state: {...shared, context, ...authentication}, actions};
   }
 
-  if (consentQuery.isError || decision.isError) {
+  if (consentQuery.isError || (decision.isError && !canDecideAgain)) {
     return {
       state: {
         ...shared,
@@ -228,8 +241,9 @@ export function useOAuthAuthorizeFlow() {
     state: {
       ...shared,
       context,
-      status: autoApprove ? 'submitting' : 'consent',
+      status: autoApprove && !canDecideAgain ? 'submitting' : 'consent',
       consent: preparedConsent,
+      needsSignIn,
       busy:
         decision.isPending ||
         decision.isSuccess ||

@@ -6,7 +6,9 @@ import type {OAuthOrganization} from './types';
 
 export function useOAuthOrganization(
   organizations: OAuthOrganization[],
-  consentKey: string | undefined
+  consentKey: string | undefined,
+  /** The organization the user had selected when they left to sign in. */
+  draftId?: string
 ) {
   const [selection, setSelection] = useState<{
     consentKey: string | undefined;
@@ -19,6 +21,7 @@ export function useOAuthOrganization(
       : undefined;
   const organization =
     selected ??
+    organizations.find(option => option.id === draftId) ??
     organizations.find(option => option.slug === lastOrganization) ??
     organizations[0];
 

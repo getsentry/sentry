@@ -3,7 +3,7 @@ import {IconDelete} from '@sentry/icons/delete';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
-import {Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {toast} from '@sentry/scraps/toast';
 
@@ -15,10 +15,14 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {PanelItem} from 'sentry/components/panels/panelItem';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
+import {OrganizationsEditor} from 'sentry/components/tokenOrganizations/organizationsEditor';
+import {useHasTokenOrganizations} from 'sentry/components/tokenOrganizations/useTokenOrganizationOptions';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {ApiApplication} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {useApi} from 'sentry/utils/useApi';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -28,6 +32,8 @@ type Authorization = {
   id: string;
   organization: Organization | null;
   scopes: string[];
+  /** Null when the application can access every organization of the user. */
+  organizationIds?: string[] | null;
 };
 
 const authorizationsOptions = apiOptions.as<Authorization[]>()('/api-authorizations/', {
@@ -39,6 +45,7 @@ export default function AccountAuthorizations() {
   const queryClient = useQueryClient();
 
   const {data, isPending, isError, refetch} = useQuery(authorizationsOptions);
+  const hasTokenOrganizations = useHasTokenOrganizations();
 
   if (isPending) {
     return <LoadingIndicator />;
@@ -71,6 +78,15 @@ export default function AccountAuthorizations() {
     }
   };
 
+  const handleSaveOrganizations = async (id: string, organizationIds: string[]) => {
+    await fetchMutation({
+      url: getApiUrl('/api-authorizations/'),
+      method: 'PUT',
+      data: {authorization: id, organizationIds},
+    });
+    await queryClient.invalidateQueries({queryKey: authorizationsOptions.queryKey});
+  };
+
   const isEmpty = data.length === 0;
   return (
     <SentryDocumentTitle title={t('Approved Applications')}>
@@ -96,7 +112,7 @@ export default function AccountAuthorizations() {
             <div>
               {data.map(authorization => (
                 <PanelItemCenter key={authorization.id}>
-                  <Stack flex="1">
+                  <Stack flex="1" minWidth="0" paddingRight="xl">
                     <ApplicationName>{authorization.application.name}</ApplicationName>
                     {authorization.homepageUrl && (
                       <Url>
@@ -111,6 +127,17 @@ export default function AccountAuthorizations() {
                         {t('scopes are limited to ')}
                         {authorization.organization.slug}
                       </DetailRow>
+                    )}
+                    {hasTokenOrganizations && !authorization.organization && (
+                      <Container paddingTop="md">
+                        <OrganizationsEditor
+                          organizationIds={authorization.organizationIds ?? null}
+                          storageKey={`application:${authorization.id}`}
+                          onSave={organizationIds =>
+                            handleSaveOrganizations(authorization.id, organizationIds)
+                          }
+                        />
+                      </Container>
                     )}
                   </Stack>
                   <Button
