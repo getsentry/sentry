@@ -3,109 +3,92 @@
 
 const background = {
   /**
-   * The default background color for most containers.
+   * Default background for pages and containers.
    */
   primary: 'var(--scraps-background-primary)',
   /**
-   * A shade darker than `background.primary`, used with `background.primary` to
-   * visually communicate elevation/depth.
+   * Recessed areas one level below `background.primary`, like sidebars.
    */
   secondary: 'var(--scraps-background-secondary)',
   /**
-   * A shade darker than `background.secondary`, used with `background.primary`
-   * and `background.secondaryto` visually communicate even more
-   * elevation/depth.
+   * Recessed areas one level below `background.secondary`.
    */
   tertiary: 'var(--scraps-background-tertiary)',
   /**
-   * Used for small floating elements such as tooltips and dropdowns, to
-   * emphasize depth in dark mode.
+   * Floating elements like tooltips and dropdowns.
    */
   overlay: 'var(--scraps-background-overlay)',
   accent: {
     /**
-     * Used to strongly emphasize blocks of content that inform users of
-     * important facts. Content sitting on this background color must use
-     * content.onVibrant.light to reach a sufficient contrast.
+     * Strong blocks for important information. Put content.onVibrant.light on
+     * it.
      */
     vibrant: 'var(--scraps-background-accent-vibrant)',
   },
   promotion: {
     /**
-     * Used to strongly emphasize blocks of content that encourage users to
-     * invest in Sentry. Content sitting on this background color must use
-     * content.onVibrant.dark to reach a sufficient contrast.
+     * Strong blocks for upsells and new features. Put content.onVibrant.dark on
+     * it.
      */
     vibrant: 'var(--scraps-background-promotion-vibrant)',
   },
   danger: {
     /**
-     * Used to strongly emphasize blocks of content that alert users of a issue.
-     * Content sitting on this background color must use content.onVibrant.light
-     * to reach a sufficient contrast.
+     * Strong blocks for errors and destructive actions. Put
+     * content.onVibrant.light on it.
      */
     vibrant: 'var(--scraps-background-danger-vibrant)',
   },
   warning: {
     /**
-     * Used to strongly emphasize blocks of content that alert users of a
-     * potential issue. Content sitting on this background color must use
-     * content.onVibrant.light to reach a sufficient contrast.
+     * Strong blocks for potential problems. Put content.onVibrant.dark on it.
      */
     vibrant: 'var(--scraps-background-warning-vibrant)',
   },
   success: {
     /**
-     * Used to strongly emphasize blocks of content that inform users of a
-     * desired end-state. Content sitting on this background color must use
-     * content.onVibrant.light to reach a sufficient contrast.
+     * Strong blocks for positive outcomes. Put content.onVibrant.dark on it.
      */
     vibrant: 'var(--scraps-background-success-vibrant)',
   },
   /**
-   * Used for dimming the background when a modal or drawer is active.
+   * Dims the page behind modals and drawers.
    */
   backdrop: 'var(--scraps-background-backdrop)',
   transparent: {
     neutral: {
       /**
-       * Used to lightly emphasize blocks of content that inform users of less
-       * important facts.
+       * Subtle blocks for secondary information.
        */
       muted: 'var(--scraps-background-transparent-neutral-muted)',
     },
     accent: {
       /**
-       * Used to lightly emphasize blocks of content that inform users of
-       * important facts.
+       * Subtle blocks for important information.
        */
       muted: 'var(--scraps-background-transparent-accent-muted)',
     },
     promotion: {
       /**
-       * Used to strongly emphasize blocks of content that encourage users to
-       * invest in Sentry.
+       * Subtle blocks for upsells and new features.
        */
       muted: 'var(--scraps-background-transparent-promotion-muted)',
     },
     danger: {
       /**
-       * Used to lightly emphasize blocks of content that alert users of a
-       * issue.
+       * Subtle blocks for errors and destructive actions.
        */
       muted: 'var(--scraps-background-transparent-danger-muted)',
     },
     warning: {
       /**
-       * Used to lightly emphasize blocks of content that alert users of a
-       * potential issue.
+       * Subtle blocks for potential problems.
        */
       muted: 'var(--scraps-background-transparent-warning-muted)',
     },
     success: {
       /**
-       * Used to lightly emphasize blocks of content that inform users of a
-       * desired end-state.
+       * Subtle blocks for positive outcomes.
        */
       muted: 'var(--scraps-background-transparent-success-muted)',
     },
@@ -114,224 +97,190 @@ const background = {
 
 const border = {
   /**
-   * The default border color for most containers.
+   * Default border for containers.
    */
   primary: 'var(--scraps-border-primary)',
   /**
-   * A shade lighter than `border.primary`,used primarily for rows of repeated
-   * block elements such as table rows or list items wrapped in a container.
+   * Dividers between repeated rows, like table rows and list items.
    */
   secondary: 'var(--scraps-border-secondary)',
   neutral: {
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the least intense token of its family, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Least intense neutral border for secondary information.
      */
     muted: 'var(--scraps-border-neutral-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This more intense than `border.neutral.muted`, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Medium-intensity neutral border for secondary information.
      */
     moderate: 'var(--scraps-border-neutral-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the most intense of its family, and the
-     * effects of using this tokens are more evident in dark mode.
+     * Most intense neutral border for secondary information.
      */
     vibrant: 'var(--scraps-border-neutral-vibrant)',
   },
   accent: {
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the least intense token of its family, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Least intense accent border for important information.
      */
     muted: 'var(--scraps-border-accent-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This more intense than `border.accent.muted`, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Medium-intensity accent border for important information.
      */
     moderate: 'var(--scraps-border-accent-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the most intense of its family, and the
-     * effects of using this tokens are more evident in dark mode.
+     * Most intense accent border for important information.
      */
     vibrant: 'var(--scraps-border-accent-vibrant)',
   },
   promotion: {
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the least intense token of its family, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Least intense promotion border for upsells and new features.
      */
     muted: 'var(--scraps-border-promotion-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This more intense than `border.promotion.muted`, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Medium-intensity promotion border for upsells and new features.
      */
     moderate: 'var(--scraps-border-promotion-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the most intense of its family, and the
-     * effects of using this tokens are more evident in dark mode.
+     * Most intense promotion border for upsells and new features.
      */
     vibrant: 'var(--scraps-border-promotion-vibrant)',
   },
   danger: {
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the least intense token of its family, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Least intense danger border for errors and destructive actions.
      */
     muted: 'var(--scraps-border-danger-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This more intense than `border.danger.muted`, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Medium-intensity danger border for errors and destructive actions.
      */
     moderate: 'var(--scraps-border-danger-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the most intense of its family, and the
-     * effects of using this tokens are more evident in dark mode.
+     * Most intense danger border for errors and destructive actions.
      */
     vibrant: 'var(--scraps-border-danger-vibrant)',
   },
   warning: {
+    /**
+     * Least intense warning border for potential problems.
+     */
     muted: 'var(--scraps-border-warning-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This more intense than `border.warning.muted`, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Medium-intensity warning border for potential problems.
      */
     moderate: 'var(--scraps-border-warning-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the most intense of its family, and the
-     * effects of using this tokens are more evident in dark mode.
+     * Most intense warning border for potential problems.
      */
     vibrant: 'var(--scraps-border-warning-vibrant)',
   },
   success: {
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the least intense token of its family, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Least intense success border for positive outcomes.
      */
     muted: 'var(--scraps-border-success-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This more intense than `border.success.muted`, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Medium-intensity success border for positive outcomes.
      */
     moderate: 'var(--scraps-border-success-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the most intense of its family, and the
-     * effects of using this tokens are more evident in dark mode.
+     * Most intense success border for positive outcomes.
      */
     vibrant: 'var(--scraps-border-success-vibrant)',
   },
   onVibrant: {
     /**
-     * Used for shapes or containers sitting on vibrant backgrounds such as;
-     * `background.accent.vibrant` or `background.danger.vibrant`.
+     * Borders on accent and danger vibrant backgrounds.
      */
     light: 'var(--scraps-border-on-vibrant-light)',
     /**
-     * Used for shapes or containers sitting on vibrant backgrounds such as;
-     * `background.promotional.vibrant`, `background.warning.vibrant` or
-     * `background.success.vibrant`.
+     * Borders on promotion, warning, and success vibrant backgrounds.
      */
     dark: 'var(--scraps-border-on-vibrant-dark)',
   },
   transparent: {
     neutral: {
       /**
-       * The transparent equivalent of `border.neutral.muted`.
+       * Least intense neutral border, translucent for use on any background.
        */
       muted: 'var(--scraps-border-transparent-neutral-muted)',
       /**
-       * The transparent equivalent of `border.neutral.moderate`.
+       * Medium-intensity neutral border, translucent for use on any background.
        */
       moderate: 'var(--scraps-border-transparent-neutral-moderate)',
       /**
-       * The transparent equivalent of `border.neutral.vibrant`.
+       * Most intense neutral border, translucent for use on any background.
        */
       vibrant: 'var(--scraps-border-transparent-neutral-vibrant)',
     },
     accent: {
       /**
-       * The transparent equivalent of `border.accent.muted`.
+       * Least intense accent border, translucent for use on any background.
        */
       muted: 'var(--scraps-border-transparent-accent-muted)',
       /**
-       * The transparent equivalent of `border.accent.moderate`.
+       * Medium-intensity accent border, translucent for use on any background.
        */
       moderate: 'var(--scraps-border-transparent-accent-moderate)',
       /**
-       * The transparent equivalent of `border.accent.vibrant`.
+       * Most intense accent border, translucent for use on any background.
        */
       vibrant: 'var(--scraps-border-transparent-accent-vibrant)',
     },
     promotion: {
       /**
-       * The transparent equivalent of `border.promotion.muted`.
+       * Least intense promotion border, translucent for use on any background.
        */
       muted: 'var(--scraps-border-transparent-promotion-muted)',
       /**
-       * The transparent equivalent of `border.promotion.moderate`.
+       * Medium-intensity promotion border, translucent for use on any
+       * background.
        */
       moderate: 'var(--scraps-border-transparent-promotion-moderate)',
       /**
-       * The transparent equivalent of `border.promotion.vibrant`.
+       * Most intense promotion border, translucent for use on any background.
        */
       vibrant: 'var(--scraps-border-transparent-promotion-vibrant)',
     },
     danger: {
       /**
-       * The transparent equivalent of `border.danger.muted`.
+       * Least intense danger border, translucent for use on any background.
        */
       muted: 'var(--scraps-border-transparent-danger-muted)',
       /**
-       * The transparent equivalent of `border.danger.moderate`.
+       * Medium-intensity danger border, translucent for use on any background.
        */
       moderate: 'var(--scraps-border-transparent-danger-moderate)',
       /**
-       * The transparent equivalent of `border.danger.vibrant`.
+       * Most intense danger border, translucent for use on any background.
        */
       vibrant: 'var(--scraps-border-transparent-danger-vibrant)',
     },
     warning: {
       /**
-       * The transparent equivalent of `border.warning.muted`.
+       * Least intense warning border, translucent for use on any background.
        */
       muted: 'var(--scraps-border-transparent-warning-muted)',
       /**
-       * The transparent equivalent of `border.warning.moderate`.
+       * Medium-intensity warning border, translucent for use on any background.
        */
       moderate: 'var(--scraps-border-transparent-warning-moderate)',
       /**
-       * The transparent equivalent of `border.warning.vibrant`.
+       * Most intense warning border, translucent for use on any background.
        */
       vibrant: 'var(--scraps-border-transparent-warning-vibrant)',
     },
     success: {
       /**
-       * The transparent equivalent of `border.success.muted`.
+       * Least intense success border, translucent for use on any background.
        */
       muted: 'var(--scraps-border-transparent-success-muted)',
       /**
-       * The transparent equivalent of `border.success.moderate`.
+       * Medium-intensity success border, translucent for use on any background.
        */
       moderate: 'var(--scraps-border-transparent-success-moderate)',
       /**
-       * The transparent equivalent of `border.success.vibrant`.
+       * Most intense success border, translucent for use on any background.
        */
       vibrant: 'var(--scraps-border-transparent-success-vibrant)',
     },
@@ -340,54 +289,48 @@ const border = {
 
 const content = {
   /**
-   * The default color for text and icons.
+   * Default text and icons.
    */
   primary: 'var(--scraps-content-primary)',
   /**
-   * Used in combination with `content.primary` and `content.headings` to
-   * improve the visual hierarchy of content.
+   * Supporting text and icons, like descriptions and metadata.
    */
   secondary: 'var(--scraps-content-secondary)',
   /**
-   * Used for text and icons that inform users of important facts.
+   * Text and icons for important information.
    */
   accent: 'var(--scraps-content-accent)',
   /**
-   * Used for text and icons that encourage users to invest in Sentry.
+   * Text and icons for upsells and new features.
    */
   promotion: 'var(--scraps-content-promotion)',
   /**
-   * Used for text and icons that alert users of a issue.
+   * Text and icons for errors and destructive actions.
    */
   danger: 'var(--scraps-content-danger)',
   /**
-   * Used for text and icons that alert users of a potential issue.
+   * Text and icons for potential problems.
    */
   warning: 'var(--scraps-content-warning)',
   /**
-   * Used for text and icons that inform users of a desired end-state.
+   * Text and icons for positive outcomes.
    */
   success: 'var(--scraps-content-success)',
   /**
-   * ✋ Purely for migration purposes, isn’t being used anyway in the new token
-   * system.
+   * Deprecated. Don't use in new code.
    */
   disabled: 'var(--scraps-content-disabled)',
   /**
-   * Used only for text and icons that act as headers for pages or page
-   * sections.
+   * Page and section headings.
    */
   headings: 'var(--scraps-content-headings)',
   onVibrant: {
     /**
-     * Used for text and icons sitting on vibrant backgrounds such as;
-     * `background.accent.vibrant` or `background.danger.vibrant`.
+     * Text and icons on accent and danger vibrant backgrounds.
      */
     light: 'var(--scraps-content-on-vibrant-light)',
     /**
-     * Used for text and icons sitting on vibrant backgrounds such as;
-     * `background.promotional.vibrant`, `background.warning.vibrant` or
-     * `background.success.vibrant`.
+     * Text and icons on promotion, warning, and success vibrant backgrounds.
      */
     dark: 'var(--scraps-content-on-vibrant-dark)',
   },
@@ -484,33 +427,31 @@ const dataviz = {
   ] as const,
   semantic: {
     /**
-     * Used as an alternative to the default colour of the
-     * `data.viz.categorical` color scale.
+     * De-emphasized series, as an alternative to categorical colors.
      */
     neutral: 'var(--scraps-dataviz-semantic-neutral)',
+    /**
+     * Single series that needs emphasis.
+     */
     accent: 'var(--scraps-dataviz-semantic-accent)',
     /**
-     * Used specifically for chart data that aims to visually communicate ideal
-     * outcomes.
+     * Data that shows a good outcome, like passes.
      */
     good: 'var(--scraps-dataviz-semantic-good)',
     /**
-     * Used specifically for chart data that aims to visually communicate less
-     * than ideal outcomes.
+     * Data that shows a middling outcome, like degraded results.
      */
     meh: 'var(--scraps-dataviz-semantic-meh)',
     /**
-     * Used specifically for chart data that aims to visually communicate
-     * negative outcomes.
+     * Data that shows a bad outcome, like failures.
      */
     bad: 'var(--scraps-dataviz-semantic-bad)',
     /**
-     * Used specifically for release lines that can populate our charts.
+     * Release markers on charts.
      */
     release: 'var(--scraps-dataviz-semantic-release)',
     /**
-     * Used specifically for chart data that aims aggregate the remaining groups
-     * of a time-series.
+     * Series that groups everything outside the top N, like "Other".
      */
     other: 'var(--scraps-dataviz-semantic-other)',
   },
@@ -545,26 +486,33 @@ const dataviz = {
 };
 
 const elevation = {
+  /**
+   * Shadow color for `shadow.medium` and `shadow.high`. Prefer the shadow
+   * tokens.
+   */
   high: 'var(--scraps-elevation-high)',
+  /**
+   * Shadow color for `shadow.low`. Prefer the shadow token.
+   */
   low: 'var(--scraps-elevation-low)',
 };
 
 const focus = {
+  /**
+   * Focus ring for most controls.
+   */
   default: 'var(--scraps-focus-default)',
   /**
-   * Used specifically when form elements use some form of validation which
-   * evaluates a users input to be ‘invalid’.
+   * Focus ring for form fields that fail validation.
    */
   invalid: 'var(--scraps-focus-invalid)',
   onVibrant: {
     /**
-     * Used specifically for chonky interactive elements of variant accent or
-     * danger
+     * Focus ring on accent and danger chonky buttons.
      */
     light: 'var(--scraps-focus-on-vibrant-light)',
     /**
-     * Used specifically for chonky interactive elements of variant promotion,
-     * warning or success
+     * Focus ring on promotion, warning, and success chonky buttons.
      */
     dark: 'var(--scraps-focus-on-vibrant-dark)',
   },
@@ -573,104 +521,85 @@ const focus = {
 const graphics = {
   neutral: {
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the least intense token of its family.
+     * Least intense neutral fill for shapes, icons, and charts.
      */
     muted: 'var(--scraps-graphics-neutral-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is more intense than `graphics.neutral.muted`.
+     * Medium-intensity neutral fill for shapes, icons, and charts.
      */
     moderate: 'var(--scraps-graphics-neutral-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the most intense token of its family.
+     * Most intense neutral fill for shapes, icons, and charts.
      */
     vibrant: 'var(--scraps-graphics-neutral-vibrant)',
   },
   accent: {
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the least intense token of its family.
+     * Least intense accent fill for shapes, icons, and charts.
      */
     muted: 'var(--scraps-graphics-accent-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is more intense than `graphics.accent.muted`.
+     * Medium-intensity accent fill for shapes, icons, and charts.
      */
     moderate: 'var(--scraps-graphics-accent-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the most intense token of its family.
+     * Most intense accent fill for shapes, icons, and charts.
      */
     vibrant: 'var(--scraps-graphics-accent-vibrant)',
   },
   promotion: {
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the least intense token of its family.
+     * Least intense promotion fill for shapes, icons, and charts.
      */
     muted: 'var(--scraps-graphics-promotion-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is more intense than
-     * `graphics.promotion.muted`.
+     * Medium-intensity promotion fill for shapes, icons, and charts.
      */
     moderate: 'var(--scraps-graphics-promotion-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the most intense token of its family.
+     * Most intense promotion fill for shapes, icons, and charts.
      */
     vibrant: 'var(--scraps-graphics-promotion-vibrant)',
   },
   danger: {
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the least intense token of its family.
+     * Least intense danger fill for shapes, icons, and charts.
      */
     muted: 'var(--scraps-graphics-danger-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is more intense than `graphics.danger.muted`.
+     * Medium-intensity danger fill for shapes, icons, and charts.
      */
     moderate: 'var(--scraps-graphics-danger-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the most intense token of its family.
+     * Most intense danger fill for shapes, icons, and charts.
      */
     vibrant: 'var(--scraps-graphics-danger-vibrant)',
   },
   warning: {
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the least intense token of its family.
+     * Least intense warning fill for shapes, icons, and charts.
      */
     muted: 'var(--scraps-graphics-warning-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is more intense than `graphics.warning.muted`.
+     * Medium-intensity warning fill for shapes, icons, and charts.
      */
     moderate: 'var(--scraps-graphics-warning-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the most intense token of its family.
+     * Most intense warning fill for shapes, icons, and charts.
      */
     vibrant: 'var(--scraps-graphics-warning-vibrant)',
   },
   success: {
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the least intense token of its family.
+     * Least intense success fill for shapes, icons, and charts.
      */
     muted: 'var(--scraps-graphics-success-muted)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is more intense than `graphics.success.muted`.
+     * Medium-intensity success fill for shapes, icons, and charts.
      */
     moderate: 'var(--scraps-graphics-success-moderate)',
     /**
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the most intense token of its family.
+     * Most intense success fill for shapes, icons, and charts.
      */
     vibrant: 'var(--scraps-graphics-success-vibrant)',
   },
@@ -682,39 +611,37 @@ const interactive = {
       neutral: {
         content: {
           /**
-           * The default color for the contents within a default variant of
-           * chonky form elements.
+           * Entered text in form fields.
            */
           primary: 'var(--scraps-interactive-chonky-debossed-neutral-content-primary)',
           /**
-           * Used specifically for placeholders or labels within chonky form
-           * elements.
+           * Placeholders and labels in form fields.
            */
           secondary:
             'var(--scraps-interactive-chonky-debossed-neutral-content-secondary)',
           /**
-           * Used specifically for validation errors within chonky form
-           * elements.
+           * Validation errors in form fields.
            */
           danger: 'var(--scraps-interactive-chonky-debossed-neutral-content-danger)',
         },
         /**
-         * Used specifically for the sunken surface of chonky form elements.
-         * This token is intended to be used with
-         * `controls.chonky.debossed.neutral.chonk` to complete a default
-         * variant of chonky form elements.
+         * Surface of neutral form fields. Pair with the matching chonk.
          */
         background: 'var(--scraps-interactive-chonky-debossed-neutral-background)',
         /**
-         * Used specifically for the sunken shadow of chonky form elements. This
-         * token is intended to be used with
-         * `controls.chonky.debossed.neutral.background` to complete a default
-         * variant of chonky form elements.
+         * Sunken edge of neutral form fields. Pair with the matching
+         * background.
          */
         chonk: 'var(--scraps-interactive-chonky-debossed-neutral-chonk)',
       },
       accent: {
+        /**
+         * Surface of accent form fields. Pair with the matching chonk.
+         */
         background: 'var(--scraps-interactive-chonky-debossed-accent-background)',
+        /**
+         * Sunken edge of accent form fields. Pair with the matching background.
+         */
         chonk: 'var(--scraps-interactive-chonky-debossed-accent-chonk)',
       },
     },
@@ -722,300 +649,224 @@ const interactive = {
       neutral: {
         content: {
           /**
-           * The default color for the contents within a default variant of
-           * chonky interactive elements.
+           * Default text on neutral chonky buttons.
            */
           primary: 'var(--scraps-interactive-chonky-embossed-neutral-content-primary)',
           /**
-           * Used specifically for the contents within a default variant of
-           * chonky interactive elements. This token is intended to be used with
-           * `controls.chonky.embossed.neutral.content.accent` for situations
-           * where you need to visually communicate a unselected state.
+           * Unselected items in neutral chonky controls, like segmented
+           * controls.
            */
           secondary:
             'var(--scraps-interactive-chonky-embossed-neutral-content-secondary)',
           /**
-           * Used specifically for the contents within a default variant of
-           * elements. This token is intended to be used with
-           * `controls.chonky.embossed.neutral.content.secondary` for situations
-           * where you need to visually communicate a selected state.
+           * Selected items in neutral chonky controls, like segmented controls.
            */
           accent: 'var(--scraps-interactive-chonky-embossed-neutral-content-accent)',
         },
         /**
-         * Used specifically for the protruding top-surface of chonky
-         * interactive elements. This token is intended to be used with
-         * `controls.chonky.embossed.neutral.chonk` to complete a default
-         * variant of chonky interactive elements.
+         * Surface of neutral chonky buttons. Pair with the matching chonk.
          */
         background: 'var(--scraps-interactive-chonky-embossed-neutral-background)',
         /**
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.neutral.background` to complete a default
-         * variant of chonky interactive elements.
+         * Raised edge of neutral chonky buttons. Pair with the matching
+         * background.
          */
         chonk: 'var(--scraps-interactive-chonky-embossed-neutral-chonk)',
       },
       accent: {
         /**
-         * Used specifically for the contents within a accent variant of chonky
-         * interactive elements.
+         * Text and icons on accent chonky buttons.
          */
         content: 'var(--scraps-interactive-chonky-embossed-accent-content)',
         /**
-         * Used specifically for the protruding top-surface of chonky
-         * interactive elements. This token is intended to be used with
-         * `controls.chonky.embossed.accent.chonk` to complete a accent variant
-         * of chonky interactive elements.
+         * Surface of accent chonky buttons. Pair with the matching chonk.
          */
         background: 'var(--scraps-interactive-chonky-embossed-accent-background)',
         /**
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.accent.background` to complete an accent
-         * variant of chonky interactive elements.
+         * Raised edge of accent chonky buttons. Pair with the matching
+         * background.
          */
         chonk: 'var(--scraps-interactive-chonky-embossed-accent-chonk)',
       },
       promotion: {
         /**
-         * Used specifically for the contents within a promotion variant of
-         * chonky interactive elements.
+         * Text and icons on promotion chonky buttons.
          */
         content: 'var(--scraps-interactive-chonky-embossed-promotion-content)',
         /**
-         * Used specifically for the protruding top-surface of chonky
-         * interactive elements. This token is intended to be used with
-         * `controls.chonky.embossed.promotion.chonk` to complete a promotion
-         * variant of chonky interactive elements.
+         * Surface of promotion chonky buttons. Pair with the matching chonk.
          */
         background: 'var(--scraps-interactive-chonky-embossed-promotion-background)',
         /**
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.promotion.background` to complete an
-         * promotion variant of chonky interactive elements.
+         * Raised edge of promotion chonky buttons. Pair with the matching
+         * background.
          */
         chonk: 'var(--scraps-interactive-chonky-embossed-promotion-chonk)',
       },
       danger: {
         /**
-         * Used specifically for the contents within a danger variant of chonky
-         * interactive elements.
+         * Text and icons on danger chonky buttons.
          */
         content: 'var(--scraps-interactive-chonky-embossed-danger-content)',
         /**
-         * Used specifically for the protruding top-surface of chonky
-         * interactive elements. This token intended to be used with
-         * `controls.chonky.embossed.danger.chonk` to complete a danger variant
-         * of chonky interactive elements.
+         * Surface of danger chonky buttons. Pair with the matching chonk.
          */
         background: 'var(--scraps-interactive-chonky-embossed-danger-background)',
         /**
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.danger.background` to complete a danger
-         * variant of chonky interactive elements.
+         * Raised edge of danger chonky buttons. Pair with the matching
+         * background.
          */
         chonk: 'var(--scraps-interactive-chonky-embossed-danger-chonk)',
       },
       warning: {
         /**
-         * Used specifically for the contents within a warning variant of chonky
-         * interactive elements.
+         * Text and icons on warning chonky buttons.
          */
         content: 'var(--scraps-interactive-chonky-embossed-warning-content)',
         /**
-         * Used specifically for the protruding top-surface of chonky
-         * interactive elements. This token is intended to be used with
-         * `controls.chonky.embossed.warning.chonk` to complete a warning
-         * variant of chonky interactive elements.
+         * Surface of warning chonky buttons. Pair with the matching chonk.
          */
         background: 'var(--scraps-interactive-chonky-embossed-warning-background)',
         /**
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.warning.background` to complete a warning
-         * variant of chonky interactive elements.
+         * Raised edge of warning chonky buttons. Pair with the matching
+         * background.
          */
         chonk: 'var(--scraps-interactive-chonky-embossed-warning-chonk)',
       },
       success: {
         /**
-         * Used specifically for the contents within a success variant of chonky
-         * interactive elements.
+         * Text and icons on success chonky buttons.
          */
         content: 'var(--scraps-interactive-chonky-embossed-success-content)',
         /**
-         * Used specifically for the protruding top-surface of chonky
-         * interactive elements. This token is intended to be used with
-         * `controls.chonky.embossed.success.chonk` to complete a success
-         * variant of chonky interactive elements.
+         * Surface of success chonky buttons. Pair with the matching chonk.
          */
         background: 'var(--scraps-interactive-chonky-embossed-success-background)',
         /**
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.success.background` to complete a success
-         * variant of chonky interactive elements.
+         * Raised edge of success chonky buttons. Pair with the matching
+         * background.
          */
         chonk: 'var(--scraps-interactive-chonky-embossed-success-chonk)',
       },
     },
   },
+  /**
+   * Opacity for disabled controls.
+   */
   disabled: 'var(--scraps-interactive-disabled)',
   link: {
     neutral: {
       /**
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.neutral.background.rest` to complete a neutral
-       * variant of transparent interactive elements.
+       * Resting color of links that blend with surrounding text.
        */
       rest: 'var(--scraps-interactive-link-neutral-rest)',
       /**
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.neutral.background.hover` to complete a neutral
-       * variant of transparent interactive elements.
+       * Hover color of links that blend with surrounding text.
        */
       hover: 'var(--scraps-interactive-link-neutral-hover)',
       /**
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.neutral.background.active` to complete a neutral
-       * variant of transparent interactive elements.
+       * Pressed color of links that blend with surrounding text.
        */
       active: 'var(--scraps-interactive-link-neutral-active)',
     },
     accent: {
       /**
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.accent.background.rest` to complete a neutral
-       * variant of transparent interactive elements.
+       * Resting color of standard links.
        */
       rest: 'var(--scraps-interactive-link-accent-rest)',
       /**
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.accent.background.hover` to complete a neutral
-       * variant of transparent interactive elements.
+       * Hover color of standard links.
        */
       hover: 'var(--scraps-interactive-link-accent-hover)',
       /**
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.accent.background.active` to complete a neutral
-       * variant of transparent interactive elements.
+       * Pressed color of standard links.
        */
       active: 'var(--scraps-interactive-link-accent-active)',
     },
   },
   transparent: {
     neutral: {
+      /**
+       * Border of neutral transparent controls, like menu items.
+       */
       border: 'var(--scraps-interactive-transparent-neutral-border)',
       content: {
         /**
-         * The default color for the contents within a default variant of
-         * transparent interactive elements.
+         * Default text in neutral transparent controls.
          */
         primary: 'var(--scraps-interactive-transparent-neutral-content-primary)',
         /**
-         * Used specifically for descriptions within a default variant of
-         * transparent interactive elements.
+         * Descriptions in neutral transparent controls.
          */
         secondary: 'var(--scraps-interactive-transparent-neutral-content-secondary)',
         /**
-         * Used specifically for headings within a default variant of
-         * transparent interactive elements.
+         * Labels in neutral transparent controls.
          */
         headings: 'var(--scraps-interactive-transparent-neutral-content-headings)',
       },
       background: {
         /**
-         * Used specifically for the default state of transparent interactive
-         * elements. This token is intended to be used with
-         * `controls.transparent.neutral.content`.* to complete a default
-         * variant of transparent interactive elements.
+         * Resting background of neutral transparent controls, like menu items.
          */
         rest: 'var(--scraps-interactive-transparent-neutral-background-rest)',
         /**
-         * Used specifically for the hover state of transparent interactive
-         * elements. This token is intended to be used with
-         * `controls.transparent.neutral.content`.* to complete a default
-         * variant of transparent interactive elements.
+         * Hover background of neutral transparent controls, like menu items.
          */
         hover: 'var(--scraps-interactive-transparent-neutral-background-hover)',
         /**
-         * Used specifically for the pressed state of transparent interactive
-         * elements. This token is intended to be used with
-         * `controls.transparent.neutral.content`.* to complete a default
-         * variant of transparent interactive elements.
+         * Pressed background of neutral transparent controls, like menu items.
          */
         active: 'var(--scraps-interactive-transparent-neutral-background-active)',
       },
     },
     accent: {
+      /**
+       * Border of accent transparent controls, like menu items.
+       */
       border: 'var(--scraps-interactive-transparent-accent-border)',
       content: {
         /**
-         * The default color for the contents within a accent variant of
-         * transparent interactive elements.
+         * Default text in accent transparent controls.
          */
         primary: 'var(--scraps-interactive-transparent-accent-content-primary)',
         /**
-         * Used specifically for descriptions within a accent variant of
-         * transparent interactive elements.
+         * Descriptions in accent transparent controls.
          */
         secondary: 'var(--scraps-interactive-transparent-accent-content-secondary)',
+        /**
+         * Labels in accent transparent controls.
+         */
         headings: 'var(--scraps-interactive-transparent-accent-content-headings)',
       },
       background: {
         /**
-         * Used specifically for the default state of transparent interactive
-         * elements. This token is intended to be used with
-         * `controls.transparent.accent.content`.* to complete a accent variant
-         * of transparent interactive elements.
+         * Resting background of accent transparent controls, like menu items.
          */
         rest: 'var(--scraps-interactive-transparent-accent-background-rest)',
         /**
-         * Used specifically for the hover state of transparent interactive
-         * elements. This token is intended to be used with
-         * `controls.transparent.accent.content`.* to complete a accent variant
-         * of transparent interactive elements.
+         * Hover background of accent transparent controls, like menu items.
          */
         hover: 'var(--scraps-interactive-transparent-accent-background-hover)',
         /**
-         * Used specifically for the pressed state of transparent interactive
-         * elements. This token is intended to be used with
-         * `controls.transparent.accent.content`.* to complete a accent variant
-         * of transparent interactive elements.
+         * Pressed background of accent transparent controls, like menu items.
          */
         active: 'var(--scraps-interactive-transparent-accent-background-active)',
       },
       selected: {
         background: {
           /**
-           * Used specifically for the default state of selected transparent
-           * interactive elements. This token is intended to be used with
-           * `controls.transparent.accent.content`.* to complete a accent
-           * variant of transparent interactive elements.
+           * Resting background of selected accent transparent controls, like
+           * menu items.
            */
           rest: 'var(--scraps-interactive-transparent-accent-selected-background-rest)',
           /**
-           * Used specifically for the hover state of selected transparent
-           * interactive elements. This token is intended to be used with
-           * `controls.transparent.accent.content`.* to complete a accent
-           * variant of transparent interactive elements.
+           * Hover background of selected accent transparent controls, like menu
+           * items.
            */
           hover: 'var(--scraps-interactive-transparent-accent-selected-background-hover)',
           /**
-           * Used specifically for the pressed state of selected transparent
-           * interactive elements. This token is intended to be used with
-           * `controls.transparent.accent.content`.* to complete a accent
-           * variant of transparent interactive elements.
+           * Pressed background of selected accent transparent controls, like
+           * menu items.
            */
           active:
             'var(--scraps-interactive-transparent-accent-selected-background-active)',
@@ -1027,76 +878,121 @@ const interactive = {
 
 const syntax = {
   ansi: {
+    /**
+     * ANSI black in terminal output.
+     */
     black: 'var(--scraps-syntax-ansi-black)',
+    /**
+     * ANSI blue in terminal output.
+     */
     blue: 'var(--scraps-syntax-ansi-blue)',
+    /**
+     * ANSI bright black in terminal output.
+     */
     brightBlack: 'var(--scraps-syntax-ansi-bright-black)',
+    /**
+     * ANSI bright blue in terminal output.
+     */
     brightBlue: 'var(--scraps-syntax-ansi-bright-blue)',
+    /**
+     * ANSI bright cyan in terminal output.
+     */
     brightCyan: 'var(--scraps-syntax-ansi-bright-cyan)',
+    /**
+     * ANSI bright green in terminal output.
+     */
     brightGreen: 'var(--scraps-syntax-ansi-bright-green)',
+    /**
+     * ANSI bright magenta in terminal output.
+     */
     brightMagenta: 'var(--scraps-syntax-ansi-bright-magenta)',
+    /**
+     * ANSI bright red in terminal output.
+     */
     brightRed: 'var(--scraps-syntax-ansi-bright-red)',
+    /**
+     * ANSI bright white in terminal output.
+     */
     brightWhite: 'var(--scraps-syntax-ansi-bright-white)',
+    /**
+     * ANSI bright yellow in terminal output.
+     */
     brightYellow: 'var(--scraps-syntax-ansi-bright-yellow)',
+    /**
+     * ANSI cyan in terminal output.
+     */
     cyan: 'var(--scraps-syntax-ansi-cyan)',
+    /**
+     * ANSI green in terminal output.
+     */
     green: 'var(--scraps-syntax-ansi-green)',
+    /**
+     * ANSI magenta in terminal output.
+     */
     magenta: 'var(--scraps-syntax-ansi-magenta)',
+    /**
+     * ANSI red in terminal output.
+     */
     red: 'var(--scraps-syntax-ansi-red)',
+    /**
+     * ANSI white in terminal output.
+     */
     white: 'var(--scraps-syntax-ansi-white)',
+    /**
+     * ANSI yellow in terminal output.
+     */
     yellow: 'var(--scraps-syntax-ansi-yellow)',
   },
   /**
-   * The default color for <code/> elements that depend on our PrismJS theme.
+   * Default text in code blocks.
    */
   base: 'var(--scraps-syntax-base)',
   /**
-   * Situational background color for <code/> elements that depend on our
-   * PrismJS theme.
+   * Background of code blocks.
    */
   codeBackground: 'var(--scraps-syntax-code-background)',
   /**
-   * Used specifically for <code/> that evaluates to a comment by PrismJS.
+   * Comments in highlighted code.
    */
   comment: 'var(--scraps-syntax-comment)',
   /**
-   * Used specifically for <code/> that evaluates to a function by PrismJS.
+   * Functions in highlighted code.
    */
   function: 'var(--scraps-syntax-function)',
   /**
-   * ???
+   * Edge marker for highlighted lines in code blocks.
    */
   hightlightAccent: 'var(--scraps-syntax-hightlight-accent)',
   /**
-   * Situational background color for emphasising rows of <code/> that depend on
-   * our PrismJS theme.
+   * Background of highlighted lines in code blocks.
    */
   hightlightBackground: 'var(--scraps-syntax-hightlight-background)',
   /**
-   * The default color for inline <code/> elements that depend on our PrismJS
-   * theme.
+   * Inline code within prose.
    */
   inlineCode: 'var(--scraps-syntax-inline-code)',
   /**
-   * Used specifically for <code/> that evaluates to a keyword by PrismJS.
+   * Keywords in highlighted code.
    */
   keyWord: 'var(--scraps-syntax-key-word)',
   /**
-   * Used specifically for <code/> that evaluates to a operator by PrismJS.
+   * Operators in highlighted code.
    */
   operator: 'var(--scraps-syntax-operator)',
   /**
-   * Used specifically for <code/> that evaluates to a property by PrismJS.
+   * Properties in highlighted code.
    */
   property: 'var(--scraps-syntax-property)',
   /**
-   * Used specifically for <code/> that evaluates to punctuation by PrismJS.
+   * Punctuation in highlighted code.
    */
   punctuation: 'var(--scraps-syntax-punctuation)',
   /**
-   * Used specifically for <code/> that evaluates to a selector by PrismJS.
+   * Selectors in highlighted code.
    */
   selector: 'var(--scraps-syntax-selector)',
   /**
-   * Used specifically for <code/> that evaluates to a variable by PrismJS.
+   * Variables in highlighted code.
    */
   variable: 'var(--scraps-syntax-variable)',
 };

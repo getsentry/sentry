@@ -13,7 +13,7 @@ const background = {
    *
    * `primary` `#38363B`
    *
-   * The default background color for most containers.
+   * Default background for pages and containers.
    */
   primary: color.neutral.dark.opaque600,
   /**
@@ -22,8 +22,7 @@ const background = {
    *
    * `secondary` `#2D2B30`
    *
-   * A shade darker than `background.primary`, used with `background.primary` to
-   * visually communicate elevation/depth.
+   * Recessed areas one level below `background.primary`, like sidebars.
    */
   secondary: color.neutral.dark.opaque500,
   /**
@@ -32,9 +31,7 @@ const background = {
    *
    * `tertiary` `#232125`
    *
-   * A shade darker than `background.secondary`, used with `background.primary`
-   * and `background.secondaryto` visually communicate even more
-   * elevation/depth.
+   * Recessed areas one level below `background.secondary`.
    */
   tertiary: color.neutral.dark.opaque400,
   /**
@@ -43,8 +40,7 @@ const background = {
    *
    * `overlay` `#444248`
    *
-   * Used for small floating elements such as tooltips and dropdowns, to
-   * emphasize depth in dark mode.
+   * Floating elements like tooltips and dropdowns.
    */
   overlay: color.neutral.dark.opaque700,
   transparent: {
@@ -57,8 +53,7 @@ const background = {
        *
        * `transparent.neutral.muted` `#EDE4FF1C`
        *
-       * Used to lightly emphasize blocks of content that inform users of less
-       * important facts.
+       * Subtle blocks for secondary information.
        */
       muted: color.neutral.dark.transparent300,
     },
@@ -70,8 +65,7 @@ const background = {
        *
        * `transparent.warning.muted` `#E0B01030`
        *
-       * Used to lightly emphasize blocks of content that alert users of a
-       * potential issue.
+       * Subtle blocks for potential problems.
        */
       muted: color.yellow.light.transparent200,
     },
@@ -86,7 +80,7 @@ const border = {
    *
    * `primary` `#1A191C`
    *
-   * The default border color for most containers.
+   * Default border for containers.
    */
   primary: color.neutral.dark.opaque300,
   /**
@@ -95,8 +89,7 @@ const border = {
    *
    * `secondary` `#232125`
    *
-   * A shade lighter than `border.primary`,used primarily for rows of repeated
-   * block elements such as table rows or list items wrapped in a container.
+   * Dividers between repeated rows, like table rows and list items.
    */
   secondary: color.neutral.dark.opaque400,
   success: {
@@ -107,9 +100,7 @@ const border = {
      *
      * `success.muted` `#00A719`
      *
-     * Used situationally, but its primary purpose is to emphasize borders in
-     * data visualisations. This is the least intense token of its family, and
-     * the effects of using this tokens are more evident in dark mode.
+     * Least intense success border for positive outcomes.
      */
     muted: color.green.dark.opaque900,
   },
@@ -123,7 +114,7 @@ const border = {
        *
        * `transparent.danger.vibrant` `#ECDDFF97`
        *
-       * The transparent equivalent of `border.danger.vibrant`.
+       * Most intense danger border, translucent for use on any background.
        */
       vibrant: color.neutral.dark.transparent900,
     },
@@ -138,8 +129,7 @@ const content = {
    *
    * `secondary` `#C3C1C6`
    *
-   * Used in combination with `content.primary` and `content.headings` to
-   * improve the visual hierarchy of content.
+   * Supporting text and icons, like descriptions and metadata.
    */
   secondary: color.neutral.dark.opaque1300,
   /**
@@ -148,7 +138,7 @@ const content = {
    *
    * `accent` `#BCBAFD`
    *
-   * Used for text and icons that inform users of important facts.
+   * Text and icons for important information.
    */
   accent: color.blue.dark.opaque1300,
   /**
@@ -157,7 +147,7 @@ const content = {
    *
    * `promotion` `#F1AAC8`
    *
-   * Used for text and icons that encourage users to invest in Sentry.
+   * Text and icons for upsells and new features.
    */
   promotion: color.pink.dark.opaque1300,
   /**
@@ -166,7 +156,7 @@ const content = {
    *
    * `danger` `#FCAAA2`
    *
-   * Used for text and icons that alert users of a issue.
+   * Text and icons for errors and destructive actions.
    */
   danger: color.red.dark.opaque1300,
   /**
@@ -175,7 +165,7 @@ const content = {
    *
    * `warning` `#E0C05E`
    *
-   * Used for text and icons that alert users of a potential issue.
+   * Text and icons for potential problems.
    */
   warning: color.yellow.dark.opaque1300,
   /**
@@ -184,7 +174,7 @@ const content = {
    *
    * `success` `#83DA90`
    *
-   * Used for text and icons that inform users of a desired end-state.
+   * Text and icons for positive outcomes.
    */
   success: color.green.dark.opaque1300,
   /**
@@ -193,8 +183,7 @@ const content = {
    *
    * `disabled` `#A3A0A6`
    *
-   * ✋ Purely for migration purposes, isn’t being used anyway in the new token
-   * system.
+   * Deprecated. Don't use in new code.
    */
   disabled: color.neutral.dark.opaque1100,
 };
@@ -203,28 +192,20 @@ const dataviz = {
   ...darkTheme.tokens.dataviz,
   categorical: [
     [color.categorical.dark.blurple],
-    [color.categorical.dark.blurple, color.categorical.dark.indigo],
+    [color.categorical.dark.blurple, color.categorical.dark.pink],
     [
       color.categorical.dark.blurple,
-      color.categorical.dark.indigo,
-      color.categorical.dark.pink,
-    ],
-    [
-      color.categorical.dark.blurple,
-      color.categorical.dark.indigo,
       color.categorical.dark.pink,
       color.categorical.dark.orange,
     ],
     [
       color.categorical.dark.blurple,
-      color.categorical.dark.indigo,
       color.categorical.dark.pink,
       color.categorical.dark.orange,
       color.categorical.dark.yellow,
     ],
     [
       color.categorical.dark.blurple,
-      color.categorical.dark.indigo,
       color.categorical.dark.pink,
       color.categorical.dark.orange,
       color.categorical.dark.yellow,
@@ -232,8 +213,7 @@ const dataviz = {
     ],
     [
       color.categorical.dark.blurple,
-      color.categorical.dark.purple,
-      color.categorical.dark.indigo,
+      color.categorical.dark.lilac,
       color.categorical.dark.pink,
       color.categorical.dark.orange,
       color.categorical.dark.yellow,
@@ -241,9 +221,8 @@ const dataviz = {
     ],
     [
       color.categorical.dark.blurple,
-      color.categorical.dark.purple,
-      color.categorical.dark.indigo,
-      color.categorical.dark.plum,
+      color.categorical.dark.lilac,
+      color.categorical.dark.rose,
       color.categorical.dark.pink,
       color.categorical.dark.orange,
       color.categorical.dark.yellow,
@@ -251,10 +230,9 @@ const dataviz = {
     ],
     [
       color.categorical.dark.blurple,
-      color.categorical.dark.purple,
-      color.categorical.dark.indigo,
-      color.categorical.dark.plum,
-      color.categorical.dark.magenta,
+      color.categorical.dark.lilac,
+      color.categorical.dark.rose,
+      color.categorical.dark.fuschia,
       color.categorical.dark.pink,
       color.categorical.dark.orange,
       color.categorical.dark.yellow,
@@ -262,10 +240,9 @@ const dataviz = {
     ],
     [
       color.categorical.dark.blurple,
-      color.categorical.dark.purple,
-      color.categorical.dark.indigo,
-      color.categorical.dark.plum,
-      color.categorical.dark.magenta,
+      color.categorical.dark.lilac,
+      color.categorical.dark.rose,
+      color.categorical.dark.fuschia,
       color.categorical.dark.pink,
       color.categorical.dark.salmon,
       color.categorical.dark.orange,
@@ -274,10 +251,22 @@ const dataviz = {
     ],
     [
       color.categorical.dark.blurple,
-      color.categorical.dark.purple,
-      color.categorical.dark.indigo,
-      color.categorical.dark.plum,
-      color.categorical.dark.magenta,
+      color.categorical.dark.lilac,
+      color.categorical.dark.rose,
+      color.categorical.dark.fuschia,
+      color.categorical.dark.pink,
+      color.categorical.dark.salmon,
+      color.categorical.dark.orange,
+      color.categorical.dark.yellow,
+      color.categorical.dark.lime,
+      color.categorical.dark.green,
+    ],
+    [
+      color.categorical.dark.blurple,
+      color.categorical.dark.lilac,
+      color.categorical.dark.mauve,
+      color.categorical.dark.rose,
+      color.categorical.dark.fuschia,
       color.categorical.dark.pink,
       color.categorical.dark.salmon,
       color.categorical.dark.orange,
@@ -292,23 +281,23 @@ const dataviz = {
       ...darkTheme.tokens.dataviz.sequential.magma,
       series5: [
         color.blue.dark.opaque700,
-        color.categorical.dark.plum,
+        color.categorical.dark.rose,
         color.pink.dark.opaque1000,
         color.categorical.dark.orange,
         color.categorical.dark.yellow,
       ] as const,
       series6: [
         color.blue.dark.opaque700,
-        color.categorical.dark.plum,
-        color.categorical.dark.magenta,
+        color.categorical.dark.rose,
+        color.categorical.dark.fuschia,
         color.categorical.dark.pink,
         color.categorical.dark.orange,
         color.categorical.dark.yellow,
       ] as const,
       series7: [
         color.blue.dark.opaque700,
-        color.categorical.dark.plum,
-        color.categorical.dark.magenta,
+        color.categorical.dark.rose,
+        color.categorical.dark.fuschia,
         color.categorical.dark.pink,
         color.categorical.dark.salmon,
         color.categorical.dark.orange,
@@ -328,8 +317,7 @@ const graphics = {
      *
      * `success.muted` `#00A719`
      *
-     * Used situationally, but its primary purpose is to emphasize shapes in
-     * data visualisations. This is the least intense token of its family.
+     * Least intense success fill for shapes, icons, and charts.
      */
     muted: color.green.dark.opaque900,
   },
@@ -351,8 +339,7 @@ const interactive = {
            *
            * `chonky.debossed.neutral.content.secondary` `#C3C1C6`
            *
-           * Used specifically for placeholders or labels within chonky form
-           * elements.
+           * Placeholders and labels in form fields.
            */
           secondary: content.secondary,
           /**
@@ -361,8 +348,7 @@ const interactive = {
            *
            * `chonky.debossed.neutral.content.danger` `#FCAAA2`
            *
-           * Used specifically for validation errors within chonky form
-           * elements.
+           * Validation errors in form fields.
            */
           danger: content.danger,
         },
@@ -372,10 +358,8 @@ const interactive = {
          *
          * `chonky.debossed.neutral.chonk` `#1A191C`
          *
-         * Used specifically for the sunken shadow of chonky form elements. This
-         * token is intended to be used with
-         * `controls.chonky.debossed.neutral.background` to complete a default
-         * variant of chonky form elements.
+         * Sunken edge of neutral form fields. Pair with the matching
+         * background.
          */
         chonk: border.primary,
       },
@@ -387,6 +371,7 @@ const interactive = {
          *
          * `chonky.debossed.accent.chonk` `#190947`
          *
+         * Sunken edge of accent form fields. Pair with the matching background.
          */
         chonk: color.blue.dark.opaque300,
       },
@@ -403,10 +388,8 @@ const interactive = {
            *
            * `chonky.embossed.neutral.content.secondary` `#C3C1C6`
            *
-           * Used specifically for the contents within a default variant of
-           * chonky interactive elements. This token is intended to be used with
-           * `controls.chonky.embossed.neutral.content.accent` for situations
-           * where you need to visually communicate a unselected state.
+           * Unselected items in neutral chonky controls, like segmented
+           * controls.
            */
           secondary: content.secondary,
           /**
@@ -415,10 +398,7 @@ const interactive = {
            *
            * `chonky.embossed.neutral.content.accent` `#BCBAFD`
            *
-           * Used specifically for the contents within a default variant of
-           * elements. This token is intended to be used with
-           * `controls.chonky.embossed.neutral.content.secondary` for situations
-           * where you need to visually communicate a selected state.
+           * Selected items in neutral chonky controls, like segmented controls.
            */
           accent: content.accent,
         },
@@ -428,10 +408,7 @@ const interactive = {
          *
          * `chonky.embossed.neutral.background` `#38363B`
          *
-         * Used specifically for the protruding top-surface of chonky
-         * interactive elements. This token is intended to be used with
-         * `controls.chonky.embossed.neutral.chonk` to complete a default
-         * variant of chonky interactive elements.
+         * Surface of neutral chonky buttons. Pair with the matching chonk.
          */
         background: background.primary,
         /**
@@ -440,10 +417,8 @@ const interactive = {
          *
          * `chonky.embossed.neutral.chonk` `#1A191C`
          *
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.neutral.background` to complete a default
-         * variant of chonky interactive elements.
+         * Raised edge of neutral chonky buttons. Pair with the matching
+         * background.
          */
         chonk: border.primary,
       },
@@ -455,10 +430,8 @@ const interactive = {
          *
          * `chonky.embossed.accent.chonk` `#190947`
          *
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.accent.background` to complete an accent
-         * variant of chonky interactive elements.
+         * Raised edge of accent chonky buttons. Pair with the matching
+         * background.
          */
         chonk: color.blue.dark.opaque300,
       },
@@ -470,10 +443,8 @@ const interactive = {
          *
          * `chonky.embossed.promotion.chonk` `#39001E`
          *
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.promotion.background` to complete an
-         * promotion variant of chonky interactive elements.
+         * Raised edge of promotion chonky buttons. Pair with the matching
+         * background.
          */
         chonk: color.pink.dark.opaque300,
       },
@@ -485,10 +456,8 @@ const interactive = {
          *
          * `chonky.embossed.danger.chonk` `#400000`
          *
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.danger.background` to complete a danger
-         * variant of chonky interactive elements.
+         * Raised edge of danger chonky buttons. Pair with the matching
+         * background.
          */
         chonk: color.red.dark.opaque300,
       },
@@ -500,10 +469,8 @@ const interactive = {
          *
          * `chonky.embossed.warning.chonk` `#310F00`
          *
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.warning.background` to complete a warning
-         * variant of chonky interactive elements.
+         * Raised edge of warning chonky buttons. Pair with the matching
+         * background.
          */
         chonk: color.yellow.dark.opaque300,
       },
@@ -515,10 +482,8 @@ const interactive = {
          *
          * `chonky.embossed.success.chonk` `#002800`
          *
-         * Used specifically for the protruding shadow of chonky interactive
-         * elements. This token is intended to be used with
-         * `controls.chonky.embossed.success.background` to complete a success
-         * variant of chonky interactive elements.
+         * Raised edge of success chonky buttons. Pair with the matching
+         * background.
          */
         chonk: color.green.dark.opaque300,
       },
@@ -534,10 +499,7 @@ const interactive = {
        *
        * `link.neutral.rest` `#C3C1C6`
        *
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.neutral.background.rest` to complete a neutral
-       * variant of transparent interactive elements.
+       * Resting color of links that blend with surrounding text.
        */
       rest: content.secondary,
       /**
@@ -546,10 +508,7 @@ const interactive = {
        *
        * `link.neutral.hover` `#D4D3D6`
        *
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.neutral.background.hover` to complete a neutral
-       * variant of transparent interactive elements.
+       * Hover color of links that blend with surrounding text.
        */
       hover: color.neutral.dark.opaque1400,
       /**
@@ -558,10 +517,7 @@ const interactive = {
        *
        * `link.neutral.active` `#E6E5E7`
        *
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.neutral.background.active` to complete a neutral
-       * variant of transparent interactive elements.
+       * Pressed color of links that blend with surrounding text.
        */
       active: color.neutral.dark.opaque1500,
     },
@@ -573,10 +529,7 @@ const interactive = {
        *
        * `link.accent.rest` `#BCBAFD`
        *
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.accent.background.rest` to complete a neutral
-       * variant of transparent interactive elements.
+       * Resting color of standard links.
        */
       rest: content.accent,
       /**
@@ -585,10 +538,7 @@ const interactive = {
        *
        * `link.accent.hover` `#CFCEFF`
        *
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.accent.background.hover` to complete a neutral
-       * variant of transparent interactive elements.
+       * Hover color of standard links.
        */
       hover: color.blue.dark.opaque1400,
       /**
@@ -597,10 +547,7 @@ const interactive = {
        *
        * `link.accent.active` `#E3E3FF`
        *
-       * Used specifically for inline links or content thats wrapped by a link
-       * element. This token can be used with
-       * `controls.transparent.accent.background.active` to complete a neutral
-       * variant of transparent interactive elements.
+       * Pressed color of standard links.
        */
       active: color.blue.dark.opaque1500,
     },
@@ -617,8 +564,7 @@ const interactive = {
          *
          * `transparent.neutral.content.secondary` `#C3C1C6`
          *
-         * Used specifically for descriptions within a default variant of
-         * transparent interactive elements.
+         * Descriptions in neutral transparent controls.
          */
         secondary: content.secondary,
       },
@@ -630,10 +576,7 @@ const interactive = {
          *
          * `transparent.neutral.background.rest` `#d0b8f800`
          *
-         * Used specifically for the default state of transparent interactive
-         * elements. This token is intended to be used with
-         * `controls.transparent.neutral.content`.* to complete a default
-         * variant of transparent interactive elements.
+         * Resting background of neutral transparent controls, like menu items.
          */
         rest: '#d0b8f800',
       },
@@ -648,8 +591,7 @@ const interactive = {
          *
          * `transparent.accent.content.primary` `#BCBAFD`
          *
-         * The default color for the contents within a accent variant of
-         * transparent interactive elements.
+         * Default text in accent transparent controls.
          */
         primary: content.accent,
         /**
@@ -658,8 +600,7 @@ const interactive = {
          *
          * `transparent.accent.content.secondary` `#C3C1C6`
          *
-         * Used specifically for descriptions within a accent variant of
-         * transparent interactive elements.
+         * Descriptions in accent transparent controls.
          */
         secondary: content.secondary,
       },
@@ -675,8 +616,7 @@ const syntax = {
    *
    * `codeBackground` `#2D2B30`
    *
-   * Situational background color for <code/> elements that depend on our
-   * PrismJS theme.
+   * Background of code blocks.
    */
   codeBackground: background.secondary,
   /**
@@ -685,7 +625,7 @@ const syntax = {
    *
    * `comment` `#C3C1C6`
    *
-   * Used specifically for <code/> that evaluates to a comment by PrismJS.
+   * Comments in highlighted code.
    */
   comment: content.secondary,
   /**
@@ -694,7 +634,7 @@ const syntax = {
    *
    * `function` `#BCBAFD`
    *
-   * Used specifically for <code/> that evaluates to a function by PrismJS.
+   * Functions in highlighted code.
    */
   function: content.accent,
   /**
@@ -703,8 +643,7 @@ const syntax = {
    *
    * `hightlightBackground` `#EDE4FF1C`
    *
-   * Situational background color for emphasising rows of <code/> that depend on
-   * our PrismJS theme.
+   * Background of highlighted lines in code blocks.
    */
   hightlightBackground: background.transparent.neutral.muted,
   /**
@@ -713,7 +652,7 @@ const syntax = {
    *
    * `keyWord` `#FCAAA2`
    *
-   * Used specifically for <code/> that evaluates to a keyword by PrismJS.
+   * Keywords in highlighted code.
    */
   keyWord: content.danger,
   /**
@@ -722,7 +661,7 @@ const syntax = {
    *
    * `operator` `#BCBAFD`
    *
-   * Used specifically for <code/> that evaluates to a operator by PrismJS.
+   * Operators in highlighted code.
    */
   operator: content.accent,
   /**
@@ -731,7 +670,7 @@ const syntax = {
    *
    * `property` `#BCBAFD`
    *
-   * Used specifically for <code/> that evaluates to a property by PrismJS.
+   * Properties in highlighted code.
    */
   property: content.accent,
   /**
@@ -740,7 +679,7 @@ const syntax = {
    *
    * `selector` `#83DA90`
    *
-   * Used specifically for <code/> that evaluates to a selector by PrismJS.
+   * Selectors in highlighted code.
    */
   selector: content.success,
 };
