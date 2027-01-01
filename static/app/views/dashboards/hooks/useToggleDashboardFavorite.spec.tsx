@@ -6,7 +6,10 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 
 import {dashboardsApiOptions} from 'sentry/utils/dashboards/dashboardsApiOptions';
 
-import {getStarredDashboardsQueryKey} from './useGetStarredDashboards';
+import {
+  getStarredDashboardsQueryKey,
+  selectStarredDashboards,
+} from './useGetStarredDashboards';
 import {useToggleDashboardFavorite} from './useToggleDashboardFavorite';
 
 const organization = OrganizationFixture({slug: 'org-slug'});
@@ -24,7 +27,8 @@ function renderToggleHook() {
 }
 
 function starredIds(queryClient: QueryClient) {
-  return queryClient.getQueryData(starredQueryKey)?.json.map(dashboard => dashboard.id);
+  const data = queryClient.getQueryData(starredQueryKey);
+  return data && selectStarredDashboards(data).map(dashboard => dashboard.id);
 }
 
 function tableIds(queryClient: QueryClient) {
@@ -49,8 +53,8 @@ describe('useToggleDashboardFavorite', () => {
 
     act(() => {
       result.current.queryClient.setQueryData(starredQueryKey, {
-        json: [existingFavorite],
-        headers: {},
+        pages: [{json: [existingFavorite], headers: {}}],
+        pageParams: [undefined],
       });
       result.current.queryClient.setQueryData(tableQueryKey, {
         json: [existingFavorite, dashboardToStar],
@@ -72,5 +76,39 @@ describe('useToggleDashboardFavorite', () => {
       '/organizations/org-slug/dashboards/2/favorite/',
       expect.objectContaining({method: 'PUT', data: {shouldFavorite: true}})
     );
+  });
+
+  it('leaves a new star out of the sidebar while later pages are not loaded', async () => {
+    const favoriteMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/dashboards/2/favorite/',
+      method: 'PUT',
+      body: {},
+    });
+
+    const {result} = renderToggleHook();
+
+    act(() => {
+      result.current.queryClient.setQueryData(starredQueryKey, {
+        pages: [
+          {
+            json: [DashboardListItemFixture({id: '1', isFavorited: true})],
+            headers: {
+              Link: '<http://localhost/>; rel="next"; results="true"; cursor="0:20:0"',
+            },
+          },
+        ],
+        pageParams: [undefined],
+      });
+    });
+
+    act(() => {
+      result.current.toggleFavorite({
+        dashboard: DashboardListItemFixture({id: '2'}),
+        shouldFavorite: true,
+      });
+    });
+
+    await waitFor(() => expect(favoriteMock).toHaveBeenCalled());
+    expect(starredIds(result.current.queryClient)).toEqual(['1']);
   });
 });

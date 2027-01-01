@@ -15,6 +15,7 @@ import {
   DndContext,
   KeyboardSensor,
   PointerSensor,
+  useDndContext,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -34,6 +35,7 @@ import {mergeProps, mergeRefs, useObjectRef} from '@react-aria/utils';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconClose} from '@sentry/icons/close';
 import {IconGrabbable} from '@sentry/icons/grabbable';
+import type {UseInfiniteQueryResult} from '@tanstack/react-query';
 import {AnimatePresence, motion} from 'motion/react';
 
 import {FeatureBadge, type FeatureBadgeProps} from '@sentry/scraps/badge';
@@ -43,15 +45,18 @@ import {Link, type LinkProps} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 import {useScrollLock} from '@sentry/scraps/useScrollLock';
+import {useVirtualRows} from '@sentry/scraps/useVirtualRows';
 
 import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
 import {useHovercardContext} from 'sentry/components/hovercard';
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {NavigationItemClicked} from 'sentry/utils/analytics/navigationAnalyticsEvents';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useResizable} from 'sentry/utils/useResizable';
+import {useScrollParentOffset} from 'sentry/utils/useScrollParentOffset';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import {
   NAVIGATION_SECONDARY_SIDEBAR_DATA_ATTRIBUTE,
@@ -86,6 +91,8 @@ import {useSecondaryNavigationToggle} from './useSecondaryNavigationToggle';
 
 const MotionContainer = motion.create(Container);
 const LEADING_SLOT_SIZE = '24px';
+/** The height of a link row, in pixels. */
+const ROW_HEIGHT = 32;
 /** The padding from the panel edge to the link backgrounds, shared by the header and body. */
 const PANEL_PADDING_X = 'xs';
 /** The padding from a link's background to its content, shared by link rows and the header title. */
@@ -440,7 +447,7 @@ function SecondaryNavigationRow(props: ComponentProps<typeof Grid>) {
     <Grid
       align="center"
       position="relative"
-      height="32px"
+      height={`${ROW_HEIGHT}px`}
       padding={`0 ${ITEM_PADDING_X}`}
       radius="md"
       {...props}
@@ -785,6 +792,8 @@ function useReorderableItemContext() {
 interface ReorderableListItemProps<T extends {id: string | number}> {
   children: ReactNode;
   item: T;
+  /** Positions the item at this offset in the list, for virtualized lists. */
+  top?: number;
 }
 
 function ReorderableListItem<T extends {id: string | number}>(
@@ -807,13 +816,15 @@ function ReorderableListItem<T extends {id: string | number}>(
       <Container
         as="li"
         radius="md"
-        position="relative"
+        position={props.top === undefined ? 'relative' : 'absolute'}
+        width="100%"
         background={isDragging ? 'secondary' : undefined}
         ref={setNodeRef}
         data-is-dragging={isDragging ? true : undefined}
         css={reorderableHandleCoordination}
         style={{
           listStyleType: 'none',
+          top: props.top,
           transform: CSS.Transform.toString(transform),
           transition: transition ?? undefined,
           zIndex: isDragging ? 1 : undefined,
@@ -852,14 +863,14 @@ const reorderableHandleCoordination = css`
   }
 `;
 
-interface SecondaryNavigationReorderableListProps<T extends {id: string | number}> {
-  children: (item: T) => ReactNode;
+interface ReorderableContextProps<T extends {id: string | number}> {
+  children: (items: T[]) => ReactNode;
   items: T[];
   onDragEnd: (items: T[]) => void;
 }
 
-function SecondaryNavigationReorderableList<T extends {id: string | number}>(
-  props: SecondaryNavigationReorderableListProps<T>
+function ReorderableContext<T extends {id: string | number}>(
+  props: ReorderableContextProps<T>
 ) {
   const sensors = useSensors(
     useSensor(NavigationPointerSensor, {activationConstraint: {distance: 5}}),
@@ -906,6 +917,24 @@ function SecondaryNavigationReorderableList<T extends {id: string | number}>(
       onDragCancel={() => scrollLock.release()}
     >
       <SortableContext items={items} strategy={verticalListSortingStrategy}>
+        {props.children(items)}
+      </SortableContext>
+    </DndContext>
+  );
+}
+
+interface SecondaryNavigationReorderableListProps<T extends {id: string | number}> {
+  children: (item: T) => ReactNode;
+  items: T[];
+  onDragEnd: (items: T[]) => void;
+}
+
+function SecondaryNavigationReorderableList<T extends {id: string | number}>(
+  props: SecondaryNavigationReorderableListProps<T>
+) {
+  return (
+    <ReorderableContext items={props.items} onDragEnd={props.onDragEnd}>
+      {items => (
         <SecondaryNavigation.List>
           {items.map(item => (
             <ReorderableListItem key={item.id} item={item}>
@@ -913,8 +942,115 @@ function SecondaryNavigationReorderableList<T extends {id: string | number}>(
             </ReorderableListItem>
           ))}
         </SecondaryNavigation.List>
-      </SortableContext>
-    </DndContext>
+      )}
+    </ReorderableContext>
+  );
+}
+
+interface SecondaryNavigationInfiniteReorderableListProps<
+  T extends {id: string | number},
+> extends SecondaryNavigationReorderableListProps<T> {
+  queryResult: UseInfiniteQueryResult;
+}
+
+/**
+ * A `ReorderableList` for paginated data. Only renders the rows in view, and loads
+ * the next page when the end of the list scrolls into view. Every row must be a
+ * single line, like `ReorderableLink`.
+ */
+function SecondaryNavigationInfiniteReorderableList<T extends {id: string | number}>(
+  props: SecondaryNavigationInfiniteReorderableListProps<T>
+) {
+  return (
+    <ReorderableContext items={props.items} onDragEnd={props.onDragEnd}>
+      {items => (
+        <InfiniteReorderableListItems
+          items={items}
+          loadedCount={props.items.length}
+          queryResult={props.queryResult}
+        >
+          {props.children}
+        </InfiniteReorderableListItems>
+      )}
+    </ReorderableContext>
+  );
+}
+
+function InfiniteReorderableListItems<T extends {id: string | number}>({
+  children,
+  items,
+  loadedCount,
+  queryResult,
+}: Omit<SecondaryNavigationInfiniteReorderableListProps<T>, 'onDragEnd'> & {
+  loadedCount: number;
+}) {
+  const theme = useTheme();
+  const listRef = useRef<HTMLUListElement>(null);
+  const {offset, scrollElement} = useScrollParentOffset(listRef);
+  const {active} = useDndContext();
+  const activeIndex = active ? items.findIndex(item => item.id === active.id) : -1;
+
+  const {totalSize, virtualItems} = useVirtualRows({
+    count: items.length,
+    estimateSize: () => ROW_HEIGHT,
+    gap: parseInt(theme.space['2xs'], 10),
+    getItemKey: index => items[index]!.id,
+    getScrollElement: () => scrollElement,
+    // The sections above the list scroll along with it.
+    paddingStart: offset,
+    rangeExtractor: ({startIndex, endIndex, overscan, count}) => {
+      const start = Math.max(startIndex - overscan, 0);
+      const end = Math.min(endIndex + overscan, count - 1);
+      const indexes = Array.from({length: end - start + 1}, (_, i) => start + i);
+      // Unmounting the dragged row would end the drag.
+      return activeIndex === -1 || (activeIndex >= start && activeIndex <= end)
+        ? indexes
+        : [...indexes, activeIndex].sort((a, b) => a - b);
+    },
+  });
+
+  const {fetchNextPage, hasNextPage, isFetching, isFetchNextPageError} = queryResult;
+  // `items` lags a render behind a page load. Comparing with it would load another page.
+  const isEndInView = (virtualItems.at(-1)?.index ?? -1) >= loadedCount - 1;
+
+  useEffect(() => {
+    if (isEndInView && hasNextPage && !isFetching && !isFetchNextPageError) {
+      fetchNextPage();
+    }
+  }, [fetchNextPage, hasNextPage, isEndInView, isFetching, isFetchNextPageError]);
+
+  return (
+    <Fragment>
+      <Container
+        as="ul"
+        ref={listRef}
+        position="relative"
+        margin="0"
+        padding="0"
+        width="100%"
+        height={`${totalSize - offset}px`}
+      >
+        {virtualItems.map(({index, start}) => {
+          const item = items[index]!;
+          return (
+            <ReorderableListItem key={item.id} item={item} top={start - offset}>
+              {children(item)}
+            </ReorderableListItem>
+          );
+        })}
+      </Container>
+      {hasNextPage ? (
+        <Flex align="center" justify="center" height={`${ROW_HEIGHT}px`}>
+          {isFetchNextPageError ? (
+            <Button size="xs" variant="link" onClick={() => fetchNextPage()}>
+              {t('Unable to load more. Retry?')}
+            </Button>
+          ) : (
+            <LoadingIndicator size={16} />
+          )}
+        </Flex>
+      ) : null}
+    </Fragment>
   );
 }
 
@@ -1220,6 +1356,7 @@ export const SecondaryNavigation = {
   ProjectIcon: SecondaryNavigationProjectIcon,
   Sidebar: SecondarySidebar,
   ReorderableList: SecondaryNavigationReorderableList,
+  InfiniteReorderableList: SecondaryNavigationInfiniteReorderableList,
   ReorderableLink: SecondaryNavigationReorderableLink,
   Indicator: SecondaryNavigationIndicator,
   FeatureBadge: SecondaryNavigationFeatureBadge,

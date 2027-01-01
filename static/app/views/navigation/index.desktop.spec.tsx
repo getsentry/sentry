@@ -125,6 +125,9 @@ function mockUnreadCount(count: number) {
 }
 
 function setupMocks() {
+  // jsdom does no layout, so virtualized lists would render no rows.
+  jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+
   ProjectsStore.reset();
   PageFiltersStore.reset();
   localStorage.clear();

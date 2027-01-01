@@ -5,7 +5,10 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {DashboardListItem} from 'sentry/views/dashboards/types';
 
-import {getStarredDashboardsQueryKey} from './useGetStarredDashboards';
+import {
+  getStarredDashboardsQueryKey,
+  replaceStarredDashboards,
+} from './useGetStarredDashboards';
 
 export function useReorderStarredDashboards() {
   const organization = useOrganization();
@@ -21,9 +24,11 @@ export function useReorderStarredDashboards() {
         method: 'PUT',
         data: {dashboard_ids: dashboards.map(dashboard => dashboard.id)},
       }),
-    onMutate: dashboards => {
+    onMutate: async dashboards => {
+      // A page that is still loading would overwrite the new order.
+      await queryClient.cancelQueries({queryKey});
       queryClient.setQueryData(queryKey, prev =>
-        prev ? {...prev, json: dashboards} : prev
+        prev ? replaceStarredDashboards(prev, dashboards) : prev
       );
     },
     onSettled: () => {

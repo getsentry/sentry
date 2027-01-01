@@ -25,7 +25,8 @@ function DashboardsSecondaryNavigationImpl() {
   const baseUrl = `/organizations/${organization.slug}/dashboards`;
 
   const location = useLocation();
-  const {data: starredDashboards = []} = useGetStarredDashboards();
+  const starredDashboardsQuery = useGetStarredDashboards();
+  const starredDashboards = starredDashboardsQuery.data ?? [];
   const hasPrebuiltDashboards = organization.features.includes(
     'dashboards-prebuilt-insights-dashboards'
   );
@@ -117,7 +118,7 @@ function DashboardsSecondaryNavigationImpl() {
           title={t('Starred Dashboards')}
         >
           <ErrorBoundary mini>
-            <DashboardsNavigationItems dashboards={starredDashboards} />
+            <DashboardsNavigationItems queryResult={starredDashboardsQuery} />
           </ErrorBoundary>
         </SecondaryNavigation.Section>
       ),
