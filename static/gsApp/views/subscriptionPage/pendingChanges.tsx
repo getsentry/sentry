@@ -63,7 +63,7 @@ export function PendingChanges({organization, subscription}: Props) {
     const results: React.ReactNode[] = [];
 
     if (
-      hasOnDemandBudgetsFeature(organization, subscription) ||
+      hasOnDemandBudgetsFeature(subscription) ||
       (pendingChanges.onDemandBudgets && subscription.partner?.isActive)
     ) {
       const nextOnDemandBudgets = getNestedValue(

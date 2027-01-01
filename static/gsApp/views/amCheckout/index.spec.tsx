@@ -141,7 +141,7 @@ describe('Default Tier Checkout', () => {
   let mockBillingConfigResponse: any;
 
   beforeEach(() => {
-    organization.features = ['ondemand-budgets'];
+    organization.features = [];
     MockApiClient.clearMockResponses();
     mockBillingConfigResponse = MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/billing-config/`,
@@ -356,7 +356,7 @@ describe('Default Tier Checkout', () => {
         expect.objectContaining({method: 'GET', data: {tier: 'checkout'}})
       );
     });
-    expect(hasOnDemandBudgetsFeature(organization, sub)).toBe(false);
+    expect(hasOnDemandBudgetsFeature(sub)).toBe(false);
     await assertCheckoutSteps({tier: PlanTier.AM3});
     expect(screen.getByRole('radio', {name: 'Business'})).toBeChecked();
   });

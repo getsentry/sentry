@@ -270,7 +270,7 @@ function AMCheckoutContent(props: Props) {
       let newOnDemandBudget: OnDemandBudgets | undefined;
 
       if (
-        hasOnDemandBudgetsFeature(organization, subscription) ||
+        hasOnDemandBudgetsFeature(subscription) ||
         plan.categories.includes(DataCategory.SPANS)
       ) {
         newOnDemandBudget =

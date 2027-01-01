@@ -10,8 +10,8 @@ import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import {AMCheckout} from 'getsentry/views/amCheckout';
 
 describe('SetSpendLimit', () => {
-  const organization = OrganizationFixture({features: ['ondemand-budgets']});
-  const preAm3Organization = OrganizationFixture({features: ['ondemand-budgets']});
+  const organization = OrganizationFixture();
+  const preAm3Organization = OrganizationFixture();
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
