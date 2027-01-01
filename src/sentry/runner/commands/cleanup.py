@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import functools
 import logging
+import multiprocessing
 import os
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext, suppress
 from datetime import timedelta
-from multiprocessing import JoinableQueue as Queue
-from multiprocessing import Process
+from multiprocessing.context import ForkServerProcess
+from multiprocessing.queues import JoinableQueue
 from typing import TYPE_CHECKING, Any, Final, Literal, TypeAlias, TypeVar
 from uuid import uuid4
 
@@ -81,7 +82,7 @@ _WorkItem: TypeAlias = (
     " | tuple[str, tuple[int, ...], int | None, dict[str, Any]]"
     " | tuple[str, tuple[int, ...], int | None, dict[str, Any], int]"
 )
-_WorkQueue: TypeAlias = "Queue[Literal['91650ec271ae4b3e8a67cdc909d80f8c'] | _WorkItem]"
+_WorkQueue: TypeAlias = "JoinableQueue[Literal['91650ec271ae4b3e8a67cdc909d80f8c'] | _WorkItem]"
 
 
 API_TOKEN_TTL_IN_DAYS = 30
@@ -391,7 +392,7 @@ def _cleanup(
 
     start_time = time.time()
     _validate_and_setup_environment(concurrency, silent)
-    # Make sure we fork off multiprocessing pool
+    # Make sure we start the multiprocessing pool
     # before we import or configure the app
     pool, task_queue = _start_pool(concurrency)
 
@@ -635,18 +636,20 @@ def _report_models_never_attempted(
         )
 
 
-def _start_pool(concurrency: int) -> tuple[list[Process], _WorkQueue]:
-    pool: list[Process] = []
-    task_queue: _WorkQueue = Queue(1000)
+def _start_pool(concurrency: int) -> tuple[list[ForkServerProcess], _WorkQueue]:
+    # Python 3.14 makes this the default on Linux, where it was fork.
+    context = multiprocessing.get_context("forkserver")
+    pool: list[ForkServerProcess] = []
+    task_queue: _WorkQueue = context.JoinableQueue(1000)
     for _ in range(concurrency):
-        p = Process(target=multiprocess_worker, args=(task_queue,))
+        p = context.Process(target=multiprocess_worker, args=(task_queue,))
         p.daemon = True
         p.start()
         pool.append(p)
     return pool, task_queue
 
 
-def _stop_pool(pool: Sequence[Process], task_queue: _WorkQueue) -> None:
+def _stop_pool(pool: Sequence[ForkServerProcess], task_queue: _WorkQueue) -> None:
     # First, ensure all queued tasks are completed
     task_queue.join()
 
