@@ -31,6 +31,7 @@ function Segment({segment, state}: {segment: DateSegment; state: DateFieldState}
     <SegmentText
       {...segmentProps}
       ref={ref}
+      data-literal={segment.type === 'literal' || undefined}
       data-placeholder={segment.isPlaceholder || undefined}
     >
       {segment.text}
@@ -71,6 +72,11 @@ const Field = styled('div')<{size: FieldSize}>`
 const SegmentText = styled('span')`
   border-radius: ${p => p.theme.radius['2xs']};
   caret-color: transparent;
+
+  &:not([data-literal]) {
+    /* oxlint-disable-next-line @sentry/scraps/no-raw-values -- Matches native time inputs */
+    padding: 0 1px;
+  }
 
   /* The field shows the focus ring, the segment only shows what typing will replace */
   &:focus {

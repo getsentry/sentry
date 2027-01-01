@@ -14,6 +14,7 @@ import {
   TimeField,
   TimezoneControl,
 } from 'sentry/components/calendar';
+import {TimePicker} from 'sentry/components/calendar/timePicker';
 import * as Storybook from 'sentry/stories';
 
 export function DatePickerDemo() {
@@ -51,6 +52,11 @@ export function TimeFieldDemo(
 ) {
   const [time, setTime] = useState(props.value);
   return <TimeField {...props} aria-label="Time" value={time} onChange={setTime} />;
+}
+
+export function TimePickerDemo() {
+  const [time, setTime] = useState('21:30');
+  return <TimePicker aria-label="Time" value={time} onChange={setTime} />;
 }
 
 export function TimezoneControlDemo() {
@@ -123,6 +129,17 @@ Use `TimeField` to enter a time. `value` is always in 24-hour format, whichever 
 ```jsx
 <TimeField aria-label="Time" value="21:30" onChange={setTime} />
 <TimeField aria-label="Time" value="21:30:15" withSeconds onChange={setTime} />
+```
+
+## TimePicker
+
+Use `TimePicker` in forms, where a time stands on its own. It adds a menu with hours and minutes in steps of five to a `TimeField`. Any other minute can be typed.
+
+<Storybook.Demo>
+  <TimePickerDemo />
+</Storybook.Demo>
+```jsx
+<TimePicker aria-label="Time" value="21:30" onChange={setTime} />
 ```
 
 ## TimezoneControl

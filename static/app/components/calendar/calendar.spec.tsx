@@ -1,10 +1,19 @@
 import {type ComponentProps, useState} from 'react';
 import {Temporal} from '@js-temporal/polyfill';
 
-import {act, fireEvent, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
+import {TimePicker} from './timePicker';
 import type {DateRange} from './types';
 import {DateField, DatePicker, DateRangePicker, TimeField, TimezoneControl} from '.';
 
@@ -155,6 +164,65 @@ describe('TimeField', () => {
     await userEvent.tab({shift: true});
     expect(hour).toHaveAttribute('aria-valuetext', '9 AM');
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('TimePicker', () => {
+  function Picker({
+    clock = '12',
+    value = '21:30',
+  }: {
+    clock?: '12' | '24';
+    value?: string;
+  }) {
+    const [time, setTime] = useState(value);
+    return (
+      <DateTimeProvider value={{clock}}>
+        <TimePicker aria-label="Time" value={time} onChange={setTime} />
+      </DateTimeProvider>
+    );
+  }
+
+  it('selects a time with the pointer', async () => {
+    render(<Picker />);
+    await userEvent.click(screen.getByRole('button', {name: 'Select a time'}));
+
+    const hours = within(screen.getByRole('listbox', {name: 'Hour'}));
+    const minutes = within(screen.getByRole('listbox', {name: 'Minute'}));
+    expect(hours.getByRole('option', {name: '09', selected: true})).toBeInTheDocument();
+    await userEvent.click(hours.getByRole('option', {name: '12'}));
+    await userEvent.click(minutes.getByRole('option', {name: '45'}));
+    expect(screen.getByRole('group', {name: 'Time'})).toHaveAccessibleDescription(
+      'Selected Time: 12:45 PM'
+    );
+
+    await userEvent.click(screen.getByRole('option', {name: 'AM'}));
+    expect(screen.getByRole('group', {name: 'Time'})).toHaveAccessibleDescription(
+      'Selected Time: 12:45 AM'
+    );
+  });
+
+  it('selects a time with the keyboard', async () => {
+    render(<Picker clock="24" />);
+    const button = screen.getByRole('button', {name: 'Select a time'});
+    await userEvent.click(button);
+
+    expect(screen.getByRole('option', {name: '21'})).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}{ArrowRight}{ArrowUp}{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(screen.getByRole('group', {name: 'Time'})).toHaveAccessibleDescription(
+      'Selected Time: 22:25'
+    );
+  });
+
+  it('offers a minute between the steps when it is selected', async () => {
+    render(<Picker value="09:07" />);
+    await userEvent.click(screen.getByRole('button', {name: 'Select a time'}));
+
+    const minutes = within(screen.getByRole('listbox', {name: 'Minute'}));
+    expect(minutes.getAllByRole('option')).toHaveLength(13);
+    expect(minutes.getByRole('option', {name: '07', selected: true})).toBeInTheDocument();
   });
 });
 

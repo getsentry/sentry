@@ -4,7 +4,6 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 
 import {
-  fireEvent,
   render,
   screen,
   userEvent,
@@ -247,7 +246,12 @@ describe('InvestigationAutomationForm', () => {
         'On specific days{Enter}'
       );
       await userEvent.click(screen.getByRole('button', {name: 'Wed'}));
-      fireEvent.change(screen.getByLabelText('Time'), {target: {value: '09:30'}});
+      await userEvent.click(
+        within(screen.getByRole('group', {name: 'Time'})).getByRole('spinbutton', {
+          name: /hour/,
+        })
+      );
+      await userEvent.keyboard('0930a');
       expect(
         screen.getByText('At 09:30 AM, only on Monday and Wednesday')
       ).toBeInTheDocument();
