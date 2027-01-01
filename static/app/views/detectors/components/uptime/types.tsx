@@ -38,6 +38,9 @@ export interface UptimeCheck {
   checkStatusReason: CheckStatusReason | null;
   durationMs: number;
   environment: string;
+  /**
+   * Status of the final response, after any redirects.
+   */
   httpStatusCode: number | null;
   projectUptimeSubscriptionId: number;
   region: string;
@@ -47,6 +50,10 @@ export interface UptimeCheck {
   traceId: string;
   traceItemId: string;
   uptimeCheckId: string;
+  /**
+   * Statuses of the redirects that led to the final response, in order.
+   */
+  redirectStatusCodes?: number[];
 }
 
 export interface UptimeSummary {

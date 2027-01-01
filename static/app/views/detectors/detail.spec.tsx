@@ -341,6 +341,22 @@ describe('DetectorDetails', () => {
       expect(screen.getAllByText('Failure')).toHaveLength(2); // timeline legend + check-in row
       expect(screen.getByText('500')).toBeInTheDocument();
       expect(screen.getByText('US West')).toBeInTheDocument();
+      expect(screen.queryByText(/redirect/)).not.toBeInTheDocument();
+    });
+
+    it('shows the redirect chain of a check that was redirected', async () => {
+      MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/${project.slug}/uptime/${uptimeDetector.id}/checks/`,
+        body: [
+          UptimeCheckFixture({httpStatusCode: 200, redirectStatusCodes: [301, 302]}),
+        ],
+      });
+
+      render(<DetectorDetails />, {organization, initialRouterConfig});
+
+      expect(await screen.findByText('200')).toBeInTheDocument();
+      await userEvent.hover(screen.getByText('2 redirects'));
+      expect(await screen.findByText('301 → 302 → 200')).toBeInTheDocument();
     });
   });
 
