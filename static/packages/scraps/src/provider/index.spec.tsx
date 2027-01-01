@@ -1,17 +1,20 @@
 import type * as React from 'react';
-import {Fragment} from 'react';
+import {createContext, Fragment, useContext} from 'react';
 import {ThemeProvider, useTheme} from '@emotion/react';
 import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
-import {DrawerBody, useDrawer} from '@sentry/scraps/drawer';
+import {DrawerBody, GlobalDrawer, useDrawer} from '@sentry/scraps/drawer';
+import {useFormErrorMapper} from '@sentry/scraps/form/formErrorContext';
 import {Link} from '@sentry/scraps/link';
-import {closeModal} from '@sentry/scraps/modal';
+import {closeModal, GlobalModal, openModal} from '@sentry/scraps/modal';
 import {Pagination} from '@sentry/scraps/pagination';
 import {ScrapsProvider} from '@sentry/scraps/provider';
-import {lightTheme} from '@sentry/scraps/theme';
+import {darkTheme, lightTheme} from '@sentry/scraps/theme';
 import {toast} from '@sentry/scraps/toast';
+
+import {useDiagnostics} from '../diagnostics/context';
 
 // jsdom does not implement pointer capture, which Sonner uses for swipe dismissal.
 HTMLElement.prototype.setPointerCapture ??= jest.fn();
@@ -141,6 +144,121 @@ describe('ScrapsProvider', () => {
     await waitFor(() =>
       expect(screen.queryByText('Drawer content')).not.toBeInTheDocument()
     );
+  });
+
+  it('passes translation, diagnostics, and form errors to components', async () => {
+    const translation = {t: (text: string) => `[${text}]`, tct: (text: string) => text};
+    const diagnostics = {captureException: jest.fn(), logger: {error: jest.fn()}};
+    const formError = jest.fn(() => ({message: 'Mapped'}));
+    function ReadContexts() {
+      const {captureException} = useDiagnostics();
+      const mapError = useFormErrorMapper();
+      return (
+        <button
+          onClick={() => {
+            captureException(new Error('Failed'));
+            mapError(new Error('Invalid'), {}, 'Fallback');
+          }}
+        >
+          Report
+        </button>
+      );
+    }
+    render(
+      <ScrapsProvider
+        translation={translation}
+        diagnostics={diagnostics}
+        formError={formError}
+      >
+        <ReadContexts />
+        <OverlayButtons />
+      </ScrapsProvider>
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Report'}));
+    expect(diagnostics.captureException).toHaveBeenCalledWith(new Error('Failed'));
+    expect(formError).toHaveBeenCalledWith(new Error('Invalid'), {}, 'Fallback');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    expect(await screen.findByRole('button', {name: '[Confirm]'})).toBeInTheDocument();
+  });
+
+  it('wraps modal and drawer content in the overlay boundaries', async () => {
+    function ModalBoundary({children}: React.PropsWithChildren) {
+      return <div data-test-id="modal-boundary">{children}</div>;
+    }
+    function DrawerBoundary({children}: React.PropsWithChildren) {
+      return <div data-test-id="drawer-boundary">{children}</div>;
+    }
+    render(
+      <ScrapsProvider
+        overlay={{
+          modal: {boundaryComponent: ModalBoundary},
+          drawer: {boundaryComponent: DrawerBoundary},
+        }}
+      >
+        <OverlayButtons />
+      </ScrapsProvider>
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Drawer'}));
+    expect(await screen.findByTestId('drawer-boundary')).toHaveTextContent(
+      'Drawer content'
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    expect(await screen.findByTestId('modal-boundary')).toHaveTextContent('Delete it?');
+  });
+
+  it('lets the app mount the modal and drawer hosts below its own providers', async () => {
+    const AppContext = createContext('outside the app');
+    function AppValue() {
+      return <span>{useContext(AppContext)}</span>;
+    }
+    function OpenOverlays() {
+      const {openDrawer} = useDrawer();
+      return (
+        <Fragment>
+          <button onClick={() => openModal(() => <AppValue />)}>Modal</button>
+          <button onClick={() => openDrawer(() => <AppValue />, {ariaLabel: 'Details'})}>
+            Drawer
+          </button>
+        </Fragment>
+      );
+    }
+    render(
+      <ScrapsProvider hosts={{drawer: false, modal: false}}>
+        <AppContext value="inside the app">
+          <GlobalDrawer>
+            <OpenOverlays />
+            <GlobalModal />
+          </GlobalDrawer>
+        </AppContext>
+      </ScrapsProvider>
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Drawer'}));
+    expect(await screen.findByText('inside the app')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Modal'}));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('inside the app');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('leaves the theme to the app when theme is false', () => {
+    function ThemeType() {
+      return <span>{useTheme().type}</span>;
+    }
+    render(
+      <ThemeProvider theme={darkTheme}>
+        <ScrapsProvider theme={false} colorScheme="light">
+          <ThemeType />
+        </ScrapsProvider>
+      </ThemeProvider>
+    );
+
+    expect(screen.getByText('dark')).toBeInTheDocument();
+    expect(document.documentElement).not.toHaveAttribute('data-color-scheme');
   });
 
   describe('in development', () => {

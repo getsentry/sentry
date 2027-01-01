@@ -735,6 +735,19 @@ import {ScrapsProvider} from '@sentry/scraps/provider';
 - `onCursor` is the default `Pagination` handler, usually a URL update.
 - `location` is the current route. Drawers close when its pathname changes.
 - `dateTime` sets the timezone and clock for `DateTime`.
+- `translation` passes your `t` and `tct` functions for the strings Scraps
+  components render. Defaults to English.
+- `diagnostics` reports errors and logs from Scraps components, for example
+  `@sentry/react`. Defaults to doing nothing.
+- `formError` turns an error from a form submission into field errors or a
+  message.
+- `overlay` sets the offsets below your app's header, the error boundaries
+  around modal and drawer content, and where drawers store their width.
+- `hosts` set to `{modal: false}` or `{drawer: false}` skips that host, so
+  you can mount `GlobalModal` or `GlobalDrawer` yourself below providers that
+  modal and drawer content reads.
+- `theme={false}` leaves the Emotion theme and the `<html>` attributes to
+  your app. `colorScheme`, `dark`, and `light` then do nothing.
 
 ### ThemeScope
 
