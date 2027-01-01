@@ -417,7 +417,7 @@ def _get_group_run_state(client: SeerAgentClient, group: Group, run_id: int) -> 
 def _resolve_default_branch(
     group: Group, repo: SeerRepoDefinition, referrer: AutofixReferrer
 ) -> str | None:
-    if repo.repository_id is None:
+    if repo.repository_id is None or repo.integration_id is None:
         return None
     from sentry.scm import factory as scm_factory
 
@@ -448,7 +448,8 @@ def _build_repo_pins(group: Group, referrer: AutofixReferrer) -> RepoPins | None
     # only the provider calls (one or two per repo) in the pool.
     clients: list[tuple[SeerRepoDefinition, SourceCodeManager]] = []
     for repo in preference.repositories:
-        if repo.repository_id is None:
+        # The SCM layer only serves integration-backed repos; legacy plugin repos have none.
+        if repo.repository_id is None or repo.integration_id is None:
             continue
         try:
             scm = scm_factory.new(group.organization.id, repo.repository_id, referrer.value)

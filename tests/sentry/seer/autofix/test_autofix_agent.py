@@ -904,6 +904,7 @@ class TestTriggerAutofixAgent(TestCase):
         repository = self.create_repo(
             project=self.project,
             provider="integrations:github",
+            integration_id=self.integration.id,
             external_id=external_id,
             name=f"{owner}/{name}",
         )
@@ -1057,6 +1058,7 @@ class TestBuildRepoPins(TestCase):
         repository = self.create_repo(
             project=self.project,
             provider="integrations:github",
+            integration_id=self.integration.id,
             external_id=external_id,
             name=f"{owner}/{name}",
         )
@@ -1121,6 +1123,23 @@ class TestBuildRepoPins(TestCase):
 
         assert _build_repo_pins(self.group, AutofixReferrer.UNKNOWN) is None
         mock_logger.exception.assert_called_once()
+
+    @patch("sentry.seer.autofix.autofix_agent.logger")
+    @patch("sentry.scm.factory.new")
+    def test_skips_repo_without_integration(
+        self, mock_scm_new: MagicMock, mock_logger: MagicMock
+    ) -> None:
+        repository = self.create_repo(
+            project=self.project,
+            provider="github",
+            external_id="456",
+            name="owner/legacy",
+        )
+        self.create_seer_project_repository(project=self.project, repository=repository)
+
+        assert _build_repo_pins(self.group, AutofixReferrer.UNKNOWN) is None
+        mock_scm_new.assert_not_called()
+        mock_logger.exception.assert_not_called()
 
     @patch("sentry.scm.factory.new")
     def test_skips_repo_without_resolvable_branch(self, mock_scm_new: MagicMock) -> None:
@@ -1328,6 +1347,7 @@ class TestTriggerCodingAgentHandoff(TestCase):
         repository = self.create_repo(
             project=self.project,
             provider="integrations:github",
+            integration_id=self.integration.id,
             external_id=external_id,
             name=f"{owner}/{name}",
         )
