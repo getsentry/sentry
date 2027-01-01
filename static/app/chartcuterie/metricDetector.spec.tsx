@@ -22,8 +22,12 @@ import {
   SessionsAggregate,
 } from 'sentry/views/alerts/rules/metric/types';
 
-import {makeMetricDetectorCharts} from './metricDetector';
-import {ChartType} from './types';
+import {
+  EVENTS_CHART_TYPES,
+  makeMetricDetectorCharts,
+  SESSIONS_CHART_TYPES,
+} from './metricDetector';
+import type {ChartType} from './types';
 
 const metricDetectorCharts = makeMetricDetectorCharts(ThemeFixture());
 
@@ -140,166 +144,107 @@ const sessionsChartData = {
 };
 
 describe('makeMetricDetectorCharts', () => {
-  it.each([
-    ChartType.SLACK_METRIC_DETECTOR_EVENTS,
-    ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
-  ])('draws %s at one image pixel per chart pixel', chartType => {
-    const {width, height, devicePixelRatio} = findChart(chartType);
+  it.each([...EVENTS_CHART_TYPES, ...SESSIONS_CHART_TYPES])(
+    'draws %s at the width Slack displays with twice the image pixels',
+    chartType => {
+      const {width, height, devicePixelRatio} = findChart(chartType);
 
-    expect({width, height, devicePixelRatio}).toEqual({width: 450, height: 150});
-  });
+      expect({width, height, devicePixelRatio}).toEqual({
+        width: 600,
+        height: 200,
+        devicePixelRatio: 2,
+      });
+    }
+  );
 
-  it.each([
-    ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS,
-    ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS,
-  ])('draws %s at the width Slack displays with twice the image pixels', chartType => {
-    const {width, height, devicePixelRatio} = findChart(chartType);
+  it.each(EVENTS_CHART_TYPES)('labels %s in Rubik', chartType => {
+    const chart = findChart(chartType);
 
-    expect({width, height, devicePixelRatio}).toEqual({
-      width: 600,
-      height: 200,
-      devicePixelRatio: 2,
-    });
-  });
-
-  it('labels the standard chart in the font every Chartcuterie release can draw', () => {
-    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
-
-    expect(standardChart.getOption(eventsChartData)).toMatchObject({
-      xAxis: {axisLabel: {fontFamily: 'sans-serif'}},
-      yAxis: {axisLabel: {fontFamily: 'sans-serif'}},
-    });
-  });
-
-  it('labels the higher resolution chart in Rubik', () => {
-    const higherResolutionChart = findChart(
-      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
-    );
-
-    expect(higherResolutionChart.getOption(eventsChartData)).toMatchObject({
+    expect(chart.getOption(eventsChartData)).toMatchObject({
       xAxis: {axisLabel: {fontFamily: 'Rubik'}},
       yAxis: [{axisLabel: {fontFamily: 'Rubik'}}],
     });
   });
 
-  it('uses no font other than Rubik anywhere in the higher resolution chart', () => {
-    const higherResolutionChart = findChart(
-      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
-    );
+  it.each(EVENTS_CHART_TYPES)(
+    'uses no font other than Rubik anywhere in %s',
+    chartType => {
+      const chart = findChart(chartType);
 
-    const chartOption = higherResolutionChart.getOption(eventsChartDataWithOpenPeriod);
+      const chartOption = chart.getOption(eventsChartDataWithOpenPeriod);
 
-    const fontFamilies = new Set(collectFontFamilies(chartOption));
+      const fontFamilies = new Set(collectFontFamilies(chartOption));
 
-    expect(fontFamilies).toEqual(new Set(['Rubik']));
-  });
+      expect(fontFamilies).toEqual(new Set(['Rubik']));
+    }
+  );
 
-  it('keeps the x-axis line color when open periods move the axis down', () => {
-    const higherResolutionChart = findChart(
-      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
-    );
+  it.each(EVENTS_CHART_TYPES)(
+    'keeps the x-axis line color when open periods move the axis down in %s',
+    chartType => {
+      const chart = findChart(chartType);
 
-    const chartOption = higherResolutionChart.getOption(eventsChartDataWithOpenPeriod);
+      const chartOption = chart.getOption(eventsChartDataWithOpenPeriod);
 
-    expect(chartOption).toMatchObject({
-      xAxis: {
-        offset: expect.any(Number),
-        axisLine: {onZero: false, lineStyle: {color: expect.any(String)}},
-      },
-    });
-  });
+      expect(chartOption).toMatchObject({
+        xAxis: {
+          offset: expect.any(Number),
+          axisLine: {onZero: false, lineStyle: {color: expect.any(String)}},
+        },
+      });
+    }
+  );
 
-  it('shades threshold bands in the higher resolution chart and not in the standard chart', () => {
-    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
-
-    const higherResolutionChart = findChart(
-      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
-    );
+  it.each(EVENTS_CHART_TYPES)('shades threshold bands in %s', chartType => {
+    const chart = findChart(chartType);
 
     const thresholdBand = expect.objectContaining({markArea: expect.anything()});
 
-    expect(higherResolutionChart.getOption(eventsChartData).series).toEqual(
-      expect.arrayContaining([thresholdBand])
-    );
-
-    expect(standardChart.getOption(eventsChartData).series).not.toEqual(
+    expect(chart.getOption(eventsChartData).series).toEqual(
       expect.arrayContaining([thresholdBand])
     );
   });
 
-  it('draws percent change thresholds in the higher resolution chart and not in the standard chart', () => {
-    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
-
-    const higherResolutionChart = findChart(
-      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
-    );
+  it.each(EVENTS_CHART_TYPES)('draws percent change thresholds in %s', chartType => {
+    const chart = findChart(chartType);
 
     const percentChangeThreshold = expect.objectContaining({
       name: '50% Higher Threshold',
     });
 
-    expect(higherResolutionChart.getOption(percentChangeChartData).series).toEqual(
-      expect.arrayContaining([percentChangeThreshold])
-    );
-
-    expect(standardChart.getOption(percentChangeChartData).series).not.toEqual(
+    expect(chart.getOption(percentChangeChartData).series).toEqual(
       expect.arrayContaining([percentChangeThreshold])
     );
   });
 
-  it('draws anomaly bounds in the higher resolution chart and not in the standard chart', () => {
-    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
-
-    const higherResolutionChart = findChart(
-      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
-    );
+  it.each(EVENTS_CHART_TYPES)('draws anomaly bounds in %s', chartType => {
+    const chart = findChart(chartType);
 
     const anomalyBound = expect.objectContaining({name: 'Upper Threshold'});
 
-    expect(higherResolutionChart.getOption(anomalyDetectionChartData).series).toEqual(
-      expect.arrayContaining([anomalyBound])
-    );
-
-    expect(standardChart.getOption(anomalyDetectionChartData).series).not.toEqual(
+    expect(chart.getOption(anomalyDetectionChartData).series).toEqual(
       expect.arrayContaining([anomalyBound])
     );
   });
 
-  it('draws the crash free rate at the start of each bucket in the standard chart', () => {
-    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_SESSIONS);
+  it.each(SESSIONS_CHART_TYPES)(
+    'draws the crash free rate at the end of each bucket in %s',
+    chartType => {
+      const chart = findChart(chartType);
 
-    const {series} = standardChart.getOption(sessionsChartData);
+      const {series} = chart.getOption(sessionsChartData);
 
-    expect(series).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          name: 'Crash Free Session Rate',
-          data: [
-            ['2021-03-17T00:00:00Z', 100],
-            ['2021-03-18T00:00:00Z', 100],
-          ],
-        }),
-      ])
-    );
-  });
-
-  it('draws the crash free rate at the end of each bucket in the higher resolution chart', () => {
-    const higherResolutionChart = findChart(
-      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS
-    );
-
-    const {series} = higherResolutionChart.getOption(sessionsChartData);
-
-    expect(series).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          name: 'Crash Free Session Rate',
-          data: [
-            [Date.parse('2021-03-18T00:00:00Z'), 100],
-            [Date.parse('2021-03-19T00:00:00Z'), 100],
-          ],
-        }),
-      ])
-    );
-  });
+      expect(series).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: 'Crash Free Session Rate',
+            data: [
+              [Date.parse('2021-03-18T00:00:00Z'), 100],
+              [Date.parse('2021-03-19T00:00:00Z'), 100],
+            ],
+          }),
+        ])
+      );
+    }
+  );
 });
