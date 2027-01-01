@@ -878,3 +878,32 @@ class IntegrationExamples:
             response_only=True,
         )
     ]
+
+    CREATE_GITHUB_INSTALL_SESSION = [
+        OpenApiExample(
+            "Start connecting a GitHub account",
+            value={
+                "id": "hV3kq0mZt7Yx2cLw9RbN4sJf8uPd1gAe6oTiKvXyQzM",
+                "installUrl": "https://sentry.io/extensions/github/install-sessions/hV3kq0mZt7Yx2cLw9RbN4sJf8uPd1gAe6oTiKvXyQzM/",
+                "userCode": "BCDF-GHJK",
+                "expiresAt": "2026-12-28T12:30:00+00:00",
+            },
+            status_codes=["201"],
+            response_only=True,
+        )
+    ]
+
+    GET_GITHUB_INSTALL_SESSION = [
+        OpenApiExample(
+            "A connected GitHub account",
+            value={
+                "status": "completed",
+                "expiresAt": "2026-12-28T12:30:00+00:00",
+                "integrationId": "24817",
+                "githubAccount": "alphabet-soup",
+                "detail": None,
+            },
+            status_codes=["200"],
+            response_only=True,
+        )
+    ]
