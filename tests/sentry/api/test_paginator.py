@@ -1,10 +1,11 @@
 import base64
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import TestCase as SimpleTestCase
 
 import pytest
-from django.db.models import DateTimeField, IntegerField, Value
+from django.db.models import DateTimeField, IntegerField, Model, QuerySet, Value
 from django.utils import timezone
 from sentry_protos.snuba.v1.request_common_pb2 import PageToken
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import AndFilter, TraceItemFilter
@@ -30,6 +31,7 @@ from sentry.api.paginator import (
     DateTimePaginator,
     EAPPageTokenPaginator,
     GenericOffsetPaginator,
+    MergingOffsetPaginator,
     OffsetPaginator,
     Paginator,
     SequencePaginator,
@@ -258,6 +260,26 @@ class OffsetPaginatorTest(TestCase):
         paginator = OffsetPaginator(queryset, max_offset=0)
         with pytest.raises(BadPaginationError):
             paginator.get_result()
+
+
+@control_silo_test
+class MergingOffsetPaginatorTest(TestCase):
+    def test_max_offset(self) -> None:
+        def load_ids(offset: int, limit: int) -> list[int]:
+            return []
+
+        def filter_by_id(queryset: QuerySet[Model], ids: Sequence[object]) -> QuerySet[Model]:
+            return queryset.filter(id__in=ids)
+
+        queryset = User.objects.all()
+
+        paginator = MergingOffsetPaginator(queryset, load_ids, filter_by_id, max_offset=100)
+        assert len(paginator.get_result(cursor=Cursor(50, 1))) == 0
+        with pytest.raises(BadPaginationError):
+            paginator.get_result(cursor=Cursor(50, 2))
+
+        paginator = MergingOffsetPaginator(queryset, load_ids, filter_by_id)
+        assert len(paginator.get_result(cursor=Cursor(50, 1000))) == 0
 
 
 @control_silo_test
