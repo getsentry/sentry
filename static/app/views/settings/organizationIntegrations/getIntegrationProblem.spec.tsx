@@ -56,6 +56,7 @@ describe('getIntegrationProblem', () => {
 
       expect(problem.title).toBe(title);
       expect(problem.fix).toMatchObject(fix);
+      expect(problem.showUninstallWarning).toBeFalsy();
     }
   );
 
@@ -73,12 +74,16 @@ describe('getIntegrationProblem', () => {
         gitlab
       );
       expect(legacy.solution).toMatch(/^Uninstall this installation/);
+      expect(legacy.showUninstallWarning).toBe(true);
       expect(legacy.fix).toBeUndefined();
 
       const current = getIntegrationProblem(
         reason,
         {...gitlabIntegration, externalId: 'gitlab.acme.example:42-7'},
         gitlab
+      );
+      expect(current.solution).toMatch(
+        /Enter the same group as before, and turn on Include Subgroups if it was on/
       );
       expect(current.fix?.type).toBe('install');
     }
@@ -125,6 +130,7 @@ describe('getIntegrationProblem', () => {
     );
 
     expect(problem.solution).toMatch(/^Whoever connected it can sign in again\./);
+    expect(problem.showUninstallWarning).toBe(true);
   });
 
   it('does not claim to know whether Cursor Origin suspended or removed the app', () => {
