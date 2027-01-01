@@ -14,9 +14,11 @@ from sentry_protos.taskbroker.v1.taskbroker_pb2 import TaskActivation
 from urllib3.response import HTTPResponse
 
 from sentry.ai_monitoring.conversation_titles import (
+    CONVERSATION_TITLE_ATTRIBUTE,
     MAX_USER_MESSAGE_CHARS,
     conversation_id_from_span,
     conversation_id_hash,
+    custom_title_from_span,
     fallback_title_from_message,
     first_user_message_from_span,
     generate_conversation_title,
@@ -28,7 +30,7 @@ from sentry.ai_monitoring.model_deprecations import (
     LITELLM_URL,
     parse_litellm_deprecations,
 )
-from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.ai_monitoring.models import AIConversationMetadata, ConversationTitleSource
 from sentry.ai_monitoring.tasks import (
     CONVERSATION_TITLE_ROLLOUT_RATE_OPTION,
     detect_deprecated_ai_models_for_organization,
@@ -36,6 +38,7 @@ from sentry.ai_monitoring.tasks import (
     generate_ai_conversation_title,
     schedule_deprecated_ai_model_detection,
     spawn_conversation_title_generation,
+    store_custom_ai_conversation_title,
 )
 from sentry.constants import ObjectStatus
 from sentry.issues.json_schemas import validate_event_payload
@@ -81,6 +84,7 @@ def make_gen_ai_span(
     messages: Any | None = None,
     omit_conversation_id: bool = False,
     omit_messages: bool = False,
+    title: Any | None = None,
 ) -> dict[str, Any]:
     if messages is None:
         messages = json.dumps([{"role": "user", "content": "How do I reset my password?"}])
@@ -90,6 +94,8 @@ def make_gen_ai_span(
         attributes[ATTRIBUTE.GEN_AI_CONVERSATION_ID] = _attr(conversation_id)
     if not omit_messages:
         attributes[ATTRIBUTE.GEN_AI_INPUT_MESSAGES] = _attr(messages)
+    if title is not None:
+        attributes[CONVERSATION_TITLE_ATTRIBUTE] = _attr(title)
 
     return {
         "project_id": project_id,
@@ -106,6 +112,19 @@ def _ts(offset_seconds: float = 0.0) -> datetime:
 
 
 class TitleHelpersTest(TestCase):
+    def test_custom_title_from_span(self) -> None:
+        for raw, expected in [
+            ("  Support\n ticket\x00 ", "Support ticket"),
+            ("a" * 300, "a" * 253 + "..."),
+            (None, None),
+            ("  ", None),
+            ("[Filtered]", None),
+            (42, None),
+        ]:
+            with self.subTest(raw=raw):
+                span = make_gen_ai_span(project_id=1, title=raw)
+                assert custom_title_from_span(span) == expected
+
     def test_conversation_id_from_span(self) -> None:
         assert (
             conversation_id_from_span(make_gen_ai_span(project_id=1, conversation_id="  abc  "))
@@ -348,6 +367,54 @@ class GenerateAIConversationTitleTaskTest(TestCase):
         assert row.title == "Concurrent Earlier"
         assert row.title_source_timestamp == earlier_ts
 
+    def _store_custom_title(self, title: str, source_timestamp: float = TS) -> None:
+        store_custom_ai_conversation_title(
+            project_id=self.project.id,
+            conversation_id="conv-1",
+            title=title,
+            source_timestamp=source_timestamp,
+        )
+
+    def test_latest_custom_title_wins_regardless_of_processing_order(self) -> None:
+        self._store_custom_title("First", TS)
+        self._store_custom_title("Renamed", TS + 60)
+        self._store_custom_title("Processed late", TS + 30)
+
+        row = self._row()
+        assert row.title == "Renamed"
+        assert row.title_source == ConversationTitleSource.CUSTOM
+        assert row.title_source_timestamp == _ts(60)
+
+    @patch("sentry.ai_monitoring.tasks.generate_conversation_title", return_value="AI Title")
+    def test_custom_title_replaces_generated_and_stops_generation(
+        self, mock_generate: MagicMock
+    ) -> None:
+        generate_ai_conversation_title(**self._task_kwargs())
+        assert self._row().title == "AI Title"
+
+        self._store_custom_title("Custom", TS - 30)
+        mock_generate.reset_mock()
+
+        # Neither later nor earlier messages bring a generated title back.
+        generate_ai_conversation_title(**self._task_kwargs(source_timestamp=TS + 60))
+        generate_ai_conversation_title(**self._task_kwargs(source_timestamp=TS - 60))
+
+        row = self._row()
+        assert row.title == "Custom"
+        assert row.title_source_timestamp == _ts(-30)
+        mock_generate.assert_not_called()
+
+    @patch("sentry.ai_monitoring.tasks.generate_conversation_title")
+    def test_custom_title_survives_generation_in_flight(self, mock_generate: MagicMock) -> None:
+        def seer_side_effect(message: str, _organization: Any) -> str:
+            self._store_custom_title("Custom", TS + 60)
+            return "AI Title"
+
+        mock_generate.side_effect = seer_side_effect
+        generate_ai_conversation_title(**self._task_kwargs())
+
+        assert self._row().title == "Custom"
+
     @patch("sentry.ai_monitoring.tasks.generate_conversation_title", return_value="Unused")
     def test_skips_missing_project(self, mock_generate: MagicMock) -> None:
         generate_ai_conversation_title(**self._task_kwargs(project_id=999999999))
@@ -387,6 +454,7 @@ class GenerateAIConversationTitleTaskTest(TestCase):
 
 
 DELAY = "sentry.ai_monitoring.tasks.generate_ai_conversation_title.delay"
+CUSTOM_DELAY = "sentry.ai_monitoring.tasks.store_custom_ai_conversation_title.delay"
 
 
 def _user_messages(content: str) -> str:
@@ -494,6 +562,49 @@ class SpawnConversationTitleGenerationTest(TestCase):
             ],
             self.project,
         )
+        mock_delay.assert_not_called()
+
+    @patch(CUSTOM_DELAY)
+    @patch(DELAY)
+    def test_stores_latest_custom_title_instead_of_generating(
+        self, mock_delay: MagicMock, mock_custom_delay: MagicMock
+    ) -> None:
+        spawn_conversation_title_generation(
+            [
+                make_gen_ai_span(project_id=self.project.id, start_timestamp=TS + 30),
+                make_gen_ai_span(
+                    project_id=self.project.id, start_timestamp=TS + 60, title="Renamed"
+                ),
+                make_gen_ai_span(
+                    project_id=self.project.id, start_timestamp=TS + 45, title="First"
+                ),
+                make_gen_ai_span(project_id=self.project.id, start_timestamp=TS),
+                make_gen_ai_span(project_id=self.project.id, conversation_id="untitled"),
+            ],
+            self.project,
+        )
+
+        mock_custom_delay.assert_called_once_with(
+            project_id=self.project.id,
+            conversation_id="conv-1",
+            title="Renamed",
+            source_timestamp=TS + 60,
+        )
+        mock_delay.assert_called_once()
+        assert mock_delay.call_args.kwargs["conversation_id"] == "untitled"
+
+    @patch(CUSTOM_DELAY)
+    @patch(DELAY)
+    def test_stores_custom_title_without_messages_or_ai_features(
+        self, mock_delay: MagicMock, mock_custom_delay: MagicMock
+    ) -> None:
+        self.organization.update_option("sentry:hide_ai_features", True)
+        spawn_conversation_title_generation(
+            [make_gen_ai_span(project_id=self.project.id, omit_messages=True, title="Custom")],
+            self.project,
+        )
+
+        mock_custom_delay.assert_called_once()
         mock_delay.assert_not_called()
 
     @patch(DELAY)

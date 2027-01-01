@@ -37,7 +37,7 @@ from sentry.ai_monitoring.conversation_titles import (
     clamp_conversation_id_for_storage,
     conversation_id_hash,
 )
-from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.ai_monitoring.models import AIConversationMetadata, ConversationTitleSource
 from sentry.auth.access import RpcBackedAccess
 from sentry.auth.services.auth.model import RpcAuthState, RpcMemberSsoState
 from sentry.constants import SentryAppInstallationStatus, SentryAppStatus
@@ -935,6 +935,7 @@ class Factories:
         conversation_id: str,
         title: str | None = None,
         title_source_timestamp: datetime | None = None,
+        title_source: ConversationTitleSource = ConversationTitleSource.GENERATED,
     ) -> AIConversationMetadata:
         return AIConversationMetadata.objects.create(
             project_id=project.id,
@@ -942,6 +943,7 @@ class Factories:
             conversation_id_hash=conversation_id_hash(conversation_id),
             title=title,
             title_source_timestamp=title_source_timestamp,
+            title_source=title_source,
         )
 
     @staticmethod

@@ -7,6 +7,7 @@ from typing import Any
 import sentry_sdk
 from django.conf import settings
 from django.db.models import F, Q, QuerySet
+from django.utils import timezone
 from taskbroker_client.retry import Retry
 
 from sentry.ai_monitoring.conversation_titles import (
@@ -14,6 +15,7 @@ from sentry.ai_monitoring.conversation_titles import (
     clamp_user_message,
     conversation_id_from_span,
     conversation_id_hash,
+    custom_title_from_span,
     first_user_message_from_span,
     generate_conversation_title,
 )
@@ -26,7 +28,7 @@ from sentry.ai_monitoring.model_deprecation_detection import (
     send_deprecated_model_occurrence,
 )
 from sentry.ai_monitoring.model_deprecations import get_deprecations, refresh_deprecations
-from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.ai_monitoring.models import AIConversationMetadata, ConversationTitleSource
 from sentry.constants import ObjectStatus
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.project import Project
@@ -49,9 +51,18 @@ CONVERSATION_TITLE_ROLLOUT_RATE_OPTION = "ai-monitoring.conversation-title-gener
 logger = logging.getLogger(__name__)
 
 
-def _is_earliest(source_ts: datetime) -> Q:
-    """Rows this source is allowed to overwrite: untitled, or titled from a later span."""
-    return Q(title_source_timestamp__isnull=True) | Q(title_source_timestamp__gt=source_ts)
+def _can_store_generated(source_ts: datetime) -> Q:
+    """Rows a generated title may overwrite: untitled, or generated from a later span."""
+    return Q(title_source=ConversationTitleSource.GENERATED) & (
+        Q(title_source_timestamp__isnull=True) | Q(title_source_timestamp__gt=source_ts)
+    )
+
+
+def _can_store_custom(source_ts: datetime) -> Q:
+    """Rows a custom title may overwrite: generated, or custom from an earlier-or-equal span."""
+    return Q(title_source=ConversationTitleSource.GENERATED) | Q(
+        title_source_timestamp__lte=source_ts
+    )
 
 
 @instrumented_task(
@@ -94,6 +105,9 @@ def generate_ai_conversation_title(
     existing = qs.first()
     if existing is not None:
         existing.save(update_fields=["date_updated"])
+        if existing.title_source == ConversationTitleSource.CUSTOM:
+            metrics.incr("ai_monitoring.conversation_title.skip", tags={"reason": "custom_title"})
+            return
     if (
         existing is not None
         and existing.title_source_timestamp is not None
@@ -115,20 +129,64 @@ def generate_ai_conversation_title(
     )
     if created:
         metrics.incr("ai_monitoring.conversation_title.written", tags={"result": "created"})
-    elif qs.filter(_is_earliest(source_ts)).update(title=title, title_source_timestamp=source_ts):
+    elif qs.filter(_can_store_generated(source_ts)).update(
+        title=title, title_source_timestamp=source_ts
+    ):
         metrics.incr("ai_monitoring.conversation_title.written", tags={"result": "updated"})
     else:
         metrics.incr("ai_monitoring.conversation_title.skip", tags={"reason": "lost_create_race"})
 
 
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.store_custom_ai_conversation_title",
+    namespace=ai_agent_monitoring_tasks,
+    silo_mode=SiloMode.CELL,
+    retry=Retry(times=3, delay=5, on=(Exception,)),
+)
+def store_custom_ai_conversation_title(
+    project_id: int, conversation_id: str, title: str, source_timestamp: float
+) -> None:
+    """Persist a title set by the application (latest span wins, over any generated title)."""
+    try:
+        Project.objects.get_from_cache(id=project_id)
+    except Project.DoesNotExist:
+        metrics.incr("ai_monitoring.conversation_title.skip", tags={"reason": "project_not_found"})
+        return
+
+    source_ts = datetime.fromtimestamp(source_timestamp, tz=UTC)
+    title_fields = {
+        "title": title,
+        "title_source": ConversationTitleSource.CUSTOM,
+        "title_source_timestamp": source_ts,
+    }
+    metadata, created = AIConversationMetadata.objects.get_or_create(
+        project_id=project_id,
+        conversation_id_hash=conversation_id_hash(conversation_id),
+        defaults={
+            "conversation_id": clamp_conversation_id_for_storage(conversation_id),
+            **title_fields,
+        },
+    )
+    writable = AIConversationMetadata.objects.filter(_can_store_custom(source_ts), id=metadata.id)
+    # `update` doesn't bump `date_updated`, which retention goes by.
+    if created or writable.update(**title_fields, date_updated=timezone.now()):
+        metrics.incr("ai_monitoring.conversation_title.written", tags={"result": "custom"})
+    else:
+        metrics.incr("ai_monitoring.conversation_title.skip", tags={"reason": "older_custom_title"})
+
+
 def spawn_conversation_title_generation(
     spans: Sequence[Mapping[str, Any]], project: Project
 ) -> None:
-    """Spawn one title-generation task per conversation (earliest user message wins)."""
-    organization = project.organization
-    if organization.get_option("sentry:hide_ai_features"):
-        return
+    """Spawn one title task per conversation.
 
+    Stores the title the application set (latest span wins), or else generates one
+    (earliest user message wins).
+    """
+    # Storing a custom title involves no AI, so it also happens when AI features are hidden.
+    can_generate = not project.organization.get_option("sentry:hide_ai_features")
+
+    custom_by_conversation: dict[str, tuple[float, str]] = {}
     earliest_by_conversation: dict[str, tuple[float, str]] = {}
 
     for span in spans:
@@ -137,6 +195,16 @@ def spawn_conversation_title_generation(
             continue
 
         source_timestamp = span["start_timestamp"]
+
+        custom_title = custom_title_from_span(span)
+        if custom_title is not None:
+            custom = custom_by_conversation.get(conversation_id)
+            if custom is None or source_timestamp >= custom[0]:
+                custom_by_conversation[conversation_id] = (source_timestamp, custom_title)
+            earliest_by_conversation.pop(conversation_id, None)
+
+        if not can_generate or conversation_id in custom_by_conversation:
+            continue
 
         # Later/equal spans cannot win; skip costly message extraction.
         current = earliest_by_conversation.get(conversation_id)
@@ -160,6 +228,14 @@ def spawn_conversation_title_generation(
         )
 
     with scope:
+        for conversation_id, (source_timestamp, title) in custom_by_conversation.items():
+            store_custom_ai_conversation_title.delay(
+                project_id=project.id,
+                conversation_id=conversation_id,
+                title=title,
+                source_timestamp=source_timestamp,
+            )
+
         for conversation_id, (source_timestamp, message) in earliest_by_conversation.items():
             generate_ai_conversation_title.delay(
                 project_id=project.id,
