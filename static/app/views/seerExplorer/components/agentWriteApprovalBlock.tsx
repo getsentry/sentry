@@ -3,6 +3,7 @@ import {motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
+import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -17,7 +18,9 @@ import {
   getScopeDetails,
   isApiAccessScope,
 } from 'sentry/views/seer/markdown/embeds/components/agentWriteApproval';
+import {mcpWriteSchema} from 'sentry/views/seer/markdown/embeds/schemas';
 import type {
+  AgentWriteApproval,
   PendingUserInput,
   RespondToUserInputOptions,
 } from 'sentry/views/seerExplorer/types';
@@ -29,6 +32,7 @@ interface AgentApprovalResponse {
 interface PendingAgentWriteApproval {
   requiredScopes: ApiAccessScope[];
   sessionId: string;
+  mcp?: AgentWriteApproval['mcp'];
 }
 
 interface AgentWriteApprovalBlockProps {
@@ -84,12 +88,27 @@ export function AgentWriteApprovalBlock({
     }
     setIsSubmitting(true);
     try {
+      const url = getApiUrl('/organizations/$organizationIdOrSlug/agent/approve/', {
+        path: {organizationIdOrSlug: organization.slug},
+      });
+      if (pendingApproval.mcp) {
+        const {receipt} = await fetchMutation<{receipt: string}>({
+          url,
+          method: 'POST',
+          data: {sessionId: pendingApproval.sessionId, mcpInputId: inputId},
+        });
+        setSubmittedDecision('approve');
+        respondToUserInput(
+          inputId,
+          {decision: 'approve', receipt},
+          {onError: resetDecision}
+        );
+        return;
+      }
       const response = requestApproval
         ? await requestApproval(pendingApproval.sessionId, pendingApproval.requiredScopes)
         : await fetchMutation<AgentApprovalResponse>({
-            url: getApiUrl('/organizations/$organizationIdOrSlug/agent/approve/', {
-              path: {organizationIdOrSlug: organization.slug},
-            }),
+            url,
             method: 'POST',
             data: {
               sessionId: pendingApproval.sessionId,
@@ -131,6 +150,7 @@ export function AgentWriteApprovalBlock({
         {/* Holds the decision until the next poll clears the pending input. */}
         {submittedDecision ? (
           <AgentWriteApprovalResult
+            mcp={pendingApproval?.mcp}
             scopes={displayedScopes}
             status={submittedDecision === 'approve' ? 'approved' : 'rejected'}
           />
@@ -139,6 +159,20 @@ export function AgentWriteApprovalBlock({
             <Stack gap="lg">
               <Text bold>{t('Allow Seer to make changes?')}</Text>
 
+              {pendingApproval?.mcp && (
+                <Stack gap="sm">
+                  <Text>{t('Server: %s', pendingApproval.mcp.server)}</Text>
+                  <Text>{t('Tool: %s', pendingApproval.mcp.tool)}</Text>
+                  <Text bold size="sm">
+                    {t('Arguments')}
+                  </Text>
+                  <Container maxHeight="200px" overflow="auto">
+                    <CodeBlock language="json">
+                      {JSON.stringify(pendingApproval.mcp.arguments, null, 2)}
+                    </CodeBlock>
+                  </Container>
+                </Stack>
+              )}
               {displayedScopes.length > 0 && (
                 <Stack gap="2xs">
                   <Text bold size="sm">
@@ -194,11 +228,13 @@ function PendingScope({scope}: {scope: string}) {
 function getPendingAgentWriteApproval(
   pendingInput: PendingUserInput
 ): PendingAgentWriteApproval | null {
+  const mcp = mcpWriteSchema.optional().safeParse(pendingInput.data.mcp);
   const requiredScopes: unknown = pendingInput.data.required_scopes;
   const sessionId: unknown = pendingInput.data.session_id;
   if (
     !Array.isArray(requiredScopes) ||
-    requiredScopes.length === 0 ||
+    !mcp.success ||
+    (mcp.data ? requiredScopes.length > 0 : requiredScopes.length === 0) ||
     !requiredScopes.every(isApiAccessScope) ||
     typeof sessionId !== 'string' ||
     sessionId.length === 0
@@ -206,5 +242,5 @@ function getPendingAgentWriteApproval(
     return null;
   }
 
-  return {requiredScopes, sessionId};
+  return {mcp: mcp.data, requiredScopes, sessionId};
 }

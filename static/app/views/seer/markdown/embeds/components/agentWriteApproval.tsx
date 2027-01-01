@@ -33,18 +33,24 @@ export const AgentWriteApprovalEmbed = defineSeerEmbed({
       case 'block':
       case 'inline':
         return (
-          <AgentWriteApprovalResult scopes={props.requiredScopes} status={props.status} />
+          <AgentWriteApprovalResult
+            mcp={props.mcp}
+            scopes={props.requiredScopes}
+            status={props.status}
+          />
         );
     }
   },
 });
 
 export function AgentWriteApprovalResult({
+  mcp,
   scopes,
   status,
 }: {
   scopes: string[];
   status: AgentWriteApprovalStatus;
+  mcp?: EmbedOutput<'agentWriteApproval'>['mcp'];
 }) {
   const scopeAccess = scopes.map(scope => getScopeAccess(scope)).join(', ');
 
@@ -68,11 +74,13 @@ export function AgentWriteApprovalResult({
           <IconClock size="sm" variant="muted" />
         )}
         <Text size="sm">
-          {status === 'approved'
-            ? t('Access granted for %s', scopeAccess)
-            : status === 'rejected'
-              ? t('Access not granted for %s', scopeAccess)
-              : t('Access requested for %s', scopeAccess)}
+          {mcp
+            ? t('%s · %s (%s)', mcp.server, mcp.tool, APPROVAL_STATUS_LABELS[status])
+            : status === 'approved'
+              ? t('Access granted for %s', scopeAccess)
+              : status === 'rejected'
+                ? t('Access not granted for %s', scopeAccess)
+                : t('Access requested for %s', scopeAccess)}
         </Text>
       </Flex>
     </Container>
