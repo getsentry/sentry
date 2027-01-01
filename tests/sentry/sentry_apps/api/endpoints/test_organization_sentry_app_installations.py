@@ -2,6 +2,7 @@ from typing import Any
 from unittest.mock import ANY, patch
 
 from django.test import override_settings
+from django.urls import reverse
 
 from sentry.constants import SentryAppStatus
 from sentry.integrations.models.integration_feature import Feature
@@ -295,3 +296,59 @@ class PostSentryAppInstallationsTest(SentryAppInstallationsTest):
             "detail": "At least one feature from this list has to be enabled in order to install the app",
             "missing_features": ["organizations:integrations-alert-rule"],
         }
+
+
+@control_silo_test
+class PostSalesOnlySentryAppInstallationsTest(SentryAppInstallationsTest):
+    method = "post"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.published_app.update(metadata={"sales_only": True})
+        self.customer = self.create_user("customer@example.com")
+        self.customer_org = self.create_organization(owner=self.customer)
+        self.login_as(user=self.customer)
+
+    @with_feature("organizations:integrations-sales-only")
+    def test_enterprise_org_can_install(self) -> None:
+        self.get_success_response(
+            self.customer_org.slug, slug=self.published_app.slug, status_code=200
+        )
+
+        assert SentryAppInstallation.objects.filter(
+            sentry_app=self.published_app, organization_id=self.customer_org.id
+        ).exists()
+
+    def test_non_enterprise_org_cannot_install(self) -> None:
+        self.get_error_response(
+            self.customer_org.slug, slug=self.published_app.slug, status_code=404
+        )
+
+        assert not SentryAppInstallation.objects.filter(
+            sentry_app=self.published_app, organization_id=self.customer_org.id
+        ).exists()
+
+    def test_installation_keeps_working_after_org_loses_feature(self) -> None:
+        with self.feature("organizations:integrations-sales-only"):
+            self.get_success_response(
+                self.customer_org.slug, slug=self.published_app.slug, status_code=200
+            )
+
+        response = self.client.get(
+            reverse("sentry-api-0-sentry-app-installations", args=[self.customer_org.slug])
+        )
+
+        assert response.status_code == 200
+        assert [install["app"]["slug"] for install in response.data] == [self.published_app.slug]
+
+    def test_owner_org_can_install_without_feature(self) -> None:
+        self.login_as(user=self.user)
+        app = self.create_sentry_app(name="Owned", organization=self.org, published=True)
+        app.update(metadata={"sales_only": True})
+
+        self.get_success_response(self.org.slug, slug=app.slug, status_code=200)
+
+    def test_unmarked_published_app_is_unaffected(self) -> None:
+        app = self.create_sentry_app(name="Unmarked", organization=self.super_org, published=True)
+
+        self.get_success_response(self.customer_org.slug, slug=app.slug, status_code=200)
