@@ -111,6 +111,17 @@ class WeeklyReportProgressTracker:
 
 
 SCHEDULE_ORGANIZATIONS_TASK_KEY = "weekly_reports.schedule_organizations"
+# Organizations scheduled per activation. Each activation must finish well inside its
+# processing deadline; the rest of the run continues in a chained activation.
+SCHEDULE_ORGANIZATIONS_BATCH_SIZE = 50_000
+
+
+def _chain_schedule_organizations(
+    activation_id: str | None, dry_run: bool, timestamp: float, duration: int | None
+) -> None:
+    schedule_organizations.delay(dry_run=dry_run, timestamp=timestamp, duration=duration)
+    if activation_id:
+        mark_spawned(SCHEDULE_ORGANIZATIONS_TASK_KEY, activation_id)
 
 
 # The entry point. This task is scheduled to run every week.
@@ -130,26 +141,28 @@ SCHEDULE_ORGANIZATIONS_TASK_KEY = "weekly_reports.schedule_organizations"
 def schedule_organizations(
     dry_run: bool = False, timestamp: float | None = None, duration: int | None = None
 ) -> None:
+    # A redelivery of an activation that already chained the next one must not
+    # schedule organizations or chain again.
+    task_state = current_task()
+    activation_id = task_state.id if task_state else None
+    if activation_id and already_spawned(SCHEDULE_ORGANIZATIONS_TASK_KEY, activation_id):
+        return
+
     if timestamp is None:
         # Retries replay this activation's arguments. Pin the report date into a
         # new activation so a retry after midnight UTC resumes this run's Redis
         # checkpoint and report window instead of starting a second run.
-        # A redelivery of this activation must not pin a second, later date.
-        task_state = current_task()
-        activation_id = task_state.id if task_state else None
-        if activation_id and already_spawned(SCHEDULE_ORGANIZATIONS_TASK_KEY, activation_id):
-            return
-        schedule_organizations.delay(
-            dry_run=dry_run,
-            timestamp=floor_to_utc_day(timezone.now()).timestamp(),
-            duration=duration,
+        _chain_schedule_organizations(
+            activation_id, dry_run, floor_to_utc_day(timezone.now()).timestamp(), duration
         )
-        if activation_id:
-            mark_spawned(SCHEDULE_ORGANIZATIONS_TASK_KEY, activation_id)
         return
 
     batching = WeeklyReportProgressTracker(timestamp, duration)
-    minimum_organization_id = batching.get_last_processed_org_id()
+    last_processed_organization_id = batching.get_last_processed_org_id()
+    # The checkpoint holds an organization that was already scheduled.
+    minimum_organization_id = (
+        last_processed_organization_id + 1 if last_processed_organization_id is not None else None
+    )
 
     organizations = Organization.objects.filter(status=OrganizationStatus.ACTIVE)
 
@@ -166,9 +179,11 @@ def schedule_organizations(
                     "report_timestamp": batching.beginning_of_day_timestamp,
                 }
             )
+            scheduled_count = 0
             for organization in RangeQuerySetWrapper(
                 organizations,
                 step=10000,
+                limit=SCHEDULE_ORGANIZATIONS_BATCH_SIZE,
                 result_value_getter=lambda item: item.id,
                 min_id=minimum_organization_id,
             ):
@@ -190,8 +205,12 @@ def schedule_organizations(
                 )
                 metrics.incr("weekly_report.organization.scheduled")
                 batching.set_last_processed_org_id(organization.id)
+                scheduled_count += 1
 
-            batching.delete_min_org_id()
+            if scheduled_count < SCHEDULE_ORGANIZATIONS_BATCH_SIZE:
+                batching.delete_min_org_id()
+            else:
+                _chain_schedule_organizations(activation_id, dry_run, timestamp, duration)
         except ProcessingDeadlineExceeded:
             lifecycle.record_halt(WeeklyReportHaltReason.TIMEOUT)
             raise
