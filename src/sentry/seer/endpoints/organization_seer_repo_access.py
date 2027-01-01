@@ -24,7 +24,6 @@ from sentry.seer.scm_connect import NO_SCM_INTEGRATION
 from sentry.seer.seer_setup import get_supported_scm_providers
 from sentry.seer.sentry_data_models import RepositoryDefinitionFailure, RepositoryDefinitionResponse
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
-from sentry.utils.auth import is_user_from_viewer_context
 
 REPOS_SYNCING: Final = "repos_syncing"
 
@@ -86,10 +85,6 @@ class OrganizationSeerRepoAccessEndpoint(OrganizationEndpoint):
         Without ``repoName``, ``found`` means Seer can retry listing repositories, not that the
         list is nonempty. A failed sync does not block listing the repos Sentry already has.
         """
-        # The auth middleware signs in a viewer-context user before authentication runs, so the
-        # call would pass as a browser session. Refuse it: only the UI checks this.
-        if is_user_from_viewer_context(request):
-            raise PermissionDenied("Repository access can only be checked from a user session.")
         if not features.has(
             "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
         ):

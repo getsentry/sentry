@@ -2,6 +2,7 @@ from collections.abc import Generator
 from unittest.mock import MagicMock, patch
 
 from django.db import IntegrityError
+from django.test import override_settings
 from django.urls import reverse
 from pytest import fixture
 from rest_framework import status
@@ -19,6 +20,7 @@ from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.users.models.user import User
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
 @control_silo_test
@@ -48,6 +50,19 @@ class ApiTokensListTest(APITestCase):
             response.get("cache-control")
             == "max-age=0, no-cache, no-store, must-revalidate, private"
         )
+
+    @override_settings(SEER_API_SHARED_SECRET="secret")
+    def test_deny_viewer_context_access(self) -> None:
+        viewer_context = encode_viewer_context(
+            ViewerContext(actor=Actor(type=ActorType.USER, actor_id=self.user.id)), key="secret"
+        )
+
+        response = self.client.get(
+            reverse("sentry-api-0-api-tokens"), HTTP_X_VIEWER_CONTEXT=viewer_context
+        )
+
+        assert response.status_code == 403
+        assert response.data["detail"] == "This endpoint requires a browser session."
 
     def test_deny_token_access(self) -> None:
         token = ApiToken.objects.create(user=self.user, scope_list=[])

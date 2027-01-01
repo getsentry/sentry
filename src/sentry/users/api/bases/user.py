@@ -23,11 +23,15 @@ from sentry.seer import agent_token
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
 from sentry.users.services.user.service import user_service
+from sentry.utils.auth import is_user_from_viewer_context
 
 
 class UserPermission(DemoSafePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         if agent_token.is_agent_auth(request.auth):
+            return False
+        # A service such as Seer can read the account it acts for, but only the user changes it.
+        if is_user_from_viewer_context(request) and request.method not in SAFE_METHODS:
             return False
         return super().has_permission(request, view)
 

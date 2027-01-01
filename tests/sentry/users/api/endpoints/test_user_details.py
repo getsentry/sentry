@@ -30,6 +30,7 @@ from sentry.users.api.parsers.display_preference import (
 from sentry.users.models.user import User
 from sentry.users.models.user_option import UserOption
 from sentry.users.models.userpermission import UserPermission
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
 def test_user_option_types_cover_every_serializer_field() -> None:
@@ -1506,3 +1507,32 @@ class UserDetailsDeactivationCellsTest(UserDetailsTest):
         with assume_test_silo_mode(SiloMode.CELL):
             member.refresh_from_db()
         assert not member.user_is_active
+
+
+@control_silo_test
+@override_settings(SEER_API_SHARED_SECRET="secret")
+class UserDetailsViewerContextTest(APITestCase):
+    endpoint = "sentry-api-0-user-details"
+
+    def test_service_can_read_but_not_change_the_account(self) -> None:
+        # Without a password, deleting the account needs no confirmation.
+        self.user.set_unusable_password()
+        self.user.save()
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+                organization_id=self.organization.id,
+            ),
+            key="secret",
+        )
+        url = reverse(self.endpoint, args=["me"])
+
+        response = self.client.get(url, HTTP_X_VIEWER_CONTEXT=viewer_context)
+        assert response.status_code == 200
+
+        response = self.client.delete(
+            url, {"organizations": []}, format="json", HTTP_X_VIEWER_CONTEXT=viewer_context
+        )
+        assert response.status_code == 403
+        self.user.refresh_from_db()
+        assert self.user.is_active

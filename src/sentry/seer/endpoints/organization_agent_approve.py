@@ -6,7 +6,6 @@ from typing import Any
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -30,7 +29,6 @@ from sentry.seer import agent_token
 from sentry.seer.endpoints.agent_request import (
     AgentApprovalRequestSerializer,
 )
-from sentry.utils.auth import is_user_from_viewer_context
 
 logger = logging.getLogger(__name__)
 
@@ -55,11 +53,6 @@ class OrganizationAgentApproveEndpoint(OrganizationEndpoint):
     owner = ApiOwner.ML_AI
     authentication_classes = (SessionNoAuthTokenAuthentication,)
     permission_classes = (AgentApprovalPermission,)
-
-    def _require_user_session(self, request: Request) -> None:
-        # Viewer context is a service assertion, not interactive user consent.
-        if is_user_from_viewer_context(request):
-            raise PermissionDenied("Approval must be performed from a user session.")
 
     @extend_schema(
         operation_id="Approve Seer agent write scopes",
@@ -86,8 +79,6 @@ class OrganizationAgentApproveEndpoint(OrganizationEndpoint):
         """
         if not features.has(agent_token.FEATURE_FLAG, organization, actor=request.user):
             raise ResourceDoesNotExist
-
-        self._require_user_session(request)
 
         data: Any = request.data
         if not isinstance(data, Mapping):
