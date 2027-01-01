@@ -150,6 +150,14 @@ describe('AddToStartupProgramAction', () => {
     await userEvent.click(screen.getByText('accelfam'));
     await userEvent.click(screen.getByText('a16z'));
     expect(expiry).toHaveValue('2019-10-17');
+
+    await userEvent.click(screen.getByText('a16z'));
+    await userEvent.click(screen.getByText('betaworks'));
+    expect(expiry).toHaveValue('2018-10-17');
+
+    await userEvent.click(screen.getByText('betaworks'));
+    await userEvent.click(screen.getByText('afore capital'));
+    expect(expiry).toHaveValue('2019-10-17');
   });
 
   it('submits an edited expiry date', async () => {

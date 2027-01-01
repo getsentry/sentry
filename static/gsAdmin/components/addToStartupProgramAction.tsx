@@ -31,6 +31,7 @@ const STARTUP_PROGRAM_OPTIONS = [
   {value: 'betaworks', label: 'betaworks'},
   {value: 'alchemist', label: 'alchemist'},
   {value: 'antler', label: 'antler'},
+  {value: 'afore capital', label: 'afore capital'},
   {value: 'mass ai coalition', label: 'mass ai coalition'},
   {value: 'other', label: 'Enter custom notes'},
 ];
@@ -43,6 +44,7 @@ const CREDIT_TERM_MONTHS: Record<string, number> = {
   ycombinator: 24,
   a16z: 24,
   accelatoms: 24,
+  'afore capital': 24,
 };
 
 function getDefaultExpiry(program: string) {
