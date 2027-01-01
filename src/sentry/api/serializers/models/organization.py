@@ -677,7 +677,6 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
         "availableRoles": "Deprecated, superseded by orgRoleList.",
         "genAIConsent": "Internal consent flag surfaced only to the Sentry UI.",
         "rollbackEnabled": "Internal feature toggle surfaced only to the Sentry UI.",
-        "streamlineOnly": "Internal UI preference flag.",
         "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
         "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
     }
@@ -826,7 +825,6 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
         ),
     ]
     rollbackEnabled: bool
-    streamlineOnly: bool
     defaultAutofixAutomationTuning: Annotated[
         str, ApiDescription("Default Autofix automation tuning for new projects")
     ]
@@ -1067,7 +1065,6 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 "defaultCodeReviewTriggers": obj.get_option(
                     "sentry:default_code_review_triggers", DEFAULT_CODE_REVIEW_TRIGGERS
                 ),
-                "streamlineOnly": obj.get_option("sentry:streamline_ui_only", None),
                 "trustedRelays": [
                     # serialize trusted relays info into their external form
                     _relay_internal_to_external(raw)

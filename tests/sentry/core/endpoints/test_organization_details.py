@@ -574,7 +574,6 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
             "issueAlertsThreadFlag": False,
             "metricAlertsThreadFlag": False,
             "rollbackEnabled": True,
-            "streamlineOnly": None,
         }
 
         # needed to set require2FA
