@@ -5,8 +5,9 @@ import {getFocusableTreeWalker} from '@react-aria/focus';
 import {IconStar} from '@sentry/icons/star';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
+import {expectTypeOf} from 'expect-type';
 
-import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {DropdownMenu, type DropdownMenuProps} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {lightTheme} from '@sentry/scraps/theme';
 
@@ -428,6 +429,13 @@ describe('DropdownMenu', () => {
     expect(screen.getByTestId('dropdown-menu-overlay')).toHaveStyle({
       maxWidth: 'min(100%, 100%)',
     });
+  });
+
+  it('leaves selection state to individual items', () => {
+    expectTypeOf<DropdownMenuProps>().not.toHaveProperty('selectedKeys');
+    expectTypeOf<DropdownMenuProps>().not.toHaveProperty('defaultSelectedKeys');
+    expectTypeOf<DropdownMenuProps>().not.toHaveProperty('onSelectionChange');
+    expectTypeOf<DropdownMenuProps>().not.toHaveProperty('disallowEmptySelection');
   });
 
   it('checks only the items marked as selected', async () => {

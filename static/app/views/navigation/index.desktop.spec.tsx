@@ -1938,14 +1938,17 @@ describe('desktop navigation', () => {
           body: {count: 5},
         });
         await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
-        await userEvent.click(screen.getByRole('option', {name: 'Me & my teams'}));
-        await userEvent.keyboard('{Escape}');
+        await userEvent.hover(screen.getByRole('menuitem', {name: 'Recipient'}));
+        await userEvent.click(
+          await screen.findByRole('menuitemcheckbox', {name: 'My teams'})
+        );
+        await userEvent.keyboard('{Escape}{Escape}');
         expect(
           await screen.findByRole('link', {name: 'Inbox (5 unread items)'})
         ).toBeInTheDocument();
       });
 
-      it.each(['subjectType', 'eventType'])(
+      it.each(['subjectType', 'eventType', 'recipient'])(
         'skips the unread count when no %s is selected',
         async key => {
           const context = navigationContext({organization: universalInbox});

@@ -13,6 +13,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 
 import {
   INBOX_EVENT_TYPES,
+  INBOX_RECIPIENTS,
   INBOX_SUBJECT_TYPES,
   type InboxItem,
   type InboxSubjectRef,
@@ -30,7 +31,11 @@ type InboxUpdate =
 type InboxListData = InfiniteData<ApiResponse<InboxItem[]>>;
 
 function shouldFetchInboxItems(filters: InboxFilters) {
-  return filters.eventType.length > 0 && filters.subjectType.length > 0;
+  return (
+    filters.eventType.length > 0 &&
+    filters.subjectType.length > 0 &&
+    filters.recipient.length > 0
+  );
 }
 
 function getInboxFilterQuery(filters: InboxFilters) {
@@ -41,7 +46,9 @@ function getInboxFilterQuery(filters: InboxFilters) {
     ...(filters.eventType.length !== INBOX_EVENT_TYPES.length && {
       event_type: filters.eventType,
     }),
-    ...(filters.recipient !== 'all' && {recipient: [filters.recipient]}),
+    ...(filters.recipient.length !== INBOX_RECIPIENTS.length && {
+      recipient: filters.recipient,
+    }),
     ...(filters.status === 'unread' && {is_read: 'false'}),
   };
 }

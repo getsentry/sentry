@@ -31,27 +31,28 @@ function parseAsSelection<T extends string>(choices: readonly T[]) {
       const selected = parser.parse(values);
       return selected && choices.filter(choice => selected.includes(choice));
     },
-    // An absent parameter selects everything. An explicitly empty one selects nothing.
+    // An explicitly empty parameter selects nothing.
     serialize: values => (values.length ? values : ['']),
     eq: parser.eq,
   }).withDefault([...choices]);
 }
 
+const recipientSelection = parseAsSelection(INBOX_RECIPIENTS);
+
 const inboxFilterParsers = {
   archived: parseAsBoolean.withDefault(false),
   subjectType: parseAsSelection(INBOX_SUBJECT_TYPES),
   eventType: parseAsSelection(INBOX_EVENT_TYPES),
-  recipient: createMultiParser<(typeof INBOX_RECIPIENTS)[number] | 'all'>({
-    parse: values => {
-      const recipients = INBOX_RECIPIENTS.filter(recipient => values.includes(recipient));
-      // Older links express "all" by listing both recipients.
-      if (values.includes('all') || recipients.length > 1) {
-        return 'all';
-      }
-      return recipients[0] ?? null;
-    },
-    serialize: value => [value],
-  }).withDefault(DEFAULT_INBOX_RECIPIENT),
+  recipient: createMultiParser({
+    // Accept both recipient=all and older links listing each recipient.
+    parse: values =>
+      values.includes('all') ? [...INBOX_RECIPIENTS] : recipientSelection.parse(values),
+    serialize: values =>
+      values.length === INBOX_RECIPIENTS.length
+        ? ['all']
+        : recipientSelection.serialize(values),
+    eq: recipientSelection.eq,
+  }).withDefault([DEFAULT_INBOX_RECIPIENT]),
   status: parseAsStringLiteral(['all', 'unread']).withDefault('all'),
 };
 
@@ -73,7 +74,7 @@ export function useInboxFilterSearch(filters: InboxFilters) {
   const filterSearch = serializeInboxFilters(filters);
   // An explicit default on a shared link still takes precedence over saved filters.
   if (!filterSearch && new URLSearchParams(search).has('recipient')) {
-    return `?recipient=${filters.recipient}`;
+    return `?recipient=${DEFAULT_INBOX_RECIPIENT}`;
   }
   return filterSearch;
 }

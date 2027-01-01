@@ -8,7 +8,7 @@ export interface InboxRouteHandle {
   inboxSubjectType: InboxSubjectType;
 }
 
-export const INBOX_RECIPIENTS = ['team', 'user'] as const;
+export const INBOX_RECIPIENTS = ['user', 'team'] as const;
 export const DEFAULT_INBOX_RECIPIENT = 'user';
 
 export const INBOX_EVENT_TYPES = [
