@@ -31,11 +31,6 @@ class SizeAnalysisInternalError(SizeAnalysisError):
         super().__init__(message, 500)
 
 
-class SizeAnalysisNotFoundError(SizeAnalysisError):
-    def __init__(self, message: str = "Size analysis not found"):
-        super().__init__(message, 404)
-
-
 class SizeAnalysisFileNotFoundError(SizeAnalysisError):
     def __init__(self, message: str = "Analysis file not found"):
         super().__init__(message, 404)

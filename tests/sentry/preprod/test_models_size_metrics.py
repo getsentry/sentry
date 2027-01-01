@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sentry.preprod.models import PreprodArtifact, PreprodArtifactSizeMetrics
+from sentry.preprod.models import PreprodArtifactSizeMetrics
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import cell_silo_test
 
@@ -82,80 +82,6 @@ class PreprodArtifactSizeMetricsTest(TestCase):
         # Test no matches
         no_matches = artifact.get_size_metrics(identifier="nonexistent")
         assert no_matches.count() == 0
-
-    def test_get_size_metrics_for_artifacts_bulk(self) -> None:
-        """Test the bulk get_size_metrics_for_artifacts classmethod."""
-        artifact1 = self.create_preprod_artifact(app_id="com.example.bulk1")
-        artifact2 = self.create_preprod_artifact(app_id="com.example.bulk2")
-
-        artifact1_main = self.create_preprod_artifact_size_metrics(
-            artifact1,
-            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
-        )
-        artifact1_watch = self.create_preprod_artifact_size_metrics(
-            artifact1,
-            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.WATCH_ARTIFACT,
-        )
-        artifact1_app_clip = self.create_preprod_artifact_size_metrics(
-            artifact1,
-            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.APP_CLIP_ARTIFACT,
-            identifier="clip.one",
-        )
-        artifact2_main = self.create_preprod_artifact_size_metrics(
-            artifact2,
-            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
-        )
-
-        # Test bulk retrieval with no filters (should get all metrics)
-        results = PreprodArtifact.get_size_metrics_for_artifacts([artifact1, artifact2])
-
-        assert artifact1.id in results
-        assert artifact2.id in results
-        assert results[artifact1.id].count() == 3  # main + watch + app clip
-        assert results[artifact2.id].count() == 1  # main only
-
-        # Test bulk retrieval with type filter (should get only main metrics)
-        main_results = PreprodArtifact.get_size_metrics_for_artifacts(
-            [artifact1, artifact2],
-            metrics_artifact_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
-        )
-
-        assert main_results[artifact1.id].count() == 1
-        assert main_results[artifact2.id].count() == 1
-        artifact1_main_first = main_results[artifact1.id].first()
-        assert artifact1_main_first is not None
-        assert artifact1_main_first.id == artifact1_main.id
-        artifact2_main_first = main_results[artifact2.id].first()
-        assert artifact2_main_first is not None
-        assert artifact2_main_first.id == artifact2_main.id
-
-        # Test bulk retrieval with identifier filter
-        watch_results = PreprodArtifact.get_size_metrics_for_artifacts(
-            [artifact1, artifact2],
-            metrics_artifact_type=PreprodArtifactSizeMetrics.MetricsArtifactType.WATCH_ARTIFACT,
-        )
-
-        assert watch_results[artifact1.id].count() == 1
-        assert watch_results[artifact2.id].count() == 0  # No watch metrics for artifact2
-        artifact1_watch_first = watch_results[artifact1.id].first()
-        assert artifact1_watch_first is not None
-        assert artifact1_watch_first.id == artifact1_watch.id
-
-        app_clip_results = PreprodArtifact.get_size_metrics_for_artifacts(
-            [artifact1, artifact2],
-            metrics_artifact_type=PreprodArtifactSizeMetrics.MetricsArtifactType.APP_CLIP_ARTIFACT,
-            identifier="clip.one",
-        )
-
-        assert app_clip_results[artifact1.id].count() == 1
-        assert app_clip_results[artifact2.id].count() == 0
-        artifact1_app_clip_first = app_clip_results[artifact1.id].first()
-        assert artifact1_app_clip_first is not None
-        assert artifact1_app_clip_first.id == artifact1_app_clip.id
-
-        # Test with empty list
-        empty_results = PreprodArtifact.get_size_metrics_for_artifacts([])
-        assert empty_results == {}
 
     def test_get_size_metrics_ignores_other_artifacts(self) -> None:
         """Test that get_size_metrics only returns metrics for the specific artifact."""
