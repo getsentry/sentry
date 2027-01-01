@@ -7,13 +7,6 @@ import {ResourceLink, resourceLinkMarkdown} from './resourceLink';
 /** Assembled so the literal does not trip `no-script-url`. */
 const SCRIPT_URL = ['javascript', 'alert(1)'].join(':');
 
-function renderMarkdown(href: string, title: string) {
-  const {container} = render(
-    <ResourceLink icon={IconDocs} href={href} title={title} format="markdown" />
-  );
-  return container.textContent;
-}
-
 describe('resourceLinkMarkdown', () => {
   it('makes a site-relative href absolute, so a pasted link still resolves', () => {
     expect(resourceLinkMarkdown('/issues/JAVASCRIPT-22SP/', 'JAVASCRIPT-22SP')).toBe(
@@ -83,16 +76,30 @@ describe('ResourceLink', () => {
       'href',
       '/issues/'
     );
-    expect(renderMarkdown(`${window.location.origin}/issues/`, 'Issues')).toBe(
-      `[Issues](${window.location.origin}/issues/)`
+
+    render(
+      <ResourceLink
+        icon={IconDocs}
+        href={`${window.location.origin}/issues/`}
+        title="Issues"
+        format="markdown"
+      />
     );
+
+    expect(
+      screen.getByText(`[Issues](${window.location.origin}/issues/)`)
+    ).toBeInTheDocument();
   });
 
   it('renders markdown text, and no anchor, when asked for it', () => {
-    const text = renderMarkdown('/issues/', 'Issues');
+    render(
+      <ResourceLink icon={IconDocs} href="/issues/" title="Issues" format="markdown" />
+    );
 
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
-    expect(text).toBe(`[Issues](${window.location.origin}/issues/)`);
+    expect(
+      screen.getByText(`[Issues](${window.location.origin}/issues/)`)
+    ).toBeInTheDocument();
   });
 
   it('refuses an unsafe href at both formats', () => {
@@ -101,6 +108,11 @@ describe('ResourceLink', () => {
     );
 
     expect(element).toBeEmptyDOMElement();
-    expect(renderMarkdown(SCRIPT_URL, 'Nope')).toBe('');
+
+    const {container: markdown} = render(
+      <ResourceLink icon={IconDocs} href={SCRIPT_URL} title="Nope" format="markdown" />
+    );
+
+    expect(markdown).toBeEmptyDOMElement();
   });
 });
