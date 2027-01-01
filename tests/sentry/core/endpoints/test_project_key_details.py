@@ -322,6 +322,48 @@ class UpdateProjectKeyTest(APITestCase):
             "hasDebug": False,
         }
 
+    def test_dynamic_sdk_loader_options_null_preserves_existing(self) -> None:
+        project = self.create_project()
+        key = ProjectKey.objects.get_or_create(project=project)[0]
+        key.data = {
+            **(key.data or {}),
+            "dynamicSdkLoaderOptions": {"hasReplay": True, "hasDebug": True},
+        }
+        key.save()
+        self.login_as(user=self.user)
+        url = reverse(
+            "sentry-api-0-project-key-details",
+            kwargs={
+                "organization_id_or_slug": project.organization.slug,
+                "project_id_or_slug": project.slug,
+                "key_id": key.public_key,
+            },
+        )
+
+        response = self.client.put(url, {"dynamicSdkLoaderOptions": None})
+
+        assert response.status_code == 200, response.content
+        key = ProjectKey.objects.get(id=key.id)
+        assert key.data["dynamicSdkLoaderOptions"] == {"hasReplay": True, "hasDebug": True}
+
+    def test_dynamic_sdk_loader_options_nested_error_path(self) -> None:
+        project = self.create_project()
+        key = ProjectKey.objects.get_or_create(project=project)[0]
+        self.login_as(user=self.user)
+        url = reverse(
+            "sentry-api-0-project-key-details",
+            kwargs={
+                "organization_id_or_slug": project.organization.slug,
+                "project_id_or_slug": project.slug,
+                "key_id": key.public_key,
+            },
+        )
+
+        response = self.client.put(url, {"dynamicSdkLoaderOptions": {"hasReplay": "invalid"}})
+
+        assert response.status_code == 400
+        assert "hasReplay" in response.data["dynamicSdkLoaderOptions"]
+
     def test_use_case(self) -> None:
         """Regular user cannot update an internal DSN"""
         project = self.create_project()

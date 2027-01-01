@@ -1,11 +1,20 @@
+from typing import Annotated
 from unittest.mock import Mock, patch
 
+import msgspec
+from drf_spectacular.extensions import OpenApiSerializerExtension
+from drf_spectacular.openapi import AutoSchema
+from drf_spectacular.plumbing import ComponentRegistry, is_basic_serializer
+from drf_spectacular.utils import extend_schema_serializer
+
 from sentry.apidocs.extensions import (
+    MsgspecStructSerializerExtension,
     WorkflowActionSerializerExtension,
     _condition_schema,
     _metric_condition_schema,
     _metric_config_schema,
 )
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.incidents.grouptype import MetricIssueDetectorSettings
 from sentry.workflow_engine.endpoints.serializers.response_schemas import (
     condition_comparison_sources,
@@ -14,6 +23,72 @@ from sentry.workflow_engine.endpoints.validators.base.action import BaseActionVa
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.registry import condition_handler_registry
 from sentry.workflow_engine.types import DataConditionHandler
+
+
+def test_msgspec_struct_openapi_schema_documents_request() -> None:
+    @extend_schema_serializer(component_name="PublicInner")
+    class Inner(msgspec.Struct, rename="camel"):
+        count: Annotated[int, msgspec.Meta(ge=0)] | None = None
+        has_replay: bool = False
+
+    class Request(msgspec.Struct, rename="camel"):
+        projects: Annotated[list[int | str], msgspec.Meta(min_length=1)]
+        inner: Inner | None = None
+        date_started: str | None = None
+
+    assert is_basic_serializer(Request)
+    extension = OpenApiSerializerExtension.get_match(Request)
+    assert isinstance(extension, MsgspecStructSerializerExtension)
+    auto_schema = AutoSchema()
+    auto_schema.registry = ComponentRegistry()
+    assert extension.get_name(auto_schema, "request") == "Request"
+    schema = extension.map_serializer(auto_schema, "request")
+
+    assert schema["required"] == ["projects"]
+    assert schema["properties"]["projects"] == {
+        "type": "array",
+        "items": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+        "minItems": 1,
+    }
+    assert schema["properties"]["inner"] == {
+        "allOf": [{"$ref": "#/components/schemas/PublicInner"}],
+        "nullable": True,
+        "default": None,
+    }
+    assert auto_schema.registry.build({})["schemas"]["PublicInner"] == {
+        "type": "object",
+        "properties": {
+            "count": {"type": "integer", "minimum": 0, "nullable": True, "default": None},
+            "hasReplay": {"type": "boolean", "default": False},
+        },
+    }
+    assert schema["properties"]["dateStarted"] == {
+        "type": "string",
+        "nullable": True,
+        "default": None,
+    }
+
+
+def test_msgspec_struct_openapi_schema_applies_omissions_and_deprecations() -> None:
+    @sentry_schema_serializer(
+        omit_from_public_schema={"secret": "Internal only."},
+        deprecate={
+            "oldName": DeprecatedField(
+                "Use name.", replacement=None, no_replacement_reason="Unused."
+            )
+        },
+    )
+    class Request(msgspec.Struct, rename="camel"):
+        name: str
+        secret: str
+        old_name: str = ""
+
+    schema = MsgspecStructSerializerExtension(Request).map_serializer(Mock(), "request")
+
+    assert set(schema["properties"]) == {"name", "oldName"}
+    assert schema["properties"]["oldName"]["deprecated"] is True
+    assert "deprecated" not in schema["properties"]["name"]
+    assert schema["required"] == ["name"]
 
 
 def test_workflow_action_openapi_schema_documents_public_contract() -> None:

@@ -1,10 +1,14 @@
-from rest_framework import serializers
+from typing import Annotated
+
+import msgspec
+from drf_spectacular.utils import extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
+from sentry.api.inputs import InputValidationError, parse_input
 from sentry.api.serializers.base import serialize
 from sentry.auth.services.auth.model import AuthenticationContext
 from sentry.sentry_apps.api.bases.sentryapps import SentryAppInstallationBaseEndpoint
@@ -14,36 +18,8 @@ from sentry.sentry_apps.services.cell import sentry_app_cell_service
 from sentry.users.services.user.serial import serialize_generic_user
 
 
-class ServiceHookProjectsInputSerializer(serializers.Serializer):
-    projects = serializers.ListField(required=True)
-
-    def validate_projects(self, value: object) -> list[int]:
-        if not isinstance(value, list):
-            raise serializers.ValidationError(
-                "Projects must be a list, not %s" % type(value).__name__
-            )
-
-        if not value:
-            raise serializers.ValidationError("Projects list cannot be empty")
-
-        # Check the type of the first element to determine expected type
-        first_elem = value[0]
-
-        if not isinstance(first_elem, (str, int)):
-            raise serializers.ValidationError(
-                "Project identifiers must be either all strings (slugs) or all integers (IDs)"
-            )
-
-        expected_type = type(first_elem)
-
-        # Verify all elements are of the same type
-        if not all(isinstance(x, expected_type) for x in value):
-            raise serializers.ValidationError(
-                "Mixed types detected. All project identifiers must be of the same type "
-                "(either all strings/slugs or all integers/IDs)"
-            )
-
-        return value
+class ServiceHookProjectsInput(msgspec.Struct):
+    projects: Annotated[list[int | str], msgspec.Meta(min_length=1)]
 
 
 @control_silo_endpoint
@@ -83,16 +59,17 @@ class SentryAppInstallationServiceHookProjectsEndpoint(SentryAppInstallationBase
         POST will replace all existing project filters with the new set.
     """
 
+    @extend_schema(request=ServiceHookProjectsInput)
     def post(self, request: Request, installation: RpcSentryAppInstallation) -> Response:
-        serializer = ServiceHookProjectsInputSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=400)
+        try:
+            payload = parse_input(request.data, ServiceHookProjectsInput)
+        except InputValidationError as error:
+            return Response(error.errors, status=400)
 
-        projects = serializer.validated_data["projects"]
         result = sentry_app_cell_service.set_service_hook_projects(
             organization_id=installation.organization_id,
             installation=installation,
-            project_identifiers=projects,
+            project_identifiers=payload.projects,
             auth_context=self._get_auth_context(request),
         )
 
