@@ -30,7 +30,6 @@ describe('PolicyRow', () => {
         policy={policy}
         showUpdated={false}
         subscription={subscription}
-        onAccept={() => {}}
       />
     );
     expect(screen.getByText('Terms of Service')).toBeInTheDocument();
@@ -51,7 +50,6 @@ describe('PolicyRow', () => {
         policy={policy}
         showUpdated={false}
         subscription={subscription}
-        onAccept={() => {}}
       />
     );
     expect(screen.getByText(policy.name)).toBeInTheDocument();
@@ -70,7 +68,6 @@ describe('PolicyRow', () => {
         policy={policy}
         showUpdated
         subscription={subscription}
-        onAccept={() => {}}
       />
     );
     expect(screen.getByText(policy.name)).toBeInTheDocument();
@@ -91,7 +88,6 @@ describe('PolicyRow', () => {
         policy={policy}
         showUpdated
         subscription={subscription}
-        onAccept={() => {}}
       />,
       {organization: modifiedOrganization}
     );
@@ -113,7 +109,6 @@ describe('PolicyRow', () => {
         policy={policy}
         showUpdated
         subscription={subscription}
-        onAccept={() => {}}
       />,
       {organization: modifiedOrganization}
     );
@@ -136,7 +131,6 @@ describe('PolicyRow', () => {
             policy={policy}
             showUpdated={false}
             subscription={subscription}
-            onAccept={() => {}}
           />
         );
         expect(screen.queryByRole('button', {name: 'Review'})).not.toBeInTheDocument();
@@ -158,7 +152,6 @@ describe('PolicyRow', () => {
             policy={policy}
             showUpdated={false}
             subscription={subscription}
-            onAccept={() => {}}
           />,
           {organization: orgWithBilling}
         );
@@ -180,7 +173,6 @@ describe('PolicyRow', () => {
             policy={policy}
             showUpdated={false}
             subscription={subscription}
-            onAccept={() => {}}
           />,
           {organization: orgWithBilling}
         );
@@ -201,7 +193,6 @@ describe('PolicyRow', () => {
           policy={policy}
           showUpdated={false}
           subscription={subscription}
-          onAccept={() => {}}
         />
       );
       const reviewButton = screen.getByRole('button', {name: 'Review'});
