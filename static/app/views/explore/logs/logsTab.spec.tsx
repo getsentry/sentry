@@ -449,7 +449,7 @@ describe('LogsTabContent', () => {
       'aria-disabled',
       'true'
     );
-    expect(screen.getByRole('menuitemradio', {name: 'Monitor for'})).toHaveAttribute(
+    expect(screen.getByRole('menuitem', {name: 'Monitor for'})).toHaveAttribute(
       'aria-disabled',
       'true'
     );

@@ -4,6 +4,24 @@ import {getSearchScore} from '../fzf';
 
 import type {MenuItemProps} from './item';
 
+/**
+ * Determines whether an item is selectable and needs space for a selection indicator.
+ * Multi-select menus show a checkbox for every selectable item. Single-select menus
+ * reserve space for a checkmark only when the caller provides `isSelected`.
+ */
+export function getMenuItemSelection(item: MenuItemProps | null, isMultiSelect: boolean) {
+  const isSelectable =
+    !!item &&
+    !item.submenu &&
+    item.selectable !== false &&
+    !(isMultiSelect && (item.to || item.externalHref));
+
+  return {
+    isSelectable,
+    showIndicator: isSelectable && (isMultiSelect || item.isSelected !== undefined),
+  };
+}
+
 // react-aria uses the href prop on item state to determine if the item is a link
 // and will navigate there when selected
 

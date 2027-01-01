@@ -30,11 +30,9 @@ import * as Storybook from 'sentry/stories';
 
 export const documentation = import('!!type-loader!@sentry/scraps/dropdownMenu');
 
-Use `DropdownMenu` for an action menu or a short list of links. It renders an accessible trigger and menu together.
+Use `DropdownMenu` for actions or a short list of links. The menu can also include checkboxes for selecting options. When selection is the primary task, use `CompactSelect`.
 
-Provide either `triggerLabel` for the default button or `trigger` for a custom trigger. One is required, and they cannot be used together.
-
-Use `CompactSelect` when the user chooses a value that stays selected. Use `DropdownMenu` when the items perform actions or navigate somewhere.
+`DropdownMenu` renders an accessible trigger and menu together. Provide either `triggerLabel` for the default button or `trigger` for a custom trigger. One is required, and they cannot be used together.
 
 ```jsx
 <DropdownMenu
@@ -292,6 +290,91 @@ function SubmenuNavigationDemo() {
         ]}
       />
     </Stack>
+  );
+}
+```
+
+## Multiple Selection
+
+Set `selectionMode="multiple"` to let users select more than one item. For submenus, set `selectionMode` on the `submenu` object.
+
+Use `isSelected` and `onAction` to control each checkbox. Omitting `isSelected` leaves the checkbox unchecked.
+Set `selectable: false` for actions like Reset. Links and submenu triggers never show checkboxes.
+
+Clicking a checkbox or pressing Space keeps the menu open. Pressing Enter or choosing an action closes it.
+Use `closeOnSelect` on the menu, a submenu, or an individual item to override this behavior.
+
+export function MultiSelectMenuDemo() {
+  const [columns, setColumns] = useState(['Status', 'Last seen']);
+  /** @param {string} label */
+  function column(label) {
+    return {
+      key: label,
+      label,
+      isSelected: columns.includes(label),
+      onAction: () =>
+        setColumns(current =>
+          current.includes(label)
+            ? current.filter(name => name !== label)
+            : [...current, label]
+        ),
+    };
+  }
+  return (
+    <DropdownMenu
+      triggerLabel="Columns"
+      selectionMode="multiple"
+      items={[
+        column('Status'),
+        column('Owner'),
+        {
+          key: 'dates',
+          label: 'Dates',
+          submenu: {selectionMode: 'multiple'},
+          children: [column('First seen'), column('Last seen')],
+        },
+      ]}
+    />
+  );
+}
+
+<Storybook.Demo>
+  <MultiSelectMenuDemo />
+</Storybook.Demo>
+
+```jsx
+function MultiSelectMenuDemo() {
+  const [columns, setColumns] = useState(['Status', 'Last seen']);
+
+  function column(label) {
+    return {
+      key: label,
+      label,
+      isSelected: columns.includes(label),
+      onAction: () =>
+        setColumns(current =>
+          current.includes(label)
+            ? current.filter(name => name !== label)
+            : [...current, label]
+        ),
+    };
+  }
+
+  return (
+    <DropdownMenu
+      triggerLabel="Columns"
+      selectionMode="multiple"
+      items={[
+        column('Status'),
+        column('Owner'),
+        {
+          key: 'dates',
+          label: 'Dates',
+          submenu: {selectionMode: 'multiple'},
+          children: [column('First seen'), column('Last seen')],
+        },
+      ]}
+    />
   );
 }
 ```
