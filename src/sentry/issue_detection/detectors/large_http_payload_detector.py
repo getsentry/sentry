@@ -120,20 +120,26 @@ class LargeHTTPPayloadDetector(PerformanceDetector):
         if get_span_duration(span) < timedelta(milliseconds=self.settings["minimum_span_duration"]):
             return False
 
-        normalized_description = description.upper()
-        extension = EXTENSION_REGEX.search(normalized_description)
+        span_data = span.get("data") or {}
+        url_path_data = span_data.get("url.path")
+        url = get_url_from_span(span) or (
+            url_path_data if isinstance(url_path_data, str) and url_path_data else description
+        )
+        try:
+            url_path = safer_urlparse(url).path
+        except ValueError:
+            url_path = url.split("?", 1)[0].split("#", 1)[0]
+        extension = EXTENSION_REGEX.search(url_path.upper())
         if extension and extension.group(1) not in EXTENSION_ALLOW_LIST:
             return False
 
-        if any([x in description for x in ["_next/static/", "_next/data/"]]):
+        if any(x in url_path for x in ["_next/static/", "_next/data/"]):
             return False
 
-        span_data = span.get("data", {})
-        if span_data and span_data.get("http.request.prefetch"):
+        if span_data.get("http.request.prefetch"):
             return False
 
         if self.filtered_paths:
-            url = get_url_from_span(span) or description
             try:
                 # Give the final segment the same trailing slash as the configured paths.
                 url_path = safer_urlparse(url).path.rstrip("/") + "/"

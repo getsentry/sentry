@@ -132,6 +132,34 @@ class LargeHTTPPayloadDetectorTest(TestCase):
         event = create_event(spans)
         assert self.find_problems(event) == []
 
+    def test_streaming_spans_filter_static_assets_using_url_data(self) -> None:
+        for data in (
+            {"url.full": "https://example.com/assets/music/example.mp3"},
+            {"url.path": "/assets/music/example.mp3"},
+            {"url.full": "https://example.com/_next/static/chunk.js"},
+        ):
+            span = create_span(
+                "http.client",
+                hash="hash1",
+                desc="GET",
+                duration=1000.0,
+                data={**data, "http.response.body.size": 50_000_000},
+            )
+            assert self.find_problems(create_event([span])) == []
+
+    def test_streaming_json_asset_is_detected(self) -> None:
+        span = create_span(
+            "http.client",
+            hash="hash1",
+            desc="GET",
+            duration=1000.0,
+            data={
+                "url.full": "https://example.com/assets/data.json",
+                "http.response.body.size": 50_000_000,
+            },
+        )
+        assert len(self.find_problems(create_event([span]))) == 1
+
     def test_issues_if_url_is_a_json_asset(self) -> None:
         spans = [
             create_span(
