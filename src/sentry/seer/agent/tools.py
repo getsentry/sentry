@@ -91,7 +91,6 @@ from sentry.seer.scm_connect import (
     NO_SCM_INTEGRATION,
     get_seer_scm_integrations,
     openable_repositories,
-    scm_account_path,
 )
 from sentry.seer.seer_setup import get_supported_scm_providers
 from sentry.seer.sentry_data_models import (
@@ -958,7 +957,7 @@ def _is_under_account(repo_full_name: str, integration: RpcIntegration) -> bool:
     reads names: the account's path in any case ("ACME-Labs/app"), or on GitLab, the group's
     display name as it is ("My Group / Sub / App"). A lookup that misses such a name means Sentry
     has no such repository."""
-    account_path = scm_account_path(integration).casefold().split("/")
+    account_path = integration.get_provider().get_account_path(integration).casefold().split("/")
     if _starts_with(repo_full_name.casefold().split("/"), account_path):
         return True
     return integration.provider == IntegrationProviderSlug.GITLAB.value and _starts_with(
@@ -1090,7 +1089,12 @@ def _repository_lookup_failure(
             "repo_not_in_sentry" if under_connected_account else "scm_account_not_connected"
         ),
         # What the agent can retry with, once each. Sorted: integrations come in no set order.
-        connected_accounts=sorted({scm_account_path(integration) for integration in integrations}),
+        connected_accounts=sorted(
+            {
+                integration.get_provider().get_account_path(integration)
+                for integration in integrations
+            }
+        ),
     )
 
 

@@ -294,6 +294,9 @@ class IntegrationProvider(PipelineProvider["IntegrationPipeline"], abc.ABC):
     def integration_key(self) -> str:
         return self._integration_key or self.key
 
+    def get_account_path(self, integration: RpcIntegration | Integration) -> str:
+        return integration.name
+
     def get_logger(self) -> logging.Logger:
         return logging.getLogger(f"sentry.integration.{self.key}")
 
