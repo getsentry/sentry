@@ -54,7 +54,7 @@ export function EventDetails({group, event, project}: EventDetailsContentProps) 
   );
 }
 
-export function StickyEventNav({event, group}: {event: Event; group: Group}) {
+function StickyEventNav({event, group}: {event: Event; group: Group}) {
   const navRef = useRef<HTMLDivElement>(null);
   const {dispatch, eventNavigationHeight, scrollContext} = useIssueDetails();
   const {pageContentTop} = useTopOffset();

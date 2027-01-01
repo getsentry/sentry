@@ -339,19 +339,13 @@ export function GlobalCommandPaletteActions() {
             keywords={[t('issues')]}
             to={`${prefix}/issues/`}
           />
-          {Object.values(ISSUE_TAXONOMY_CONFIG)
-            .filter(
-              ({featureFlags}) =>
-                !featureFlags ||
-                featureFlags.some(feature => organization.features.includes(feature))
-            )
-            .map(config => (
-              <CMDKAction
-                key={config.key}
-                display={{label: config.label}}
-                to={`${prefix}/issues/${config.key}/`}
-              />
-            ))}
+          {Object.values(ISSUE_TAXONOMY_CONFIG).map(config => (
+            <CMDKAction
+              key={config.key}
+              display={{label: config.label}}
+              to={`${prefix}/issues/${config.key}/`}
+            />
+          ))}
           <CMDKAction
             display={{label: t('Feedback')}}
             to={makeFeedbackPathname({path: '/', organization})}

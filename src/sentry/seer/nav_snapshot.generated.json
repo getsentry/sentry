@@ -175,20 +175,6 @@
       "path": "/issues/warnings/"
     },
     {
-      "crumbs": "Issues → Configuration",
-      "path": "/issues/sentry-configuration/",
-      "when": {
-        "any": [
-          {
-            "flag": "issue-sourcemap-configuration-visible"
-          },
-          {
-            "flag": "issue-low-value-span-configuration-visible"
-          }
-        ]
-      }
-    },
-    {
       "crumbs": "Settings → Account → General",
       "path": "/settings/account/details/"
     },

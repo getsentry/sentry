@@ -29,8 +29,6 @@ import {isJavascriptPlatform, isMobilePlatform} from 'sentry/utils/platform';
 import {getReplayIdFromEvent} from 'sentry/utils/replays/getReplayIdFromEvent';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useInvestigationsEnabled} from 'sentry/views/investigations/utils';
-import {LowValueSpanProblemSection} from 'sentry/views/issueDetails/configurationIssues/lowValueSpanIssues/lowValueSpanProblemSection';
-import {LowValueSpanTroubleshootingSection} from 'sentry/views/issueDetails/configurationIssues/lowValueSpanIssues/lowValueSpanTroubleshootingSection';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {useCopyIssueDetails} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
@@ -168,25 +166,6 @@ export function EventDetailsContent({
       {event.userReport && (
         <FoldSection title={t('User Feedback')} sectionKey={SectionKey.USER_FEEDBACK}>
           <EventUserFeedback report={event.userReport} />
-        </FoldSection>
-      )}
-      {issueTypeConfig.configurationProblem.enabled && (
-        <FoldSection sectionKey={SectionKey.CONFIGURATION_PROBLEM} title={t('Problem')}>
-          {/* Low-value spans is the only consumer of configurationProblem today;
-              the implementation will be generalized once more configuration
-              issues opt into this flag. */}
-          <LowValueSpanProblemSection event={event} />
-        </FoldSection>
-      )}
-      {issueTypeConfig.configurationTroubleshooting.enabled && (
-        <FoldSection
-          sectionKey={SectionKey.CONFIGURATION_TROUBLESHOOTING}
-          title={t('Troubleshooting')}
-        >
-          {/* Low-value spans is the only consumer of configurationTroubleshooting
-              today; the implementation will be generalized once more
-              configuration issues opt into this flag. */}
-          <LowValueSpanTroubleshootingSection event={event} project={project} />
         </FoldSection>
       )}
       <EventEvidence event={event} group={group} project={project} />

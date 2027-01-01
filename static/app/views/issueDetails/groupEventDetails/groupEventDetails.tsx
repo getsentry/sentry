@@ -5,7 +5,6 @@ import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {withMeta} from 'sentry/components/events/meta/metaProxy';
 import {LoadingError} from 'sentry/components/loadingError';
 import type {GroupActivityReprocess, GroupReprocessing} from 'sentry/types/group';
-import {IssueType} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
 import {isRetryableRequestError} from 'sentry/utils/queryClientConfig';
@@ -18,7 +17,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
-import {SourceMapIssueDetails} from 'sentry/views/issueDetails/configurationIssues/sourceMapIssues/sourceMapIssueDetails';
 import {EventDetails} from 'sentry/views/issueDetails/eventDetails';
 import {useGroupId} from 'sentry/views/issueDetails/groupIdContext';
 import {ReprocessingProgress} from 'sentry/views/issueDetails/reprocessingProgress';
@@ -126,18 +124,7 @@ export function GroupEventDetails({retryOnMount}: {retryOnMount?: boolean}) {
     !isNotFoundError(eventError) &&
     (!event || !isRetryableRequestError(eventError));
 
-  const isSourceMapIssue = group.issueType === IssueType.SOURCEMAP_CONFIGURATION;
-
-  const content = isSourceMapIssue ? (
-    <SourceMapIssueDetails
-      group={group}
-      project={project}
-      event={eventWithMeta}
-      isEventPending={isLoadingEvent}
-      eventError={eventError}
-      onRetryEvent={refetchEvent}
-    />
-  ) : isLoadingEvent ? (
+  const content = isLoadingEvent ? (
     <GroupEventDetailsLoading />
   ) : showEventError ? (
     <LoadingError
@@ -154,11 +141,8 @@ export function GroupEventDetails({retryOnMount}: {retryOnMount?: boolean}) {
     <AnalyticsArea name="issue_details">
       <VisuallyCompleteWithData
         id="IssueDetails-EventBody"
-        hasData={
-          isSourceMapIssue ||
-          (!isLoadingEvent && !showEventError && defined(eventWithMeta))
-        }
-        isLoading={!isSourceMapIssue && isLoadingEvent}
+        hasData={!isLoadingEvent && !showEventError && defined(eventWithMeta)}
+        isLoading={isLoadingEvent}
       >
         <div data-test-id="group-event-details">
           {groupReprocessingStatus === ReprocessingStatus.REPROCESSING ? (

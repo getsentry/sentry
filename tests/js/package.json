@@ -150,7 +150,6 @@
     "./snapshots/stacking": "./sentry-test/snapshots/stacking.ts",
     "./sourceMapArchive": "./fixtures/sourceMapArchive.ts",
     "./sourceMapArtifact": "./fixtures/sourceMapArtifact.ts",
-    "./sourceMapDebug": "./fixtures/sourceMapDebug.ts",
     "./sourceMapsDebugIDBundles": "./fixtures/sourceMapsDebugIDBundles.ts",
     "./sourceMapsDebugIDBundlesArtifacts": "./fixtures/sourceMapsDebugIDBundlesArtifacts.ts",
     "./subscriptions": "./fixtures/subscriptions.ts",

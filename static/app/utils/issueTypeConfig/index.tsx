@@ -63,8 +63,6 @@ const BASE_CONFIG: IssueTypeConfig = {
     tagsTab: {enabled: true},
   },
   autofix: false,
-  configurationProblem: {enabled: false},
-  configurationTroubleshooting: {enabled: false},
   contexts: {enabled: true},
   eventAndUserCounts: {enabled: true},
   detector: {enabled: false},

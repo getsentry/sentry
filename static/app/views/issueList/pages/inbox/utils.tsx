@@ -6,5 +6,4 @@ export const INBOX_AUTOFIX_CATEGORY_FILTER = ` issue.category:[${[
   IssueCategory.FRONTEND,
   IssueCategory.DB_QUERY,
   IssueCategory.HTTP_CLIENT,
-  IssueCategory.CONFIGURATION,
 ].join(',')}]`;
