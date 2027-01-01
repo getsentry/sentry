@@ -107,6 +107,33 @@ export function getStringAttr(node: AITraceSpanNode, field: string): string | un
 }
 
 /**
+ * What a provider adds to the name of the same model, e.g. `-20260917` or `-001`.
+ * One or two digits are a minor version, so another model: `claude-opus-4-1`.
+ */
+const MODEL_VERSION = /^[-@:]\d{3,}[\d-]*$/;
+
+/**
+ * The model to title a decision or extraction with. The requested name reads
+ * better than the versioned one that answers (`typesafe/jev-1.13-20260917`), but
+ * when a different model answered, e.g. after a fallback, that one is shown.
+ */
+export function getModelTitle(node: AITraceSpanNode): string | undefined {
+  const requested = getStringAttr(node, SpanFields.GEN_AI_REQUEST_MODEL);
+  const answered = getStringAttr(node, SpanFields.GEN_AI_RESPONSE_MODEL);
+  if (!requested || !answered) {
+    return requested || answered;
+  }
+  const withoutProvider = (name: string) => name.slice(name.lastIndexOf('/') + 1);
+  const model = withoutProvider(requested);
+  const answeredModel = withoutProvider(answered);
+  const isSameModel =
+    answeredModel === model ||
+    (answeredModel.startsWith(model) &&
+      MODEL_VERSION.test(answeredModel.slice(model.length)));
+  return isSameModel ? requested : answered;
+}
+
+/**
  * Agent name fallback resolution.
  *
  * The Vercel AI SDK sends `gen_ai.function_id` instead of the standard

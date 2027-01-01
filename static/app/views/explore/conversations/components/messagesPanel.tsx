@@ -48,8 +48,8 @@ import {LLMCosts} from 'sentry/views/insights/pages/agents/components/llmCosts';
 import {ScrubbedText} from 'sentry/views/insights/pages/agents/components/scrubbedText';
 import {EMPTY_TEXT_CONTENT} from 'sentry/views/insights/pages/agents/utils/aiMessageNormalizer';
 import {
+  getModelTitle,
   getNumberAttr,
-  getStringAttr,
   hasError,
 } from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import {getAiInstrumentationDocsLink} from 'sentry/views/insights/pages/agents/utils/docsLinks';
@@ -988,11 +988,7 @@ const EvaluationTurn = memo(function EvaluationTurnImpl({
   const cost = node
     ? getNumberAttr(node, SpanFields.GEN_AI_COST_TOTAL_TOKENS) || undefined
     : undefined;
-  const evaluator =
-    (node &&
-      (getStringAttr(node, SpanFields.GEN_AI_REQUEST_MODEL) ||
-        getStringAttr(node, SpanFields.GEN_AI_RESPONSE_MODEL))) ||
-    t('evaluate');
+  const evaluator = (node && getModelTitle(node)) || t('evaluate');
 
   const selectEvaluation = onSelectNode
     ? () => {
@@ -1036,11 +1032,7 @@ const ExtractionTurn = memo(function ExtractionTurnImpl({
   const cost = node
     ? getNumberAttr(node, SpanFields.GEN_AI_COST_TOTAL_TOKENS) || undefined
     : undefined;
-  const extractor =
-    (node &&
-      (getStringAttr(node, SpanFields.GEN_AI_REQUEST_MODEL) ||
-        getStringAttr(node, SpanFields.GEN_AI_RESPONSE_MODEL))) ||
-    t('extract');
+  const extractor = (node && getModelTitle(node)) || t('extract');
 
   const selectExtraction = onSelectNode
     ? () => {

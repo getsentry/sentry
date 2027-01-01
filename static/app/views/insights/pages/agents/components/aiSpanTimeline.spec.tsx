@@ -310,6 +310,27 @@ describe('AiSpanTimeline', () => {
     expect(onSelectNode).toHaveBeenCalledWith(node);
   });
 
+  it('names the model that answered when an evaluation fell back to another one', () => {
+    render(
+      <AiSpanTimeline
+        nodes={
+          [
+            createMockNode('eval-1', {
+              ...EVALUATION_ATTRIBUTES,
+              [SpanFields.GEN_AI_REQUEST_MODEL]: 'gemini-3.5-flash',
+              [SpanFields.GEN_AI_RESPONSE_MODEL]: 'gemini-3.5-flash-lite',
+            }),
+          ] as any
+        }
+        selectedNodeKey={null}
+        onSelectNode={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('gemini-3.5-flash-lite')).toBeInTheDocument();
+    expect(screen.queryByText('gemini-3.5-flash')).not.toBeInTheDocument();
+  });
+
   it('marks scrubbed values in a tool input preview', () => {
     const email = annotate(
       '[email]',
