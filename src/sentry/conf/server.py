@@ -3126,6 +3126,7 @@ SENTRY_DEFAULT_INTEGRATIONS: tuple[str, ...] = (
     "sentry.integrations.claude_code.integration.ClaudeCodeAgentIntegrationProvider",
     "sentry.integrations.datadog.integration.DatadogIntegrationProvider",
     "sentry.integrations.gcp.integration.GcpIntegrationProvider",
+    "sentry.integrations.custom_mcp.integration.CustomMcpIntegrationProvider",
     "sentry.integrations.grafana.integration.GrafanaIntegrationProvider",
     "sentry.integrations.aws.integration.AwsIntegrationProvider",
     "sentry.integrations.linear.integration.LinearIntegrationProvider",

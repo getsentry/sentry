@@ -107,6 +107,7 @@ class IntegrationProviderSlug(StrEnum):
     DATADOG = "datadog"
     DATADOG_PAT = "datadog_pat"
     GCP = "gcp"
+    CUSTOM_MCP = "custom-mcp"
     GRAFANA = "grafana"
     AWS = "aws"
     LINEAR = "linear"

@@ -859,6 +859,12 @@ class HeaderAuthConnectionData(BaseModel):
         return self.dict()[key]
 
 
+class CustomMcpConnectionData(HeaderAuthConnectionData):
+    """An installed server reference. Headers are resolved at execution time."""
+
+    custom_mcp: dict[str, Any]
+
+
 class GcpSaImpersonationConnectionData(BaseModel):
     """
     Connection authenticated via GCP two-hop SA impersonation chain.
