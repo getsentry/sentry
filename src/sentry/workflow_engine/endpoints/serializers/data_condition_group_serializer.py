@@ -18,15 +18,17 @@ class DataConditionGroupSerializer(Serializer[dict[str, Any]]):
         attrs: MutableMapping[DataConditionGroup, dict[str, Any]] = defaultdict(dict)
         conditions = defaultdict(list)
 
-        condition_list = list(DataCondition.objects.filter(condition_group__in=item_list))
+        condition_list = list(
+            DataCondition.objects.filter(condition_group__in=item_list).order_by("id")
+        )
 
         for condition, serialized in zip(condition_list, serialize(condition_list, user=user)):
             conditions[condition.condition_group_id].append(serialized)
 
         dcga_list = list(
-            DataConditionGroupAction.objects.filter(condition_group__in=item_list).select_related(
-                "action"
-            )
+            DataConditionGroupAction.objects.filter(condition_group__in=item_list)
+            .select_related("action")
+            .order_by("id")
         )
         actions = {dcga.action for dcga in dcga_list}
 

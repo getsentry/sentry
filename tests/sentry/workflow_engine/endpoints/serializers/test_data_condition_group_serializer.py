@@ -82,6 +82,27 @@ class TestDataConditionGroupSerializer(TestCase):
             ],
         }
 
+    def test_serialize_orders_conditions_and_actions_by_id(self) -> None:
+        group = self.create_data_condition_group(organization=self.organization)
+        first_action = self.create_action()
+        second_action = self.create_action()
+
+        # Insert the higher ids first so that row order and id order differ
+        self.create_data_condition(id=1002, condition_group=group)
+        self.create_data_condition(id=1001, condition_group=group)
+        self.create_data_condition_group_action(
+            id=1002, condition_group=group, action=second_action
+        )
+        self.create_data_condition_group_action(id=1001, condition_group=group, action=first_action)
+
+        result = serialize(group)
+
+        assert [condition["id"] for condition in result["conditions"]] == ["1001", "1002"]
+        assert [action["id"] for action in result["actions"]] == [
+            str(first_action.id),
+            str(second_action.id),
+        ]
+
     def test_serialize_bulk_queries_one(self) -> None:
         self._assert_serialize_bulk_queries(1)
 
