@@ -52,24 +52,10 @@ describe('TypeSelector', () => {
     });
   });
 
-  it('gates trace metrics tables behind the release flag', () => {
+  it('allows tables for the trace metrics dataset', () => {
     const config = getDatasetConfig(WidgetType.TRACEMETRICS);
 
-    expect(
-      getVisualizationTypeDisabledReason(
-        DisplayType.TABLE,
-        config,
-        WidgetType.TRACEMETRICS
-      )
-    ).toBe('Tables are not yet available for the Trace Metrics dataset.');
-    expect(
-      getVisualizationTypeDisabledReason(
-        DisplayType.TABLE,
-        config,
-        WidgetType.TRACEMETRICS,
-        true
-      )
-    ).toBeUndefined();
+    expect(getVisualizationTypeDisabledReason(DisplayType.TABLE, config)).toBeUndefined();
   });
 
   it('changes the visualization type', async () => {

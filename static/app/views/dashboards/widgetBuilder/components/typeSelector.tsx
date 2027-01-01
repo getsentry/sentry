@@ -22,10 +22,7 @@ import {useDashboardWidgetSource} from 'sentry/views/dashboards/widgetBuilder/ho
 import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useIsEditingWidget';
 import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderState';
 import {convertWidgetToBuilderState} from 'sentry/views/dashboards/widgetBuilder/utils/convertWidgetToBuilderStateParams';
-import {
-  canUseMetricsDashboardTable,
-  canUseMetricsHeatMap,
-} from 'sentry/views/explore/metrics/metricsFlags';
+import {canUseMetricsHeatMap} from 'sentry/views/explore/metrics/metricsFlags';
 
 import {SectionHeader} from './common/sectionHeader';
 
@@ -58,7 +55,6 @@ export function WidgetBuilderTypeSelector({
 
   const hasDetailsWidget = organization.features.includes('dashboards-details-widget');
   const hasHeatMapWidget = canUseMetricsHeatMap(organization);
-  const hasTraceMetricsTableWidget = canUseMetricsDashboardTable(organization);
   // Use an array to define display type order explicitly.
   // Object key ordering in JS is technically specified but easy to break accidentally.
   const displayTypeOrder: Array<{details: string; label: string; type: DisplayType}> = [
@@ -176,12 +172,7 @@ export function WidgetBuilderTypeSelector({
         <CompactSelect
           value={state.displayType}
           options={displayTypeOrder.map(({type, label, details}) => {
-            const disabledReason = getVisualizationTypeDisabledReason(
-              type,
-              config,
-              state.dataset,
-              hasTraceMetricsTableWidget
-            );
+            const disabledReason = getVisualizationTypeDisabledReason(type, config);
             return {
               leadingItems: DISPLAY_TYPE_ICONS[type],
               label,
@@ -226,17 +217,8 @@ export function WidgetBuilderTypeSelector({
 // the dropdown can both disable and explain the option from a single source.
 export function getVisualizationTypeDisabledReason(
   type: DisplayType,
-  config: ReturnType<typeof getDatasetConfig>,
-  dataset?: WidgetType,
-  hasTraceMetricsTableWidget = false
+  config: ReturnType<typeof getDatasetConfig>
 ): string | undefined {
-  if (
-    type === DisplayType.TABLE &&
-    dataset === WidgetType.TRACEMETRICS &&
-    !hasTraceMetricsTableWidget
-  ) {
-    return t('Tables are not yet available for the Trace Metrics dataset.');
-  }
   if (type !== DisplayType.TEXT && !config.supportedDisplayTypes.includes(type)) {
     return t('This visualization is not supported for the selected dataset.');
   }
