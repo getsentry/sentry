@@ -79,6 +79,47 @@ def is_owned_by_acting_user(principal: RequestPrincipal, field: str = "user_id")
     return Q(**{field: user_id}) if user_id is not None else Q(pk__in=[])
 
 
+def get_allowed_organization_ids(request: HttpRequest | Request) -> list[int] | None:
+    """
+    The organizations the credential is limited to, or None when it isn't limited.
+
+    This doesn't check that the user behind it is a member.
+    """
+    # circular: models import this module
+    from sentry.models.apitoken import is_api_token_auth
+
+    auth = getattr(request, "auth", None)
+    return auth.organization_ids if is_api_token_auth(auth) else None
+
+
+def is_organization_allowed(request: HttpRequest | Request, organization_id: int) -> bool:
+    """Whether the credential can reach the organization. True when it isn't limited."""
+    organization_ids = get_allowed_organization_ids(request)
+    return organization_ids is None or organization_id in organization_ids
+
+
+def is_in_allowed_organization(request: HttpRequest | Request, field: str = "organization_id") -> Q:
+    """
+    Rows in the organizations that the credential can reach: every row when it isn't limited.
+
+    For rows that belong to an organization, such as projects. To list the organizations of
+    the caller, use ``is_own_membership``. For a single organization, ``request.access``
+    already checks it.
+    """
+    organization_ids = get_allowed_organization_ids(request)
+    return Q() if organization_ids is None else Q(**{f"{field}__in": organization_ids})
+
+
+def is_own_membership(request: HttpRequest | Request) -> Q:
+    """
+    Memberships of the user behind the caller, in the organizations its credential can reach.
+
+    ``filter()`` ``OrganizationMember`` or ``OrganizationMemberMapping`` with it wherever an
+    endpoint starts from "my organizations", instead of looking them up by user ID.
+    """
+    return is_owned_by_acting_user(request.user) & is_in_allowed_organization(request)
+
+
 def get_request_auth_kind(request: HttpRequest | Request) -> str:
     """Returns the authentication method (api_token, session, etc) for use in
     telemetry."""

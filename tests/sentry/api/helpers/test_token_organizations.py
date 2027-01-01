@@ -1,0 +1,217 @@
+from collections.abc import Iterable
+
+from django.urls import reverse
+from rest_framework.response import Response
+
+from sentry.models.apiapplication import ApiApplication
+from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
+from sentry.models.apitoken import ApiToken
+from sentry.models.apitokenorganization import ApiTokenOrganization
+from sentry.models.authidentity import AuthIdentity
+from sentry.models.authprovider import AuthProvider
+from sentry.models.organization import Organization
+from sentry.silo.base import SiloMode
+from sentry.testutils.cases import APITestCase
+from sentry.testutils.outbox import outbox_runner
+from sentry.testutils.silo import (
+    all_silo_test,
+    assume_test_silo_mode,
+    cell_silo_test,
+    control_silo_test,
+)
+from sentry.users.models.user import User
+
+SCOPES = ["org:read", "project:read", "event:read"]
+
+
+class TokenOrganizationsTestCase(APITestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.member = self.create_user()
+        self.granted = self.create_organization(name="granted", owner=self.member)
+        self.other = self.create_organization(name="other", owner=self.member)
+
+    def create_limited_token(
+        self,
+        *organizations: Organization,
+        user: User | None = None,
+    ) -> ApiToken:
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            token = ApiToken.objects.create(
+                user=user or self.member, scope_list=SCOPES, all_organizations=False
+            )
+            for organization in organizations:
+                ApiTokenOrganization.objects.create(
+                    api_token=token, organization_id=organization.id
+                )
+            token.save()
+        return token
+
+    def request_as(self, token: ApiToken, name: str, *args: object, **query: str) -> Response:
+        return self.client.get(
+            reverse(name, args=args), query, HTTP_AUTHORIZATION=f"Bearer {token.token}"
+        )
+
+    def request_organization(self, token: ApiToken, organization: Organization) -> Response:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return self.request_as(token, "sentry-api-0-organization-details", organization.slug)
+
+    def assert_refused(self, response: Response, organization: Organization, page: str) -> None:
+        assert response.status_code == 403
+        # sentry-cli only prints `detail` when it is a string.
+        assert response.data["detail"] == (
+            f"This token doesn't have access to the organization '{organization.slug}'. "
+            f"Add the organization at http://testserver/settings/account/{page}/"
+        )
+        assert response["WWW-Authenticate"] == 'Bearer error="token_organization_required"'
+
+
+@all_silo_test
+class TokenOrganizationsTest(TokenOrganizationsTestCase):
+    def test_personal_token_reaches_only_its_organizations(self) -> None:
+        token = self.create_limited_token(self.granted)
+
+        assert self.request_organization(token, self.granted).status_code == 200
+        self.assert_refused(
+            self.request_organization(token, self.other), self.other, "api/auth-tokens"
+        )
+
+    def test_unlimited_token_reaches_every_organization(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            token = ApiToken.objects.create(user=self.member, scope_list=SCOPES)
+
+        for organization in (self.granted, self.other):
+            assert self.request_organization(token, organization).status_code == 200
+
+    def test_app_token_reaches_only_the_organizations_of_its_authorization(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            application = ApiApplication.objects.create(owner=self.member, name="app")
+            authorization = ApiAuthorization.objects.create(
+                user=self.member, application=application, all_organizations=False
+            )
+            ApiAuthorizationOrganization.objects.create(
+                api_authorization=authorization, organization_id=self.granted.id
+            )
+            token = ApiToken.objects.create(
+                user=self.member,
+                application=application,
+                scope_list=SCOPES,
+                all_organizations=False,
+            )
+
+        assert self.request_organization(token, self.granted).status_code == 200
+        self.assert_refused(
+            self.request_organization(token, self.other), self.other, "authorizations"
+        )
+
+    def test_keeps_an_organization_that_turns_on_sso(self) -> None:
+        token = self.create_limited_token(self.granted)
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            AuthProvider.objects.create(organization_id=self.granted.id, provider="dummy")
+
+        assert self.request_organization(token, self.granted).status_code == 200
+
+    def test_does_not_name_an_organization_the_user_is_not_in(self) -> None:
+        token = self.create_limited_token(self.granted)
+        organization = self.create_organization()
+
+        response = self.request_organization(token, organization)
+
+        assert response.status_code == 403
+        assert organization.slug not in str(response.data)
+
+
+@control_silo_test
+class UserIdentitiesTest(TokenOrganizationsTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        for organization in (self.granted, self.other):
+            provider = AuthProvider.objects.create(
+                organization_id=organization.id, provider="dummy"
+            )
+            AuthIdentity.objects.create(
+                auth_provider=provider, user=self.member, ident=organization.slug
+            )
+
+    def get_identity_organizations(self, token: ApiToken) -> set[str]:
+        response = self.request_as(token, "sentry-api-0-auth")
+        assert response.status_code == 200
+        return {identity["organization"]["slug"] for identity in response.data["identities"]}
+
+    def test_lists_only_identities_of_granted(self) -> None:
+        token = self.create_limited_token(self.granted)
+
+        assert self.get_identity_organizations(token) == {self.granted.slug}
+
+    def test_unlimited_token_lists_every_identity(self) -> None:
+        token = ApiToken.objects.create(user=self.member, scope_list=SCOPES)
+
+        assert self.get_identity_organizations(token) == {self.granted.slug, self.other.slug}
+
+
+@all_silo_test
+class OrganizationIndexTest(TokenOrganizationsTestCase):
+    def test_lists_only_granted(self) -> None:
+        response = self.request_as(
+            self.create_limited_token(self.granted), "sentry-api-0-organizations"
+        )
+
+        assert response.status_code == 200
+        assert [item["slug"] for item in response.data] == [self.granted.slug]
+
+    def test_owned_lists_only_granted(self) -> None:
+        response = self.request_as(
+            self.create_limited_token(self.granted), "sentry-api-0-organizations", owner="1"
+        )
+
+        assert response.status_code == 200
+        assert [item["organization"]["slug"] for item in response.data] == [self.granted.slug]
+
+
+@cell_silo_test
+class ProjectIndexTest(TokenOrganizationsTestCase):
+    def create_projects(self, organizations: Iterable[Organization]) -> None:
+        for organization in organizations:
+            team = self.create_team(organization=organization, members=[self.member])
+            self.create_project(name=organization.name, teams=[team])
+
+    def test_lists_only_projects_of_granted(self) -> None:
+        self.create_projects([self.granted, self.other])
+        token = self.create_limited_token(self.granted)
+
+        response = self.request_as(token, "sentry-api-0-projects")
+
+        assert response.status_code == 200
+        assert [p["organization"]["slug"] for p in response.data] == [self.granted.slug]
+
+
+@control_silo_test
+class SentryAppsTest(TokenOrganizationsTestCase):
+    def test_sentry_apps_the_user_can_manage(self) -> None:
+        for organization in (self.granted, self.other):
+            self.create_sentry_app(name=organization.name, organization=organization)
+        token = self.create_limited_token(self.granted)
+
+        response = self.request_as(token, "sentry-api-0-sentry-apps", status="unpublished")
+
+        assert response.status_code == 200
+        assert [app["name"] for app in response.data] == [self.granted.name]
+
+    def test_reads_a_published_app_of_an_organization_it_does_not_reach(self) -> None:
+        app = self.create_sentry_app(name="app", organization=self.other, published=True)
+        token = self.create_limited_token(self.granted)
+
+        response = self.request_as(token, "sentry-api-0-sentry-app-details", app.slug)
+
+        assert response.status_code == 200
+        assert "clientSecret" not in response.data
+
+    def test_error_names_only_granted_organizations(self) -> None:
+        app = self.create_sentry_app(name="app", organization=self.create_organization())
+        token = self.create_limited_token(self.granted)
+
+        response = self.request_as(token, "sentry-api-0-sentry-app-details", app.slug)
+
+        assert response.status_code == 403
+        assert response.data["context"] == {"user_organizations": [self.granted.slug]}

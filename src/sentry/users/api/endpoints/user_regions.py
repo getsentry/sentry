@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
-from sentry.auth.principal import is_acting_user
+from sentry.auth.principal import is_acting_user, is_in_allowed_organization
 from sentry.auth.superuser import is_active_superuser
 from sentry.auth.system import is_system_auth
 from sentry.models.organizationmapping import OrganizationMapping
@@ -60,9 +60,10 @@ class UserRegionsEndpoint(UserEndpoint):
         Returns a list of regions that the current user has membership in.
         :auth: required
         """
-        organization_ids = OrganizationMemberMapping.objects.filter(user_id=user.id).values_list(
-            "organization_id", flat=True
-        )
+        # Not is_own_membership: superusers and system callers can ask about another user.
+        organization_ids = OrganizationMemberMapping.objects.filter(
+            is_in_allowed_organization(request), user_id=user.id
+        ).values_list("organization_id", flat=True)
         cell_names = (
             OrganizationMapping.objects.filter(organization_id__in=organization_ids)
             .distinct("cell_name")

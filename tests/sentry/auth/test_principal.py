@@ -6,6 +6,8 @@ from unittest import mock
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.db.models import Q
+from django.http import HttpRequest
 from django.test import RequestFactory
 from django.utils.functional import SimpleLazyObject
 from rest_framework.authentication import BaseAuthentication
@@ -21,6 +23,8 @@ from sentry.auth.principal import (
     get_request_auth_kind,
     has_user,
     is_acting_user,
+    is_in_allowed_organization,
+    is_organization_allowed,
     is_owned_by_acting_user,
     require_user,
     resolve_actor,
@@ -127,6 +131,34 @@ class OwnedByActingUserTest(TestCase):
         assert list(
             GroupBookmark.objects.filter(is_owned_by_acting_user(self.user, "user_id"))
         ) == [self.mine]
+
+
+@pytest.mark.parametrize(
+    ("auth", "expected", "other_allowed"),
+    [
+        pytest.param(
+            AuthenticatedToken(kind="api_token", organization_ids=[1]),
+            Q(project__organization_id__in=[1]),
+            False,
+            id="limited",
+        ),
+        pytest.param(
+            AuthenticatedToken(kind="api_token", organization_ids=[]),
+            Q(project__organization_id__in=[]),
+            False,
+            id="limited to none",
+        ),
+        pytest.param(AuthenticatedToken(kind="api_token"), Q(), True, id="unlimited"),
+        pytest.param(None, Q(), True, id="session"),
+    ],
+)
+def test_allowed_organizations(
+    auth: AuthenticatedToken | None, expected: Q, other_allowed: bool
+) -> None:
+    request = HttpRequest()
+    request.auth = auth
+    assert is_in_allowed_organization(request, "project__organization_id") == expected
+    assert is_organization_allowed(request, 2) is other_allowed
 
 
 @pytest.mark.parametrize(

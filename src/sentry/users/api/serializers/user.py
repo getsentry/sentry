@@ -15,6 +15,7 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import HexId, NumericId, hex_id, numeric_id
 from sentry.app import env
 from sentry.auth.elevated_mode import has_elevated_mode
+from sentry.auth.principal import is_in_allowed_organization
 from sentry.hybridcloud.services.organization_mapping import organization_mapping_service
 from sentry.interfaces.stacktrace import StacktraceOrder
 from sentry.models.authidentity import AuthIdentity
@@ -259,6 +260,11 @@ class UserSerializer(Serializer):
         ).select_related(
             "auth_provider",
         )
+
+        if env.request:
+            queryset = queryset.filter(
+                is_in_allowed_organization(env.request, "auth_provider__organization_id")
+            )
 
         results: dict[int, list[AuthIdentity]] = {i.id: [] for i in item_list}
         for item in queryset:

@@ -18,7 +18,7 @@ from sentry.users.services.user.model import RpcUser
 if TYPE_CHECKING:
     from rest_framework.exceptions import _Detail
 from sentry.utils.auth import construct_link_with_query
-from sentry.utils.http import is_using_customer_domain
+from sentry.utils.http import absolute_uri, is_using_customer_domain
 
 
 class ResourceDoesNotExist(APIException):
@@ -115,6 +115,31 @@ class SsoRequired(SentryAPIException):
             login_url = construct_link_with_query(path=login_url, query_params=query_params)
 
         super().__init__(loginUrl=login_url, organizationSlug=organization.slug)
+
+
+class TokenOrganizationRequired(SentryAPIException):
+    """
+    The user didn't give this token access to the organization.
+
+    `detail` is a plain string, since that is the only form sentry-cli prints as a message.
+    Clients that need to recognize the error can read the ``WWW-Authenticate`` header.
+    """
+
+    status_code = status.HTTP_403_FORBIDDEN
+    auth_challenge = False
+    auth_header = 'Bearer error="token_organization_required"'
+
+    def __init__(
+        self, organization: Organization | RpcOrganization, *, is_application: bool
+    ) -> None:
+        page = "authorizations" if is_application else "api/auth-tokens"
+        settings_url = absolute_uri(f"/settings/account/{page}/")
+        super().__init__(
+            detail=(
+                f"This token doesn't have access to the organization '{organization.slug}'. "
+                f"Add the organization at {settings_url}"
+            )
+        )
 
 
 class MemberDisabledOverLimit(SentryAPIException):

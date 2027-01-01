@@ -14,10 +14,15 @@ from sentry_sdk import Scope
 from sentry import options
 from sentry.api.authentication import ClientIdSecretAuthentication, JWTClientSecretAuthentication
 from sentry.api.base import Endpoint
-from sentry.api.exceptions import SsoRequired
+from sentry.api.exceptions import SsoRequired, TokenOrganizationRequired
 from sentry.api.permissions import SentryPermission, StaffPermissionMixin
 from sentry.auth import access
-from sentry.auth.principal import acting_user_id, is_acting_user, require_user
+from sentry.auth.principal import (
+    acting_user_id,
+    is_acting_user,
+    is_organization_allowed,
+    require_user,
+)
 from sentry.auth.scope_declaration import update_permission_scope_declaration
 from sentry.auth.staff import is_active_staff
 from sentry.auth.superuser import is_active_superuser, superuser_has_permission
@@ -74,14 +79,15 @@ def ensure_scoped_permission(request: Request, allowed_scopes: Sequence[str] | N
 
 def meets_sso_requirement(request: Request, organization: RpcUserOrganizationContext) -> bool:
     """
-    Whether the request may act as a member of the organization under its SSO rules.
+    Whether the request may act as a member of the organization under its SSO rules, and
+    under the organizations its token is limited to.
     Leaves ``request.access`` unchanged, so it can check organizations other than the
     one the request is for.
     """
     original_access = request.access
     try:
         SentryPermission().determine_access(request, organization)
-    except SsoRequired:
+    except (SsoRequired, TokenOrganizationRequired):
         return False
     finally:
         request.access = original_access
@@ -303,11 +309,11 @@ class SentryAppPermission(SentryPermission):
         is_public_read = sentry_app.is_published and request.method == "GET"
         try:
             self.determine_access(request, owner_app)
-        except SsoRequired:
+        except (SsoRequired, TokenOrganizationRequired):
             if not is_public_read:
                 raise
-            # Anyone can read a published app, so a member who has not completed SSO
-            # reads it the way a non-member does.
+            # Anyone can read a published app, so a member who has not completed SSO, or
+            # whose token doesn't reach the organization, reads it the way a non-member does.
             request.access = access.DEFAULT
 
         if superuser_has_permission(request):
@@ -328,7 +334,11 @@ class SentryAppPermission(SentryPermission):
                     message="User must be in the app owner's organization for unpublished apps",
                     status_code=403,
                     public_context={
-                        "user_organizations": [org.slug for org in organizations],
+                        "user_organizations": [
+                            org.slug
+                            for org in organizations
+                            if is_organization_allowed(request, org.id)
+                        ],
                     },
                 )
 

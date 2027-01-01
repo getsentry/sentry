@@ -90,6 +90,8 @@ Preserve the originating actor across background tasks, retries, and service cal
 - `acting_user(request.user)`: the same user as an object, or None; for APIs that take a user (e.g. `as_user=`).
 - `is_acting_user(request.user, obj.user_id)`: "is this mine?"; False when there is no user.
 - `is_owned_by_acting_user(request.user)`: a `Q` for "mine" (`filter`) or "not mine" (`exclude`); matches nothing when there is no user.
+- `is_own_membership(request)`: a `Q` for the caller's memberships in the organizations its credential can reach. Start from it to list "my organizations", e.g. `OrganizationMemberMapping.objects.filter(is_own_membership(request))`, not from a user ID.
+- `is_in_allowed_organization(request)`: a `Q` for other rows in the organizations the credential is limited to, such as projects; matches everything when it isn't. `request.access` only checks one organization. For a single ID use `is_organization_allowed(request, org.id)`.
 - `request.access.role`: the caller's org role, or None without a membership. Don't look up its `OrganizationMember` by user id.
 - `require_user(request)`: the user, or `UserRequired` (403) if there is none. For one user-only path in a shared endpoint.
 - `requires_user = True` on an endpoint: the same check for the whole endpoint.

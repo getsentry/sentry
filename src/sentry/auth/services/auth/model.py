@@ -73,6 +73,8 @@ class AuthenticatedToken(RpcModel):
     application_id: int | None = None  # only relevant for ApiToken
     project_id: int | None = None  # only relevant for ProjectKey
     superuser: SuperuserAccess | None = Field(default=None, repr=False)
+    # The organizations an ApiToken is limited to. None means all of its user's.
+    organization_ids: list[int] | None = None
 
     def token_has_org_access(self, organization_id: int) -> bool:
         return self.kind == "api_token" and self.organization_id == organization_id
@@ -123,6 +125,7 @@ class AuthenticatedToken(RpcModel):
             organization_id=getattr(token, "organization_id", None),
             application_id=getattr(token, "application_id", None),
             project_id=getattr(token, "project_id", None),
+            organization_ids=getattr(token, "organization_ids", None),
         )
 
     def get_audit_log_data(self) -> dict[str, Any]:
