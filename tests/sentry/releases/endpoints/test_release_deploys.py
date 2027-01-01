@@ -1,5 +1,7 @@
 import datetime
+from unittest.mock import patch
 
+from django.db import OperationalError
 from django.urls import reverse
 
 from sentry.models.apitoken import ApiToken
@@ -7,6 +9,7 @@ from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
 from sentry.models.release import Release
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
+from sentry.releases.endpoints.release_deploys import create_deploy
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode
@@ -241,6 +244,101 @@ class ReleaseDeploysCreateTest(APITestCase):
             project=self.project, release=release, environment=environment
         )
         assert rpe.last_deploy_id == deploy.id
+
+    def test_saves_nothing_when_an_update_fails(self) -> None:
+        release = self.create_release(project=self.project, version="1")
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        with (
+            patch("sentry.releases.endpoints.release_deploys.deploy_created") as mock_created,
+            patch.object(Deploy, "notify_if_ready") as mock_notify,
+        ):
+            with patch(
+                "sentry.releases.endpoints.release_deploys.ReleaseProjectEnvironment.objects.bulk_create",
+                side_effect=OperationalError("connection lost"),
+            ):
+                response = self.client.post(url, data={"environment": "production"})
+
+            assert response.status_code == 500
+            assert not Deploy.objects.filter(release=release).exists()
+            release.refresh_from_db()
+            assert not release.total_deploys
+            assert release.last_deploy_id is None
+            mock_created.send_robust.assert_not_called()
+            mock_notify.assert_not_called()
+
+            # A retry starts from scratch and saves all of it.
+            response = self.client.post(url, data={"environment": "production"})
+            assert response.status_code == 201, response.content
+
+            deploy = Deploy.objects.get(release=release)
+            mock_created.send_robust.assert_called_once_with(deploy=deploy, sender=create_deploy)
+            mock_notify.assert_called_once_with(deploy.id)
+
+        release.refresh_from_db()
+        assert release.total_deploys == 1
+        assert release.last_deploy_id == deploy.id
+        rpe = ReleaseProjectEnvironment.objects.get(project=self.project, release=release)
+        assert rpe.last_deploy_id == deploy.id
+
+    def test_release_with_many_projects(self) -> None:
+        # One savepoint or more per project would overflow the subtransaction cache
+        # at this size, which the test suite turns into a failure.
+        release = self.create_release(project=self.project, version="1")
+        for _ in range(32):
+            release.add_project(self.create_project(organization=self.org))
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        response = self.client.post(url, data={"environment": "production"})
+        assert response.status_code == 201, response.content
+
+        rows = ReleaseProjectEnvironment.objects.filter(release=release)
+        assert rows.count() == 33
+        assert set(rows.values_list("last_deploy_id", flat=True)) == {int(response.data["id"])}
+
+        # A second deploy moves the existing rows and leaves their other columns alone.
+        rows.update(new_issues_count=5)
+        response = self.client.post(url, data={"environment": "production"})
+        assert response.status_code == 201, response.content
+
+        assert rows.count() == 33
+        assert set(rows.values_list("last_deploy_id", "new_issues_count")) == {
+            (int(response.data["id"]), 5)
+        }
+
+    def test_repeated_project(self) -> None:
+        release = self.create_release(project=self.project, version="1")
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        response = self.client.post(
+            url,
+            data={
+                "environment": "production",
+                "projects": [self.project.slug, self.project.id, self.project.slug],
+            },
+        )
+        assert response.status_code == 201, response.content
+
+        rpe = ReleaseProjectEnvironment.objects.get(project=self.project, release=release)
+        assert rpe.last_deploy_id == int(response.data["id"])
 
     def test_stores_user_agent(self) -> None:
         release = Release.objects.create(organization_id=self.org.id, version="1", total_deploys=0)
