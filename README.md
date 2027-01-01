@@ -18,15 +18,15 @@
 Sentry is the debugging platform that helps every developer detect, trace, and fix issues. Code breaks, fix it faster.
 
 <p align="center">
-  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/issue-details.png" width="270" />
-  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/seer.png" width="270" />
-  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/insights.png" width="270" />
-  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/traces.png" width="270" />
-  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/trace-explorer.png" width="270" />
-  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/replays.png" width="270" />
-  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/insights.png" width="270" />
-  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/logs.png" width="270" />
-  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/uptime.png" width="270" />
+  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/issue-details.png" width="270" alt="Issue details" />
+  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/seer.png" width="270" alt="Autofix" />
+  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/agents.png" width="270" alt="Agent monitoring" />
+  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/traces.png" width="270" alt="Trace waterfall" />
+  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/trace-explorer.png" width="270" alt="Trace explorer" />
+  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/replays.png" width="270" alt="Session Replay" />
+  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/releases.png" width="270" alt="Releases" />
+  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/logs.png" width="270" alt="Logs" />
+  <img src="https://github.com/getsentry/sentry/raw/master/.github/screenshots/uptime.png" width="270" alt="Uptime monitoring" />
 </p>
 
 ## Official Sentry SDKs
