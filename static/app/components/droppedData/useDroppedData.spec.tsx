@@ -21,9 +21,7 @@ import {HOUR, MINUTE} from 'sentry/utils/formatters';
 
 import {useDroppedData} from './useDroppedData';
 
-const organization = OrganizationFixture({
-  features: ['explore-data-fidelity-annotations'],
-});
+const organization = OrganizationFixture();
 
 const droppedEvents = [OutcomeRowFixture({count: 10})];
 const acceptedEvents = [OutcomeRowFixture({outcome: 'accepted', count: 90})];
@@ -129,21 +127,6 @@ describe('useDroppedData', () => {
       `/organizations/${organization.slug}/events-dropped/`,
       expect.objectContaining({query: expect.objectContaining({project: [2]})})
     );
-  });
-
-  it('does not request dropped events without the feature flag', () => {
-    const request = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/events-dropped/`,
-      body: droppedEventsBody(),
-    });
-
-    const {result} = renderHookWithProviders(
-      () => useDroppedData({dataset: DiscoverDatasets.SPANS, interval: '1h'}),
-      {organization: OrganizationFixture({features: []})}
-    );
-
-    expect(request).not.toHaveBeenCalled();
-    expect(result.current.droppedEvents).toBeUndefined();
   });
 
   describe('on a relative range', () => {

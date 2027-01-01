@@ -34,10 +34,7 @@ import {useChartContextDrawer} from './useChartContextDrawer';
 jest.mock('sentry/utils/analytics');
 
 const organization = OrganizationFixture({
-  features: [
-    'explore-data-fidelity-annotations',
-    'timeseries-annotations-usecase-feature-flag-change',
-  ],
+  features: ['timeseries-annotations-usecase-feature-flag-change'],
 });
 
 function mockDroppedData(count: number, statsPeriod: string) {
@@ -174,7 +171,7 @@ describe('useChartContextDrawer', () => {
     const seerOrganization = OrganizationFixture({
       openMembership: true,
       hideAiFeatures: false,
-      features: ['explore-data-fidelity-annotations', 'seer-explorer'],
+      features: ['seer-explorer'],
     });
     mockDroppedData(10, '14d');
 
@@ -1015,16 +1012,23 @@ describe('useChartContextDrawer', () => {
       expect(router.location.query.contextEnd).toBeUndefined();
     });
 
-    it('opens on annotations when dropped data is not enabled', async () => {
-      render(<DroppedDataTrigger dataset={DiscoverDatasets.SPANS} showAnnotationTabs />, {
-        organization: OrganizationFixture(),
-        initialRouterConfig: {
-          location: {
-            pathname: '/explore/traces/',
-            query: {droppedData: 'spans', contextTab: 'dropped-data'},
+    it('opens on annotations when the URL selects a hidden dropped data tab', async () => {
+      render(
+        <DroppedDataTrigger
+          dataset={DiscoverDatasets.SPANS}
+          showAnnotationTabs
+          showDroppedDataTab={false}
+        />,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {
+              pathname: '/explore/traces/',
+              query: {droppedData: 'spans', contextTab: 'dropped-data'},
+            },
           },
-        },
-      });
+        }
+      );
 
       expect(await screen.findByRole('tab', {name: /Annotations/})).toHaveAttribute(
         'aria-selected',
@@ -1079,7 +1083,7 @@ describe('useChartContextDrawer', () => {
     const seerOrganization = OrganizationFixture({
       openMembership: true,
       hideAiFeatures: false,
-      features: ['explore-data-fidelity-annotations', 'seer-explorer'],
+      features: ['seer-explorer'],
     });
     mockDroppedData(10, '14d');
     const chatUrl = `/organizations/${seerOrganization.slug}/seer/explorer-chat/`;

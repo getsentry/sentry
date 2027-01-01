@@ -1,6 +1,5 @@
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
@@ -44,15 +43,7 @@ function DroppedDataLLMContextInner({dataset, interval}: DroppedDataLLMContextPr
  * overwriting the explorer page node's own search/filter/date-range data, since
  * `updateNodeData` replaces (not merges) a node's data.
  */
-const RegisteredDroppedDataLLMContext = registerLLMContext(
+export const DroppedDataLLMContext = registerLLMContext(
   'dropped-data',
   DroppedDataLLMContextInner
 );
-
-export function DroppedDataLLMContext(props: DroppedDataLLMContextProps) {
-  const organization = useOrganization();
-  if (!organization.features.includes('explore-data-fidelity-annotations')) {
-    return null;
-  }
-  return <RegisteredDroppedDataLLMContext {...props} />;
-}

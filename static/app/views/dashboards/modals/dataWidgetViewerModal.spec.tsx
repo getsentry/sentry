@@ -332,11 +332,7 @@ describe('Modals -> DataWidgetViewerModal', () => {
       initialData: {
         ...initialData,
         organization: OrganizationFixture({
-          features: [
-            'discover-query',
-            'explore-data-fidelity-annotations',
-            'dashboards-data-fidelity-annotations',
-          ],
+          features: ['discover-query', 'dashboards-data-fidelity-annotations'],
         }),
       },
       widget,

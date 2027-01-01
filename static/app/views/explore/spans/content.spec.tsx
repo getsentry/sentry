@@ -139,6 +139,14 @@ describe('ExploreContent', () => {
   }
 
   beforeEach(() => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-dropped/',
+      body: {
+        meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
+        droppedEvents: [],
+        acceptedEvents: [],
+      },
+    });
     FeatureFlagOverrides.singleton().clearStoredOverrides();
     PageFiltersStore.init();
     OrganizationStore.onUpdate(organization, {replace: true});

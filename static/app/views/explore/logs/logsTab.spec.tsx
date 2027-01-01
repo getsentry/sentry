@@ -167,6 +167,14 @@ describe('LogsTabContent', () => {
   beforeEach(() => {
     setupPageFilters();
     MockApiClient.clearMockResponses();
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-dropped/',
+      body: {
+        meta: {dataset: 'ourlogs', start: 0, end: 0, interval: 0},
+        droppedEvents: [],
+        acceptedEvents: [],
+      },
+    });
 
     // Default API mocks
     eventTableMock = MockApiClient.addMockResponse({
@@ -1019,10 +1027,7 @@ describe('LogsTabContent', () => {
     });
     render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
       initialRouterConfig,
-      organization: {
-        ...organization,
-        features: [...organization.features, 'explore-data-fidelity-annotations'],
-      },
+      organization,
       additionalWrapper: ProviderWrapper,
     });
     await waitFor(() => {
@@ -1374,15 +1379,12 @@ describe('LogsTabContent', () => {
       });
     }
 
-    it('requests dropped logs with the feature flag', async () => {
+    it('requests dropped logs', async () => {
       const droppedDataMock = mockDroppedData();
 
       render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
         initialRouterConfig,
-        organization: {
-          ...organization,
-          features: [...organization.features, 'explore-data-fidelity-annotations'],
-        },
+        organization,
         additionalWrapper: ProviderWrapper,
       });
 
@@ -1397,19 +1399,6 @@ describe('LogsTabContent', () => {
           })
         )
       );
-    });
-
-    it('requests no dropped data without the feature flag', async () => {
-      const droppedDataMock = mockDroppedData();
-
-      render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
-        initialRouterConfig,
-        organization,
-        additionalWrapper: ProviderWrapper,
-      });
-
-      await screen.findByText('some log message1');
-      expect(droppedDataMock).not.toHaveBeenCalled();
     });
   });
 });

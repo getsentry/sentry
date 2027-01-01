@@ -159,10 +159,6 @@ describe('Discover > ResultsChart', () => {
   });
 
   describe('dropped data', () => {
-    const droppedDataOrganization = OrganizationFixture({
-      features: [...features, 'explore-data-fidelity-annotations'],
-    });
-
     beforeEach(() => {
       PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
     });
@@ -204,7 +200,7 @@ describe('Discover > ResultsChart', () => {
       });
       return (
         <ResultsChartContainer
-          organization={droppedDataOrganization}
+          organization={organization}
           eventView={EventView.fromSavedQueryOrLocation(undefined, datasetLocation)}
           location={datasetLocation}
           onAxisChange={() => {}}
@@ -219,7 +215,7 @@ describe('Discover > ResultsChart', () => {
     }
 
     function renderChart(dataset: DiscoverDatasets) {
-      return render(chartElement(dataset), {organization: droppedDataOrganization});
+      return render(chartElement(dataset), {organization});
     }
 
     it('keeps the loading placeholder until the dropped data arrives', async () => {
@@ -311,7 +307,7 @@ describe('Discover > ResultsChart', () => {
 
       render(chartElement(DiscoverDatasets.ERRORS), {
         organization: OrganizationFixture({
-          features: [...droppedDataOrganization.features, 'timeseries-annotations'],
+          features: [...organization.features, 'timeseries-annotations'],
         }),
       });
 

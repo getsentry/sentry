@@ -15,7 +15,7 @@ import {useWidgetChartLayers} from './useWidgetChartLayers';
 jest.mock('sentry/utils/analytics');
 
 const organization = OrganizationFixture({
-  features: ['explore-data-fidelity-annotations', 'dashboards-data-fidelity-annotations'],
+  features: ['dashboards-data-fidelity-annotations'],
 });
 const spansWidget = WidgetFixture({widgetType: WidgetType.SPANS});
 

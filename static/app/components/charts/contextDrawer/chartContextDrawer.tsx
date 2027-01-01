@@ -67,17 +67,14 @@ export function ChartContextDrawer({
   const organization = useOrganization();
   const [outcomeFilter, setOutcomeFilter] = useState<DroppedOutcomeFilter>('unexpected');
   const [{contextTab}, setTabQuery] = useQueryStates(CHART_CONTEXT_TAB_PARSERS);
-  const hasDroppedDataTab =
-    showDroppedDataTab &&
-    organization.features.includes('explore-data-fidelity-annotations');
-  const defaultTab: ChartContextTab = hasDroppedDataTab ? 'dropped-data' : 'annotations';
+  const defaultTab: ChartContextTab = showDroppedDataTab ? 'dropped-data' : 'annotations';
   const shownContextTab =
-    contextTab === 'dropped-data' && !hasDroppedDataTab ? null : contextTab;
+    contextTab === 'dropped-data' && !showDroppedDataTab ? null : contextTab;
   const tab = showAnnotationTabs ? (shownContextTab ?? defaultTab) : 'dropped-data';
 
   const {droppedEvents, acceptedEvents} = useDroppedData(
     {dataset, interval, projects},
-    {enabled: hasDroppedDataTab}
+    {enabled: showDroppedDataTab}
   );
   const {
     stats,
@@ -99,7 +96,7 @@ export function ChartContextDrawer({
   );
 
   const tabs: ChartContextTabItem[] = [
-    ...(hasDroppedDataTab
+    ...(showDroppedDataTab
       ? [
           {
             key: 'dropped-data' as const,

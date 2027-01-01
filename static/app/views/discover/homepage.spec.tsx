@@ -24,6 +24,14 @@ describe('Discover > Homepage', () => {
   let mockHomepage: jest.Mock;
 
   beforeEach(() => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-dropped/',
+      body: {
+        meta: {dataset: 'errors', start: 0, end: 0, interval: 0},
+        droppedEvents: [],
+        acceptedEvents: [],
+      },
+    });
     organization = OrganizationFixture({features});
 
     ProjectsStore.loadInitialData([ProjectFixture()]);
