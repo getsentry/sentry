@@ -6,11 +6,16 @@ import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from django.utils import timezone
+from urllib3.exceptions import ReadTimeoutError
 from urllib3.response import HTTPResponse
 
 from sentry.models.organization import Organization
 from sentry.seer.autofix.constants import SeerAutomationSource
 from sentry.seer.autofix.exceptions import IssueSummaryUnavailable
+from sentry.seer.autofix.issue_summary import (
+    fixability_connection_pool,
+    get_issue_summary_cache_key,
+)
 from sentry.seer.autofix.utils import get_seer_seat_based_tier_cache_key
 from sentry.seer.models import (
     IssueSummary,
@@ -45,6 +50,7 @@ from sentry.viewer_context import (
     ViewerContext,
     decode_viewer_context,
     get_viewer_context,
+    viewer_context_scope,
 )
 
 
@@ -123,6 +129,36 @@ class TestGenerateIssueSummaryOnly(SentryTestCase):
             source=SeerAutomationSource.POST_PROCESS,
         )
         mock_get_score.assert_not_called()
+
+    @override_settings(SENTRY_SELF_HOSTED=False, SEER_API_SHARED_SECRET="seer-api-shared-secret")
+    def test_fixability_read_timeout_is_retried_and_silenced(self) -> None:
+        group = self.create_group(project=self.project)
+        summary = IssueSummary(
+            group_id=str(group.id),
+            headline="Test Headline",
+            whats_wrong="Test whats wrong",
+            trace="Test trace",
+            possible_cause="Test cause",
+            event_id="event-id",
+        )
+        cache.set(get_issue_summary_cache_key(group.id), summary.dict(), timeout=60)
+        timeout = ReadTimeoutError(fixability_connection_pool, "/", "Read timed out.")
+
+        with (
+            viewer_context_scope(
+                ViewerContext(
+                    actor=Actor(type=ActorType.SYSTEM), organization_id=group.organization.id
+                )
+            ),
+            patch.object(fixability_connection_pool, "urlopen", side_effect=timeout),
+            pytest.raises(ReadTimeoutError) as exc_info,
+        ):
+            generate_issue_summary_only(group.id)
+
+        retry = generate_issue_summary_only.retry
+        assert retry is not None
+        assert retry.should_retry(retry.initial_state(), exc_info.value)
+        assert isinstance(exc_info.value, generate_issue_summary_only.silenced_exceptions)
 
 
 class TestGenerateSummaryAndRunAutomation(SentryTestCase):
