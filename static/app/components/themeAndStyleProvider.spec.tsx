@@ -98,6 +98,26 @@ describe('ThemeAndStyleProvider', () => {
     document.body.className = '';
   });
 
+  it.each([
+    {setting: 'system', colorMode: 'light', content: 'light dark'},
+    {setting: 'system', colorMode: 'dark', content: 'light dark'},
+    {setting: 'light', colorMode: 'light', content: 'light'},
+    {setting: 'dark', colorMode: 'dark', content: 'dark'},
+  ] as const)(
+    'sets the color-scheme meta tag to "$content" for $setting in $colorMode mode',
+    ({setting, colorMode, content}) => {
+      ConfigStore.set('user', userWithTheme(setting));
+      ConfigStore.set('theme', colorMode);
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      expect(document.head.querySelector('meta[name="color-scheme"]')).toHaveAttribute(
+        'content',
+        content
+      );
+    }
+  );
+
   describe('with theme-variants', () => {
     beforeEach(() => {
       OrganizationStore.onUpdate(themeVariantsOrganization);
