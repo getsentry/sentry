@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import partial
 from typing import Protocol, TypeVar
@@ -47,10 +48,16 @@ from sentry_protos.snuba.v1.endpoint_trace_items_pb2 import (
     ExportTraceItemsResponse,
 )
 from sentry_protos.snuba.v1.error_pb2 import Error as ErrorProto
-from sentry_protos.snuba.v1.request_common_pb2 import RequestMeta
+from sentry_protos.snuba.v1.request_common_pb2 import (
+    RequestMeta,
+    TraceItemFilterWithType,
+    TraceItemType,
+)
+from sentry_protos.snuba.v1.trace_item_filter_pb2 import TraceItemFilter
 from sentry_sdk import traces
 from urllib3.response import BaseHTTPResponse
 
+from sentry.snuba.referrer import Referrer
 from sentry.utils import json, metrics
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.utils.snuba import SnubaError, _snuba_pool
@@ -150,6 +157,40 @@ def get_trace_rpc(request: GetTraceRequest) -> GetTraceResponse:
     return response
 
 
+def _has_cross_attribute_filter(filter_: TraceItemFilter) -> bool:
+    match filter_.WhichOneof("value"):
+        case "any_attribute_filter":
+            return True
+        case "and_filter":
+            return any(_has_cross_attribute_filter(child) for child in filter_.and_filter.filters)
+        case "or_filter":
+            return any(_has_cross_attribute_filter(child) for child in filter_.or_filter.filters)
+        case "not_filter":
+            return any(_has_cross_attribute_filter(child) for child in filter_.not_filter.filters)
+        case _:
+            return False
+
+
+def _set_cross_attribute_search_referrer(
+    meta: RequestMeta,
+    filter_: TraceItemFilter,
+    trace_filters: Iterable[TraceItemFilterWithType] = (),
+) -> None:
+    # Inspect resolved filters, not query text: when the feature is disabled,
+    # `*:value` is parsed as a normal body search.
+    is_log_search = meta.trace_item_type == TraceItemType.TRACE_ITEM_TYPE_LOG
+    if is_log_search and _has_cross_attribute_filter(filter_):
+        meta.referrer = Referrer.API_LOGS_CROSS_ATTRIBUTE_SEARCH.value
+        return
+
+    for trace_filter in trace_filters:
+        if trace_filter.item_type != TraceItemType.TRACE_ITEM_TYPE_LOG:
+            continue
+        if _has_cross_attribute_filter(trace_filter.filter):
+            meta.referrer = Referrer.API_LOGS_CROSS_ATTRIBUTE_SEARCH.value
+            return
+
+
 @traces.trace
 def _make_rpc_requests(
     table_requests: list[TraceItemTableRequest] | None = None,
@@ -164,6 +205,7 @@ def _make_rpc_requests(
 
     endpoint_names: list[str] = []
     for request in requests:
+        _set_cross_attribute_search_referrer(request.meta, request.filter, request.trace_filters)
         endpoint_name = (
             "EndpointTraceItemTable"
             if isinstance(request, TraceItemTableRequest)
@@ -292,6 +334,7 @@ def attribute_names_rpc(
     This endpoint allows you to request attribute names for traces matching some filters.
     You can also specify a substring to refine the names returned.
     """
+    _set_cross_attribute_search_referrer(req.meta, req.intersecting_attributes_filter)
     resp = _make_rpc_request(
         "EndpointTraceItemAttributeNames", "v1", req.meta.referrer, req, debug=debug
     )
@@ -411,6 +454,7 @@ def rpc(
 
 
 def export_logs_rpc(req: ExportTraceItemsRequest) -> ExportTraceItemsResponse:
+    _set_cross_attribute_search_referrer(req.meta, req.filter)
     resp = _make_rpc_request("EndpointExportTraceItems", "v1", req.meta.referrer, req)
     response = ExportTraceItemsResponse()
     response.ParseFromString(resp.data)

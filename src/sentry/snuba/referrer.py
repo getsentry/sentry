@@ -341,6 +341,7 @@ class Referrer(StrEnum):
     API_EXPLORE_COMPARE_SERIES = "api.explore.compare-series"
     API_EXPLORE_COMPARE_TABLE = "api.explore.compare-table"
     API_EXPLORE_MULTI_QUERY_SPANS_TABLE = "api.explore.multi-query-spans-table"
+    API_LOGS_CROSS_ATTRIBUTE_SEARCH = "api.logs.cross-attribute-search"
     API_LOGS_TAG_KEYS_RPC = "api.logs.tags-keys.rpc"
     API_LOGS_TAG_VALUES_RPC = "api.logs.tags-values.rpc"
     API_LOGS_TAB_VIEW = "api.logs-tab.view"
