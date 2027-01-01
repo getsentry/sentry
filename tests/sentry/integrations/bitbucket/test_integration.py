@@ -30,6 +30,8 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 
+WORKSPACE_UUID = "{b7ea02c9-0871-4858-a2a6-a190d7de977c}"
+
 REPOSITORY_LIST_FIELDS = (
     "next,values.uuid,values.full_name,values.mainbranch.name,values.is_private,values.size,"
     "values.description"
@@ -491,6 +493,7 @@ class BitbucketApiPipelineTest(APITestCase):
             metadata={
                 "base_url": "https://api.bitbucket.org",
                 "shared_secret": self.shared_secret,
+                "uuid": WORKSPACE_UUID,
             },
         )
 
@@ -562,3 +565,88 @@ class BitbucketApiPipelineTest(APITestCase):
             organization_id=self.organization.id,
             integration=self.integration,
         ).exists()
+
+    def verify_as_connect(self, mock_verify: MagicMock) -> None:
+        mock_verify.return_value = RpcIntegration(
+            id=self.integration.id,
+            provider=self.integration.provider,
+            external_id=self.subject,
+            name=self.integration.name,
+            metadata=self.integration.metadata,
+            status=self.integration.status,
+        )
+
+    def create_forge_integration(self, status: int = ObjectStatus.ACTIVE) -> Integration:
+        return self.create_provider_integration(
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            status=status,
+            metadata={"forge": {"installation_id": "abc"}},
+        )
+
+    @responses.activate
+    @patch("sentry.integrations.bitbucket.integration.get_integration_from_jwt")
+    def test_refuses_connect_for_a_workspace_the_org_has_through_forge(
+        self, mock_verify: MagicMock
+    ) -> None:
+        self.verify_as_connect(mock_verify)
+        self.create_forge_integration().add_organization(self.organization, self.user)
+
+        self._initialize_pipeline()
+        resp = self._advance_step({"jwt": "valid-jwt-token"})
+
+        assert resp.status_code == 400
+        assert "already connected to this organization" in resp.data["data"]["detail"]
+        assert not OrganizationIntegration.objects.filter(
+            organization_id=self.organization.id, integration=self.integration
+        ).exists()
+
+    @responses.activate
+    @patch("sentry.integrations.bitbucket.integration.get_integration_from_jwt")
+    def test_refuses_connect_after_the_forge_app_is_uninstalled(
+        self, mock_verify: MagicMock
+    ) -> None:
+        self.verify_as_connect(mock_verify)
+        # Uninstalling the Forge app disables its integration but keeps the org's link.
+        forge = self.create_forge_integration(status=ObjectStatus.DISABLED)
+        forge.add_organization(self.organization, self.user)
+
+        self._initialize_pipeline()
+        resp = self._advance_step({"jwt": "valid-jwt-token"})
+
+        assert resp.status_code == 400
+
+    @responses.activate
+    @patch("sentry.integrations.bitbucket.integration.get_integration_from_jwt")
+    def test_allows_connect_when_only_another_org_has_the_workspace_through_forge(
+        self, mock_verify: MagicMock
+    ) -> None:
+        self.verify_as_connect(mock_verify)
+        self.create_forge_integration().add_organization(self.create_organization(), self.user)
+
+        self._initialize_pipeline()
+        resp = self._advance_step({"jwt": "valid-jwt-token"})
+
+        assert resp.status_code == 200
+        assert resp.data["status"] == "complete"
+        assert OrganizationIntegration.objects.filter(
+            organization_id=self.organization.id, integration=self.integration
+        ).exists()
+
+    @responses.activate
+    @patch("sentry.integrations.bitbucket.integration.get_integration_from_jwt")
+    def test_allows_connect_when_the_orgs_forge_link_is_being_removed(
+        self, mock_verify: MagicMock
+    ) -> None:
+        self.verify_as_connect(mock_verify)
+        org_integration = self.create_forge_integration().add_organization(
+            self.organization, self.user
+        )
+        assert org_integration is not None
+        org_integration.update(status=ObjectStatus.PENDING_DELETION)
+
+        self._initialize_pipeline()
+        resp = self._advance_step({"jwt": "valid-jwt-token"})
+
+        assert resp.status_code == 200
+        assert resp.data["status"] == "complete"
