@@ -516,3 +516,47 @@ def ensure_association_with_detector(group: Group, detector_id: DetectorId | Non
         )
 
     return True
+
+
+def resolve_open_detector_issues(detector: Detector) -> None:
+    """
+    Resolve the issues a stateful detector currently has open and reset its state to OK.
+
+    Only the detector's own evaluations resolve its issues, so a detector that is
+    disabled or deleted while triggered would otherwise leave them open forever.
+    The resolve is sent without a detector_id: the detector is going away or switched
+    off, so its workflows should not act on it.
+    """
+    from sentry.issues.producer import PayloadType, produce_occurrence_to_kafka
+    from sentry.models.group import GroupStatus
+    from sentry.workflow_engine.handlers.detector.stateful import StatefulDetectorHandler
+    from sentry.workflow_engine.models import DetectorState
+    from sentry.workflow_engine.types import DetectorPriorityLevel
+
+    triggered_states = list(DetectorState.objects.filter(detector=detector, is_triggered=True))
+    if not triggered_states:
+        return
+
+    handler = detector.detector_handler
+    if not isinstance(handler, StatefulDetectorHandler):
+        return
+
+    for state in triggered_states:
+        fingerprint = handler.build_occurrence_fingerprint(
+            state.detector_group_key, state.activation_id
+        )
+        produce_occurrence_to_kafka(
+            payload_type=PayloadType.STATUS_CHANGE,
+            status_change=StatusChangeMessage(
+                fingerprint=fingerprint,
+                project_id=detector.project_id,
+                new_status=GroupStatus.RESOLVED,
+                new_substatus=None,
+            ),
+        )
+
+    # Start from a clean state if the detector is enabled again. activation_id is kept,
+    # as a normal resolve keeps it, so regression handling is unchanged.
+    DetectorState.objects.filter(id__in=[state.id for state in triggered_states]).update(
+        is_triggered=False, state=DetectorPriorityLevel.OK
+    )

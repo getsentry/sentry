@@ -213,6 +213,36 @@ class DeleteDetectorTest(BaseWorkflowTest, HybridCloudTestMixin):
         assert status_change.fingerprint == fingerprint
         assert status_change.new_status == GroupStatus.RESOLVED
 
+    @mock.patch("sentry.issues.producer.produce_occurrence_to_kafka")
+    def test_delete_triggered_metric_detector_resolves_issue(
+        self, mock_produce: mock.MagicMock
+    ) -> None:
+        self.create_detector_state(
+            detector=self.detector,
+            is_triggered=True,
+            state=DetectorPriorityLevel.HIGH,
+            activation_id=1234,
+        )
+        self.ScheduledDeletion.schedule(instance=self.detector, days=0)
+
+        with self.tasks():
+            run_scheduled_deletions()
+
+        assert not Detector.objects.filter(id=self.detector.id).exists()
+        mock_produce.assert_called_once()
+        status_change = mock_produce.call_args.kwargs["status_change"]
+        assert status_change.fingerprint == [f"detector:{self.detector.id}:activation:1234"]
+        assert status_change.new_status == GroupStatus.RESOLVED
+
+    @mock.patch("sentry.issues.producer.produce_occurrence_to_kafka")
+    def test_delete_metric_detector_not_triggered(self, mock_produce: mock.MagicMock) -> None:
+        self.ScheduledDeletion.schedule(instance=self.detector, days=0)
+
+        with self.tasks():
+            run_scheduled_deletions()
+
+        mock_produce.assert_not_called()
+
     @mock.patch("sentry.quotas.backend.remove_seat")
     def test_delete_uptime_detector_calls_remove_seat(
         self, mock_remove_seat: mock.MagicMock

@@ -50,7 +50,11 @@ from sentry.workflow_engine.models import (
     Detector,
 )
 from sentry.workflow_engine.models.detector_group import DetectorGroup
-from sentry.workflow_engine.types import FeatureGate, WorkflowEngineAPIOperation
+from sentry.workflow_engine.types import (
+    DetectorPriorityLevel,
+    FeatureGate,
+    WorkflowEngineAPIOperation,
+)
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 from tests.sentry.workflow_engine.endpoints.test_helpers import (
     GATE_FEATURE,
@@ -1425,6 +1429,28 @@ class OrganizationDetectorIndexPutTest(OrganizationDetectorIndexBaseTest):
 
         subscription.refresh_from_db()
         assert subscription.status == QuerySubscription.Status.DISABLED.value
+
+    @patch("sentry.issues.producer.produce_occurrence_to_kafka")
+    def test_update_detectors_disable_resolves_open_metric_issue(
+        self, mock_produce: MagicMock
+    ) -> None:
+        detector, _ = self._metric_detector_with_subscription(
+            enabled=True, subscription_status=QuerySubscription.Status.ACTIVE
+        )
+        self.create_detector_state(
+            detector=detector,
+            is_triggered=True,
+            state=DetectorPriorityLevel.HIGH,
+            activation_id=1234,
+        )
+
+        self.get_success_response(
+            self.organization.slug, qs_params={"id": str(detector.id)}, enabled=False
+        )
+
+        mock_produce.assert_called_once()
+        status_change = mock_produce.call_args.kwargs["status_change"]
+        assert status_change.fingerprint == [f"detector:{detector.id}:activation:1234"]
 
     def test_update_detectors_enable_resumes_metric_subscriptions(self) -> None:
         detector, subscription = self._metric_detector_with_subscription(
