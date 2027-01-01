@@ -121,6 +121,7 @@ class OrganizationOptionTransactionTest(TransactionTestCase):
                 organization_id=self.organization.id,
                 trigger="organizationoption.post_save",
                 transaction_db=self.using,
+                retry_option_eviction=False,
             )
         assert observed == [(False, False)]
         assert cache.get(self.cache_key) is None
@@ -205,6 +206,7 @@ class OrganizationOptionTransactionTest(TransactionTestCase):
             organization_id=self.organization.id,
             trigger="organizationoption.post_delete",
             transaction_db=self.using,
+            retry_option_eviction=False,
         )
         assert cache.get(self.cache_key) is None
         assert self.cache_key not in self.manager._option_cache
@@ -226,6 +228,7 @@ class OrganizationOptionTransactionTest(TransactionTestCase):
             organization_id=self.organization.id,
             trigger="organizationoption.unset_value",
             transaction_db=self.using,
+            retry_option_eviction=False,
         )
         assert cache.get(self.cache_key) is None
         assert self.cache_key not in self.manager._option_cache
@@ -299,6 +302,7 @@ class OrganizationOptionTransactionTest(TransactionTestCase):
             sample_rate=1.0,
         )
         invalidate.assert_called_once()
+        assert invalidate.call_args.kwargs["retry_option_eviction"] is True
 
     def test_failed_eviction_still_invalidates_relay(self) -> None:
         sibling_callback = Mock()

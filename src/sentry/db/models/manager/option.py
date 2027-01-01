@@ -24,18 +24,23 @@ class OptionManager(BaseManager[M]):
     def clear_local_cache(self, **kwargs: Any) -> None:
         self._option_cache.clear()
 
-    @staticmethod
-    def _evict_shared_cache(cache_key: str, *, scope: Literal["project", "organization"]) -> None:
+    def evict_shared_cache(
+        self, instance_id: int, *, scope: Literal["project", "organization"]
+    ) -> bool:
+        cache_key = self._make_key(instance_id)
         backend = caches[DEFAULT_CACHE_ALIAS]
         if not isinstance(backend, ReconnectingMemcache):
+            # With Django's standard delete semantics, False means the key was
+            # already absent and errors propagate to the caller.
             backend.delete(cache_key)
-            return
+            return True
 
         # A timeout can leave the outcome unknown even if the server deleted
         # the key. Count raised errors too, preserving the caller's handling.
         confirmed = False
         try:
             confirmed = backend.delete_confirmed(cache_key)
+            return confirmed
         finally:
             metrics.incr(
                 "cache.memcache.option_eviction",

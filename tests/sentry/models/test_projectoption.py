@@ -163,6 +163,7 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             trigger=trigger,
             trigger_details=key,
             transaction_db=self.using,
+            retry_option_eviction=False,
         )
 
     def test_epoch_default_uses_already_loaded_options(self) -> None:
@@ -192,6 +193,7 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             sample_rate=1.0,
         )
         invalidate.assert_called_once()
+        assert invalidate.call_args.kwargs["retry_option_eviction"] is False
 
     def test_immediate_eviction_failure_reaches_caller_and_still_invalidates_relay(self) -> None:
         backend = Mock(spec=ReconnectingMemcache)
@@ -210,6 +212,7 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             sample_rate=1.0,
         )
         invalidate.assert_called_once()
+        assert invalidate.call_args.kwargs["retry_option_eviction"] is True
         assert self.cache_key not in self.manager._option_cache
 
     def test_failed_eviction_still_invalidates_relay(self) -> None:
@@ -229,6 +232,7 @@ class ProjectOptionTransactionTest(TransactionTestCase):
             trigger="projectoption.set_value",
             trigger_details="foo",
             transaction_db=self.using,
+            retry_option_eviction=True,
         )
         logger.exception.assert_called_once_with(
             "projectoption.cache_eviction_failed",
