@@ -1,5 +1,7 @@
+from django.test import override_settings
 from django.urls import reverse
 
+from sentry.api.helpers.deprecation import DEPRECATED_FIELDS_HEADER
 from sentry.models.projectkey import ProjectKey, UseCase
 from sentry.testutils.cases import APITestCase
 
@@ -24,6 +26,25 @@ class ListProjectKeysTest(APITestCase):
         assert response.status_code == 200
         assert len(response.data) == 1
         assert response.data[0]["public"] == key.public_key
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_deprecated_secret_is_announced_and_still_returned(self) -> None:
+        project = self.create_project()
+        key = ProjectKey.objects.get_or_create(project=project)[0]
+        self.login_as(user=self.user)
+        url = reverse(
+            "sentry-api-0-project-keys",
+            kwargs={
+                "organization_id_or_slug": project.organization.slug,
+                "project_id_or_slug": project.slug,
+            },
+        )
+        response = self.client.get(url)
+
+        assert response.status_code == 200
+        assert response[DEPRECATED_FIELDS_HEADER] == "secret"
+        assert response.data[0]["secret"] == key.secret_key
+        assert response.data[0]["dsn"]["secret"] == key.dsn_private
 
     def test_playstation_dsn(self) -> None:
         project = self.create_project()
