@@ -140,7 +140,19 @@ def create_deploy(
             defaults={"last_deploy_id": deploy.id},
         )
 
-    Deploy.notify_if_ready(deploy.id)
+    try:
+        Deploy.notify_if_ready(deploy.id)
+    except Exception:
+        # The deploy is already saved. If this failed the request, running the
+        # command again would create a second one.
+        logger.exception(
+            "create_release_deploy.notify_failed",
+            extra={
+                "organization_id": organization.id,
+                "release_id": release.id,
+                "deploy_id": deploy.id,
+            },
+        )
 
     return deploy
 

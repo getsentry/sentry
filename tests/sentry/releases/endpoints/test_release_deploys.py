@@ -1,4 +1,5 @@
 import datetime
+from unittest.mock import patch
 
 from django.urls import reverse
 
@@ -10,6 +11,8 @@ from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode
+from sentry.utils.locking import UnableToAcquireLock
+from sentry.utils.retries import RetryException
 
 
 class ReleaseDeploysListTest(APITestCase):
@@ -261,6 +264,36 @@ class ReleaseDeploysCreateTest(APITestCase):
 
         deploy = Deploy.objects.get(id=response.data["id"])
         assert deploy.user_agent == "sentry-cli/2.0.0"
+
+    def test_returns_the_saved_deploy_when_the_notification_fails(self) -> None:
+        release = self.create_release(project=self.project, version="1")
+
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        with (
+            patch.object(
+                Deploy,
+                "notify_if_ready",
+                side_effect=RetryException("Could not get the lock", UnableToAcquireLock()),
+            ) as mock_notify,
+            patch("sentry.releases.endpoints.release_deploys.logger") as mock_logger,
+        ):
+            response = self.client.post(url, data={"environment": "production"})
+        assert response.status_code == 201, response.content
+
+        deploy = Deploy.objects.get(release=release)
+        assert response.data["id"] == str(deploy.id)
+        mock_notify.assert_called_once_with(deploy.id)
+        mock_logger.exception.assert_called_once()
+
+        # `fetch_commits` still picks it up if the release gets commits later.
+        assert deploy.notified is False
 
     def test_cuts_user_agent_to_256_characters(self) -> None:
         release = self.create_release(project=self.project, version="1")
