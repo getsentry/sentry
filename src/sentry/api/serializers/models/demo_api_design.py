@@ -7,12 +7,12 @@ from sentry.models.project import Project
 
 
 class DemoProjectSerializerResponse(TypedDict):
-    id: int
+    id: str
     slug: str
     name: str
 
 
-# demo for the decision-lint api rules: returns the project's numeric ID as an integer
+# demo for the decision-lint api rules
 class DemoProjectSerializer(Serializer[DemoProjectSerializerResponse]):
     def serialize(
         self,
@@ -22,7 +22,7 @@ class DemoProjectSerializer(Serializer[DemoProjectSerializerResponse]):
         **kwargs: object,
     ) -> DemoProjectSerializerResponse:
         return {
-            "id": obj.id,
+            "id": str(obj.id),
             "slug": obj.slug,
             "name": obj.name,
         }

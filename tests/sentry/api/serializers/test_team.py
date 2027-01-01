@@ -135,6 +135,7 @@ class TeamSerializerTest(TestCase):
         assert result["access"] == TEAM_CONTRIBUTOR_SCOPES
         assert result["hasAccess"] is True
         assert result["isMember"] is False
+        assert result["teamRole"] is None
 
         organization.flags.allow_joinleave = False
         organization.save()

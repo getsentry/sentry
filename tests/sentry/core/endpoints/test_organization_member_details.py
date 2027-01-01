@@ -95,6 +95,33 @@ class GetOrganizationMemberTest(OrganizationMemberTestBase):
     def test_get_by_garbage(self) -> None:
         self.get_error_response(self.organization.slug, "trash", status_code=404)
 
+    def test_demo_label_defaults_to_blank(self) -> None:
+        response = self.get_success_response(self.organization.slug, "me")
+        assert response["X-Demo-Label"] == ""
+
+        response = self.get_success_response(
+            self.organization.slug, "me", qs_params={"demo_label": ""}
+        )
+        assert response["X-Demo-Label"] == ""
+
+    def test_demo_label_keeps_whitespace(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug, "me", qs_params={"demo_label": "  a b  "}
+        )
+        assert response["X-Demo-Label"] == "  a b  "
+
+    def test_demo_label_uses_last_repeated_value(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug, "me", qs_params={"demo_label": ["first", "last"]}
+        )
+        assert response["X-Demo-Label"] == "last"
+
+    def test_demo_label_rejects_null_character(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, "me", qs_params={"demo_label": "a\x00b"}, status_code=400
+        )
+        assert response.data == {"demo_label": ["Null characters are not allowed."]}
+
     def test_cannot_get_unapproved_invite(self) -> None:
         join_request = self.create_member(
             organization=self.organization,
