@@ -210,7 +210,10 @@ class SentryAppInstallation(ReplicatedControlModel, ParanoidModel):
 
     def handle_async_replication(self, cell_name: str, shard_identifier: int) -> None:
         from sentry.hybridcloud.rpc.caching import cell_caching_service
-        from sentry.sentry_apps.services.app.service import get_installation
+        from sentry.sentry_apps.services.app.service import (
+            get_installation,
+            get_installations_for_organization,
+        )
 
         if self.api_token is not None:
             # ApiTokens replicate the organization_id they are associated with.
@@ -218,6 +221,13 @@ class SentryAppInstallation(ReplicatedControlModel, ParanoidModel):
                 for ob in self.api_token.outboxes_for_update():
                     ob.save()
         cell_caching_service.clear_key(key=get_installation.key_from(self.id), cell_name=cell_name)
+        # The organization's installation list is cached separately and is
+        # what webhook delivery reads, so a new/changed installation must
+        # invalidate it too or it stays invisible until the cache expires.
+        cell_caching_service.clear_key(
+            key=get_installations_for_organization.key_from(self.organization_id),
+            cell_name=cell_name,
+        )
 
     @classmethod
     def handle_async_deletion(
@@ -227,7 +237,22 @@ class SentryAppInstallation(ReplicatedControlModel, ParanoidModel):
         shard_identifier: int,
         payload: Mapping[str, Any] | None,
     ) -> None:
+        from sentry.hybridcloud.rpc.caching import cell_caching_service
         from sentry.models.apitoken import ApiToken
+        from sentry.sentry_apps.services.app.service import (
+            get_installation,
+            get_installations_for_organization,
+        )
+
+        cell_caching_service.clear_key(
+            key=get_installation.key_from(identifier), cell_name=cell_name
+        )
+        organization_id = payload.get("organization_id") if payload else None
+        if isinstance(organization_id, int):
+            cell_caching_service.clear_key(
+                key=get_installations_for_organization.key_from(organization_id),
+                cell_name=cell_name,
+            )
 
         if payload:
             api_token_id = payload.get("api_token_id", None)

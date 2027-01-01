@@ -70,6 +70,33 @@ class SentryAppInstallationTest(TestCase):
             mock_caching_service.clear_key.assert_any_call(
                 key=f"app_service.get_installation:{self.install.id}", cell_name=cell.name
             )
+            # Webhook delivery reads the cached per-organization list, so a
+            # new installation must invalidate that entry as well.
+            mock_caching_service.clear_key.assert_any_call(
+                key=f"app_service.get_installed_for_organization:{self.org.id}",
+                cell_name=cell.name,
+            )
+
+    def test_handle_async_deletion_clears_region_cache(self) -> None:
+        self.install.save()
+        cell = get_cell_for_organization(self.org.slug)
+        with mock.patch.object(caching_module, "cell_caching_service") as mock_caching_service:
+            SentryAppInstallation.handle_async_deletion(
+                identifier=self.install.id,
+                cell_name=cell.name,
+                shard_identifier=0,
+                payload={
+                    "sentry_app_id": self.sentry_app.id,
+                    "organization_id": self.org.id,
+                },
+            )
+            mock_caching_service.clear_key.assert_any_call(
+                key=f"app_service.get_installation:{self.install.id}", cell_name=cell.name
+            )
+            mock_caching_service.clear_key.assert_any_call(
+                key=f"app_service.get_installed_for_organization:{self.org.id}",
+                cell_name=cell.name,
+            )
 
 
 @control_silo_test
