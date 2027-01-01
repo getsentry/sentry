@@ -39,8 +39,17 @@ export const incubator = defineConfig({
     '@sentry/scraps/prefer-primitives': 'error',
     '@sentry/scraps/prefer-container-responsive-props': 'error',
     '@sentry/scraps/no-legacy-colors': 'error',
+    'react/prefer-function-component': 'error',
   },
   overrides: [
+    {
+      // These classes are tree models that return JSX, not React components.
+      files: [
+        'static/app/views/performance/traceDetails/traceModels/traceTreeNode/**/*',
+        'static/app/views/detectors/components/uptime/assertions/assertionFailure/models/**/*',
+      ],
+      rules: {'react/prefer-function-component': 'off'},
+    },
     {
       files: ['static/app/{components,utils}/**/*'],
       rules: {
