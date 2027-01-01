@@ -28,7 +28,6 @@ import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getAnalyticsDataForGroup, getMessage, getTitle} from 'sentry/utils/events';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNewIssuePriorityAndAssigneeUI} from 'sentry/utils/useNewIssuePriorityAndAssigneeUI';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
@@ -206,7 +205,6 @@ function IssuePreviewContent() {
     ),
     retry: false,
   });
-  const shouldUseNewUI = useNewIssuePriorityAndAssigneeUI();
 
   const issueDetailsLocation = makeInboxIssueLocation(organization.slug, group.id);
   function openSeer(action?: string) {
@@ -291,7 +289,7 @@ function IssuePreviewContent() {
           onContinueInSeer={() => openSeer()}
           onRetryCodeChanges={() => openSeer('retry_code_changes')}
         />
-        <Flex align="center" wrap="wrap" gap={shouldUseNewUI ? 'md' : 'lg'}>
+        <Flex align="center" wrap="wrap" gap="lg">
           <GroupPriority group={group} />
           <GroupHeaderAssigneeSelector
             group={group}
