@@ -109,7 +109,7 @@ class TestSeerAgentClient(TestCase):
         )
         assert mock_post.called
         body = mock_post.call_args[0][0]
-        assert body["agent_run_options"]["enable_assisted_query_code_mode"] is False
+        assert body["agent_run_options"]["enable_assisted_query_code_mode"] is True
         assert "enable_frontend_code_search" not in body["agent_run_options"]
         assert body["metadata"]["group_id"] == group.id
 
@@ -130,21 +130,6 @@ class TestSeerAgentClient(TestCase):
 
         run.refresh_from_db()
         assert run.referrer == "command_palette.tab"
-
-    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
-    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
-    @with_feature("organizations:seer-agent-enable-assisted-query-code-mode")
-    def test_start_run_enables_assisted_query_code_mode(
-        self, mock_post: MagicMock, mock_access: MagicMock
-    ) -> None:
-        mock_access.return_value = (True, None)
-        mock_post.return_value = self._mock_run_response()
-
-        client = SeerAgentClient(self.organization, self.user)
-        client.start_run("Test query")
-
-        body = mock_post.call_args[0][0]
-        assert body["agent_run_options"]["enable_assisted_query_code_mode"] is True
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
@@ -863,7 +848,7 @@ class TestSeerAgentClient(TestCase):
         assert mock_post.called
         body = mock_post.call_args[0][0]
         assert "retry_input_revision" not in body
-        assert body["agent_run_options"]["enable_assisted_query_code_mode"] is False
+        assert body["agent_run_options"]["enable_assisted_query_code_mode"] is True
         assert "enable_frontend_code_search" not in body["agent_run_options"]
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
@@ -902,22 +887,6 @@ class TestSeerAgentClient(TestCase):
         body = mock_post.call_args[0][0]
         assert "model_selection" not in body
         assert "reasoning_effort" not in body
-
-    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
-    @patch("sentry.seer.agent.client.make_agent_chat_request")
-    @with_feature("organizations:seer-agent-enable-assisted-query-code-mode")
-    def test_continue_run_enables_assisted_query_code_mode(
-        self, mock_post: MagicMock, mock_access: MagicMock
-    ) -> None:
-        mock_access.return_value = (True, None)
-        mock_post.return_value = self._mock_run_response(run_id=456)
-        self.create_seer_run(organization=self.organization, seer_run_state_id=456)
-
-        client = SeerAgentClient(self.organization, self.user)
-        client.continue_run(456, "Follow up query")
-
-        body = mock_post.call_args[0][0]
-        assert body["agent_run_options"]["enable_assisted_query_code_mode"] is True
 
     @patch("sentry.seer.agent.client.get_available_monitoring_providers")
     @patch("sentry.seer.agent.client.get_monitoring_provider_connections")
@@ -2236,26 +2205,6 @@ class TestStartFeatureRun(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
     @patch("sentry.receivers.outbox.cell.make_feature_run_request")
-    @with_feature("organizations:seer-agent-enable-assisted-query-code-mode")
-    def test_inherits_assisted_query_code_mode_from_org(
-        self, mock_request: MagicMock, _mock_access: MagicMock
-    ) -> None:
-        client = SeerAgentClient(self.organization, self.user)
-        run = client.start_feature_run(
-            feature_id="night_shift",
-            payload={},
-            title="Test feature run",
-            flush=False,
-            referrer="night_shift",
-        )
-
-        outbox = self._outbox_for(run)
-        assert outbox is not None and outbox.payload is not None
-        body = outbox.payload["body"]
-        assert body["agent_run_options"]["enable_assisted_query_code_mode"] is True
-
-    @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
-    @patch("sentry.receivers.outbox.cell.make_feature_run_request")
     def test_agent_run_options_use_defaults_without_org_flags(
         self, mock_request: MagicMock, _mock_access: MagicMock
     ) -> None:
@@ -2271,7 +2220,7 @@ class TestStartFeatureRun(TestCase):
         outbox = self._outbox_for(run)
         assert outbox is not None and outbox.payload is not None
         body = outbox.payload["body"]
-        assert body["agent_run_options"] == {"enable_assisted_query_code_mode": False}
+        assert body["agent_run_options"] == {"enable_assisted_query_code_mode": True}
 
 
 class TestContinueFeatureRun(TestCase):
@@ -2310,7 +2259,7 @@ class TestContinueFeatureRun(TestCase):
         assert body == {
             "feature_id": "autofix_rca",
             "payload": {"existing_run_id": 456, "insert_index": 2},
-            "agent_run_options": {"enable_assisted_query_code_mode": False},
+            "agent_run_options": {"enable_assisted_query_code_mode": True},
             "ref": str(run.uuid),
             "external_idempotency_key": str(run.uuid),
             "referrer": "autofix",
