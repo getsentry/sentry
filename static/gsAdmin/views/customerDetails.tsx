@@ -54,6 +54,7 @@ import {openUpdateRetentionSettingsModal} from 'admin/components/customers/updat
 import type {BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import type {ActionItem} from 'admin/components/dropdownActions';
+import {ExtendPlatformTrialAction} from 'admin/components/extendPlatformTrialAction';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
 import {triggerGrantLedgerCreditModal} from 'admin/components/grantLedgerCreditAction';
 import {ManualPausesTable} from 'admin/components/manualPausesTable';
@@ -704,6 +705,19 @@ export function CustomerDetails() {
             help: 'Remove the suspension on this account.',
             visible: subscription.isSuspended,
             onConfirm: params => onUpdateMutation.mutate({...params, suspended: false}),
+          },
+          {
+            key: 'extendPlatformTrial',
+            name: 'Extend Platform Trial',
+            help: 'Extend an active platform subscription or product trial.',
+            onAction: () =>
+              openModal(deps => (
+                <ExtendPlatformTrialAction
+                  {...deps}
+                  organizationId={orgId}
+                  onSuccess={reloadData}
+                />
+              )),
           },
           {
             key: 'startEnterpriseTrial',
