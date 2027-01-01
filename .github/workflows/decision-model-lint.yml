@@ -30,8 +30,14 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      # the api suite's rows step, which fails when the linter didn't finish, and their upload
+      api-findings: ${{ steps.api-findings.outcome }}
+      api-findings-upload: ${{ steps.api-findings-upload.outcome }}
     env:
       OVERRIDE_LABEL: 'Trigger: Override Decision Model Lint'
+      # api-findings-comment.yml looks the rows up as api-findings-decision-lint
+      DECISION_LINT_FINDINGS: .artifacts/api-findings-decision-lint.json
     steps:
       # The PR's merge commit and its first parent: HEAD^1..HEAD is exactly what the PR changes.
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
@@ -41,8 +47,47 @@ jobs:
 
       - uses: $/.github/actions/setup-node-pnpm
 
+      # The api suite's findings go in the API findings comment, so it writes JSON for the steps
+      # below. Report-only: decision_lint.py tells a finished run from a crash by its report.
+      - name: lint api
+        id: lint-api
+        continue-on-error: true
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.DECISION_MODEL_LINTER_OPENROUTER_API_KEY }}
+          # Rules diff each file against the PR's base, it must match --base below
+          DECISION_MODEL_LINT_BASE: HEAD^1
+        run: pnpm exec decision-model-linter --config decisionModelLinter.config.ts --suite api --base HEAD^1 --format json > "$RUNNER_TEMP/decision-lint-api.json"
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        if: steps.lint-api.outcome != 'skipped'
+        continue-on-error: true
+        with:
+          python-version-file: '.python-version'
+
+      # The model key is only on the linter steps, so the PR's Python never sees it
+      - name: api findings
+        id: api-findings
+        if: steps.lint-api.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          LINTER_OUTCOME: ${{ steps.lint-api.outcome }}
+        run: python -m tools.api_guidelines.decision_lint "$RUNNER_TEMP/decision-lint-api.json" "$DECISION_LINT_FINDINGS" --linter-outcome "$LINTER_OUTCOME"
+
+      - name: Upload the api findings
+        id: api-findings-upload
+        if: steps.api-findings.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-findings-decision-lint
+          path: ${{ env.DECISION_LINT_FINDINGS }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
       # Findings are annotations on the PR's lines, so the job needs no PR write access.
-      # The override label keeps a failed lint from failing the check.
+      # The override label keeps a failed lint from failing the check. Runs every suite but api,
+      # each named, which the workflow script tests check against the config.
       - name: lint
         id: lint
         continue-on-error: ${{ contains(github.event.pull_request.labels.*.name, env.OVERRIDE_LABEL) }}
@@ -50,7 +95,11 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.DECISION_MODEL_LINTER_OPENROUTER_API_KEY }}
           # Rules diff each file against the PR's base, it must match --base below
           DECISION_MODEL_LINT_BASE: HEAD^1
-        run: pnpm exec decision-model-linter --config decisionModelLinter.config.ts --base HEAD^1 --format github
+        run: >-
+          pnpm exec decision-model-linter --config decisionModelLinter.config.ts
+          --suite audit --suite frontend --suite security --suite voice
+          --suite orgCiGuardrails --suite viewerContext
+          --base HEAD^1 --format github
 
       - name: explain failure
         if: failure() && steps.lint.outcome == 'failure'
@@ -61,3 +110,20 @@ jobs:
         if: steps.lint.outcome == 'failure' && steps.lint.conclusion == 'success'
         run: >-
           echo "::notice title=decision model lint::The '$OVERRIDE_LABEL' label keeps this failed lint from failing the check."
+
+  # Writes the decision-lint section of the API findings comment. Only this job gets comment
+  # access, never the one with the model key. It runs when lint was skipped too, writing the
+  # section clean: a skipped comment job would leave the section running and Junior unpinged.
+  # A run cancelled by a newer push writes nothing, since the newer run will
+  api-findings-comment:
+    needs: lint
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      pull-requests: write # used to comment the decision lint API rules findings
+      checks: read # used to tell a tool that found nothing apart from one still running
+    uses: $/.github/workflows/api-findings-comment.yml
+    with:
+      tool: decision-lint
+      # only the api steps count, so another suite's error doesn't fail this section
+      check-failed: ${{ needs.lint.result != 'skipped' && (needs.lint.outputs.api-findings != 'success' || needs.lint.outputs.api-findings-upload != 'success') }}

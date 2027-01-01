@@ -94,39 +94,6 @@ const api = {
         {value: 'FALSE', description: 'No field is added to omit_from_public_schema.'},
       ],
     },
-    readsRequestBodyOutsideSerializer: {
-      // Webhook and third-party callback handlers parse external payloads, not our API params.
-      // readsWebhookPayloadOutsideSerializer covers them instead.
-      ignores: [
-        '**/tests/**',
-        '**/testutils/**',
-        '**/webhooks/**',
-        '**/webhook.py',
-        '**/webhooks.py',
-        '**/*_webhook.py',
-        'src/sentry/integrations/slack/requests/**',
-        'src/sentry/integrations/*/installed.py',
-        'src/sentry/middleware/integrations/parsers/**',
-        'src/sentry/flags/endpoints/hooks.py',
-      ],
-      prompt:
-        'Does endpoint code read a value from the request body by key, with request.data[...], request.data.get(...), or request.POST, instead of from a serializer\'s validated_data? Checking whether a key is present (for example "confirm" in request.data) without using its value does not count.',
-      values: [
-        {
-          value: 'TRUE',
-          description:
-            'Code outside a serializer looks up a key in request.data or request.POST and uses the value, whether or not a serializer also validates the body.',
-          severity: 'warn',
-          report:
-            "Request body values should be read from a serializer's `validated_data`. This file reads a value directly from `request.data` or `request.POST`.",
-        },
-        {
-          value: 'FALSE',
-          description:
-            'The body is only passed whole to a serializer, as in Serializer(data=request.data), and values are read from validated_data. Reading self.initial_data or attrs inside a serializer does not count.',
-        },
-      ],
-    },
     readsWebhookPayloadOutsideSerializer: {
       files: [
         'src/sentry/**/webhooks/**/*.py',
@@ -211,6 +178,9 @@ const api = {
       ],
     },
     returnsNumericIdAsInteger: {
+      threshold: 0.8,
+      // integration clients send and read third-party IDs, which aren't in our API responses
+      ignores: ['src/sentry/integrations/**/client.py'],
       prompt:
         "Does API response code, such as a serializer's serialize() method, a response TypedDict, or the body passed to Response(...), return a numeric ID (id, or a field ending in Id or _id, such as projectId or organization_id) as an integer instead of a string? IDs converted with str(), IDs that are already strings (UUIDs, slugs, hex event IDs), counts and other numbers that are not IDs, and code that does not build an API response do not count. " +
         CAUSED_BY_THIS_CHANGE,

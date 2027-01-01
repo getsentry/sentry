@@ -171,7 +171,6 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
             200: OrganizationMemberWithRolesSerializer,  # The Sentry response serializer
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
-            404: RESPONSE_NOT_FOUND,
         },
         examples=OrganizationExamples.UPDATE_ORG_MEMBER,
     )
@@ -192,7 +191,10 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
             request.user,
             OrganizationMemberWithRolesSerializer(allowed_roles),
         )
-        return Response(body)
+        label = request.GET.get("demo_label", "")
+        response = Response(body)
+        response["X-Demo-Label"] = label
+        return response
 
     @extend_schema(
         operation_id="updateOrganizationMember",

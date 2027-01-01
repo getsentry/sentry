@@ -4,8 +4,8 @@
  * the comment and only rewrites that one, so two tools' runs don't wipe each
  * other's findings. A section a tool hasn't written for the head commit shows as
  * running, so the comment never resolves before every tool reports. Once they all
- * have, findings the PR hasn't had before get one comment asking Junior to suggest
- * fixes, and earlier asks whose findings are all fixed get hidden.
+ * have, findings the PR hasn't had before get one comment asking Junior to fix
+ * them, and earlier asks whose findings are all fixed get hidden.
  *
  * Invoked via actions/github-script from `.github/workflows/api-findings-comment.yml`,
  * which each tool's workflow calls after uploading its findings file.
@@ -13,8 +13,8 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
-// mirrors PublishStatus in tools/flake8_plugin.py, which every tool writes. A literal union
-// since node only runs erasable TS
+// mirrors PublishStatus in tools/flake8_plugin.py, which every tool but decision lint writes. A
+// literal union since node only runs erasable TS
 type PublishStatus = 'private' | 'experimental' | 'public_experimental' | 'public';
 
 // the line the PR deleted that a spec-level finding comes from. Keep in sync with
@@ -42,7 +42,8 @@ export interface Finding {
   title: string;
   fix: string;
   docs_url: string;
-  publish_status: PublishStatus;
+  // null when the tool can't tell which endpoint it's in, i.e decision lint
+  publish_status: PublishStatus | null;
 }
 
 // const objects rather than enums, since node runs this file by stripping types and that can't
@@ -52,6 +53,7 @@ export const Tool = {
   FLAKE8: 'flake8',
   SCHEMA_DIFF: 'schema-diff',
   OPENAPI_RESPONSE: 'openapi-response',
+  DECISION_LINT: 'decision-lint',
 } as const;
 export type Tool = (typeof Tool)[keyof typeof Tool];
 const TOOLS = Object.values(Tool);
@@ -138,7 +140,7 @@ interface SyncArgs {
     repo: {owner: string; repo: string};
     serverUrl: string;
     runId: number;
-    payload: {pull_request: {number: number; head: {sha: string}}};
+    payload: {pull_request: {number: number; head: {sha: string; ref: string}}};
   };
   core: {info: (message: string) => void};
   // the tool whose findings these are, so only its section of the comment is rewritten
@@ -166,6 +168,8 @@ const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
 // the signatures a ping asked about, so it can be hidden once they're all fixed
 const PING_SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_PING_SIGNATURES: ';
 const MAX_PINGS = 3;
+// Junior's fix PRs don't ping it. Checks the branch, since its other PRs should still ping
+const JUNIOR_FIX_BRANCH_PREFIX = 'jr-api-fix/';
 // turns the Junior pings off if its suggestions are bad. Signatures are still recorded
 // while it's off, so turning it back on doesn't ping old findings
 const JUNIOR_PINGS_ENABLED = true;
@@ -180,6 +184,7 @@ const TOOL_LABELS: Record<Tool, string> = {
   [Tool.FLAKE8]: 'Undeclared inputs',
   [Tool.SCHEMA_DIFF]: 'Removed response fields',
   [Tool.OPENAPI_RESPONSE]: 'Undocumented responses',
+  [Tool.DECISION_LINT]: 'AI Model Decision Lint API Rules',
 };
 // why each tool's findings matter, collapsed under its findings since the table is what
 // the author acts on
@@ -190,6 +195,8 @@ const TOOL_WHY: Record<Tool, string> = {
     "Removing a response field breaks clients that read it. Doesn't block merge.",
   [Tool.OPENAPI_RESPONSE]:
     "A test got a response the schema doesn't describe, so clients built from the docs won't expect it. Doesn't block merge.",
+  [Tool.DECISION_LINT]:
+    "These can break existing clients or go against our API design rules. A model finds them, so some can be wrong. Doesn't block merge.",
 };
 // how to mark a tool's finding intentional, or null when the tool has no way to. Kept out
 // of the tool's section in one block at the end, since it's how an author opts out of the check
@@ -202,6 +209,8 @@ Every read is listed when the PR didn't add any of them, i.e. it made the endpoi
   // a response has no line of its own to mark, so its exception lives in exceptions.json
   [Tool.OPENAPI_RESPONSE]:
     'Run the test with `SENTRY_OPENAPI_RESPONSE_CHECK=report`, then `make api-baseline ARGS="--update"`, and set the finding\'s `status` in `api_exceptions/exceptions.json`.',
+  // the linter has no exceptions, only the override label for the whole check
+  [Tool.DECISION_LINT]: null,
 };
 
 /**
@@ -485,10 +494,11 @@ function cell(text: string): string {
 /**
  * The tag after a finding on an endpoint that isn't public
  * `finding` the finding
- * Returns i.e " (public experimental)", or nothing for a public one
+ * Returns i.e " (public experimental)", or nothing for a public one or one whose endpoint
+ * isn't known
  */
 function statusTag(finding: Finding): string {
-  if (finding.publish_status === 'public') {
+  if (finding.publish_status === null || finding.publish_status === 'public') {
     return '';
   }
   return ` (${finding.publish_status.replaceAll('_', ' ')})`;
@@ -629,6 +639,7 @@ const TOOL_TABLES: Record<Tool, (findings: Finding[], links: FindingLinks) => st
   [Tool.FLAKE8]: whereTable,
   [Tool.SCHEMA_DIFF]: fieldTables,
   [Tool.OPENAPI_RESPONSE]: whereTable,
+  [Tool.DECISION_LINT]: whereTable,
 };
 
 /**
@@ -757,22 +768,26 @@ function pingLines(findings: Finding[], blobUrl: string): string {
 }
 
 /**
- * The comment asking Junior to suggest fixes
+ * The comment asking Junior to fix the new findings
  * `parts` each tool's ping lines
  * `signatures` the signatures the lines list
- * Returns the body, listing only the new findings so Junior doesn't redo the old ones
+ * Returns the body, listing only the new findings so Junior doesn't redo the old ones. The list
+ * is collapsed since the findings comment already shows it, and Junior still reads it
  */
 function pingBody(parts: string[], signatures: Set<string>): string {
   const sorted = [...signatures].sort();
+  // markdown isn't rendered inside <summary>, so it's bolded with <b>. The blank lines let the
+  // list render as markdown inside <details>
   return `${PING_MARKER}
 ${PING_SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}
-@sentry-junior please suggest fixes for these new API findings.
+@sentry-junior please fix these new API findings.
 
-- Use \`suggestion\` blocks for lines in the diff, and a regular comment with a diff for anything outside it.
-- If a finding looks like a false positive, don't suggest a fix for it. Reply with one line starting with "this may be a false positive:" and why, and still suggest fixes for the others.
-- Don't react to any comment.
+<details>
+<summary><b>What to fix</b></summary>
 
-${parts.join('\n')}`;
+${parts.join('\n')}
+
+</details>`;
 }
 
 /**
@@ -1058,7 +1073,7 @@ export async function syncNewApiFindingsComment({
 }
 
 /**
- * Asks Junior to suggest fixes for the findings it hasn't been asked about
+ * Asks Junior to fix the findings it hasn't been asked about
  * `args` the github client and PR
  * `comments` the PR's comments, to count earlier pings
  * `parts` each tool's ping lines, empty when nothing is new
@@ -1081,6 +1096,10 @@ async function pingJunior(
     core.info('Junior pings are off.');
     return;
   }
+  if (pr.head.ref.startsWith(JUNIOR_FIX_BRANCH_PREFIX)) {
+    core.info(`#${pr.number} is a Junior fix PR, so it doesn't ping Junior.`);
+    return;
+  }
   let pings = 0;
   for (const comment of comments) {
     if (comment.body?.includes(PING_MARKER)) {
@@ -1098,5 +1117,5 @@ async function pingJunior(
     issue_number: pr.number,
     body: pingBody(parts, signatures),
   });
-  core.info(`Asked Junior to suggest fixes on #${pr.number}.`);
+  core.info(`Asked Junior to fix the findings on #${pr.number}.`);
 }
