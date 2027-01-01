@@ -62,7 +62,7 @@ describe('ProjectFilters', () => {
 
   const inboundFiltersV2Org = OrganizationFixture({
     ...organization,
-    features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
+    features: ['inbound-filters-v2-ui'],
   });
 
   const nameSuggestionOrg = OrganizationFixture({
@@ -519,10 +519,7 @@ describe('ProjectFilters', () => {
       body: [CustomInboundFilterFixture({id: '1', name: 'A filter'})],
     });
     render(<ProjectFilters />, {
-      organization: OrganizationFixture({
-        ...organization,
-        features: ['inbound-filters-v2'],
-      }),
+      organization: OrganizationFixture({...organization, features: []}),
       outletContext: {project},
       initialRouterConfig,
     });
@@ -1519,7 +1516,6 @@ describe('ProjectFilters', () => {
       organization: OrganizationFixture({
         ...organization,
         features: [
-          'inbound-filters-v2',
           'inbound-filters-v2-ui',
           'ourlogs-ingestion',
           'tracemetrics-ingestion',
@@ -1543,7 +1539,6 @@ describe('ProjectFilters', () => {
       organization: OrganizationFixture({
         ...organization,
         features: [
-          'inbound-filters-v2',
           'inbound-filters-v2-ui',
           'ourlogs-ingestion',
           'tracemetrics-ingestion',
@@ -1988,7 +1983,6 @@ describe('ProjectFilters', () => {
       organization: OrganizationFixture({
         ...organization,
         features: [
-          'inbound-filters-v2',
           'inbound-filters-v2-ui',
           'ourlogs-ingestion',
           'tracemetrics-ingestion',
@@ -2020,7 +2014,7 @@ describe('ProjectFilters', () => {
   const readOnlyOrg = OrganizationFixture({
     ...organization,
     access: [],
-    features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
+    features: ['inbound-filters-v2-ui'],
   });
 
   it('disables custom filter controls without project:write access', async () => {

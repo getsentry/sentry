@@ -228,11 +228,7 @@ describe('ReleaseHeader', () => {
 
     describe('add inbound filter', () => {
       const filterOrg = OrganizationFixture({
-        features: [
-          'inbound-filters-v2',
-          'inbound-filters-v2-ui',
-          'inbound-filters-in-product-flows',
-        ],
+        features: ['inbound-filters-v2-ui', 'inbound-filters-in-product-flows'],
         access: [...organization.access, 'project:write'],
       });
       const createUrl = `/projects/${filterOrg.slug}/${project.slug}/custom-inbound-filters/`;
@@ -304,10 +300,7 @@ describe('ReleaseHeader', () => {
       it('hides the action without the in-product flows feature flag', async () => {
         const release = ReleaseFixture({projects: [project]});
         renderHeader({
-          org: OrganizationFixture({
-            ...filterOrg,
-            features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
-          }),
+          org: OrganizationFixture({...filterOrg, features: ['inbound-filters-v2-ui']}),
           release,
         });
 
