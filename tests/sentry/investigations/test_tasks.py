@@ -2,6 +2,7 @@ from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
+from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, Signal
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.tasks import (
     handle_alert_events,
@@ -14,6 +15,8 @@ from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import _get_announcement_lock
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
+from tests.sentry.anomaly_detection.test_helpers import SLOWDOWN_CHECKED_AT, store_slowdown
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 HANDLE_ALERT_EVENTS = "sentry.investigations.tasks.handle_alert_events"
@@ -412,6 +415,48 @@ class HandleWorkflowRunEventsTest(TestCase):
             recovery_status="back_within",
             estimated_product_importance="customer_facing",
         )
+
+    def assert_customer_facing_slowdown(
+        self, *, alerts: bool, latest_ms: float, failure_rate: str = "flat_or_lower"
+    ) -> None:
+        """Judge a slowdown from 400 ms to 1,200 ms whose latest 3 minutes were at `latest_ms`."""
+        key = SeriesKey(
+            self.project.id, "production", Signal.ENDPOINTS, Metric.P95_DURATION, "/checkout"
+        )
+        self.workflow_run.update(
+            checkpoint={
+                "input": {
+                    "type": "anomaly",
+                    "detector_id": 1,
+                    "project_ids": [self.project.id],
+                    "environment": key.env,
+                    "evidence": {
+                        "signal": key.signal,
+                        "change_type": ChangeType.SLOWDOWN,
+                        "metric": key.metric,
+                        "dimension_value": key.dim_value,
+                    },
+                }
+            }
+        )
+        store_slowdown(self.organization.id, key, [latest_ms] * 3)
+        with freeze_time(SLOWDOWN_CHECKED_AT):
+            self.assert_skeptic_result(
+                alerts=alerts,
+                outcome_of_failing_work="done_slower",
+                failure_rate_per_request=failure_rate,
+                recovery_status="still_outside",
+                estimated_product_importance="customer_facing",
+            )
+
+    def test_nothing_is_posted_for_a_slowdown_that_recovered_since_the_skeptic_looked(self) -> None:
+        self.assert_customer_facing_slowdown(alerts=False, latest_ms=420.0)
+
+    def test_alert_is_posted_for_a_slowdown_that_is_still_happening(self) -> None:
+        self.assert_customer_facing_slowdown(alerts=True, latest_ms=1200.0)
+
+    def test_alert_is_posted_for_a_recovered_slowdown_that_failed_requests(self) -> None:
+        self.assert_customer_facing_slowdown(alerts=True, latest_ms=420.0, failure_rate="rose")
 
     def test_alert_is_posted_for_an_ongoing_large_background_slowdown(self) -> None:
         self.assert_skeptic_result(

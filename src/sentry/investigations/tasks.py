@@ -8,6 +8,8 @@ from pydantic import ValidationError
 from taskbroker_client.retry import Retry
 
 from sentry import features
+from sentry.anomaly_detection.contracts import ChangeType, SeriesKey
+from sentry.anomaly_detection.recovery import has_slowdown_recovered
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcRemoteException
 from sentry.inbox.notebook import NOTEBOOK_PARTICIPANT_ADDED, NotebookParticipantAddedData
@@ -15,6 +17,7 @@ from sentry.inbox.types import SYSTEM_ACTOR
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
+from sentry.investigations.services.anomaly import workflow_anomaly
 from sentry.investigations.services.workflow_report import get_participants
 from sentry.investigations.types import (
     BROAD_SCAN_NODE,
@@ -27,6 +30,7 @@ from sentry.investigations.types import (
     SkepticResult,
 )
 from sentry.notebooks.models import Notebook, NotebookStatus, NotebookWorkflowRun
+from sentry.notebooks.services import NotebookValidationError
 from sentry.notifications.platform.inbox import create_inbox_items
 from sentry.notifications.platform.templates.seer import SeerInvestigationNextStep
 from sentry.seer.entrypoints.slack.investigation import (
@@ -120,8 +124,40 @@ def _is_not_worth_an_alert(run_id: int, output: Any) -> bool:
         and (
             dimensions.anomaly_magnitude in ("marginally_outside", "within", "too_few_events")
             or (dimensions.recovery_status == "back_within" and background_task)
+            # The skeptic read recovery_status minutes ago, so check again before alerting.
+            or _slowdown_has_recovered(run_id)
         )
     )
+
+
+def _slowdown_has_recovered(run_id: int) -> bool:
+    """Whether the detector sees the run's slowdown as over now. False when it can't tell."""
+    run = WorkflowRun.objects.get(id=run_id)
+    try:
+        anomaly = workflow_anomaly(run.checkpoint["input"])
+    except NotebookValidationError:
+        # Alert on an anomaly we can't read. workflow_anomaly logs it.
+        return False
+    if (
+        anomaly is None
+        or anomaly.evidence.change_type != ChangeType.SLOWDOWN
+        or len(anomaly.project_ids) != 1
+    ):
+        return False
+    key = SeriesKey(
+        anomaly.project_ids[0],
+        anomaly.environment,
+        anomaly.evidence.signal,
+        anomaly.evidence.metric,
+        anomaly.evidence.dimension_value or "",
+    )
+    recovered = has_slowdown_recovered(run.organization_id, key)
+    if recovered:
+        logger.info(
+            "investigations.investigation_alert.slowdown_recovered",
+            extra={"run_id": run_id, "organization_id": run.organization_id},
+        )
+    return recovered
 
 
 def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep]:
