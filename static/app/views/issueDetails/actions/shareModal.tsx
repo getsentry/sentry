@@ -159,7 +159,7 @@ export function ShareIssueModal({
               onClick={handleCopyMarkdownLink}
               analyticsEventKey="issue_details.copy_issue_markdown_link_clicked"
               analyticsEventName="Issue Details: Copy Issue Markdown Link"
-              analyticsParams={{...getAnalyticsDataForGroup(group), streamline: true}}
+              analyticsParams={getAnalyticsDataForGroup(group)}
             >
               {t('Copy as Markdown')}
             </Button>
@@ -182,9 +182,8 @@ export function ShareIssueModal({
                   ? {
                       ...getAnalyticsDataForGroup(group),
                       ...getAnalyticsDataForEvent(event),
-                      streamline: true,
                     }
-                  : {...getAnalyticsDataForGroup(group), streamline: true}
+                  : getAnalyticsDataForGroup(group)
               }
             >
               {t('Copy Link')}

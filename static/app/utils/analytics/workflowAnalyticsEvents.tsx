@@ -74,7 +74,6 @@ export type TeamInsightsEventParameters = {
       | 'open_in_discover'
       | 'assign'
       | GroupStatus;
-    org_streamline_only: boolean | undefined;
     action_status_details?: string;
     action_substatus?: string;
     assigned_suggestion_reason?: string;
@@ -83,7 +82,7 @@ export type TeamInsightsEventParameters = {
   'issue_details.attachment_tab.screenshot_modal_deleted': Record<string, unknown>;
   'issue_details.attachment_tab.screenshot_modal_download': Record<string, unknown>;
   'issue_details.attachment_tab.screenshot_modal_opened': Record<string, unknown>;
-  'issue_details.event_json_clicked': {group_id: number; streamline: boolean};
+  'issue_details.event_json_clicked': {group_id: number};
   'issue_details.issue_tab.screenshot_dropdown_deleted': Record<string, unknown>;
   'issue_details.issue_tab.screenshot_dropdown_download': Record<string, unknown>;
   'issue_details.issue_tab.screenshot_modal_deleted': Record<string, unknown>;
@@ -109,7 +108,6 @@ export type TeamInsightsEventParameters = {
     has_pr: boolean;
     has_root_cause: boolean;
     has_solution: boolean;
-    has_streamlined_ui: boolean;
     has_summary: boolean;
   };
   'issue_details.suspect_commits.commit_clicked': IssueDetailsWithAlert & {
@@ -124,7 +122,6 @@ export type TeamInsightsEventParameters = {
   };
   'issue_inbox.resolve_clicked': IssueDetailsWithAlert & {
     action_type: GroupStatus;
-    org_streamline_only: boolean | undefined;
     action_status_details?: string;
     action_substatus?: string;
   };

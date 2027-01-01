@@ -196,7 +196,6 @@ describe('FoldSection', () => {
         sectionKey: 'highlights',
         organization: expect.any(Object),
         open: true, // Component tracks the current state BEFORE toggle (was open)
-        org_streamline_only: true,
       });
     });
   });

@@ -49,7 +49,6 @@ export function ActivityFeedFixture(params: ActivityFeedFixtureParams = {}): Act
         language: 'en',
         stacktraceOrder: -1,
         timezone: 'America/Los_Angeles',
-        prefersIssueDetailsStreamlinedUI: false,
       },
       flags: {newsletter_consent_prompt: false},
       avatar: {avatarUuid: null, avatarType: 'letter_avatar'},

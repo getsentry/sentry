@@ -6,11 +6,9 @@ import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {useIssueDetails} from 'sentry/views/issueDetails/context';
 
 export function ToggleSidebar({size = 'md'}: {size?: 'md' | 'sm'}) {
-  const organization = useOrganization();
   const {isSidebarOpen, dispatch} = useIssueDetails();
 
   return (
@@ -22,10 +20,7 @@ export function ToggleSidebar({size = 'md'}: {size?: 'md' | 'sm'}) {
         style={size === 'md' ? undefined : {height: '26px'}}
         analyticsEventKey="issue_details.sidebar_toggle"
         analyticsEventName="Issue Details: Sidebar Toggle"
-        analyticsParams={{
-          sidebar_open: !isSidebarOpen,
-          org_streamline_only: organization.streamlineOnly ?? undefined,
-        }}
+        analyticsParams={{sidebar_open: !isSidebarOpen}}
         icon={
           <IconChevron direction={isSidebarOpen ? 'right' : 'left'} isDouble size="xs" />
         }

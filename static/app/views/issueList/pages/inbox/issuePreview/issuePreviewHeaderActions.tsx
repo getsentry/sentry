@@ -96,7 +96,6 @@ function IssuePreviewResolutionActions({
       alert_type: alert_type ?? undefined,
       ...getAnalyticsDataForGroup(group),
       ...getAnalyicsDataForProject(project),
-      org_streamline_only: organization.streamlineOnly ?? undefined,
     });
 
     try {

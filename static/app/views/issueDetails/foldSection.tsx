@@ -177,7 +177,6 @@ export function FoldSection({
       sectionKey,
       organization,
       open: !isCollapsed,
-      org_streamline_only: organization.streamlineOnly ?? undefined,
     });
     setIsCollapsed(!isCollapsed);
   }, [organization, sectionKey, setIsCollapsed, preventCollapse, isCollapsed]);
