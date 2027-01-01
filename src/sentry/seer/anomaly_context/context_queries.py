@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
-from sentry.anomaly_detection.contracts import Metric
+from sentry.anomaly_detection.contracts import Metric, Signal
 from sentry.anomaly_detection.inputs.measurements import (
     AGGREGATES,
     REQUEST_QUERY,
@@ -72,6 +72,8 @@ class ContextQueries:
         if group_by:
             # The firing dimension itself is useful only across all rows.
             breakdowns[group_by] = row._replace(dimension=None).series(aggregate)
+        elif evidence["signal"] == Signal.NEW_ISSUE:
+            breakdowns["issue.id"] = row.series(aggregate)
         return cls([firing, *related], breakdowns)
 
     def aggregates_by_event_set(self) -> dict[EventSet, set[str]]:

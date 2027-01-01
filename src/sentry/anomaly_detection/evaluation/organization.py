@@ -717,7 +717,15 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         evidence["expected"] = root.expected
     if isfinite(root.confidence):
         evidence["confidence"] = root.confidence
-    if root.series_key.dim_value:
+    # The lead issue can belong to a different environment.
+    issue_ids = root.issue_ids if root.series_key.signal == Signal.NEW_ISSUE else ()
+    if len(issue_ids) > 1:
+        series = evidence["series"]
+        field = series.pop("group_by")
+        series["query"] = f"{field}:[{','.join(map(str, issue_ids))}]"
+    elif issue_ids:
+        evidence["dimension_value"] = str(issue_ids[0])
+    elif root.series_key.dim_value:
         evidence["dimension_value"] = root.series_key.dim_value
     return AnomalyDecision(
         group_key=action.anomaly.id,

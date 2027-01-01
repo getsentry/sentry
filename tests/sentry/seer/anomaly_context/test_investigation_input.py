@@ -9,8 +9,16 @@ from unittest.mock import patch
 import meteorjson as orjson
 from urllib3.response import HTTPResponse
 
-from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, Signal, as_minute
-from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
+from sentry.anomaly_detection.contracts import (
+    ChangeType,
+    Episode,
+    Metric,
+    SeriesKey,
+    Signal,
+    as_minute,
+)
+from sentry.anomaly_detection.correlation.correlator import Correlator
+from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence, DecisionLog
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs.measurements import collect, series_query
 from sentry.api.endpoints.timeseries import INGESTION_DELAY
@@ -193,6 +201,42 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             1,
         )
 
+    def test_new_failure_counts_users_across_its_issues_once(self) -> None:
+        first = self._error(environment="production", fingerprint=["first"], user={"id": "a"})
+        self._error(environment="production", fingerprint=["first"], user={"id": "b"})
+        second = self._error(environment="production", fingerprint=["second"], user={"id": "b"})
+        self._error(environment="production", fingerprint=["second"], user={"id": "c"})
+        self._error(environment="production", message="Unrelated", user={"id": "d"})
+        self._error(environment="staging", fingerprint=["first"], user={"id": "e"})
+
+        [first_id] = first.group_ids
+        [second_id] = second.group_ids
+        key = SeriesKey(
+            self.project.id, "production", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(first_id)
+        )
+        start = as_minute(self.start)
+        failure = Episode(
+            key,
+            ChangeType.NEW_FAILURE_MODE,
+            start,
+            actual=3,
+            expected=3,
+            confidence=0.9,
+            issue_ids=(first_id, second_id),
+        )
+        actions = Correlator().step(start, [("open", failure)])
+        [decision] = DecisionLog({}).record(actions)
+        context = self._read(decision.evidence, environment=decision.env)
+
+        assert context is not None
+        firing = context["series"][0]
+        assert firing["ok"]
+        assert firing["incident_values"][0] == 3
+        issues = next(part for part in context["breakdowns"] if part["field"] == "issue.id")
+        assert issues["ok"]
+        counts = {row["value"]: row["incident"] for row in issues["rows"]}
+        assert counts == {first_id: 2, second_id: 2}
+
     def test_distinct_users_in_the_firing_release_or_issue(self) -> None:
         event = self._error(
             message="First", environment="production", release="v1", user={"id": "one"}
@@ -322,11 +366,11 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
     def test_history_outside_retention_is_not_reported_as_a_day_of_zero_traffic(self) -> None:
         with self.options({"system.event-retention-days": 1}):
-            assert self._read() is None
+            assert self._read(self._evidence()) is None
 
     def test_old_replay_has_no_context(self) -> None:
         self.start -= timedelta(days=8)
-        assert self._read() is None
+        assert self._read(self._evidence()) is None
 
     @with_feature("organizations:investigations")
     def test_investigation_input_includes_the_context(self) -> None:
@@ -385,15 +429,14 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         environment: str = "production",
         scopes: tuple[str, ...] = _READ_SCOPES,
     ) -> dict[str, Any]:
-        context = self._read(signal, metric, dimension, environment=environment, scopes=scopes)
+        evidence = self._evidence(signal, metric, dimension, environment)
+        context = self._read(evidence, environment=environment, scopes=scopes)
         assert context is not None
         return cast(dict[str, Any], context)
 
     def _read(
         self,
-        signal: Signal = Signal.ERRORS,
-        metric: Metric = Metric.COUNT,
-        dimension: str = "",
+        evidence: AnomalyEvidence,
         *,
         environment: str = "production",
         scopes: tuple[str, ...] = _READ_SCOPES,
@@ -408,7 +451,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
                 all_projects=True,
             ),
             environment=environment,
-            evidence=self._evidence(signal, metric, dimension, environment),
+            evidence=evidence,
         )
 
     def _evidence(

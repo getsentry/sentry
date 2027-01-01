@@ -308,6 +308,15 @@ def test_new_failure_mode_opens_only_after_crossing_the_standalone_threshold() -
     assert issue.ended_at is None
 
 
+def test_new_failure_uses_the_issue_in_the_triggering_environment() -> None:
+    failure = _new_issue("42").replace(issue_ids=(73,))
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
+    [opened] = evaluator.advance(
+        rows=[], shapes={}, start=T0, end=T0 + MINUTE, new_issues=[failure]
+    )
+    assert opened.evidence["dimension_value"] == "73"
+
+
 def test_first_qualification_pins_the_owner_through_reroot_and_merge() -> None:
     selected = Episode(
         SeriesKey(PROJECT, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/private"),
