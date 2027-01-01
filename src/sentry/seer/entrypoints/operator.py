@@ -1,6 +1,7 @@
 import logging
 from typing import Any, NotRequired, TypedDict
 
+from django.db.models import Q
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -21,7 +22,7 @@ from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
-from sentry.notebooks.models import Notebook
+from sentry.notebooks.models import Notebook, NotebookSourceType
 from sentry.notebooks.telemetry import record_notebook_started
 from sentry.notifications.platform.inbox import create_pr_ready_inbox_items
 from sentry.organizations.services.organization import RpcOrganization
@@ -1131,13 +1132,16 @@ def process_autofix_updates(
 )
 def process_investigation_updates(*, investigation_id: int) -> None:
     """
-    Sends metric open period investigation updates to each entrypoint, also without a cache.
+    Sends metric open period and automation investigation updates to each entrypoint, also
+    without a cache.
     """
     with SeerOperatorEventLifecycleMetric(
         interaction_type=SeerOperatorInteractionType.OPERATOR_PROCESS_INVESTIGATION_UPDATE
     ).capture() as lifecycle:
         investigation = Notebook.objects.filter(
-            pk=investigation_id, source_key__startswith="v2:metric_open_period:"
+            Q(source_key__startswith="v2:metric_open_period:")
+            | Q(source_type=NotebookSourceType.AUTOMATION),
+            pk=investigation_id,
         ).get_or_none()
         if investigation is None:
             lifecycle.add_extra("investigation_id", investigation_id)

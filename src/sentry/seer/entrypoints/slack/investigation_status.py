@@ -15,13 +15,14 @@ from sentry.api.event_search import (
     parse_search_query,
 )
 from sentry.exceptions import InvalidSearchQuery
+from sentry.investigations.services.actor_access import service_account_can_read_notebook
 from sentry.investigations.services.workflow_report import notebook_report
 from sentry.investigations.statuses import (
     InvestigationOrchestrationPhase,
     InvestigationOrchestrationStatus,
 )
 from sentry.issues.issue_search import issue_search_config
-from sentry.notebooks.models import Notebook, NotebookActionRequest
+from sentry.notebooks.models import Notebook, NotebookActionRequest, NotebookSourceType
 from sentry.notebooks.services.action_requests import LIVE_STATES
 from sentry.notifications.platform.templates.seer import (
     SeerInvestigationConclusion,
@@ -284,20 +285,30 @@ class MetricWorkflowStatus:
         return self.investigation.id
 
 
-def load_investigation_status(investigation: Notebook) -> MetricWorkflowStatus | None:
+def _can_post_report(investigation: Notebook) -> bool:
+    """
+    Whether the report's text may go to the investigation's Slack threads. Notebook links
+    enforce access at read time, but text posted to Slack cannot do that.
+    """
+    if investigation.source_type == NotebookSourceType.AUTOMATION:
+        # The automation's owner chose the channel, so it may see what the automation can.
+        return service_account_can_read_notebook(investigation)
     if not (investigation.source_key or "").startswith("v2:metric_open_period:"):
-        return None
-    investigation.refresh_from_db()
+        return False
+    # The alert thread is a destination for this monitor's project.
     project_id = (investigation.source.get("snapshot", {}).get("project") or {}).get("id")
-    # The alert thread is a destination for this monitor's project. Notebook links
-    # enforce access at read time, but report text posted to Slack cannot do that.
     if project_id is None:
-        return None
+        return False
     monitor_scope = [int(project_id)]
     if list(investigation.projects.values_list("id", flat=True)) != monitor_scope:
-        return None
+        return False
     evidence = investigation.workflow_evidence_project_ids()
-    if evidence is not None and evidence != monitor_scope:
+    return evidence is None or evidence == monitor_scope
+
+
+def load_investigation_status(investigation: Notebook) -> MetricWorkflowStatus | None:
+    investigation.refresh_from_db()
+    if not _can_post_report(investigation):
         return None
     report = notebook_report(investigation) or {}
     status = (

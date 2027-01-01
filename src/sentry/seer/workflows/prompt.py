@@ -7,6 +7,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from sentry.investigations.services.actor_access import resolve_investigation_service_account
 from sentry.investigations.services.workflow_client import start_workflow_run
+from sentry.investigations.types import AUTOMATION_PROMPT_WORKFLOW
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType
 from sentry.notebooks.services.notebooks import create_notebook, get_or_create_source_notebook
@@ -14,8 +15,6 @@ from sentry.seer.models.seer_api_models import SeerApiError
 from sentry.viewer_context import Actor, ViewerContext, viewer_context_scope
 
 logger = logging.getLogger(__name__)
-
-AUTOMATION_PROMPT_WORKFLOW = "automation_prompt"
 
 
 def create_automation_investigation(
