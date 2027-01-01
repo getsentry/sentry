@@ -1967,6 +1967,12 @@ register(
 )
 
 register(
+    "seer.supergroups.per-org-rate-limit",
+    type=Dict,
+    default={"limit": 100, "window": 60},  # window is in seconds
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
     "seer.supergroups_backfill_lightweight.killswitch",
     type=Bool,
     default=False,
