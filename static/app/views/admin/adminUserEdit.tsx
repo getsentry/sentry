@@ -31,7 +31,7 @@ function userDetailsQueryOptions(userId: string) {
 const schema = z.object({
   name: z.string().trim().min(1, t('Name is required')),
   username: z.string().trim().min(1, t('Username is required')),
-  email: z.string().email(t('A valid email is required')),
+  email: z.email(t('A valid email is required')),
   isActive: z.boolean(),
   isStaff: z.boolean(),
   isSuperuser: z.boolean(),
