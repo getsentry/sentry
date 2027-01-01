@@ -2,7 +2,11 @@ from unittest.mock import MagicMock, patch
 
 from django.db import router, transaction
 
-from sentry.inbox.notebook import NOTEBOOK_PARTICIPANT_ADDED, NotebookParticipantAddedData
+from sentry.inbox.notebook import (
+    NOTEBOOK,
+    NOTEBOOK_PARTICIPANT_ADDED,
+    NotebookParticipantAddedData,
+)
 from sentry.inbox.types import SYSTEM_ACTOR
 from sentry.notebooks.comments import create_comment
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
@@ -13,7 +17,7 @@ from sentry.notifications.platform.templates.notebook import (
     NotebookMentioned,
     NotebookParticipantAdded,
 )
-from sentry.notifications.platform.threading import ThreadingOptions, ThreadKey
+from sentry.notifications.platform.threading import ThreadingOptions, ThreadingService, ThreadKey
 from sentry.notifications.platform.types import (
     NotificationData,
     NotificationProviderKey,
@@ -180,3 +184,103 @@ class NotebookInboxNotificationsTest(TestCase):
         )
 
         assert _sent(notify_async) == []
+
+
+@patch.object(NotificationService, "notify_async", autospec=True)
+class NotebookSlackDirectMessageTest(TestCase):
+    """What the notifier decides for a Slack DM, so the renderer looks nothing up."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.recipient = self.create_user(email="recipient@example.com")
+        self.create_member(organization=self.organization, user=self.recipient)
+        self.integration = install_slack(self.organization)
+        add_identity(self.integration, self.recipient, external_id="U123")
+        self.notebook = self.create_notebook(
+            organization=self.organization, title="Checkout latency spike"
+        )
+        self.inbox_url = self.organization.absolute_url(
+            f"/organizations/{self.organization.slug}/inbox/notebook/{self.notebook.id}/"
+        )
+        self.enterContext(self.tasks())
+        self.enterContext(self.feature(FEATURES))
+
+    def add_participant(self, notify_async: MagicMock) -> dict[str, NotificationData]:
+        create_inbox_items(
+            event_type=NOTEBOOK_PARTICIPANT_ADDED,
+            subject=self.notebook,
+            data=NotebookParticipantAddedData(investigation_run_uuid="run-uuid"),
+            user_ids=[self.recipient.id],
+            actor=SYSTEM_ACTOR,
+        )
+        return {provider: data for data, provider, _ in _sent(notify_async)}
+
+    def test_without_an_announcement_or_card_nothing_is_added(
+        self, notify_async: MagicMock
+    ) -> None:
+        sent = self.add_participant(notify_async)
+
+        slack = sent[NotificationProviderKey.SLACK]
+        assert isinstance(slack, NotebookParticipantAdded)
+        assert slack.slack_in_thread is False
+        assert slack.slack_announcement_url is None
+        assert slack.slack_work_object is None
+
+    def test_visible_channel_announcement_is_used(self, notify_async: MagicMock) -> None:
+        with patch(
+            "sentry.seer.entrypoints.slack.investigation.get_visible_announcement_url",
+            return_value="https://example.slack.com/archives/C1/p1",
+        ) as visible_url:
+            sent = self.add_participant(notify_async)
+
+        visible_url.assert_called_once_with(
+            investigation=self.notebook,
+            workspace_integration_id=self.integration.id,
+            slack_user_id="U123",
+        )
+        slack = sent[NotificationProviderKey.SLACK]
+        assert isinstance(slack, NotebookParticipantAdded)
+        assert slack.slack_announcement_url == "https://example.slack.com/archives/C1/p1"
+        assert slack.slack_work_object is None
+        # Email has no channel thread to link.
+        email = sent[NotificationProviderKey.EMAIL]
+        assert isinstance(email, NotebookParticipantAdded)
+        assert email.slack_announcement_url is None
+
+    def test_card_is_built_with_first_class_slack(self, notify_async: MagicMock) -> None:
+        with self.feature("organizations:investigations-first-class-slack"):
+            sent = self.add_participant(notify_async)
+
+        slack = sent[NotificationProviderKey.SLACK]
+        assert isinstance(slack, NotebookParticipantAdded)
+        assert slack.slack_work_object is not None
+        assert slack.slack_work_object["url"] == self.inbox_url
+        assert slack.slack_work_object["external_ref"]["id"] == (
+            f"{self.organization.id}:{self.notebook.id}"
+        )
+
+    def test_later_message_in_the_dm_thread_adds_nothing_more(
+        self, notify_async: MagicMock
+    ) -> None:
+        thread_key = NOTEBOOK.get_thread_key(subject=self.notebook)
+        ThreadingService.store_new_thread(
+            threading_config={
+                "key_type": thread_key.key_type,
+                "key_data": thread_key.key_data,
+                "provider_key": NotificationProviderKey.SLACK,
+                "target_id": "U123",
+                "thread_identifier": "1712346000.333333",
+                "provider_data": None,
+            },
+            external_message_id="1712346000.333333",
+        )
+
+        with patch(
+            "sentry.seer.entrypoints.slack.investigation.get_visible_announcement_url"
+        ) as visible_url:
+            sent = self.add_participant(notify_async)
+
+        visible_url.assert_not_called()
+        slack = sent[NotificationProviderKey.SLACK]
+        assert isinstance(slack, NotebookParticipantAdded)
+        assert slack.slack_in_thread is True

@@ -246,11 +246,13 @@ def build_investigation_entity(
     app_unfurl_url: str | None = None,
     title: str | None = None,
     summary: str | None = None,
+    url: str | None = None,
 ) -> EntityMetadata:
     """
     The Work Object for a v2 investigation. Unfurls pass the shared link as `app_unfurl_url`;
     messages that carry or update the Work Object leave it out, which hides the card's refresh
     button. Messages posted before the notebook is written pass their own `title` and `summary`.
+    `url` replaces the investigation's own page as the card's link, such as for an inbox event.
     """
     # Only unfurls show the next step.
     card = get_investigation_card_fields(notebook, include_next_step=bool(app_unfurl_url))
@@ -260,7 +262,7 @@ def build_investigation_entity(
         link_type=SlackWorkObjectLinkType.INVESTIGATION,
         entity_type=ENTITY_TYPE,
         display_type=DISPLAY_TYPE,
-        url=notebook.get_absolute_url(),
+        url=url or notebook.get_absolute_url(),
         app_unfurl_url=app_unfurl_url,
         title=title or card.title,
         last_modified=card.last_modified,

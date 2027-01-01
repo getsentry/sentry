@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import features
+from sentry.constants import ObjectStatus
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.metrics import EventLifecycle
@@ -29,16 +30,18 @@ from sentry.notifications.platform.templates.seer import (
     SeerInvestigationStarted,
     SeerInvestigationStatusTemplate,
 )
-from sentry.notifications.platform.threading import ThreadingConfig, ThreadingService
+from sentry.notifications.platform.threading import ThreadingConfig, ThreadingService, ThreadKey
 from sentry.notifications.platform.tracking import (
     NotificationLink,
     NotificationTrackingContext,
     record_sent,
 )
 from sentry.notifications.platform.types import (
+    SLACK_PROVIDERS,
     NotificationData,
     NotificationProviderKey,
     NotificationSource,
+    NotificationTarget,
     NotificationTargetResourceType,
 )
 from sentry.seer.entrypoints.cache import SeerOperatorInvestigationCache
@@ -603,7 +606,7 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
         for thread in ThreadingService.get_threads_for_object(
             object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
         )
-        if thread.target_id == channel_id and thread.provider_data.get("announced_run_id")
+        if thread.target_id == channel_id and _is_announcement(thread)
     ]
     for thread in threads:
         integration_id = thread.integration_id
@@ -640,6 +643,146 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
                 )
             except IntegrationError as e:
                 lifecycle.record_halt(halt_reason=e)
+
+
+class DirectMessageInvestigationFields(TypedDict, total=False):
+    """How a Slack direct message shows the investigation: at most one of these is set."""
+
+    slack_in_thread: bool
+    slack_announcement_url: str
+    slack_work_object: dict[str, Any]
+
+
+def get_direct_message_fields(
+    *, investigation: Notebook, target: NotificationTarget, url: str, thread_key: ThreadKey
+) -> DirectMessageInvestigationFields:
+    """
+    Decides how a Slack DM shows the investigation. Runs when the notification is built to avoid
+    lookups in the renderer.
+
+    Returns the field for the first of these that applies:
+    - `slack_in_thread`: the recipient already has a DM thread for it (`thread_key`), whose
+      first message already shows the investigation.
+    - `slack_announcement_url`: the recipient can see a channel where the investigation was
+      announced, so the DM previews that announcement.
+    - `slack_work_object`: the organization has first-class Slack investigations, so the DM shows
+      the investigation's Work Object card.
+
+    Returns no fields for email and other non-Slack notifications, or when none of these apply.
+    """
+    if not (
+        isinstance(target, IntegrationNotificationTarget) and target.provider_key in SLACK_PROVIDERS
+    ):
+        return {}
+    # Importing the Slack integration package at module level creates an import cycle.
+    from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
+
+    thread = ThreadingService.resolve(
+        threading_lookup={
+            "key_type": thread_key.key_type,
+            "key_data": thread_key.key_data,
+            "provider_key": target.provider_key,
+            "target_id": target.resource_id,
+        }
+    )
+    if thread is not None:
+        return {"slack_in_thread": True}
+
+    announcement_url = get_visible_announcement_url(
+        investigation=investigation,
+        workspace_integration_id=target.integration_id,
+        slack_user_id=target.resource_id,
+    )
+    if announcement_url is not None:
+        return {"slack_announcement_url": announcement_url}
+
+    organization = Organization.objects.get_from_cache(id=investigation.organization_id)
+    if not features.has("organizations:investigations-first-class-slack", organization):
+        return {}
+    integration = integration_service.get_integration(
+        integration_id=target.integration_id,
+        organization_id=investigation.organization_id,
+        status=ObjectStatus.ACTIVE,
+    )
+    if integration is None:
+        return {}
+    entity = build_investigation_entity(notebook=investigation, integration=integration, url=url)
+    return {"slack_work_object": entity.to_dict()}
+
+
+def get_visible_announcement_url(
+    *, investigation: Notebook, workspace_integration_id: int, slack_user_id: str
+) -> str | None:
+    """
+    A link to the investigation's first announcement that the Slack user can see, in the workspace
+    of `workspace_integration_id`: anyone can see a public channel, and only its members a
+    private one.
+    The first announcement is the investigation's home thread; a later one counts only when the
+    user can't see the channels of the earlier ones.
+
+    The announcement can come from another Sentry app in the same workspace, such as the staging
+    app while the direct message comes from the production app. Its own install looks it up,
+    since that app's bot is in the channel.
+    """
+    # Importing the Slack integration package at module level creates an import cycle.
+    from sentry.integrations.slack import workspace
+
+    # Each announcement with the install that posted it.
+    announcements = sorted(
+        (
+            (thread, thread.integration_id)
+            for thread in ThreadingService.get_threads_for_object(
+                object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
+            )
+            if thread.integration_id is not None and _is_announcement(thread)
+        ),
+        key=lambda pair: (pair[0].date_added, pair[0].id),
+    )
+    if not announcements:
+        return None
+    integrations = {
+        integration.id: integration
+        for integration in integration_service.get_integrations(
+            integration_ids=list(
+                {workspace_integration_id}
+                | {posting_integration_id for _, posting_integration_id in announcements}
+            ),
+            status=ObjectStatus.ACTIVE,
+        )
+    }
+    workspace_install = integrations.get(workspace_integration_id)
+    if workspace_install is None:
+        return None
+    checked_channels: set[str] = set()
+    for announcement, posting_integration_id in announcements:
+        install = integrations.get(posting_integration_id)
+        if install is None or install.external_id != workspace_install.external_id:
+            continue
+        channel_id = announcement.target_id
+        # The first announcement in each channel is enough to decide whether it's visible.
+        if channel_id in checked_channels:
+            continue
+        checked_channels.add(channel_id)
+        channel = workspace.get_conversations_info(
+            integration_id=install.id, channel_id=channel_id
+        ).get("channel")
+        if not isinstance(channel, dict):
+            continue
+        if channel.get("is_private") and not workspace.is_channel_member(
+            integration_id=install.id, channel_id=channel_id, user_id=slack_user_id
+        ):
+            continue
+        return workspace.get_permalink(
+            integration_id=install.id,
+            channel_id=channel_id,
+            message_ts=announcement.thread_identifier,
+        )
+    return None
+
+
+def _is_announcement(thread: NotificationThread) -> bool:
+    """Whether the thread is an investigation's announcement in a channel."""
+    return bool(thread.provider_data.get("announced_run_id"))
 
 
 def has_written_metadata(*, investigation: Notebook, workflow_run_id: str) -> bool:
