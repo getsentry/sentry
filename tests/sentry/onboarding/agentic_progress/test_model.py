@@ -299,6 +299,37 @@ def test_optional_stage_can_be_explicitly_skipped() -> None:
     assert result.stages[-1].status is StageStatus.SKIPPED
 
 
+def test_run_can_complete_with_a_step_left_for_the_user() -> None:
+    now = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    result = apply_update(
+        make_run(now),
+        ProgressUpdate(
+            stage=Stage.CHECK_STACK_TRACE_QUALITY,
+            status=StageStatus.WAITING,
+            event_note="Add SENTRY_AUTH_TOKEN to your CI secrets.",
+            run_status=RunStatus.COMPLETED,
+        ),
+        now,
+    )
+
+    assert result.run_status is RunStatus.COMPLETED
+    assert result.stages[-1].status is StageStatus.WAITING
+    assert result.stages[-1].event_note == "Add SENTRY_AUTH_TOKEN to your CI secrets."
+
+
+def test_completing_with_a_waiting_final_stage_requires_an_event_note() -> None:
+    with pytest.raises(InvalidProgressUpdate, match="event note") as error:
+        validate_update(
+            ProgressUpdate(
+                stage=Stage.CHECK_STACK_TRACE_QUALITY,
+                status=StageStatus.WAITING,
+                run_status=RunStatus.COMPLETED,
+            )
+        )
+
+    assert error.value.field is ProgressUpdateField.EVENT_NOTE
+
+
 def test_run_cannot_complete_before_final_stage() -> None:
     with pytest.raises(InvalidProgressUpdate, match="final stage") as error:
         validate_update(
