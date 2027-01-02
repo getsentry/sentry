@@ -394,37 +394,6 @@ export function InvestigationAutomationForm(
         return unreachable(starts);
     }
   };
-  const renderStartScopeFields = () => {
-    switch (starts.on) {
-      case 'schedule':
-        return (
-          <form.AppField name="starts.environment">
-            {field => (
-              <field.Layout.Row label={t('Environments')}>
-                <field.Select
-                  value={starts.environment || ALL_ENVIRONMENTS}
-                  onChange={value =>
-                    field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
-                  }
-                  disabled={readOnly}
-                  options={[
-                    {value: ALL_ENVIRONMENTS, label: t('All environments')},
-                    ...environmentOptions.map(environment => ({
-                      value: environment,
-                      label: environment,
-                    })),
-                  ]}
-                />
-              </field.Layout.Row>
-            )}
-          </form.AppField>
-        );
-      case 'trigger':
-        return null;
-      default:
-        return unreachable(starts);
-    }
-  };
 
   return (
     <Container maxWidth="960px" width="100%" containerType="inline-size">
@@ -562,7 +531,26 @@ export function InvestigationAutomationForm(
                   </field.Layout.Stack>
                 )}
               </form.AppField>
-              {renderStartScopeFields()}
+              <form.AppField name="starts.environment">
+                {field => (
+                  <field.Layout.Row label={t('Environments')}>
+                    <field.Select
+                      value={starts.environment || ALL_ENVIRONMENTS}
+                      onChange={value =>
+                        field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
+                      }
+                      disabled={readOnly}
+                      options={[
+                        {value: ALL_ENVIRONMENTS, label: t('All environments')},
+                        ...environmentOptions.map(environment => ({
+                          value: environment,
+                          label: environment,
+                        })),
+                      ]}
+                    />
+                  </field.Layout.Row>
+                )}
+              </form.AppField>
             </form.FieldGroup>
           </FormSection>
 
