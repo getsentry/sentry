@@ -110,6 +110,42 @@ export function GpuHangEventFixture(crash: Record<string, unknown> = {}): Event 
   );
 }
 
+export function GpuCudaAssertEventFixture(crash: Record<string, unknown> = {}): Event {
+  // A device assert stops in the runtime's handler, so that is the last frame.
+  // That frame has no source line, so the decode gives the fault no source.
+  return gpuCrashEvent(
+    '_wassert',
+    '0x1300ea8580',
+    {
+      gpu_crash: {
+        type: 'gpu_crash',
+        fault_category: 'gpu_assert',
+        fault_type: 'Warp Assert',
+        fault_code: 'CUDBG_EXCEPTION_WARP_ASSERT',
+        kernel: 'dev_assert',
+        function: 'dev_assert',
+        faulting_pc: '0x1300ea8580',
+        pc_source: 'lane_pc',
+        block: '(0,0,0)',
+        thread: '(0,0,0)',
+        status: 'partial',
+        handler: 'cuda',
+        sdk_version: 'libcudacore@f4b99985',
+        decode_time_ms: 4,
+        ...crash,
+      },
+      gpu: {
+        type: 'gpu',
+        name: 'NVIDIA GeForce RTX 3080',
+        driver_version: '621.14',
+        api_type: 'CUDA',
+        sm_arch: 'sm_86',
+      },
+    },
+    []
+  );
+}
+
 export function GpuPageFaultEventFixture(crash: Record<string, unknown> = {}): Event {
   return gpuCrashEvent(
     'compute_01',

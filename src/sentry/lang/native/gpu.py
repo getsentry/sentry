@@ -10,12 +10,14 @@ from xml.sax.saxutils import unescape as _xml_unescape
 
 from sentry.constants import MAX_CULPRIT_LENGTH, MAX_TAG_VALUE_LENGTH
 from sentry.utils import metrics
-from sentry.utils.strings import truncatechars
+from sentry.utils.strings import to_single_line_str, truncatechars
 
 logger = logging.getLogger(__name__)
 
 # The dumps teapot decodes: Aftermath `.nv-gpudmp` and CUDA `.nvcudmp`.
 GPU_CRASH_DUMP_TYPES = ("event.nv_gpudmp", "event.nv_cudmp")
+
+CUDA_HANDLER = "cuda"
 
 # Curated, non-PII subset of UE FGenericCrashContext (no CommandLine/MachineId/LoginId/UserName).
 _UNREAL_FIELDS: dict[str, str] = {
@@ -47,6 +49,9 @@ def apply_gpu_crash_symbolication(
     if status not in ("completed", "partial"):
         metrics.incr("process.gpu.event.skipped", tags={"status": status or "unknown"})
         return None
+
+    if response.get("handler") == CUDA_HANDLER:
+        return _apply_cuda_symbolication(data, response)
 
     fault = response.get("fault") or {}
     gpu_state = response.get("gpu_state") or {}
@@ -159,18 +164,190 @@ def apply_gpu_crash_symbolication(
     return data
 
 
-def _faulted_frame(response: Mapping[str, Any]) -> dict[str, Any]:
+# What the error event type keeps of an exception's type, which is the issue title.
+_MAX_EXCEPTION_TYPE_LENGTH = 128
+
+
+def _fit_function(prefix: str, function: str, suffix: str, limit: int) -> str:
+    """`<prefix><function><suffix>` in `limit` characters, by shortening the function.
+
+    A C++ name can be longer than the title by itself. Cutting the line at its end
+    loses what follows the name (the source line) and the end of the name, which is
+    the function's own part of it. The middle of the name goes instead.
+    """
+    room = limit - len(prefix) - len(suffix)
+    if len(function) > room >= 8:
+        tail = room // 3
+        function = f"{function[: room - tail - 1]}…{function[len(function) - tail :]}"
+    return truncatechars(f"{prefix}{function}{suffix}", limit)
+
+
+def _cuda_coordinates(value: Any) -> str | None:
+    """`[5, 0, 0]` as CUDA writes a block or a thread index: `(5,0,0)`."""
+    if not isinstance(value, (list, tuple)) or not value:
+        return None
+    return f"({','.join(str(v) for v in value)})"
+
+
+def _apply_cuda_symbolication(
+    data: MutableMapping[str, Any], response: Mapping[str, Any]
+) -> MutableMapping[str, Any]:
+    """Write teapot's decode of a CUDA core dump into the event.
+
+    A CUDA fault is in a kernel, a function that runs on the GPU as many threads
+    in blocks. The event says which kernel and function, where in the source, and
+    which thread of which block, in place of the shader and pipeline that an
+    Aftermath decode names. Everything is built before `data` is touched.
+    """
+    fault = response.get("fault") or {}
+    focus = fault.get("focus") or {}
+    gpu_state = response.get("gpu_state") or {}
+    category = response.get("fault_category") or "unknown"
+    fault_type = fault.get("type")
+    fault_code = fault.get("code")
+    # Only a frame teapot marked: CUDA frames run from the kernel inwards, so the
+    # first frame is the kernel, and a warp that stopped with no exception has
+    # no faulted frame at all.
+    faulted = _faulted_frame(response, marked_only=True)
+
+    kernel = to_single_line_str(fault.get("kernel") or "") or None
+    # teapot names the function whenever it can blame one. A frame is no substitute:
+    # without a stack teapot sends a placeholder frame whose function is a label.
+    function = to_single_line_str(fault.get("function") or "") or None
+    source = None
+    if faulted.get("filename") and faulted.get("lineno"):
+        source = to_single_line_str(f"{faulted['filename']}:{faulted['lineno']}")
+    block = _cuda_coordinates(focus.get("block"))
+    thread = _cuda_coordinates(focus.get("thread"))
+    message = fault.get("message")
+
+    contexts = dict(data.get("contexts") or {})
+    gpu_ctx = dict(contexts.get("gpu") or {})
+    gpu_ctx["api_type"] = gpu_state.get("api") or "CUDA"
+    if gpu_state.get("device_name"):
+        gpu_ctx["name"] = gpu_state["device_name"]
+    if gpu_state.get("sm_arch"):
+        gpu_ctx["sm_arch"] = gpu_state["sm_arch"]
+    # The dump is from the GPU that faulted and records the driver that wrote it,
+    # so its values replace what the SDK reported, as for an Aftermath dump.
+    dump_driver = gpu_state.get("driver_version")
+    if isinstance(dump_driver, str) and dump_driver:
+        gpu_ctx["driver_version"] = dump_driver
+    gpu_ctx.setdefault("type", "gpu")
+
+    crash_ctx = {
+        "type": "gpu_crash",
+        "fault_category": category,
+        "fault_type": fault_type,
+        "fault_code": fault_code,
+        "kernel": kernel,
+        "function": function,
+        # teapot leaves the symbol out when the function it blames is not the one
+        # the fault's address is in; the faulted frame's symbol is another function's.
+        "symbol": fault.get("symbol"),
+        "function_offset": fault.get("function_offset"),
+        "source": source,
+        "message": to_single_line_str(message) if isinstance(message, str) and message else None,
+        # `pc_source` says whether the hardware reported the address or it is where
+        # the lane stopped; `lane_pc` is given when the two differ.
+        "faulting_pc": fault.get("pc"),
+        "pc_source": fault.get("pc_source"),
+        "lane_pc": fault.get("lane_pc"),
+        "faulting_warps": fault.get("faulting_warps"),
+        "module_signature": fault.get("module_signature"),
+        "device_type": gpu_state.get("device_type"),
+        "cuda_version": gpu_state.get("cuda_version"),
+        "grid_id": focus.get("grid"),
+        "grid_dim": _cuda_coordinates(fault.get("grid_dim")),
+        "block_dim": _cuda_coordinates(fault.get("block_dim")),
+        "block": block,
+        "thread": thread,
+        "device": focus.get("device"),
+        "sm": focus.get("sm"),
+        "warp": focus.get("warp"),
+        "lane": focus.get("lane"),
+        "status": response.get("status"),
+        "handler": response.get("handler"),
+        "sdk_version": response.get("sdk_version"),
+        "decode_time_ms": response.get("decode_time_ms"),
+        "warnings": response.get("warnings") or None,
+    }
+    contexts["gpu"] = gpu_ctx
+    contexts["gpu_crash"] = {k: v for k, v in crash_ctx.items() if v is not None and v != ""}
+
+    position = " ".join(
+        part for part in (block and f"block {block}", thread and f"thread {thread}") if part
+    )
+    title = to_single_line_str(response.get("title") or f"CUDA {fault_type or 'fault'}")
+    if function and title.endswith(function):
+        title = _fit_function(title[: -len(function)], function, "", _MAX_EXCEPTION_TYPE_LENGTH)
+    # The issue title is the exception's type and value joined, and teapot's title
+    # already has the fault type in it.
+    subtitle_parts = (
+        fault_type if fault_type and fault_type not in title else None,
+        position,
+        gpu_ctx.get("name"),
+        gpu_ctx.get("driver_version") and f"driver {gpu_ctx['driver_version']}",
+    )
+
+    gpu_tags = {
+        "gpu.fault_category": category,
+        "gpu.fault_type": fault_type or "Unknown",
+        "gpu.device": gpu_ctx.get("name"),
+        "gpu.driver": gpu_ctx.get("driver_version"),
+        "gpu.api": gpu_ctx["api_type"],
+        "cuda.exception": (fault_code or "").removeprefix("CUDBG_EXCEPTION_"),
+        "cuda.kernel": kernel,
+        "cuda.function": function,
+        "cuda.sm_arch": gpu_state.get("sm_arch"),
+        "cuda.version": gpu_state.get("cuda_version"),
+    }
+
+    update: dict[str, Any] = {
+        "platform": "native",
+        "level": "fatal",
+        "type": "error",
+        "fingerprint": list(response.get("fingerprint") or []) or ["cuda", category],
+        "exception": {
+            "values": [
+                {
+                    "type": title,
+                    "value": " · ".join(str(part) for part in subtitle_parts if part) or category,
+                    "stacktrace": {"frames": _normalize_gpu_frames(response.get("frames") or [])},
+                    "mechanism": {"type": "gpu_crash", "handled": False},
+                }
+            ]
+        },
+        "contexts": contexts,
+        "tags": _merge_tags(
+            data.get("tags"),
+            {k: truncatechars(str(v), MAX_TAG_VALUE_LENGTH) for k, v in gpu_tags.items() if v},
+        ),
+    }
+    if function:
+        update["culprit"] = _fit_function(
+            "", function, f" ({source})" if source else "", MAX_CULPRIT_LENGTH
+        )
+    data.update(update)
+
+    metrics.incr(
+        "process.gpu.event.symbolicated", tags={"fault_category": category, "handler": CUDA_HANDLER}
+    )
+    return data
+
+
+def _faulted_frame(response: Mapping[str, Any], marked_only: bool = False) -> dict[str, Any]:
     """The frame of the shader that faulted, which teapot marks with `data.faulted`.
 
     The frames follow the order of the active shaders. Without a mark, the first
     frame is the faulted one on a hang, but on a page fault it can be any shader
-    that was running, so there is none.
+    that was running, so there is none. `marked_only` leaves that guess out.
     """
     frames = [frame for frame in response.get("frames") or [] if isinstance(frame, dict)]
     for frame in frames:
         if (frame.get("data") or {}).get("faulted") is True:
             return frame
-    if not frames or response.get("fault_category") == "page_fault":
+    if marked_only or not frames or response.get("fault_category") == "page_fault":
         return {}
     return frames[0]
 
@@ -514,7 +691,10 @@ def _normalize_gpu_frames(teapot_frames: list[Any]) -> list[dict[str, Any]]:
         for field in (
             "function",
             "raw_function",
+            "symbol",
+            "symbol_addr",
             "module",
+            "package",
             "filename",
             "abs_path",
             "lineno",
@@ -542,8 +722,8 @@ def _normalize_gpu_frames(teapot_frames: list[Any]) -> list[dict[str, Any]]:
         if isinstance(group, str) and group and not frame.get("filename"):
             frame["filename"] = group
 
-        frame.setdefault("data", {})
-        frame["data"].setdefault("symbolicator_status", "symbolicated")
+        if frame.get("function"):
+            frame.setdefault("data", {}).setdefault("symbolicator_status", "symbolicated")
         frame.setdefault("in_app", True)
         normalized.append(frame)
     return normalized

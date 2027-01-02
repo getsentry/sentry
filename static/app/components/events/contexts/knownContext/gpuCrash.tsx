@@ -2,9 +2,12 @@ import {getContextKeys} from 'sentry/components/events/contexts/dataUtils';
 import {t} from 'sentry/locale';
 import type {KeyValueListData} from 'sentry/types/group';
 
-// Fields emitted by `_build_gpu_crash_context` in
+// Fields emitted by `_build_gpu_crash_context` and `_apply_cuda_symbolication` in
 // src/sentry/lang/native/gpu.py when teapot decodes a GPU crash.
 enum GPUCrashContextKeys {
+  KERNEL = 'kernel',
+  FUNCTION = 'function',
+  SOURCE = 'source',
   STATUS = 'status',
   HANDLER = 'handler',
   SDK_VERSION = 'sdk_version',
@@ -54,6 +57,10 @@ export type FaultCategory =
   | 'device_reset'
   | 'device_stopped'
   | 'device_removed'
+  | 'illegal_instruction'
+  | 'misaligned_access'
+  | 'gpu_assert'
+  | 'stack_overflow'
   | 'unknown';
 
 export type FaultedWarp = {
@@ -87,8 +94,10 @@ export interface GPUCrashContext {
   [GPUCrashContextKeys.FAULT_DETAIL]?: string;
   [GPUCrashContextKeys.FAULT_NAME]?: string;
   [GPUCrashContextKeys.FAULT_TYPE]?: string;
+  [GPUCrashContextKeys.FUNCTION]?: string;
   [GPUCrashContextKeys.GRAPHICS_API]?: string;
   [GPUCrashContextKeys.HANDLER]?: string;
+  [GPUCrashContextKeys.KERNEL]?: string;
   [GPUCrashContextKeys.LAST_GPU_OPERATION]?: string;
   [GPUCrashContextKeys.MISSING_DIF_COUNT]?: number;
   [GPUCrashContextKeys.OS_VERSION]?: string;
@@ -101,6 +110,7 @@ export interface GPUCrashContext {
   [GPUCrashContextKeys.SHADER_NAME]?: string;
   [GPUCrashContextKeys.SHADER_SIZE]?: number;
   [GPUCrashContextKeys.SHADER_TYPE]?: string;
+  [GPUCrashContextKeys.SOURCE]?: string;
   [GPUCrashContextKeys.STATUS]?: string;
   [GPUCrashContextKeys.VIRTUAL_ADDRESS]?: string;
   [GPUCrashContextKeys.WARNINGS]?: Array<{code?: string; message?: string}>;
