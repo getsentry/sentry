@@ -7,8 +7,13 @@ from slack_sdk.models.blocks import MarkdownTextObject, SectionBlock
 from sentry.integrations.slack.utils.escape import escape_slack_text
 from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.services.action_kinds.connect_telemetry import (
+    CONNECT_TELEMETRY_ACTION,
+    TelemetrySuggestionFilter,
+)
 from sentry.investigations.types import NEXT_STEPS_NODE
 from sentry.locks import locks
+from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.metrics import (
@@ -71,7 +76,7 @@ def post_investigation_alert(
 
 def send_alert_replies(*, investigation: Notebook, run: WorkflowRun) -> None:
     workflow_run_id = str(run.uuid)
-    text = _get_next_step_text(run)
+    text = _get_next_step_text(run, organization_id=investigation.organization_id)
     if text is None:
         return
     with SlackEntrypointEventLifecycleMetric(
@@ -140,14 +145,39 @@ def _reply_once(
     thread.update(provider_data={**state, sent: True})
 
 
-def _get_next_step_text(run: WorkflowRun) -> str | None:
-    alert_texts = WorkflowNodeRun.objects.filter(
+def _get_next_step_text(run: WorkflowRun, *, organization_id: int) -> str | None:
+    outputs = WorkflowNodeRun.objects.filter(
         run_id=run.id, checkpoint__node_id=NEXT_STEPS_NODE, checkpoint__status="succeeded"
-    ).values_list("checkpoint__state__output__alertText", flat=True)[:1]
-    step = _line(next(iter(alert_texts), None))
+    ).values_list("checkpoint__state__output", flat=True)[:1]
+    output = next(iter(outputs), None)
+    if not isinstance(output, dict):
+        return None
+    step = _line(output.get("alertText"))
     if step is None:
         return None
-    return f"*Next steps:* {escape_slack_text(truncatechars(step, MAX_LINE_LENGTH))}"
+    text = escape_slack_text(truncatechars(step, MAX_LINE_LENGTH))
+    # The alert text is the first suggestion.
+    action = _get_first_action(output.get("suggestions"))
+    if action is not None and action.get("kind") == CONNECT_TELEMETRY_ACTION:
+        # The investigation page hides this suggestion once the provider is connected.
+        if not TelemetrySuggestionFilter().should_show(organization_id, action):
+            return None
+        organization = Organization.objects.get_from_cache(id=organization_id)
+        url = organization.absolute_url(
+            f"/settings/{organization.slug}/integrations/{action['provider']}/"
+        )
+        # Slack has no escape for "|" inside <url|text>, so a pipe would end the label early.
+        label = text.replace("|", "\u2223")
+        text = f"<{url}|{label}>"
+    return f"*Next steps:* {text}"
+
+
+def _get_first_action(suggestions: object) -> dict[str, object] | None:
+    if not isinstance(suggestions, list) or not suggestions:
+        return None
+    first = suggestions[0]
+    action = first.get("action") if isinstance(first, dict) else None
+    return action if isinstance(action, dict) else None
 
 
 def get_alert_lines(run_id: int) -> AlertLines | None:
