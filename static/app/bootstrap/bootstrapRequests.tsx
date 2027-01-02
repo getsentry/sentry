@@ -29,10 +29,25 @@ const BOOTSTRAP_QUERY_STALE_TIME = 30 * 1000;
 // so it will never be garbage collected from the query cache
 const BOOTSTRAP_QUERY_GC_TIME = 10 * 60 * 1000;
 
-export function useBootstrapOrganizationQuery(orgSlug: string | null) {
+interface BootstrapQueryOptions {
+  /**
+   * Hold back query data from the stores while they still contain another
+   * organization. Cached data is available on the first render after a switch,
+   * so loading it right away would race with the stores being cleared.
+   */
+  skipStoreUpdate?: boolean;
+}
+
+export function useBootstrapOrganizationQuery(
+  orgSlug: string | null,
+  {skipStoreUpdate = false}: BootstrapQueryOptions = {}
+) {
   const organizationQuery = useQuery(getBootstrapOrganizationQueryOptions(orgSlug));
 
   useLayoutEffect(() => {
+    if (skipStoreUpdate) {
+      return;
+    }
     if (organizationQuery.data) {
       // Shallow copy to avoid mutating the original object
       const organization = {...organizationQuery.data};
@@ -59,35 +74,41 @@ export function useBootstrapOrganizationQuery(orgSlug: string | null) {
     if (organizationQuery.error) {
       OrganizationStore.onFetchOrgError(organizationQuery.error as any);
     }
-  }, [organizationQuery.data, organizationQuery.error]);
+  }, [organizationQuery.data, organizationQuery.error, skipStoreUpdate]);
 
   return organizationQuery;
 }
 
-export function useBootstrapTeamsQuery(orgSlug: string | null) {
+export function useBootstrapTeamsQuery(
+  orgSlug: string | null,
+  {skipStoreUpdate = false}: BootstrapQueryOptions = {}
+) {
   const teamsQuery = useQuery(getBoostrapTeamsQueryOptions(orgSlug));
 
   useLayoutEffect(() => {
-    if (teamsQuery.data) {
+    if (teamsQuery.data && !skipStoreUpdate) {
       TeamStore.loadInitialData(
         teamsQuery.data.teams,
         teamsQuery.data.hasMore,
         teamsQuery.data.cursor
       );
     }
-  }, [teamsQuery.data]);
+  }, [teamsQuery.data, skipStoreUpdate]);
 
   return teamsQuery;
 }
 
-export function useBootstrapProjectsQuery(orgSlug: string | null) {
+export function useBootstrapProjectsQuery(
+  orgSlug: string | null,
+  {skipStoreUpdate = false}: BootstrapQueryOptions = {}
+) {
   const projectsQuery = useQuery(getBootstrapProjectsQueryOptions(orgSlug));
 
   useLayoutEffect(() => {
-    if (projectsQuery.data) {
+    if (projectsQuery.data && !skipStoreUpdate) {
       ProjectsStore.loadInitialData(projectsQuery.data);
     }
-  }, [projectsQuery.data]);
+  }, [projectsQuery.data, skipStoreUpdate]);
 
   return projectsQuery;
 }
