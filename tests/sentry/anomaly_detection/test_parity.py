@@ -25,7 +25,7 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.search.events.types import SnubaRow
-from tests.sentry.anomaly_detection.test_helpers import NoFootprints
+from tests.sentry.anomaly_detection.test_helpers import NoFootprints, minute_frames
 
 START = utc_minute(2024, 1, 8, 12)
 MINUTES = 200
@@ -41,7 +41,7 @@ def _at(minute: int) -> Minute:
 
 def _evaluate(rows: Sequence[SeriesRow[Minute]]) -> Sequence[pipeline.AnomalyDecision]:
     return pipeline.evaluate_org(
-        rows=rows,
+        frames=minute_frames(rows),
         shapes={},
         start=START,
         end=_at(MINUTES),
@@ -167,7 +167,7 @@ def test_registered_projects_keep_independent_slowdown_lifecycles() -> None:
         row._replace(key=row.key._replace(project_id=other_project, env="staging")) for row in rows
     ]
     decisions = pipeline.evaluate_org(
-        rows=rows + other_rows,
+        frames=minute_frames(rows + other_rows),
         shapes={},
         start=START,
         end=_at(MINUTES),
@@ -324,7 +324,7 @@ def test_new_failure_thresholds_match_live_and_catchup_across_midnight(
             )
             issues.extend(new_issues)
             batch, checkpoint = advance_org(
-                rows=rows,
+                frames=minute_frames(rows),
                 shapes=shapes.series,
                 start=start,
                 end=end,

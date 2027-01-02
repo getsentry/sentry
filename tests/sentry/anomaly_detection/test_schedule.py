@@ -27,6 +27,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     EvaluatorState,
 )
 from sentry.anomaly_detection.evaluation.series import build
+from sentry.anomaly_detection.frame import HOURLY, MINUTELY
 from sentry.anomaly_detection.inputs import runs
 from sentry.anomaly_detection.inputs import shapes as daily_shapes
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute, day_of
@@ -49,7 +50,11 @@ from sentry.workflow_engine.models import DataPacket, Detector, DetectorState
 from sentry.workflow_engine.processors import DetectorEvaluation
 from sentry.workflow_engine.processors.detector import process_detectors
 from sentry.workflow_engine.types import DetectorInvestigation, DetectorPriorityLevel, DetectorType
-from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
+from tests.sentry.anomaly_detection.test_helpers import (
+    anomaly_decision,
+    hour_frames,
+    minute_frames,
+)
 
 NOW = datetime(2025, 1, 1, 12, 3, 12, tzinfo=UTC)
 END = utc_minute(2025, 1, 1, 12, 1)
@@ -241,14 +246,16 @@ class TestAnomalySchedule(TestCase):
         ):
             assert not schedule._run_organization(self.organization.id, END)
             collect.assert_called_once_with(
-                self.organization, initial_projects, START - timedelta(hours=5), END, "1m"
+                self.organization, initial_projects, START - timedelta(hours=5), END, MINUTELY
             )
             leaving.update(enabled=False)
             collect.reset_mock()
             assert schedule._run_organization(self.organization.id, END + timedelta(hours=1))
 
         expected_end = END + timedelta(minutes=15)
-        collect.assert_called_once_with(self.organization, [self.project], END, expected_end, "1m")
+        collect.assert_called_once_with(
+            self.organization, [self.project], END, expected_end, MINUTELY
+        )
         assert [entry.args[3:] for entry in collect_issues.call_args_list] == [
             (START - timedelta(hours=5), END),
             (END, expected_end),
@@ -411,7 +418,7 @@ class TestAnomalySchedule(TestCase):
             schedule.run_anomaly_detection(self.organization.id, END.isoformat())
 
         collect.assert_called_once_with(
-            self.organization, [self.project], START - timedelta(hours=5), END, "1m"
+            self.organization, [self.project], START - timedelta(hours=5), END, MINUTELY
         )
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
@@ -465,7 +472,7 @@ class TestAnomalySchedule(TestCase):
 
         # Cold, at the latest closed minute: nothing publishes the task's two-hour-old minute.
         collect.assert_called_once_with(
-            self.organization, [self.project], START - timedelta(hours=5), END, "1m"
+            self.organization, [self.project], START - timedelta(hours=5), END, MINUTELY
         )
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
@@ -601,10 +608,13 @@ class TestAnomalySchedule(TestCase):
             for days in range(1, 8)
             for hours in (0, 1, 2)
         ]
-        store_shapes(self.organization.id, compute(build(hourly), day_of(END), [self.project.id]))
+        store_shapes(
+            self.organization.id,
+            compute(build(hour_frames(hourly)), day_of(END), [self.project.id]),
+        )
         with (
             self.feature(FEATURES),
-            patch.object(runs, "collect", return_value=minute_rows),
+            patch.object(runs, "collect", return_value=minute_frames(minute_rows)),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(TraceLookup, "footprint", return_value=None),
             outcome() as handle,
@@ -721,7 +731,7 @@ class TestAnomalySchedule(TestCase):
             assert not schedule._run_organization(self.organization.id, END)
 
         collect.assert_called_once_with(
-            self.organization, [self.project], START - timedelta(hours=5), END, "1m"
+            self.organization, [self.project], START - timedelta(hours=5), END, MINUTELY
         )
         advance.assert_called_once()
         assert advance.call_args.kwargs["checkpoint"] is None
@@ -825,7 +835,7 @@ class TestAnomalySchedule(TestCase):
             schedule.build_anomaly_detection_shapes(self.organization.id, day.isoformat())
 
         collect.assert_called_once_with(
-            self.organization, [self.project], day - daily_shapes.LOOKBACK, day, "1h"
+            self.organization, [self.project], day - daily_shapes.LOOKBACK, day, HOURLY
         )
         stored = daily_shapes.load(self.organization.id, day)
         assert stored is not None

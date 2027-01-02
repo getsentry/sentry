@@ -24,6 +24,7 @@ from sentry.anomaly_detection.evaluation.deviations import (
     SeriesState,
 )
 from sentry.anomaly_detection.evaluation.series import build
+from tests.sentry.anomaly_detection.test_helpers import minute_frames
 
 START = utc_minute(2024, 1, 8, 12)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
@@ -73,7 +74,7 @@ def run_failed_rate(
                 failures * REQUESTS_PER_MINUTE / SAMPLED_PER_MINUTE,
             ),
         ]
-    tracker = DeviationTracker(build(rows), Baseline({}))
+    tracker = DeviationTracker(build(minute_frames(rows)), Baseline({}))
     rule = tracker.state.watched_rules[FAILED_RATE]
     actions = [
         action for i in range(end) if (action := tracker.step_series(FAILED_RATE, rule, minute(i)))

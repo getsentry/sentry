@@ -5,6 +5,8 @@ storing state: a cold start with the warmup before `start`, then one run per min
 `schedule._run_organization` when it keeps up. The evaluator advances alongside with a recording
 trace lookup, so the capture also holds every footprint it asked for.
 
+A capture records the `Frame`s each run read, so replaying it is another source of Frames.
+
 A capture reads once ingestion settled, under the options current at capture time. The worker
 reads each minute `_INGEST_DELAY` after it closes, so gaps from late ingestion don't show up.
 
@@ -16,7 +18,7 @@ from __future__ import annotations
 import zlib
 from collections.abc import Sequence
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_origin
 
 import msgspec
 
@@ -28,7 +30,7 @@ from sentry.anomaly_detection.checkpoint.codec import (
     restore_containers,
 )
 from sentry.anomaly_detection.checkpoint.replay import advance_org
-from sentry.anomaly_detection.contracts import Episode, Hour, Minute, SeriesRow
+from sentry.anomaly_detection.contracts import Episode, Hour, Minute
 from sentry.anomaly_detection.correlation.correlator import FootprintSource
 from sentry.anomaly_detection.correlation.footprint import (
     FOOTPRINT_DEFERRED,
@@ -41,6 +43,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     Checkpoint,
     EvaluatorConfig,
 )
+from sentry.anomaly_detection.frame import HOURLY, MINUTELY, Frame, Interval
 from sentry.anomaly_detection.inputs.measurements import bypass_environment_cache
 from sentry.anomaly_detection.inputs.runs import collect_run_inputs
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, collect_shapes, day_of
@@ -52,7 +55,9 @@ if TYPE_CHECKING:
     from sentry.models.project import Project
 
 # Bump whenever a captured type changes shape; replay rejects other versions.
-CAPTURE_VERSION = 2
+CAPTURE_VERSION = 3
+
+_INTERVALS: dict[str, Interval[Any]] = {MINUTELY.name: MINUTELY, HOURLY.name: HOURLY}
 
 
 class CapturedFootprint(msgspec.Struct, frozen=True):
@@ -74,7 +79,7 @@ class CapturedRun(msgspec.Struct, frozen=True):
     fetch_start: datetime
     publish_from: Minute
     end: Minute
-    rows: list[SeriesRow[Minute]]
+    frames: list[Frame[Minute]]
     new_issues: list[Episode]
     # Each run has its own lookup budget, so a key deferred in one run can be answered in
     # the next.
@@ -153,7 +158,7 @@ def replay(captured: Capture) -> list[AnomalyDecision]:
     checkpoint: Checkpoint | None = None
     for run in captured.runs:
         run_decisions, checkpoint = advance_org(
-            rows=run.rows,
+            frames=run.frames,
             shapes=shapes_by_day[day_of(run.end)].series,
             start=run.publish_from,
             end=run.end,
@@ -193,10 +198,12 @@ def capture(
         shapes = shapes_by_day.get(day)
         if shapes is None:
             shapes = shapes_by_day[day] = collect_shapes(organization, projects, day)
-        rows, new_issues = collect_run_inputs(organization, projects, fetch_start, run_end, shapes)
+        frames, new_issues = collect_run_inputs(
+            organization, projects, fetch_start, run_end, shapes
+        )
         answers: dict[LookupKey, CapturedFootprint] = {}
         _, checkpoint = advance_org(
-            rows=rows,
+            frames=frames,
             shapes=shapes.series,
             start=publish_from,
             end=run_end,
@@ -212,7 +219,7 @@ def capture(
                 fetch_start=fetch_start,
                 publish_from=publish_from,
                 end=run_end,
-                rows=rows,
+                frames=frames,
                 new_issues=new_issues,
                 footprints=list(answers.values()),
             )
@@ -234,12 +241,16 @@ def capture(
 def _enc_hook(obj: Any) -> Any:
     if isinstance(obj, Episode):
         return episode_row(obj)
+    if isinstance(obj, Interval):
+        return obj.name
     raise NotImplementedError(f"Cannot capture {type(obj).__name__}")
 
 
 def _dec_hook(type_: Any, obj: Any) -> Any:
     if type_ is Episode:
         return episode_from_row(msgspec.convert(obj, EPISODE_ROW, dec_hook=_dec_hook))
+    if get_origin(type_) is Interval:
+        return _INTERVALS[obj]
     return restore_containers(type_, obj, _dec_hook)
 
 

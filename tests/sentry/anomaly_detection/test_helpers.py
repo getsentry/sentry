@@ -1,13 +1,41 @@
+from collections import defaultdict
+from collections.abc import Iterable
+from datetime import datetime
+
 from sentry.anomaly_detection.contracts import (
     AnomalyKey,
     ChangeType,
     Episode,
+    Hour,
     Metric,
     Minute,
+    SeriesKey,
+    SeriesRow,
     Signal,
     Urgency,
 )
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
+from sentry.anomaly_detection.frame import HOURLY, MINUTELY, Frame, Interval
+
+
+def minute_frames(rows: Iterable[SeriesRow[Minute]]) -> list[Frame[Minute]]:
+    """The Frames that hold `rows`, for any mix of projects and minutes."""
+    return _frames(MINUTELY, rows)
+
+
+def hour_frames(rows: Iterable[SeriesRow[Hour]]) -> list[Frame[Hour]]:
+    """The Frames that hold `rows`, for any mix of projects and hours."""
+    return _frames(HOURLY, rows)
+
+
+def _frames[T: datetime](interval: Interval[T], rows: Iterable[SeriesRow[T]]) -> list[Frame[T]]:
+    measurements: dict[tuple[T, int], dict[SeriesKey, float | None]] = defaultdict(dict)
+    for row in rows:
+        measurements[row.ts, row.key.project_id][row.key] = row.value
+    return [
+        Frame(interval, bucket, project_id, values)
+        for (bucket, project_id), values in measurements.items()
+    ]
 
 
 class NoFootprints:

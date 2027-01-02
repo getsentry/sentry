@@ -17,6 +17,7 @@ from sentry.anomaly_detection.evaluation.series import (
     rate_parts,
     uses_trials,
 )
+from tests.sentry.anomaly_detection.test_helpers import minute_frames
 
 START = utc_minute(2024, 1, 8, 12)
 LATENCY = SeriesKey(1, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "catalog-db")
@@ -47,7 +48,7 @@ def test_build_masks_empty_latency_and_distinguishes_zero_from_missing_rate_inpu
             0,
         ),
     ]
-    series = build(rows)
+    series = build(minute_frames(rows))
     assert series[LATENCY] == {minute(0): None}
     assert series[SeriesKey(1, "prod", Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)] == {
         minute(0): 0.15,
@@ -73,7 +74,7 @@ def test_build_masks_by_count_when_a_slice_has_no_sample_series() -> None:
         endpoint(0, Metric.P95_DURATION, 0.0),
         endpoint(1, Metric.P95_DURATION, 250.0),
     ]
-    series = build(rows)
+    series = build(minute_frames(rows))
     share = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, "/checkout")
     latency = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/checkout")
     assert series[share] == {minute(0): None, minute(1): 0.1}
@@ -81,14 +82,13 @@ def test_build_masks_by_count_when_a_slice_has_no_sample_series() -> None:
 
 
 def test_has_traffic_requires_the_unsliced_request_total() -> None:
-    series = build(
-        [
-            SeriesRow(minute(0), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT), 10),
-            SeriesRow(
-                minute(0), SeriesKey(1, "staging", Signal.ENDPOINTS, Metric.COUNT, "/checkout"), 3
-            ),
-        ]
-    )
+    rows = [
+        SeriesRow(minute(0), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT), 10),
+        SeriesRow(
+            minute(0), SeriesKey(1, "staging", Signal.ENDPOINTS, Metric.COUNT, "/checkout"), 3
+        ),
+    ]
+    series = build(minute_frames(rows))
     assert has_traffic(series, 1, "prod")
     assert not has_traffic(series, 1, "staging")
     assert not has_traffic(series, 2, "prod")

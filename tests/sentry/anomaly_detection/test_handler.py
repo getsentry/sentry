@@ -79,7 +79,7 @@ def test_prepare_window_keeps_last_decision_and_reconciles_every_selected_projec
     ):
         packets, _ = AnomalyDetectionDetectorHandler.prepare_window(
             detectors={20: active, 10: idle},
-            rows=[],
+            frames=[],
             shapes={},
             start=MINUTE,
             end=last_minute + timedelta(minutes=1),

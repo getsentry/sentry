@@ -9,7 +9,7 @@ from sentry.anomaly_detection.checkpoint.retention import (
     evict_stale_series,
     history_floor,
 )
-from sentry.anomaly_detection.contracts import Episode, Minute, SeriesKey, SeriesRow
+from sentry.anomaly_detection.contracts import Episode, Minute, SeriesKey
 from sentry.anomaly_detection.correlation.correlator import FootprintSource
 from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import (
@@ -18,12 +18,13 @@ from sentry.anomaly_detection.evaluation.organization import (
     EvaluatorConfig,
     OrgEvaluator,
 )
+from sentry.anomaly_detection.frame import Frame
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
 
 def advance_org(
     *,
-    rows: Sequence[SeriesRow[Minute]],
+    frames: Sequence[Frame[Minute]],
     shapes: Mapping[SeriesKey, SeriesShape],
     start: Minute,
     end: Minute,
@@ -44,7 +45,7 @@ def advance_org(
         return [], snapshot(evaluator, end)
     scope_closes = evaluator.drop_projects(set(projects), start) if checkpoint else []
     decisions = evaluator.advance(
-        rows=rows,
+        frames=frames,
         shapes=shapes,
         start=start,
         end=end,
