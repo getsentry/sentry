@@ -22,6 +22,7 @@ from sentry.utils import json
 from sentry.utils.snuba import (
     ROUND_UP,
     EmptyGroupIdIntersectionError,
+    QueryExecutionTimeMaximum,
     RateLimitExceeded,
     RetrySkipTimeout,
     SnubaQueryParams,
@@ -779,6 +780,18 @@ class SnubaQueryRateLimitTest(TestCase):
             _bulk_snuba_query([make_request("ok"), make_request("rate_limited")])
 
         assert mock.call("allocation_policy.is_successful", True) not in mock_set_tag.call_args_list
+
+    @mock.patch("sentry.utils.snuba._snuba_query")
+    def test_clickhouse_timeout_exceeded(self, mock_snuba_query: mock.MagicMock) -> None:
+        mock_response = mock.Mock(spec=HTTPResponse)
+        mock_response.status = 500
+        mock_response.data = json.dumps(
+            {"error": {"type": "clickhouse", "code": 159, "message": "Timeout exceeded"}}
+        ).encode()
+        mock_snuba_query.return_value = ("test_referrer", mock_response, lambda x: x, lambda x: x)
+
+        with pytest.raises(QueryExecutionTimeMaximum):
+            _bulk_snuba_query([self.snuba_request])
 
 
 class SnubaResponseCompressionTest(unittest.TestCase):

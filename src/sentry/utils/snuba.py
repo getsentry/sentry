@@ -480,6 +480,7 @@ clickhouse_error_codes_map = {
     43: QueryIllegalTypeOfArgument,
     47: QueryMissingColumn,
     62: QuerySizeExceeded,
+    159: QueryExecutionTimeMaximum,
     160: QueryExecutionTimeMaximum,
     202: QueryTooManySimultaneous,
     241: QueryMemoryLimitExceeded,
