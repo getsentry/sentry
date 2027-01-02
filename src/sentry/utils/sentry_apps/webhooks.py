@@ -411,6 +411,14 @@ def send_and_save_webhook_request(
                 halt_reason=f"send_and_save_webhook_request.{SentryAppWebhookHaltReason.INNER_TIMEOUT}"
             )
             raise
+        except UnicodeEncodeError:
+            # HTTP header values must be latin-1. Custom webhook headers saved before
+            # write-time validation may contain unsupported characters; the request can
+            # never succeed until the integrator fixes the header, so don't raise/retry.
+            lifecycle.record_halt(
+                halt_reason=f"send_and_save_webhook_request.{SentryAppWebhookHaltReason.INVALID_HEADER}"
+            )
+            return Response()
         track_response_code(response.status_code, slug, event)
 
         project_id = (

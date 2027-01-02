@@ -637,6 +637,23 @@ class WebhookRequestIdAndDurationTest(TestCase):
     @override_options(CIRCUIT_BREAKER_OPTIONS)
     @patch("sentry.utils.sentry_apps.webhooks.safe_urlopen")
     @patch("sentry.utils.sentry_apps.webhooks.CircuitBreaker")
+    def test_invalid_header_encoding_halts_without_raising(
+        self, MockBreaker: Mock, mock_safe_urlopen: Mock
+    ) -> None:
+        MockBreaker.return_value.should_allow_request.return_value = True
+        mock_safe_urlopen.side_effect = UnicodeEncodeError(
+            "latin-1", "Bearer\u3000token", 6, 7, "ordinal not in range(256)"
+        )
+
+        event = self._issue_event()
+        response = send_and_save_webhook_request(self.sentry_app, event)
+
+        assert isinstance(response, Response)
+        assert mock_safe_urlopen.call_count == 1
+
+    @override_options(CIRCUIT_BREAKER_OPTIONS)
+    @patch("sentry.utils.sentry_apps.webhooks.safe_urlopen")
+    @patch("sentry.utils.sentry_apps.webhooks.CircuitBreaker")
     def test_row_without_subject_stores_request_id_and_duration_only(
         self, MockBreaker: Mock, mock_safe_urlopen: Mock
     ) -> None:
