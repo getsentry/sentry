@@ -8,6 +8,7 @@ import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {UNLIMITED_RESERVED} from 'getsentry/constants';
 import type {
@@ -28,6 +29,7 @@ import {
   supportsPayg,
 } from 'getsentry/utils/billing';
 import {calculateSeerUserSpend} from 'getsentry/utils/dataCategory';
+import {isProfilingPaygIneligible} from 'getsentry/utils/profiling';
 
 interface BaseProps {
   activeProductTrial: ProductTrial | null;
@@ -194,10 +196,12 @@ export function DataCategoryUsageBreakdownInfo({
   metricHistory,
   activeProductTrial,
 }: DataCategoryUsageBreakdownInfoProps) {
+  const organization = useOrganization();
   const {planDetails: plan} = subscription;
   const productCanUsePayg =
     plan.onDemandCategories.includes(category) &&
-    hasPaygBudgetForCategory(subscription, category);
+    hasPaygBudgetForCategory(subscription, category) &&
+    !isProfilingPaygIneligible(organization, subscription, category);
   const reserved = metricHistory.reserved ?? 0;
   const platformReserved = subscription.canSelfServe
     ? (plan.planCategories[category]?.find(

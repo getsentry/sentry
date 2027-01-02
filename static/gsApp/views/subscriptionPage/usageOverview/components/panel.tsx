@@ -14,6 +14,7 @@ import {t, tct, tn} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {getSeerOnboardingCheckQueryOptions} from 'sentry/utils/getSeerOnboardingCheckQueryOptions';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {useProductBillingMetadata} from 'getsentry/hooks/useProductBillingMetadata';
 import {AddOnCategory, OnDemandBudgetMode} from 'getsentry/types';
@@ -23,6 +24,7 @@ import {
   normalizeMetricHistory,
   supportsPayg,
 } from 'getsentry/utils/billing';
+import {isProfilingPaygIneligible} from 'getsentry/utils/profiling';
 import {BilledSeats} from 'getsentry/views/subscriptionPage/usageOverview/components/billedSeats';
 import {
   DataCategoryUsageBreakdownInfo,
@@ -50,6 +52,7 @@ function PanelHeader({
   panelIsOnlyCta: boolean;
   setupRequired: boolean;
 }) {
+  const organization = useOrganization();
   const {onDemandBudgets: paygBudgets} = subscription;
 
   const {
@@ -70,6 +73,7 @@ function PanelHeader({
 
   const hasPaygAvailable =
     supportsPayg(subscription) &&
+    !isProfilingPaygIneligible(organization, subscription, billedCategory) &&
     subscription.planDetails.onDemandCategories.includes(billedCategory) &&
     ((paygBudgets?.budgetMode === OnDemandBudgetMode.SHARED &&
       paygBudgets.sharedMaxBudget > 0) ||

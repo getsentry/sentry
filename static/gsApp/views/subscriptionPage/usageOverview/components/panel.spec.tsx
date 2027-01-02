@@ -436,6 +436,39 @@ describe('ProductBreakdownPanel', () => {
     expect(screen.getByText('Pay-as-you-go limit reached')).toBeInTheDocument();
   });
 
+  it('does not offer PAYG for profiling outside the shared PAYG budget', async () => {
+    organization.features = ['seer-billing', 'profiling-payg-ineligible'];
+    subscription.onDemandBudgets = {
+      enabled: true,
+      budgetMode: OnDemandBudgetMode.SHARED,
+      sharedMaxBudget: 100_00,
+      onDemandSpendUsed: 0,
+    };
+    subscription.categories.profileDuration = {
+      ...subscription.categories.profileDuration!,
+      reserved: 0,
+      prepaid: 50,
+      free: 50,
+      usageExceeded: true,
+    };
+    SubscriptionStore.set(organization.slug, subscription);
+    render(
+      <ProductBreakdownPanel
+        subscription={subscription}
+        organization={organization}
+        usageData={usageData}
+        selectedProduct={DataCategory.PROFILE_DURATION}
+      />,
+      {organization}
+    );
+
+    await screen.findByRole('heading', {name: 'Continuous Profile Hours'});
+    expect(screen.getByText('Usage exceeded')).toBeInTheDocument();
+    expect(screen.queryByText('Pay-as-you-go limit reached')).not.toBeInTheDocument();
+    expect(screen.getByText('Gifted')).toBeInTheDocument();
+    expect(screen.queryByText('Pay-as-you-go')).not.toBeInTheDocument();
+  });
+
   it('hides irrelevant breakdown fields', async () => {
     render(
       <ProductBreakdownPanel
