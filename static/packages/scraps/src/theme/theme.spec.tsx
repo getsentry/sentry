@@ -1,5 +1,6 @@
 import {expectTypeOf} from 'expect-type';
 
+import {darkTheme as baseDarkTheme} from './dark';
 import {
   darkTheme,
   darkVariableTheme,
@@ -7,6 +8,7 @@ import {
   lightVariableTheme,
   themeVariables,
 } from './index';
+import {lightTheme as baseLightTheme} from './light';
 
 describe.each([lightTheme, darkTheme])('$type theme', theme => {
   describe('getColorPalette', () => {
@@ -20,26 +22,39 @@ describe.each([lightTheme, darkTheme])('$type theme', theme => {
       expect(colors).toHaveLength(18);
     });
 
+    it('should use the generated categorical tokens, then repeat the largest', () => {
+      const {categorical} = theme.tokens.dataviz;
+      const largest = categorical[10];
+
+      categorical.forEach((palette, index) => {
+        expect(theme.chart.getColorPalette(index)).toEqual(palette);
+      });
+      expect(theme.chart.getColorPalette('all')).toEqual([
+        ...largest,
+        ...largest.slice(0, 7),
+      ]);
+    });
+
     it('should have strict types', () => {
       const colors = theme.chart.getColorPalette(2);
 
       expectTypeOf(colors).toEqualTypeOf<
-        | readonly ['#7553FF', '#3A1873', '#F0369A']
-        | readonly ['#7553FF', '#50219C', '#F0369A']
+        | (typeof baseLightTheme.tokens.dataviz.categorical)[2]
+        | (typeof baseDarkTheme.tokens.dataviz.categorical)[2]
       >();
     });
   });
 
   describe('swatch', () => {
-    it('should match old getColorPalette(9) colors for backward compatibility', () => {
-      const oldPalette = theme.chart.getColorPalette(9);
-      const swatchColors = new Set(theme.swatch.values());
+    it('should have a content color for every background', () => {
+      const size = new Set(theme.swatch.values()).size;
+      const swatches = Array.from({length: size}, (_, i) =>
+        theme.swatch.get(String.fromCharCode(i))
+      );
 
-      expect(swatchColors.size).toBe(10);
-      expect(swatchColors.size).toBe(oldPalette.length);
-
-      for (const color of oldPalette) {
-        expect(swatchColors.has(color)).toBe(true);
+      expect(new Set(swatches.map(({background}) => background)).size).toBe(size);
+      for (const {content} of swatches) {
+        expect(content).toMatch(/^#[0-9A-F]{6}$/i);
       }
     });
   });
