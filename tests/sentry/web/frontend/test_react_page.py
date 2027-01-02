@@ -43,6 +43,17 @@ class ReactPageViewTest(TestCase):
         self.assertTemplateUsed(resp, "sentry/base-react.html")
         assert resp.context["request"]
 
+    def test_extends_under_the_ios_notch_with_safe_area_variables(self) -> None:
+        org = self.create_organization(owner=self.user)
+        self.login_as(self.user)
+
+        resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
+
+        self.assertContains(resp, '<meta name="viewport"', count=1)
+        self.assertContains(resp, "viewport-fit=cover")
+        for side in ("top", "right", "bottom", "left"):
+            self.assertContains(resp, f"--safe-area-{side}: env(safe-area-inset-{side}, 0px);")
+
     def test_renders_color_scheme_with_theme_variants(self) -> None:
         org = self.create_organization(owner=self.user)
         UserOption.objects.set_value(user=self.user, key="theme", value="dark")
