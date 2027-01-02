@@ -212,6 +212,16 @@ class TestBulkSerializeForSeer(TestCase):
             assert group_serialized["transaction"] is None
             assert group_serialized["events"] == []
 
+    def test_bulk_serialize_for_seer_skips_group_that_fails_to_serialize(self) -> None:
+        good = self.create_group()
+        # No such priority, so the serializer raises and `serialize` returns None.
+        bad = self.create_group(priority=999)
+
+        result = bulk_serialize_for_seer([bad, good])
+
+        assert result.issues == [good.id]
+        assert [issue["id"] for issue in result.issues_full] == [str(good.id)]
+
 
 class TestGetLatestIssueEvent(TestCase):
     def test_get_latest_issue_event_success(self) -> None:
