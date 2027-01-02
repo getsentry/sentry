@@ -11,11 +11,14 @@ from uuid import UUID
 
 import msgpack
 import pytest
+import requests
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from sentry.constants import DataCategory
 from sentry.lang.javascript.processing import _handles_frame as is_valid_javascript_frame
+from sentry.lang.native.symbolicator import FrameOrder
+from sentry.models.eventerror import EventErrorType
 from sentry.models.files.file import File
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -358,6 +361,184 @@ def test_normalize_android_profile(
 
     assert isinstance(android_profile["android_api_level"], int)
     assert android_profile["device_classification"] == "low"
+
+
+@pytest.mark.parametrize(
+    ("sdk_fields", "flag_enabled"),
+    [
+        ({}, True),
+        ({"client_sdk": {"name": "sentry.java.android"}}, True),
+        ({"client_sdk": {"name": "sentry.java.android.flutter"}}, False),
+    ],
+)
+def test_android_chunk_skips_native_symbolication(
+    sdk_fields: dict[str, Any],
+    flag_enabled: bool,
+) -> None:
+    image = {"type": "elf", "debug_id": "826cae05-e1ab-71dc-7a39-bd9582570933"}
+    profile: dict[str, Any] = {
+        "version": "2",
+        "platform": "android",
+        "chunk_id": "c" * 32,
+        **sdk_fields,
+        "debug_meta": {"images": [image]},
+        "profile": {"frames": [{"platform": "native", "instruction_addr": "0x100"}]},
+    }
+
+    with (
+        Feature({"projects:profiling-flutter-android-native-symbolication": flag_enabled}),
+        patch(
+            "sentry.profiles.task.run_symbolicate", return_value=([image], [], False)
+        ) as symbolicate,
+    ):
+        assert _symbolicate_profile(profile, mock.Mock(spec=Project))
+        symbolicate.assert_not_called()
+
+
+def test_flutter_android_chunk_symbolicates_native_frames_in_mixed_stacks_by_default() -> None:
+    image = {"type": "elf", "debug_id": "826cae05-e1ab-71dc-7a39-bd9582570933"}
+    mapping = {"type": "proguard", "uuid": PROGUARD_UUID}
+    java = {"platform": "java", "function": "obfuscatedMethod"}
+    control = {"platform": "native", "function": "mixNativeTiles", "instruction_addr": "0x200"}
+    profile: dict[str, Any] = {
+        "platform": "android",
+        "client_sdk": {"name": "sentry.java.android.flutter"},
+        "version": "2",
+        "debug_meta": {"images": [image, mapping]},
+        "profile": {
+            "frames": [java, {"platform": "native", "instruction_addr": "0x100"}, control],
+            "stacks": [[1, 0, 2], [0, 1]],
+        },
+    }
+
+    with patch("sentry.profiles.task.run_symbolicate") as symbolicate:
+        symbolicate.return_value = (
+            [image],
+            [
+                {
+                    "frames": [
+                        {"original_index": 0, "status": "symbolicated", "function": "inner"},
+                        {"original_index": 0, "status": "symbolicated", "function": "outer"},
+                        {"original_index": 1, "status": "missing"},
+                    ]
+                }
+            ],
+            True,
+        )
+        assert _symbolicate_profile(profile, mock.Mock(spec=Project))
+        symbolicate.assert_called_once()
+        sent = symbolicate.call_args.kwargs
+        assert sent["platform"] == "native"
+        assert sent["frame_order"] == FrameOrder.callee_first
+        assert sent["modules"] == [image]
+        assert [f["instruction_addr"] for f in sent["stacktraces"][0]["frames"]] == [
+            "0x100",
+            "0x200",
+        ]
+        assert all(f["adjust_instruction_addr"] is False for f in sent["stacktraces"][0]["frames"])
+
+    frames = profile["profile"]["frames"]
+    assert [[frames[i]["function"] for i in stack] for stack in profile["profile"]["stacks"]] == [
+        ["inner", "outer", "obfuscatedMethod", "mixNativeTiles"],
+        ["obfuscatedMethod", "inner", "outer"],
+    ]
+    assert java in frames
+    assert get_debug_file_id(profile) == UUID(PROGUARD_UUID).hex
+
+
+@Feature("projects:profiling-flutter-android-native-symbolication")
+def test_flutter_android_chunk_deobfuscates_jvm_frames_after_native_connection_error() -> None:
+    image = {"type": "elf", "debug_id": "826cae05-e1ab-71dc-7a39-bd9582570933"}
+    mapping = {"type": "proguard", "uuid": PROGUARD_UUID}
+    native = {"platform": "native", "instruction_addr": "0x100"}
+    profile: dict[str, Any] = {
+        "platform": "android",
+        "client_sdk": {"name": "sentry.java.android.flutter"},
+        "version": "2",
+        "chunk_id": "c" * 32,
+        "debug_meta": {"images": [image, mapping]},
+        "profile": {
+            "frames": [native.copy(), {"platform": "java", "function": "a"}],
+            "stacks": [[0, 1]],
+        },
+    }
+    project = mock.Mock(spec=Project)
+    with (
+        patch("sentry.profiles.task.Symbolicator") as client,
+        patch("sentry.profiles.task._track_failed_outcome") as failed_outcome,
+    ):
+        client.return_value.process_payload.side_effect = requests.ConnectionError()
+        client.return_value.process_jvm.return_value = {
+            "status": "completed",
+            "stacktraces": [{"frames": [{"index": 1, "module": "Main", "function": "onClick"}]}],
+        }
+        assert _symbolicate_profile(profile, project)
+        _deobfuscate(profile, project)
+        failed_outcome.assert_not_called()
+
+    assert profile["symbolicator_error"]["type"] == EventErrorType.NATIVE_INTERNAL_FAILURE
+    assert profile["debug_meta"]["images"] == [image, mapping]
+    assert profile["profile"]["stacks"] == [[0, 1]]
+    assert profile["profile"]["frames"][0] == native
+    assert profile["profile"]["frames"][1]["function"] == "onClick"
+
+
+@Feature("projects:profiling-flutter-android-native-symbolication")
+def test_flutter_android_chunk_discards_partial_native_merge() -> None:
+    image = {"type": "elf", "debug_id": "826cae05-e1ab-71dc-7a39-bd9582570933"}
+    mapping = {"type": "proguard", "uuid": PROGUARD_UUID}
+    native = {"platform": "native", "instruction_addr": "0x100"}
+    java = {"platform": "java", "function": "a"}
+    profile: dict[str, Any] = {
+        "platform": "android",
+        "client_sdk": {"name": "sentry.java.android.flutter"},
+        "version": "2",
+        "chunk_id": "c" * 32,
+        "debug_meta": {"images": [image.copy(), mapping]},
+        "profile": {"frames": [native.copy(), java.copy()], "stacks": [[0, 1]]},
+    }
+
+    merge_error = ValueError("native result processing failed")
+
+    def fail_after_merge(
+        working_profile: Profile, stacktraces: list[Any], frames_sent: set[int], platform: str
+    ) -> None:
+        _process_symbolicator_results_for_sample(
+            working_profile, stacktraces, frames_sent, platform
+        )
+        raise merge_error
+
+    project = mock.Mock(spec=Project)
+    with (
+        patch("sentry.profiles.task.Symbolicator") as client,
+        patch("sentry.profiles.task._process_symbolicator_results_for_sample", fail_after_merge),
+        patch("sentry.profiles.task.sentry_sdk.capture_exception") as capture_exception,
+        patch("sentry.profiles.task._track_failed_outcome") as failed_outcome,
+    ):
+        client.return_value.process_payload.return_value = {
+            "status": "completed",
+            "modules": [{**image, "debug_status": "found"}],
+            "stacktraces": [
+                {
+                    "frames": [
+                        {"original_index": 0, "status": "symbolicated", "function": "inner"},
+                        {"original_index": 0, "status": "symbolicated", "function": "outer"},
+                    ]
+                }
+            ],
+        }
+        client.return_value.process_jvm.return_value = {
+            "status": "completed",
+            "stacktraces": [{"frames": [{"index": 1, "module": "Main", "function": "onClick"}]}],
+        }
+        assert _symbolicate_profile(profile, project)
+        capture_exception.assert_called_once_with(merge_error)
+        assert profile["profile"] == {"frames": [native, java], "stacks": [[0, 1]]}
+        assert profile["debug_meta"]["images"] == [image, mapping]
+        assert profile["symbolicator_error"]["type"] == EventErrorType.NATIVE_INTERNAL_FAILURE
+        _deobfuscate(profile, project)
+        failed_outcome.assert_not_called()
+    assert profile["profile"]["frames"][1]["function"] == "onClick"
 
 
 def test_process_symbolicator_results_for_sample() -> None:
@@ -1114,25 +1295,34 @@ class DeobfuscationViaSymbolicator(TransactionTestCase):
 
     @requires_symbolicator
     def test_process_profile_task_deobfuscates_sample_v2(self) -> None:
-        # Full pipeline via the real entry point: symbolicate (a no-op for
-        # android) -> deobfuscate (real, via symbolicator) -> normalize ->
-        # set frame platform. Only the infra tail (vroomrs/kafka/outcomes) and
-        # the orthogonal SDK-deprecation gate are stubbed.
+        # Plain Android skips native symbolication. The profile task calls the real JVM
+        # Symbolicator and normalizes its result. Storage, outcomes, and the SDK gate are stubbed.
         self.upload_proguard_mapping(PROGUARD_UUID, PROGUARD_SOURCE)
+        native_frame = {"function": "memcpy", "platform": "native", "instruction_addr": "0x1100"}
         profile: dict[str, Any] = {
             "version": "2",
             "platform": "android",
             "organization_id": self.project.organization_id,
             "project_id": self.project.id,
             "event_id": "a" * 32,
-            "debug_meta": {"images": [{"type": "proguard", "uuid": PROGUARD_UUID}]},
+            "debug_meta": {
+                "images": [
+                    {"type": "proguard", "uuid": PROGUARD_UUID},
+                    {
+                        "type": "elf",
+                        "debug_id": "826cae05-e1ab-71dc-7a39-bd9582570933",
+                        "image_addr": "0x1000",
+                        "image_size": 4096,
+                    },
+                ]
+            },
             "client_sdk": {"name": "sentry.java.android", "version": "8.0.0"},
             "profile": {
                 "frames": [
                     {"function": "a", "module": "org.a.b.g$a", "signature": "()V", "lineno": 67},
                     {"function": "a", "module": "org.a.b.g$a", "signature": "()Z", "lineno": 69},
                     # a non-JVM frame must survive the whole pipeline untouched
-                    {"function": "memcpy", "platform": "native"},
+                    native_frame.copy(),
                 ],
                 "stacks": [[0, 1, 2], [2, 1, 0]],
                 "samples": [
@@ -1144,6 +1334,7 @@ class DeobfuscationViaSymbolicator(TransactionTestCase):
         }
 
         with (
+            patch("sentry.profiles.task.run_symbolicate") as native_symbolicate,
             patch("sentry.profiles.task._process_vroomrs_profile", return_value=True),
             patch("sentry.profiles.task._track_outcome"),
             patch("sentry.profiles.task._track_duration_outcome"),
@@ -1151,6 +1342,7 @@ class DeobfuscationViaSymbolicator(TransactionTestCase):
         ):
             process_profile_task(profile=profile)
 
+        native_symbolicate.assert_not_called()
         assert profile["deobfuscated"] is True
         # JVM frames are deobfuscated and pick up the profile platform via
         # _set_frames_platform; the native frame keeps its own platform.
@@ -1173,7 +1365,7 @@ class DeobfuscationViaSymbolicator(TransactionTestCase):
                 "lineno": 69,
                 "platform": "android",
             },
-            {"function": "memcpy", "platform": "native"},
+            native_frame,
         ]
         # no inlines, so stack indices are unchanged
         assert profile["profile"]["stacks"] == [[0, 1, 2], [2, 1, 0]]
