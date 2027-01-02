@@ -167,11 +167,7 @@ class SearchAgentTranslateEndpoint(OrganizationEndpoint):
         viewer_context = SeerViewerContext(
             organization_id=organization.id, user_id=acting_user_id(request.user)
         )
-        options["cross_event"] = features.has(
-            "organizations:seer-assisted-query-cross-event-explorer",
-            organization,
-            actor=request.user,
-        )
+        options["cross_event"] = True
         options["code_mode"] = code_mode_toggle and features.has(
             "organizations:seer-assisted-query-codemode",
             organization,

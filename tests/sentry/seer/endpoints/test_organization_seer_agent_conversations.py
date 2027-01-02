@@ -12,7 +12,7 @@ from sentry.testutils.helpers.features import with_feature
 
 AGENT = "chat"
 CONVERSATION_ID = "conv_abc123"
-NO_CAPABILITIES = {"crossEvent": False, "transformationCapabilities": {"datasets": []}}
+DEFAULT_CAPABILITIES = {"crossEvent": True, "transformationCapabilities": {"datasets": []}}
 REQUEST_PATH = (
     "sentry.seer.endpoints.organization_seer_agent_conversations.make_agent_conversations_request"
 )
@@ -315,7 +315,7 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
             self.create_query(parameters, 201)
             assert mock_request.call_args.kwargs["body"]["parameters"] == {
                 **parameters,
-                **NO_CAPABILITIES,
+                **DEFAULT_CAPABILITIES,
             }
             self.assert_viewer_context(mock_request)
 
@@ -341,17 +341,17 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
             assert mock_request.call_args.kwargs["body"]["parameters"] == {
                 key: sorted(project.id for project in projects),
                 "strategy": "Traces",
-                **NO_CAPABILITIES,
+                **DEFAULT_CAPABILITIES,
             }
 
     @patch(REQUEST_PATH)
-    def test_client_cannot_grant_capabilities(self, mock_request: MagicMock) -> None:
+    def test_client_cannot_override_capabilities(self, mock_request: MagicMock) -> None:
         mock_request.return_value = seer_response({}, status=201)
         self.create_query(
             {
                 "projectIds": [self.project.id],
-                "crossEvent": True,
-                "cross_event": True,
+                "crossEvent": False,
+                "cross_event": False,
                 "transformationCapabilities": {"datasets": ["spans"]},
                 "transformation_capabilities": {"datasets": ["spans"]},
             },
@@ -359,12 +359,11 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
         )
         assert mock_request.call_args.kwargs["body"]["parameters"] == {
             "projectIds": [self.project.id],
-            **NO_CAPABILITIES,
+            **DEFAULT_CAPABILITIES,
         }
 
     @with_feature(
         [
-            "organizations:seer-assisted-query-cross-event-explorer",
             "organizations:visibility-explore-view",
             "organizations:ourlogs-enabled",
         ]
@@ -372,7 +371,7 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
     @patch(REQUEST_PATH)
     def test_capabilities_follow_feature_flags(self, mock_request: MagicMock) -> None:
         mock_request.return_value = seer_response({}, status=201)
-        self.create_query({"projectIds": [self.project.id], "crossEvent": False}, 201)
+        self.create_query({"projectIds": [self.project.id]}, 201)
         assert mock_request.call_args.kwargs["body"]["parameters"] == {
             "projectIds": [self.project.id],
             "crossEvent": True,
