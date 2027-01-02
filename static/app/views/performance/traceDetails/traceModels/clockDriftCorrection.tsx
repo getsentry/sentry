@@ -307,6 +307,20 @@ export function applyClockDriftCorrection(root: BaseNode): number {
 }
 
 /**
+ * The distinct offsets server subtrees were moved by. Requests made from the same segment share one
+ * offset, so this has one entry per detected drift, not one per request.
+ */
+export function getClockDriftOffsets(root: BaseNode): number[] {
+  const offsets = new Set<number>();
+  root.forEachChild(node => {
+    if (node.isClockDriftCorrectionRoot) {
+      offsets.add(node.clockDriftOffsetMs);
+    }
+  });
+  return [...offsets];
+}
+
+/**
  * The space a node was recorded at, before clock drift correction moved it. Data stored with the
  * node, like its profiles and issues, has to be queried by this space, not the one shown.
  */

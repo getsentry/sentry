@@ -473,7 +473,8 @@ describe('VirtualizedViewManger', () => {
         '100.00ms'
       );
       const [insideWith, withIcon] = manager.computeSpanTextPlacement(
-        shifted,
+        // Shifted far enough that the text does not have to avoid the ghost
+        makeNode(400),
         span,
         '100.00ms'
       );
@@ -730,6 +731,37 @@ describe('VirtualizedViewManger', () => {
 
       const [, textX] = manager.computeSpanTextPlacement(node, space, '100.00ms');
       expect(connectorRef).toHaveStyle({width: `${textX! - 4 - 200}px`});
+    });
+
+    describe('duration label', () => {
+      function placeLabel(space: [number, number], offsetMs: number) {
+        const manager = makeManager();
+        jest.spyOn(manager.text_measurer, 'measure').mockReturnValue(50);
+        const node = makeShiftedNode(manager);
+        node.clockDriftOffsetMs = offsetMs;
+        node.isClockDriftCorrectionRoot = false;
+        return manager.computeSpanTextPlacement(node, space, '100.00ms');
+      }
+
+      it('moves left of a span shifted earlier if the ghost is right of it', () => {
+        expect(placeLabel([300, 40], -50)).toEqual([0, 300 - 3 - 50]);
+      });
+
+      it('moves right of a span shifted later if the ghost is left of it', () => {
+        expect(placeLabel([700, 40], 50)).toEqual([0, 740 + 3]);
+      });
+
+      it('moves away from a ghost that overlaps the span', () => {
+        expect(placeLabel([300, 40], -1)).toEqual([0, 300 - 3 - 50]);
+      });
+
+      it('stays in place if the ghost is far enough away', () => {
+        expect(placeLabel([300, 40], -200)).toEqual([0, 340 + 3]);
+      });
+
+      it('stays in place if there is no room on the other side', () => {
+        expect(placeLabel([10, 40], -50)).toEqual([0, 50 + 3]);
+      });
     });
 
     it('keeps the ghost of the newly selected row when the previous row unregisters', () => {
