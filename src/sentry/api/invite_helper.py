@@ -119,7 +119,7 @@ class ApiInviteHelper:
         )
         if invite_context is None:
             if logger:
-                logger.exception("Invalid pending invite cookie")
+                logger.warning("Invalid pending invite cookie")
             return None
 
         api_invite_helper = ApiInviteHelper(
