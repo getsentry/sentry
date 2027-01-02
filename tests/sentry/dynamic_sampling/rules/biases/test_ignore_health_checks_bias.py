@@ -155,6 +155,10 @@ def matches_health_check_globs(transaction_name: str) -> bool:
         ("/manage/health", "*/actuator/health{/*,}"),
         ("/manage/health/db", "*/actuator/health{/*,}"),
         ("GET /manage/health/db", "*/actuator/health{/*,}"),
+        # Pattern: *grpc.health.v1.Health/* (gRPC health checking protocol)
+        ("grpc.health.v1.Health/Check", "*grpc.health.v1.Health/*"),
+        ("grpc.health.v1.Health/Watch", "*grpc.health.v1.Health/*"),
+        ("/grpc.health.v1.Health/Check", "*grpc.health.v1.Health/*"),
     ],
 )
 def test_health_check_globs_match_health_endpoints(
@@ -199,6 +203,11 @@ def test_health_check_globs_match_health_endpoints(
         # Real transaction names that might occur
         "myapp.tasks.process_health_data",
         "HealthController.getPatientInfo",
+        # gRPC services that are not the health checking protocol
+        "grpc.health.v1.User/Check",
+        "grpc.health.v1.HealthCheck/Check",
+        "grpc.health.v1.Health",
+        "myapp.Health/Check",
     ],
 )
 def test_health_check_globs_do_not_match_regular_endpoints(transaction_name: str) -> None:
