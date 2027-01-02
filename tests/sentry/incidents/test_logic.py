@@ -202,7 +202,6 @@ EAP_FUNCTIONS_EXCLUDED_FROM_MONITORS = {
     "count_op",
     "count_sample",
     "count_starts",
-    "division",
     "elapsed_if",
     "first",
     "http_response_count",
