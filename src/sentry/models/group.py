@@ -1334,7 +1334,11 @@ class Group(Model):
 
         assigned_actor: Actor = group_assignee.assigned_actor()
 
-        return assigned_actor.resolve()
+        try:
+            return assigned_actor.resolve()
+        except Actor.InvalidActor:
+            # The assignment outlives a deleted user until the tombstone is processed.
+            return None
 
     @property
     def times_seen_with_pending(self) -> int:

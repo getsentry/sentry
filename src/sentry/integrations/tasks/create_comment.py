@@ -32,9 +32,8 @@ def create_comment(external_issue_id: int, user_id: int, group_note_id: int) -> 
     except ExternalIssue.DoesNotExist:
         return
 
-    try:
-        installation = external_issue.get_installation()
-    except AssertionError:
+    installation = external_issue.get_installation()
+    if installation is None:
         return
 
     if not should_comment_sync(installation, external_issue):

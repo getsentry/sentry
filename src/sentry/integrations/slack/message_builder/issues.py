@@ -262,7 +262,10 @@ def get_suggested_assignees(
             elif assignee.is_user and not (
                 isinstance(current_assignee, RpcUser) and assignee.id == current_assignee.id
             ):
-                assignee_as_user = assignee.resolve()
+                try:
+                    assignee_as_user = assignee.resolve()
+                except Actor.InvalidActor:
+                    continue
                 if isinstance(assignee_as_user, RpcUser):
                     assignee_texts.append(assignee_as_user.get_display_name())
         return assignee_texts
@@ -360,10 +363,7 @@ def build_actions(
         )
 
     def _assign_button() -> MessageAction:
-        try:
-            assignee = group.get_assignee()
-        except Actor.InvalidActor:
-            assignee = None
+        assignee = group.get_assignee()
 
         assign_button = MessageAction(
             name="assign",
@@ -656,10 +656,7 @@ class SlackIssuesMessageBuilder(BlockSlackMessageBuilder):
         if tags:
             blocks.append(self.get_tags_block(tags, block_id))
 
-        try:
-            assignee = self.group.get_assignee()
-        except Actor.InvalidActor:
-            assignee = None
+        assignee = self.group.get_assignee()
 
         suggested_assignees = []
         if event_for_tags:

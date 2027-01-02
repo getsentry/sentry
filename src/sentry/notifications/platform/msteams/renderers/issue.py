@@ -23,7 +23,6 @@ from sentry.notifications.platform.types import (
 )
 from sentry.notifications.types import NotificationOrigin
 from sentry.services.eventstore.models import Event, GroupEvent
-from sentry.types.actor import Actor
 from sentry.workflow_engine.tasks.utils import fetch_event
 
 if TYPE_CHECKING:
@@ -187,10 +186,7 @@ class IssueMSTeamsRenderer(NotificationRenderer[MSTeamsRenderable]):
         from sentry.integrations.msteams.card_builder.block import TextSize, create_text_block
         from sentry.integrations.msteams.card_builder.utils import IssueConstants
 
-        try:
-            assignee = group.get_assignee()
-        except Actor.InvalidActor:
-            assignee = None
+        assignee = group.get_assignee()
         if assignee:
             assignee_text = format_actor_option_non_slack(assignee)["text"]
             return create_text_block(
@@ -315,10 +311,7 @@ class IssueMSTeamsRenderer(NotificationRenderer[MSTeamsRenderable]):
             choices=IssueConstants.ARCHIVE_INPUT_CHOICES,
         )
 
-        try:
-            assignee = group.get_assignee()
-        except Actor.InvalidActor:
-            assignee = None
+        assignee = group.get_assignee()
 
         assign_action = cls.build_action(
             toggled=assignee is not None,

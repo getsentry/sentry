@@ -267,7 +267,7 @@ class Actor(RpcModel):
         """
         Resolve an Actor into the Team or RpcUser it represents.
 
-        Will raise Team.DoesNotExist or User.DoesNotExist when the actor is invalid
+        Will raise Actor.InvalidActor when the team or user doesn't exist
         """
         from sentry.models.team import Team
         from sentry.users.services.user.service import user_service

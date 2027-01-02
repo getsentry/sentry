@@ -34,6 +34,12 @@ pytestmark = requires_snuba
 
 
 class GroupAssigneeTestCase(TestCase):
+    def test_get_assignee_deleted_user(self) -> None:
+        # The assignment outlives the user until the user's tombstone is processed.
+        GroupAssignee.objects.create(group=self.group, project=self.project, user_id=2**31)
+
+        assert self.group.get_assignee() is None
+
     def test_corrupt_progress_does_not_prevent_assignment(self) -> None:
         self._assert_corrupt_derived_data_allows_assignment("progress", progress="invalid")
 

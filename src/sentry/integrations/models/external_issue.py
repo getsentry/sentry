@@ -91,12 +91,17 @@ class ExternalIssue(Model):
 
     __repr__ = sane_repr("organization_id", "integration_id", "key")
 
-    def get_installation(self) -> Any:
+    def get_installation(self) -> Any | None:
+        """
+        Returns None when the integration is gone or disabled. This row outlives a
+        deleted integration until the tombstone is processed.
+        """
         from sentry.integrations.services.integration import integration_service
 
         integration = integration_service.get_integration(
             integration_id=self.integration_id, status=ObjectStatus.ACTIVE
         )
 
-        assert integration, "Integration is required to get an installation"
+        if integration is None:
+            return None
         return integration.get_installation(organization_id=self.organization_id)

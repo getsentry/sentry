@@ -1375,6 +1375,14 @@ class GitHubIntegrationTest(IntegrationTestCase):
             if field["name"] in ("pr_comments", "nudge_invite"):
                 assert "disabled" not in field
 
+        # Without an organization there is nothing to sync, but the config still loads.
+        with patch(
+            "sentry.integrations.github.integration.organization_service.get_organization_by_id",
+            return_value=None,
+        ):
+            orphaned_fields = installation.get_organization_config()
+        assert next(f for f in orphaned_fields if f["name"] == "sync_comments")["disabled"] is True
+
     @responses.activate
     def test_update_organization_config(self) -> None:
         self.assert_setup_flow()

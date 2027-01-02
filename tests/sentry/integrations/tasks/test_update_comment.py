@@ -56,6 +56,17 @@ class TestUpdateComment(TestCase):
         mock_update_comment.assert_called_once_with(external_issue.key, self.user.id, self.activity)
         assert_slo_metric(mock_record_event, EventLifecycleOutcome.SUCCESS)
 
+    @mock.patch.object(ExampleIntegration, "update_comment")
+    def test_deleted_integration(self, mock_update_comment: mock.MagicMock) -> None:
+        # The external issue outlives the integration until its tombstone is processed.
+        external_issue = ExternalIssue.objects.create(
+            organization_id=self.organization.id, integration_id=2**30, key="foo-1234"
+        )
+        assert external_issue.get_installation() is None
+
+        update_comment(external_issue.id, self.user.id, self.activity.id)
+        mock_update_comment.assert_not_called()
+
     @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @mock.patch.object(ExampleIntegration, "update_comment")
     def test_missing_external_issue(
