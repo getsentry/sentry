@@ -4,20 +4,25 @@ import type {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {
+  formatSampleRate,
   getReplayMobileConfigureDescription,
+  getReplaySampleRates,
   getReplayVerifyStep,
 } from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 import {t} from 'sentry/locale';
 import {getPackageVersion} from 'sentry/utils/gettingStartedDocs/getPackageVersion';
 
-const getReplaySetupSnippet = (params: DocsParams) => `
+const getReplaySetupSnippet = (params: DocsParams) => {
+  const {sessionSampleRate, onErrorSampleRate} = getReplaySampleRates(params);
+  return `
 SentrySDK.start(configureOptions: { options in
   options.dsn = "${params.dsn.public}"
   options.debug = true
 
-  options.sessionReplay.onErrorSampleRate = 1.0
-  options.sessionReplay.sessionSampleRate = 0.1
+  options.sessionReplay.onErrorSampleRate = ${formatSampleRate(onErrorSampleRate)}
+  options.sessionReplay.sessionSampleRate = ${formatSampleRate(sessionSampleRate)}
 })`;
+};
 
 const getReplayConfigurationSnippet = () => `
 options.sessionReplay.maskAllText = true

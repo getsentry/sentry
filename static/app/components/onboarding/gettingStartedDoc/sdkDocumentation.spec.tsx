@@ -35,6 +35,10 @@ function renderMockRequests({
   });
 
   MockApiClient.addMockResponse({url: `/organizations/${orgSlug}/sdks/`});
+  MockApiClient.addMockResponse({
+    url: `/organizations/${orgSlug}/sdk-defaults/`,
+    body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
+  });
 }
 
 describe('Renders SDK Documentation corretly based on platform id and language', () => {

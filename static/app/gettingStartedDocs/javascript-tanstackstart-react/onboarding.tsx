@@ -3,6 +3,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import type {OnboardingConfig} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getDataCollectionStep} from 'sentry/components/onboarding/gettingStartedDoc/utils';
+import {getReplaySampleRatesConfig} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 import {t, tct} from 'sentry/locale';
 
 export const CLIENT_CONFIG_FILE = 'src/instrument.client.ts';
@@ -93,11 +94,7 @@ ${
               }${
                 params.isReplaySelected
                   ? `
-
-  // Capture Replay for 10% of all sessions,
-  // plus for 100% of sessions with an error.
-  replaysSessionSampleRate: 0.1,
-  replaysOnErrorSampleRate: 1.0,`
+${getReplaySampleRatesConfig(params, {indent: '  ', trailingComma: true})}`
                   : ''
               }
 });`,

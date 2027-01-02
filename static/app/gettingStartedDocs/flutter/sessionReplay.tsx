@@ -4,7 +4,9 @@ import type {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {
+  formatSampleRate,
   getReplayMobileConfigureDescription,
+  getReplaySampleRates,
   getReplayVerifyStep,
 } from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 import {t, tct} from 'sentry/locale';
@@ -16,12 +18,14 @@ const getManualInstallSnippet = (params: DocsParams) => {
   sentry_flutter: ^${version}`;
 };
 
-const getInstallReplaySnippet = () => `
+const getInstallReplaySnippet = (params: DocsParams) => {
+  const {sessionSampleRate, onErrorSampleRate} = getReplaySampleRates(params);
+  return `
 await SentryFlutter.init(
   (options) {
     ...
-    options.replay.sessionSampleRate = 1.0;
-    options.replay.onErrorSampleRate = 1.0;
+    options.replay.sessionSampleRate = ${formatSampleRate(sessionSampleRate)};
+    options.replay.onErrorSampleRate = ${formatSampleRate(onErrorSampleRate)};
   },
   appRunner: () => runApp(
       SentryWidget(
@@ -30,6 +34,7 @@ await SentryFlutter.init(
     ),
 );
 `;
+};
 
 const getConfigureReplaySnippet = () => `
 options.replay.maskAllText = true;
@@ -61,7 +66,9 @@ export const sessionReplay: OnboardingConfig = {
         },
         {
           type: 'code',
-          tabs: [{label: 'Dart', language: 'dart', code: getInstallReplaySnippet()}],
+          tabs: [
+            {label: 'Dart', language: 'dart', code: getInstallReplaySnippet(params)},
+          ],
         },
       ],
     },

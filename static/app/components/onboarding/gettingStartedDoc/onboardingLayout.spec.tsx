@@ -27,6 +27,10 @@ function renderLayout(docsConfig: Docs, features: string[] = []) {
     url: `/organizations/${organization.slug}/sdks/`,
     body: {},
   });
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/sdk-defaults/`,
+    body: {replaysSessionSampleRate: 0.1, replaysOnErrorSampleRate: 1},
+  });
 
   MockApiClient.addMockResponse({
     url: `/projects/${organization.slug}/${project.slug}/keys/test-key/`,

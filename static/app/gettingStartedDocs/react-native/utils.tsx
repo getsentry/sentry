@@ -3,6 +3,7 @@ import type {
   DocsParams,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getFeedbackConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/feedbackOnboarding';
+import {getReplaySampleRatesConfig} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 
 export const installCodeBlock: ContentBlock = {
   type: 'code',
@@ -39,10 +40,7 @@ Sentry.init({
       : ''
   }${
     params.isReplaySelected
-      ? `
-  // Record Session Replays for 10% of Sessions and 100% of Errors
-  replaysSessionSampleRate: 0.1,
-  replaysOnErrorSampleRate: 1.0,
+      ? `${getReplaySampleRatesConfig(params, {indent: '  ', trailingComma: true})}
   integrations: [Sentry.mobileReplayIntegration()],`
       : ''
   }${
@@ -59,9 +57,7 @@ export const getReplaySetupSnippet = (params: DocsParams) => `
 import * as Sentry from '@sentry/react-native';
 
 Sentry.init({
-  dsn: "${params.dsn.public}",
-  replaysSessionSampleRate: 0.1,
-  replaysOnErrorSampleRate: 1.0,
+  dsn: "${params.dsn.public}",${getReplaySampleRatesConfig(params, {indent: '  ', trailingComma: true})}
   integrations: [
     Sentry.mobileReplayIntegration(),
   ],

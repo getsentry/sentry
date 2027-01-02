@@ -19,6 +19,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project, ProjectKey} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {useReplaySampleRates} from 'sentry/utils/replays/useReplaySampleRates';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -78,6 +79,7 @@ export function OnboardingLayout({
 }: OnboardingLayoutProps) {
   const api = useApi();
   const organization = useOrganization();
+  const replaySampleRates = useReplaySampleRates();
   const {isPending: isLoadingRegistry, data: registryData} =
     useSourcePackageRegistries(organization);
   const selectedOptions = useUrlPlatformOptions(docsConfig.platformOptions);
@@ -124,6 +126,7 @@ export function OnboardingLayout({
           : 'transaction',
       },
       replayOptions: {block: true, mask: true},
+      replaySampleRates,
     };
 
     return {
@@ -155,6 +158,7 @@ export function OnboardingLayout({
     isSelfHosted,
     api,
     projectKeyId,
+    replaySampleRates,
   ]);
 
   useEffect(() => {

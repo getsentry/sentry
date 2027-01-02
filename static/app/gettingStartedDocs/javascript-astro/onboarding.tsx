@@ -8,6 +8,7 @@ import type {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getDataCollectionStep} from 'sentry/components/onboarding/gettingStartedDoc/utils';
+import {getReplaySampleRatesConfig} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 import {t, tct} from 'sentry/locale';
 
 import {installSnippetBlock} from './utils';
@@ -55,11 +56,7 @@ ${integrations.join('\n')}
     : '';
 
   const replaySampleRates = params.isReplaySelected
-    ? `
-  // This sets the sample rate at 10%. You may want to change it to 100% while in development and then sample at a lower rate in production.
-  replaysSessionSampleRate: 0.1,
-  // If you're not already sampling the entire session, change the sample rate to 100% when sampling sessions where errors occur.
-  replaysOnErrorSampleRate: 1.0,`
+    ? getReplaySampleRatesConfig(params, {indent: '  ', trailingComma: true})
     : '';
 
   return `

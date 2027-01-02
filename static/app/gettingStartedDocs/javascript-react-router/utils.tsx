@@ -1,6 +1,9 @@
 import type {DocsParams} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {getFeedbackConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/feedbackOnboarding';
-import {getReplayConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
+import {
+  getReplayConfigOptions,
+  getReplaySampleRatesConfig,
+} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 
 export function getInstallSnippet({isSelfHosted, organization, project}: DocsParams) {
   const urlParam = isSelfHosted ? '' : '--saas';
@@ -16,9 +19,7 @@ export function getClientSetupSnippet(params: DocsParams) {
     : '';
 
   const replaySnippet = params.isReplaySelected
-    ? `
-  replaysSessionSampleRate: 0.1, // Capture 10% of all sessions
-  replaysOnErrorSampleRate: 1.0, // Capture 100% of sessions with an error`
+    ? getReplaySampleRatesConfig(params, {indent: '  ', trailingComma: true})
     : '';
 
   const integrationsList = [];
