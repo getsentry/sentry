@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import Annotated, Any, cast
 
@@ -14,7 +15,7 @@ from drf_spectacular.utils import (
     inline_serializer,
 )
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.fields import Field
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -60,6 +61,9 @@ from .constants import (
     SCIM_400_INVALID_ORGROLE,
     SCIM_400_INVALID_PATCH,
     SCIM_409_USER_EXISTS,
+    SCIM_IGNORED_USER_ATTRIBUTES,
+    SCIM_SCHEMA_ENTERPRISE_USER,
+    SCIM_SCHEMA_USER,
     MemberPatchOps,
 )
 from .utils import (
@@ -74,33 +78,17 @@ ERR_ONLY_OWNER = "You cannot remove the only remaining owner of the organization
 
 
 @extend_schema_field(OpenApiTypes.ANY)  # union field types are kind of hard, leaving Any for now.
-class OperationValue(Field[object, object, dict[str, object] | bool, object]):
+class OperationValue(Field[object, object, object, object]):
     """
-    A SCIM PATCH operation value can either be a boolean,
-    or an object depending on the client.
+    A SCIM PATCH operation value. Its type depends on the attribute being changed,
+    so it is checked together with the operation's path.
     """
 
-    def to_representation(self, value: object) -> dict[str, object] | bool:
-        if isinstance(value, bool):
-            return value
-        elif isinstance(value, dict):
-            return value
-        elif isinstance(value, str):
-            value = resolve_maybe_bool_value(value)
-            if value is not None:
-                return value
-        raise ValidationError("value must be a boolean or object")
+    def to_representation(self, value: object) -> object:
+        return value
 
-    def to_internal_value(self, data: object) -> dict[str, object] | bool:
-        if isinstance(data, bool):
-            return data
-        elif isinstance(data, dict):
-            return data
-        elif isinstance(data, str):
-            value = resolve_maybe_bool_value(data)
-            if value is not None:
-                return value
-        raise ValidationError("value must be a boolean or object")
+    def to_internal_value(self, data: object) -> object:
+        return data
 
 
 class SCIMPatchOperationSerializer(serializers.Serializer):
@@ -110,7 +98,7 @@ class SCIMPatchOperationSerializer(serializers.Serializer):
 
     def validate_op(self, value: str) -> str:
         value = value.lower()
-        if value in [MemberPatchOps.REPLACE]:
+        if value in (MemberPatchOps.ADD, MemberPatchOps.REPLACE):
             return value
         raise serializers.ValidationError(f'"{value}" is not a valid choice')
 
@@ -127,8 +115,9 @@ class SCIMPatchRequestSerializer(serializers.Serializer):
         required=True,
         source="operations",
         max_length=100,
-        help_text="""A list of operations to perform. Currently, the only valid operation is setting
-a member's `active` attribute to false, after which the member will be permanently deleted.
+        help_text="""A list of operations to perform. Currently, the only operation with an effect is
+setting a member's `active` attribute to false, after which the member will be permanently deleted.
+Changes to other standard SCIM user attributes are accepted and ignored.
 ```json
 {
     "Operations": [{
@@ -170,6 +159,46 @@ def resolve_maybe_bool_value(value: object) -> bool | None:
     if isinstance(value, bool):
         return value
     return None
+
+
+def _get_user_attribute(path: str) -> str | None:
+    """
+    Returns the lowercased top-level attribute that a SCIM path refers to, such as `emails`
+    for `emails[type eq "work"].value`, or None for the enterprise user extension.
+    """
+    path = path.strip().lower()
+    if path.startswith(SCIM_SCHEMA_ENTERPRISE_USER.lower()):
+        return None
+    path = path.removeprefix(f"{SCIM_SCHEMA_USER.lower()}:")
+    return re.split(r"[.\[]", path, maxsplit=1)[0]
+
+
+def _get_requested_active(operation: dict[str, object]) -> bool | None:
+    """
+    Returns the value that a PATCH operation sets `active` to, or None if it only changes
+    attributes that Sentry ignores. Raises if the operation isn't valid.
+    """
+    path = operation.get("path")
+    value = operation.get("value")
+    if path:
+        # how most idps set active
+        changes = {cast(str, path): value}
+    elif isinstance(value, dict):
+        # how okta sets active
+        changes = value
+    else:
+        raise SCIMApiError(detail=SCIM_400_INVALID_PATCH)
+
+    requested_active = None
+    for attribute_path, attribute_value in changes.items():
+        attribute = _get_user_attribute(attribute_path)
+        if attribute == "active":
+            requested_active = resolve_maybe_bool_value(attribute_value)
+            if requested_active is None:
+                raise SCIMApiError(detail=SCIM_400_INVALID_PATCH)
+        elif attribute is not None and attribute not in SCIM_IGNORED_USER_ATTRIBUTES:
+            raise SCIMApiError(detail=SCIM_400_INVALID_PATCH)
+    return requested_active
 
 
 @cell_silo_endpoint
@@ -245,25 +274,6 @@ class OrganizationSCIMMemberDetails(SCIMEndpoint, OrganizationMemberEndpoint):
                 for permission in settings.SENTRY_SCIM_PERMISSION_TEAM_SLUGS:
                     user_service.remove_permission(user_id=user.id, permission=permission)
 
-    def _should_delete_member(self, operation: dict[str, object]) -> bool:
-        if cast(str, operation.get("op")).lower() == MemberPatchOps.REPLACE:
-            if (
-                isinstance(operation.get("value"), dict)
-                and resolve_maybe_bool_value(
-                    cast(dict[str, object], operation["value"]).get("active")
-                )
-                is False
-            ):
-                # how okta sets active to false
-                return True
-            elif (
-                operation.get("path") == "active"
-                and resolve_maybe_bool_value(operation.get("value")) is False
-            ):
-                # how other idps set active to false
-                return True
-        return False
-
     @extend_schema(
         operation_id="getOrganizationScimV2User",
         summary="Query an Individual Organization Member",
@@ -335,17 +345,22 @@ class OrganizationSCIMMemberDetails(SCIMEndpoint, OrganizationMemberEndpoint):
                 status=403,
             )
 
+        # Check every operation before acting on any, since a PATCH applies as a whole.
+        requested_active = None
         for operation in result["operations"]:
-            # we only support setting active to False which deletes the orgmember
-            if self._should_delete_member(operation):
-                self._delete_member(request, organization, member)
-                metrics.incr(
-                    "sentry.scim.member.delete",
-                    tags={"organization": cast(str, organization)},
-                )
-                return Response(status=204)
-            else:
-                raise SCIMApiError(detail=SCIM_400_INVALID_PATCH)
+            operation_active = _get_requested_active(operation)
+            if operation_active is not None:
+                requested_active = operation_active
+
+        # Members are always active, so only setting active to False has an effect, which
+        # deletes the orgmember.
+        if requested_active is False:
+            self._delete_member(request, organization, member)
+            metrics.incr(
+                "sentry.scim.member.delete",
+                tags={"organization": cast(str, organization)},
+            )
+            return Response(status=204)
 
         body: OrganizationMemberSCIMSerializerResponse = serialize(
             member,
