@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 STAGES = (
-    "connect_mcp",
+    "connect_agent",
     "analyze_project",
     "create_project",
     "instrument_app",
@@ -200,7 +200,7 @@ def main() -> None:
             time.sleep(args.delay)
             return run
 
-        step("connect_mcp", extra={"method": "cli"})
+        step("connect_agent", extra={"method": "cli"})
         step("analyze_project")
         _, project_text = agent.request(
             "POST",

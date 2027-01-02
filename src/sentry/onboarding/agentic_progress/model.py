@@ -28,7 +28,7 @@ class RunOrigin(StrEnum):
 class Stage(StrEnum):
     """Stages that can be progressed during agentic onboarding."""
 
-    CONNECT_MCP = "connect_mcp"
+    CONNECT_AGENT = "connect_agent"
     """Connect the setup agent to the user's Sentry account through the CLI or MCP."""
 
     ANALYZE_PROJECT = "analyze_project"
@@ -54,6 +54,15 @@ class Stage(StrEnum):
 
     CHECK_STACK_TRACE_QUALITY = "check_stack_trace_quality"
     """Check source maps or debug symbols and confirm stack traces are readable."""
+
+
+# Older names for stages. Updates may still send them, and active runs stored before a
+# rename still contain them.
+STAGE_ALIASES: dict[str, Stage] = {"connect_mcp": Stage.CONNECT_AGENT}
+
+
+def parse_stage(value: str) -> Stage:
+    return STAGE_ALIASES.get(value) or Stage(value)
 
 
 class StageStatus(StrEnum):
@@ -265,7 +274,7 @@ class StageDefinition(Generic[ExtraT]):
 
 # Tuple order is the onboarding order and therefore part of the persisted schema.
 STAGE_DEFINITIONS: tuple[StageDefinition[Any], ...] = (
-    StageDefinition(Stage.CONNECT_MCP, extra_type=ConnectExtra),
+    StageDefinition(Stage.CONNECT_AGENT, extra_type=ConnectExtra),
     StageDefinition(Stage.ANALYZE_PROJECT),
     StageDefinition(
         Stage.CREATE_PROJECT,
@@ -288,7 +297,7 @@ STAGE_INDEX = {definition.stage: index for index, definition in enumerate(STAGE_
 
 @overload
 def get_stage_definition(
-    stage: Literal[Stage.CONNECT_MCP],
+    stage: Literal[Stage.CONNECT_AGENT],
 ) -> StageDefinition[ConnectExtra]: ...
 
 
@@ -431,7 +440,7 @@ class OnboardingRun:
             persisted_stages = []
             for item in persisted.stages:
                 try:
-                    stage = Stage(item.stage)
+                    stage = parse_stage(item.stage)
                 except ValueError:
                     # Active runs may still contain stages removed by a deployment.
                     continue
