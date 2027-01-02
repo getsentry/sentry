@@ -748,41 +748,47 @@ def redact_source_secrets(config_sources: Any) -> Any:
     return redacted_sources
 
 
+def get_custom_sources(project: Project, event_id: str | None = None) -> list[dict[str, Any]]:
+    """
+    Returns the project's own symbol sources (Custom Repositories), in their
+    order and normalized for symbolication. Empty when the feature is off or the
+    stored config is invalid.
+    """
+    organization = project.organization
+
+    # Custom sources have their own feature flag. Check them independently.
+    if not features.has("organizations:custom-symbol-sources", organization):
+        return []
+    sources_config = project.get_option("sentry:symbol_sources")
+    if not sources_config:
+        return []
+
+    try:
+        custom_sources = parse_sources(sources_config, filter_appconnect=True)
+    except InvalidSourcesError:
+        # Source configs should be validated when they are saved. If this
+        # did not happen, this indicates a bug. Record this, but do not stop
+        # processing at this point.
+        logger.exception("Invalid symbolicator source config")
+        return []
+    azure_enabled = features.has("organizations:azure-symbol-sources", organization)
+    return [
+        normalize_user_source(source, project.id, event_id)
+        for source in custom_sources
+        if source["type"] != "appStoreConnect" and (source["type"] != "azure" or azure_enabled)
+    ]
+
+
 def get_sources_for_project(project: Project, event_id: str | None = None) -> list[dict[str, Any]]:
     """
     Returns a list of symbol sources for this project.
     """
 
-    sources = []
-
     # The symbolicator evaluates sources in the order they are declared. Always
     # try to download symbols from Sentry first.
-    project_source = get_internal_source(project)
-    sources.append(project_source)
+    sources = [get_internal_source(project), *get_custom_sources(project, event_id)]
 
     organization = project.organization
-
-    # Custom sources have their own feature flag. Check them independently.
-    if features.has("organizations:custom-symbol-sources", organization):
-        sources_config = project.get_option("sentry:symbol_sources")
-    else:
-        sources_config = None
-
-    if sources_config:
-        try:
-            custom_sources = parse_sources(sources_config, filter_appconnect=True)
-            azure_enabled = features.has("organizations:azure-symbol-sources", organization)
-            sources.extend(
-                normalize_user_source(source, project.id, event_id)
-                for source in custom_sources
-                if source["type"] != "appStoreConnect"
-                and (source["type"] != "azure" or azure_enabled)
-            )
-        except InvalidSourcesError:
-            # Source configs should be validated when they are saved. If this
-            # did not happen, this indicates a bug. Record this, but do not stop
-            # processing at this point.
-            logger.exception("Invalid symbolicator source config")
 
     def resolve_alias(
         source: dict[str, Any], organization: Organization
