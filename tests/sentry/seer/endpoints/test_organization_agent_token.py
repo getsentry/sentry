@@ -2322,7 +2322,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "project_id": self.project.id,
             },
             ("OrganizationTraceItemAttributeContextEndpoint", "PUT"): {
-                "dataset": "spans",
+                "datasets": ["spans"],
                 "attributeType": "string",
                 "brief": "A custom attribute set by the permission matrix test.",
             },
