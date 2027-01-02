@@ -417,11 +417,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         disable_aggregate_extrapolation = (
             request.GET.get("disableAggregateExtrapolation", "0") == "1"
         )
-        disable_array_attributes = not features.has(
-            "organizations:trace-item-details-array-fields",
-            organization,
-            actor=request.user,
-        )
 
         if dataset in DATASET_TO_FORMULA_DATASET and features.has(
             "organizations:explore-saved-formulas", organization, actor=request.user
@@ -445,7 +440,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 use_aggregate_conditions=True,
                 disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                 extrapolation_mode=extrapolation_mode,
-                disable_array_attributes=disable_array_attributes,
+                disable_array_attributes=False,
                 saved_formulas=saved_formulas,
                 otlp_histograms=features.has(
                     "organizations:tracemetrics-otlp-histograms", organization, actor=request.user
@@ -457,7 +452,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 use_aggregate_conditions=True,
                 disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                 extrapolation_mode=extrapolation_mode,
-                disable_array_attributes=disable_array_attributes,
+                disable_array_attributes=False,
                 # A bucket without a build has no size. A zero would read as an
                 # app that shrank to nothing between builds.
                 zerofill_timeseries=False,
@@ -468,7 +463,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 use_aggregate_conditions=True,
                 disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                 extrapolation_mode=extrapolation_mode,
-                disable_array_attributes=disable_array_attributes,
+                disable_array_attributes=False,
                 disable_deprecated_functions=(
                     dataset == Spans
                     and features.has(

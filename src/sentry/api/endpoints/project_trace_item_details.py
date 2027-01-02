@@ -685,12 +685,6 @@ class ProjectTraceItemDetailsEndpoint(ConditionalGetResponseMixin, ProjectEndpoi
         except SnubaRPCBadRequest as error:
             raise BadRequest(detail="Invalid trace item details request.") from error
 
-        include_arrays = features.has(
-            "organizations:trace-item-details-array-fields",
-            project.organization,
-            actor=request.user,
-        )
-
         use_raw_attribute_names = features.has(
             "organizations:trace-item-details-raw-attribute-names",
             project.organization,
@@ -708,7 +702,7 @@ class ProjectTraceItemDetailsEndpoint(ConditionalGetResponseMixin, ProjectEndpoi
                 item_type,
                 include_internal=include_internal,
                 include_internal_convention_attributes=include_internal_convention_attributes,
-                include_arrays=include_arrays,
+                include_arrays=True,
                 use_raw_attribute_names=use_raw_attribute_names,
             ),
             "meta": serialize_meta(resp["attributes"], item_type),

@@ -619,12 +619,6 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
 
                 extrapolation_mode = self.get_extrapolation_mode(request)
 
-                disable_array_attributes = not features.has(
-                    "organizations:trace-item-details-array-fields",
-                    organization,
-                    actor=request.user,
-                )
-
                 if scoped_dataset in DATASET_TO_FORMULA_DATASET and features.has(
                     "organizations:explore-saved-formulas", organization, actor=request.user
                 ):
@@ -648,7 +642,7 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                         ),
                         disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                         disable_deprecated_functions=features.has(
                             "organizations:explore-disable-deprecated-if-functions",
                             organization,
@@ -661,7 +655,7 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                         use_aggregate_conditions=use_aggregate_conditions,
                         disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                         saved_formulas=saved_formulas,
                     )
                 elif scoped_dataset == TraceMetrics:
@@ -674,7 +668,7 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                         auto_fields=True,
                         disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                         saved_formulas=saved_formulas,
                         otlp_histograms=features.has(
                             "organizations:tracemetrics-otlp-histograms",
@@ -689,7 +683,7 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                         auto_fields=True,
                         disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                     )
                 elif scoped_dataset == uptime_results.UptimeResults:
                     return SearchResolverConfig(
@@ -697,7 +691,7 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                         auto_fields=True,
                         disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                     )
                 elif scoped_dataset == ProcessingErrors:
                     return SearchResolverConfig(
@@ -705,21 +699,21 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                         auto_fields=True,
                         disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                     )
                 elif scoped_dataset == PreprodSize:
                     return PreprodSizeSearchResolverConfig(
                         use_aggregate_conditions=use_aggregate_conditions,
                         disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                     )
                 else:
                     return SearchResolverConfig(
                         use_aggregate_conditions=use_aggregate_conditions,
                         disable_aggregate_extrapolation=disable_aggregate_extrapolation,
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                     )
 
             if snuba_params.sampling_mode == "HIGHEST_ACCURACY_FLEX_TIME":

@@ -244,11 +244,6 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                     raise NotImplementedError
 
                 extrapolation_mode = self.get_extrapolation_mode(request)
-                disable_array_attributes = not features.has(
-                    "organizations:trace-item-details-array-fields",
-                    organization,
-                    actor=request.user,
-                )
 
                 if scoped_dataset == TraceMetrics:
                     # tracemetrics uses aggregate conditions
@@ -263,7 +258,7 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                         )
                         == "1",
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                     )
 
                 if scoped_dataset == PreprodSize:
@@ -275,7 +270,7 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                         )
                         == "1",
                         extrapolation_mode=extrapolation_mode,
-                        disable_array_attributes=disable_array_attributes,
+                        disable_array_attributes=False,
                     )
 
                 return SearchResolverConfig(
@@ -286,7 +281,7 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                     )
                     == "1",
                     extrapolation_mode=extrapolation_mode,
-                    disable_array_attributes=disable_array_attributes,
+                    disable_array_attributes=False,
                     disable_deprecated_functions=(
                         scoped_dataset == Spans
                         and features.has(
