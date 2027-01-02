@@ -1,8 +1,9 @@
-import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
+import {
+  ANNOTATION_CATEGORIES,
+  type AnnotationCategoryColors,
+} from 'sentry/components/charts/annotations/categories';
 import type {AnnotationCategory} from 'sentry/components/charts/annotations/types';
 import {ChartLegend} from 'sentry/components/charts/chartLegend';
-
-import type {AnnotationCategoryColors} from './annotationCategoryColors';
 
 interface AnnotationsChartLegendProps {
   categories: AnnotationCategory[];

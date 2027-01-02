@@ -6,11 +6,7 @@ import type {
 
 import {render, renderHookWithProviders, screen} from 'sentry-test/reactTestingLibrary';
 
-import type {
-  AnnotationCategory,
-  AnnotationCount,
-} from 'sentry/components/charts/annotations/types';
-
+import type {AnnotationCategory, AnnotationCount} from './types';
 import {useAnnotationBand} from './useAnnotationBand';
 
 const MINUTE = 60_000;

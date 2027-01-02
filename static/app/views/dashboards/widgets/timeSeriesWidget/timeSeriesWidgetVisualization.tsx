@@ -16,12 +16,12 @@ import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
+import {useBarsPerAnnotationBucket} from 'sentry/components/charts/annotations/annotationBucketSize';
 import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
-import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
+import {useAnnotationBand} from 'sentry/components/charts/annotations/useAnnotationBand';
 import {BAND_Y_AXIS, type BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {useBandTooltips} from 'sentry/components/charts/bands/bandTooltip';
 import {mergeChartBands} from 'sentry/components/charts/bands/mergeChartBands';
-import {useAnnotationBand} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import type {LegendItem} from 'sentry/components/charts/chartLegend';
 import {ChartLegend} from 'sentry/components/charts/chartLegend';

@@ -11,7 +11,10 @@ import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
+import {
+  ANNOTATION_CATEGORIES,
+  type AnnotationCategoryColors,
+} from 'sentry/components/charts/annotations/categories';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
@@ -21,8 +24,6 @@ import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
-
-import type {AnnotationCategoryColors} from './annotationCategoryColors';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'icon', width: 'max-content'},

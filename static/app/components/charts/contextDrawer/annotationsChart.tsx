@@ -3,15 +3,16 @@ import {parseAsInteger, useQueryStates} from 'nuqs';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
+import {useBarsPerAnnotationBucket} from 'sentry/components/charts/annotations/annotationBucketSize';
 import {
   ANNOTATION_CATEGORIES,
   annotationCategoriesIn,
-} from 'sentry/components/charts/annotations/kinds';
+  type AnnotationCategoryColors,
+} from 'sentry/components/charts/annotations/categories';
 import type {
   AnnotationCategory,
   AnnotationCount,
 } from 'sentry/components/charts/annotations/types';
-import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
@@ -24,8 +25,6 @@ import {Bars} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/
 import {FocusArea} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/focusArea';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
-
-import type {AnnotationCategoryColors} from './annotationCategoryColors';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';

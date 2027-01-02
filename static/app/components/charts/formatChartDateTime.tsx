@@ -1,9 +1,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 
 import {
+  formatDateTime,
   formatTimezone,
   getIntlFormatter,
   type DateTimeInput,
+  type DateTimeOptions,
   type DateTimePreferences,
 } from '@sentry/scraps/dateTime';
 
@@ -38,6 +40,22 @@ export function parseChartDateTime(
     }
     throw error;
   }
+}
+
+export function formatTimeRange(start: number, end: number, timezone: string): string {
+  const startDate = parseChartDateTime(start, timezone);
+  const endDate = parseChartDateTime(end, timezone);
+  const now = parseChartDateTime(Date.now(), timezone);
+  if (!startDate || !endDate || !now) {
+    return 'Invalid date';
+  }
+  const showYear = startDate.year !== now.year;
+
+  const year = showYear ? 'always' : 'never';
+  const endOptions = startDate.toPlainDate().equals(endDate.toPlainDate())
+    ? ({mode: 'time', showTimezone: true, timezone} satisfies DateTimeOptions)
+    : ({year, showTimezone: true, timezone} satisfies DateTimeOptions);
+  return `${formatDateTime(start, {year, showTimezone: false, timezone})} - ${formatDateTime(end, endOptions)}`;
 }
 
 export function formatChartDateTime(

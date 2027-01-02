@@ -3,7 +3,7 @@ import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 import {render, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationCount} from 'sentry/components/charts/annotations/types';
-import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
+import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/annotations/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {DurationUnit} from 'sentry/utils/discover/fields';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';

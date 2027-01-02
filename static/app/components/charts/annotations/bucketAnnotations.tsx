@@ -1,8 +1,8 @@
 import sortedLastIndex from 'lodash/sortedLastIndex';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 
-import type {BandBucket} from './bandShapes';
+import type {AnnotationItem} from './types';
 
 export interface AnnotationBucket extends BandBucket {
   items: AnnotationItem[];

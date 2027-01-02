@@ -9,12 +9,12 @@ import type {
   AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
+import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/annotations/useAnnotationBand';
 import {
   BAND_HEIGHT,
   BAND_STACK_PADDING_BOTTOM,
   BAND_Z,
 } from 'sentry/components/charts/bands/bandShapes';
-import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
 import {DROPPED_DATA_SERIES_ID} from 'sentry/components/droppedData/band/useDroppedDataBand';

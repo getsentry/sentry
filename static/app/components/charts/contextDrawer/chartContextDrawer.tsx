@@ -7,7 +7,7 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
-import {totalAnnotationCount} from 'sentry/components/charts/annotations/kinds';
+import {totalAnnotationCount} from 'sentry/components/charts/annotations/categories';
 import type {AnnotationClickDetails} from 'sentry/components/charts/annotations/types';
 import {useAnnotationStats} from 'sentry/components/charts/annotations/useAnnotationStats';
 import {DroppedDataPanel} from 'sentry/components/droppedData/drawer/droppedDataPanel';

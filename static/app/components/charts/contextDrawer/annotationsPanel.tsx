@@ -14,8 +14,10 @@ import {
   ANNOTATION_CATEGORIES,
   ANNOTATION_CATEGORY_ORDER,
   annotationCategoriesIn,
+  getAnnotationCategoryColors,
+  getAnnotationIconColors,
   totalAnnotationCount,
-} from 'sentry/components/charts/annotations/kinds';
+} from 'sentry/components/charts/annotations/categories';
 import type {
   AnnotationCategory,
   AnnotationCount,
@@ -34,10 +36,6 @@ import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMillisecon
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {
-  getAnnotationCategoryColors,
-  getAnnotationIconColors,
-} from './annotationCategoryColors';
 import {
   ANNOTATION_FOCUS_PARSERS,
   AnnotationsChart,
