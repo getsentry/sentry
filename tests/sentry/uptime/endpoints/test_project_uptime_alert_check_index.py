@@ -2,6 +2,7 @@ import uuid
 from abc import abstractmethod
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from unittest.mock import patch
 
 from sentry.testutils.cases import SnubaTestCase, UptimeResultEAPTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
@@ -165,6 +166,22 @@ class ProjectUptimeAlertCheckIndexBaseTest(UptimeAlertBaseEndpointTest):
             )
             assert response.data is not None
             assert len(response.data) == 0
+
+    def test_eap_error_is_not_an_empty_list(self) -> None:
+        """A failed EAP query must surface as an error, not 200 []."""
+        with (
+            self.feature(self.features),
+            patch(
+                "sentry.uptime.endpoints.project_uptime_alert_checks_index.snuba_rpc.table_rpc",
+                side_effect=RuntimeError("EAP unavailable"),
+            ),
+        ):
+            response = self.get_response(
+                self.organization.slug,
+                self.project.slug,
+                self.detector.id,
+            )
+            assert response.status_code == 500
 
     def test_get_with_none_subscription_id(self) -> None:
         with self.feature(self.features):

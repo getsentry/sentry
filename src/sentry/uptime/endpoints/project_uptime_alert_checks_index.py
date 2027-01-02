@@ -1,4 +1,3 @@
-import logging
 import uuid
 from datetime import datetime
 from typing import Any, cast
@@ -40,8 +39,6 @@ from sentry.uptime.types import EapCheckEntry, IncidentStatus
 from sentry.utils import json, snuba_rpc
 from sentry.workflow_engine.models import Detector
 
-logger = logging.getLogger(__name__)
-
 
 @cell_silo_endpoint
 class ProjectUptimeAlertCheckIndexEndpoint(ProjectUptimeAlertEndpoint):
@@ -65,18 +62,18 @@ class ProjectUptimeAlertCheckIndexEndpoint(ProjectUptimeAlertEndpoint):
         start, end = get_date_range_from_params(request.GET)
 
         def data_fn(offset: int, limit: int) -> Any:
-            try:
-                return self._make_eap_request(
-                    project,
-                    uptime_subscription,
-                    offset,
-                    limit,
-                    start,
-                    end,
-                )
-            except Exception:
-                logger.exception("Error making EAP RPC request for uptime alert checks")
-                return []
+            # Let EAP/serialization errors propagate (handle_query_errors
+            # below converts query errors): returning [] here made a failed
+            # query indistinguishable from a monitor with no checks, so the
+            # checks list could be empty while the summary counted checks.
+            return self._make_eap_request(
+                project,
+                uptime_subscription,
+                offset,
+                limit,
+                start,
+                end,
+            )
 
         with handle_query_errors():
             return self.paginate(
