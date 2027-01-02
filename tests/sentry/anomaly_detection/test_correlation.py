@@ -888,3 +888,18 @@ def test_promoting_routine_support_carries_the_promotion_to_its_member() -> None
 
     assert (member.routine, member.ratio, member.escalated) == (False, 30.0, True)
     assert (member.onset, member.detected_at) == (START + 5 * MINUTE, START + 6 * MINUTE)
+
+
+def test_refresh_replaces_member_root_and_routine_snapshots() -> None:
+    correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint()}))
+    checkout, orders = _episode(CHECKOUT), _episode(ORDERS, START + 40 * MINUTE)
+    (opened,) = correlator.step(START, [("open", checkout)])
+    correlator.step(orders.start, [("routine", orders)])
+
+    grown, routine = checkout.replace(peak_ratio=30), orders.replace(peak_ratio=4)
+    correlator.refresh(grown)
+    correlator.refresh(routine)
+
+    assert opened.anomaly.root is grown
+    assert opened.anomaly.members[checkout.key].episode is grown
+    assert correlator.state.routine[orders.key] is routine

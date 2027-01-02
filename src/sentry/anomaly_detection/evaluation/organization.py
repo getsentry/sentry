@@ -219,6 +219,14 @@ class Admission:
             actions.append((action_kind, episode))
         return actions, promotions
 
+    def refresh(self, episode: Episode) -> None:
+        """Hold `episode` in place of an earlier snapshot of it."""
+        key = episode.key
+        if key in self.state.routine:
+            self.state.routine[key] = episode
+        if harm := self.state.harm.get(service_of(episode.series_key)):
+            harm[:] = [episode if other.key == key else other for other in harm]
+
     def note_harm(self, episodes: Iterable[Episode]) -> None:
         for episode in episodes:
             if _is_harm(episode):
@@ -489,6 +497,7 @@ class OrgEvaluator:
     def expire(self, at: Minute, episodes: Sequence[Episode]) -> list[AnomalyDecision]:
         """Publish the effect of episodes that ended without observing recovery."""
         expirations: list[EpisodeAction] = [("expire", episode) for episode in episodes]
+        self._refresh(expirations)
         actions, promotions = self.admission.judge(at, expirations)
         return self.decision_log.record(self.correlator.step(at, actions, promotions))
 
@@ -569,6 +578,14 @@ class OrgEvaluator:
             state.pending_issues.append(episode.replace(ended_at=None, escalations=[]))
         state.pending_issues.sort(key=lambda episode: (_available_at(episode), episode.key))
 
+    def _refresh(self, actions: Sequence[EpisodeAction]) -> None:
+        """Bring every held snapshot of the actions' episodes up to date, before anything
+        judges them. Detectors report each change to an episode with an action."""
+        for _, episode in actions:
+            self.novelty.refresh(episode)
+            self.admission.refresh(episode)
+            self.correlator.refresh(episode)
+
     def _step(self, minute: Minute, rows: Sequence[SeriesRow[Minute]]) -> list[AnomalyDecision]:
         state = self.state
         if minute.minute == 0:
@@ -585,6 +602,7 @@ class OrgEvaluator:
                     self.correlator.shared = SharedDependencies()
 
         proposed = self._evaluate_measurements(minute, rows)
+        self._refresh(proposed)
         opened = [episode for kind, episode in proposed if kind == "open"]
         self.admission.note_harm(opened)
         actions, promotions = self.admission.judge(minute, proposed)

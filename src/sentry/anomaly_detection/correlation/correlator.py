@@ -322,6 +322,17 @@ class Correlator:
             self._independent_counts[anomaly.id] = self.independent_count(anomaly)
         self._emitted.append(AnomalyAction(t, kind, anomaly, episode, detail, merged_into))
 
+    def refresh(self, episode: Episode) -> None:
+        """Hold `episode` in place of an earlier snapshot of it."""
+        key = episode.key
+        if key in self.state.routine:
+            self.state.routine[key] = episode
+        if (owner := self.by_episode.get(key)) is not None:
+            owner.members[key].episode = episode
+        for anomaly in self.anomalies:
+            if anomaly.root.key == key:
+                anomaly.root = episode
+
     def prune(self, t: Minute) -> None:
         """Discard closed anomalies that can't be continued, and age out stale call paths."""
         routine_by_series = self._routine_by_series()
