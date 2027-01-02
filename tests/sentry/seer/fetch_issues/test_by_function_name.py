@@ -1,8 +1,11 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
+from urllib3.exceptions import HTTPError
+
 from sentry.integrations.github.integration import GitHubIntegrationProvider
 from sentry.models.group import Group
+from sentry.models.project import Project
 from sentry.models.repository import Repository
 from sentry.seer.fetch_issues import utils
 from sentry.seer.fetch_issues.by_function_name import (
@@ -16,8 +19,10 @@ from sentry.seer.fetch_issues.by_function_name import (
 )
 from sentry.seer.fetch_issues.utils import RepoProjects, get_repo_and_projects
 from sentry.testutils.cases import IntegrationTestCase
-from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from tests.sentry.seer.fetch_issues.test_by_text_query import CreateEventTestCase
+
+FROZEN_TIME = before_now(days=1).replace(hour=12, minute=0, second=0, microsecond=0)
 
 
 class TestLeftTruncatedPaths(CreateEventTestCase):
@@ -99,10 +104,8 @@ class TestGetIssuesForFile(CreateEventTestCase):
         )
         assert result == []
 
-    @patch("sentry.seer.fetch_issues.by_function_name.raw_snql_query")
-    def test_snuba_query_exception(self, mock_query: MagicMock) -> None:
-        mock_query.side_effect = Exception("Snuba error")
-
+    @patch("sentry.utils.snuba._snuba_pool.urlopen", side_effect=HTTPError("Snuba error"))
+    def test_snuba_query_exception(self, mock_snuba: MagicMock) -> None:
         result = _get_issues_for_file(
             projects=[self.project],
             sentry_filenames=["foo.py"],
@@ -280,6 +283,7 @@ class TestGetIssuesForFile(CreateEventTestCase):
         assert group2.id in group_ids
 
 
+@freeze_time(FROZEN_TIME)
 class TestFetchIssues(IntegrationTestCase, CreateEventTestCase):
     provider = GitHubIntegrationProvider
 
@@ -298,112 +302,26 @@ class TestFetchIssues(IntegrationTestCase, CreateEventTestCase):
             repo=self.gh_repo,
         )
 
-    def test_successful_fetch(self) -> None:
-        # Create some test events
-        event = self._create_event(
-            filenames=["test.py", "other.py"],
-            function_names=["target_function", "other_func"],
-            user_id="1",
-        )
-        assert event.group is not None
-        group = event.group
-
-        with patch(
-            "sentry.seer.fetch_issues.by_function_name._fetch_issues_from_repo_projects"
-        ) as mock_fetch:
-            mock_fetch.return_value = [group]
-
-            with patch("sentry.seer.fetch_issues.utils.bulk_serialize_for_seer") as mock_serialize:
-                mock_serialize.return_value = {
-                    "issues": [group.id],
-                    "issues_full": [{"id": str(group.id), "title": "Test Issue"}],
-                }
-
-                assert self.gh_repo.external_id is not None
-                seer_response = fetch_issues(
-                    organization_id=self.organization.id,
-                    provider="integrations:github",
-                    external_id=self.gh_repo.external_id,
-                    owner="getsentry",
-                    name="sentry",
-                    filename="test.py",
-                    function_name="target_function",
-                )
-
-                assert seer_response == {
-                    "issues": [group.id],
-                    "issues_full": [{"id": str(group.id), "title": "Test Issue"}],
-                }
-                mock_fetch.assert_called_once()
-                mock_serialize.assert_called_once_with([group])
-
     def test_custom_max_num_issues(self) -> None:
-        event = self._create_event(
-            filenames=["test.py"],
-            function_names=["target_function"],
-        )
-        assert event.group is not None
-        group = event.group
+        for caller in ("first.py", "second.py"):
+            self._create_event(
+                filenames=["test.py", caller], function_names=["target_function", "caller"]
+            )
 
-        with patch(
-            "sentry.seer.fetch_issues.by_function_name._fetch_issues_from_repo_projects"
-        ) as mock_fetch:
-            mock_fetch.return_value = [group]
-
-            with patch("sentry.seer.fetch_issues.utils.bulk_serialize_for_seer") as mock_serialize:
-                mock_serialize.return_value = {
-                    "issues": [group.id],
-                    "issues_full": [{"id": str(group.id)}],
-                }
-
-                assert self.gh_repo.external_id is not None
-                fetch_issues(
-                    organization_id=self.organization.id,
-                    provider="integrations:github",
-                    external_id=self.gh_repo.external_id,
-                    owner="getsentry",
-                    name="sentry",
-                    filename="test.py",
-                    function_name="target_function",
-                    max_num_issues_per_file=10,
-                )
-
-                # Verify the custom limit was passed through
-                mock_fetch.assert_called_once()
-                call_args = mock_fetch.call_args
-                assert call_args[1]["max_num_issues_per_file"] == 10
-
-    def test_with_run_id(self) -> None:
-        event = self._create_event()
-        assert event.group is not None
-        group = event.group
-
-        with patch(
-            "sentry.seer.fetch_issues.by_function_name._fetch_issues_from_repo_projects"
-        ) as mock_fetch:
-            mock_fetch.return_value = [group]
-
-            with patch("sentry.seer.fetch_issues.utils.bulk_serialize_for_seer") as mock_serialize:
-                mock_serialize.return_value = {
-                    "issues": [group.id],
-                    "issues_full": [{"id": str(group.id)}],
-                }
-
-                assert self.gh_repo.external_id is not None
-                fetch_issues(
-                    organization_id=self.organization.id,
-                    provider="integrations:github",
-                    external_id=self.gh_repo.external_id,
-                    owner="getsentry",
-                    name="sentry",
-                    filename="test.py",
-                    function_name="target_function",
-                    run_id=12345,
-                )
-
-                # Verify run_id was passed through
-                call_args = mock_fetch.call_args
-                assert call_args[1]["run_id"] == 12345
+        assert self.gh_repo.external_id is not None
+        for limit in (1, 2):
+            response = fetch_issues(
+                organization_id=self.organization.id,
+                provider="integrations:github",
+                external_id=self.gh_repo.external_id,
+                owner="getsentry",
+                name="sentry",
+                filename="test.py",
+                function_name="target_function",
+                max_num_issues_per_file=limit,
+            )
+            assert isinstance(response, utils.SeerResponse)
+            assert len(response.issues) == limit
 
     def test_fetch_issues_end_to_end_with_metadata_and_message(self) -> None:
         """Test end-to-end fetch_issues call to verify metadata and message fields are present."""
@@ -426,11 +344,12 @@ class TestFetchIssues(IntegrationTestCase, CreateEventTestCase):
             name="sentry",
             filename="test.py",
             function_name="target_function",
+            run_id=12345,
         )
 
         # Basic structure checks
         assert isinstance(seer_response, utils.SeerResponse)
-        assert len(seer_response.issues) > 0
+        assert seer_response.issues == [group.id]
         assert len(seer_response.issues_full) > 0
 
         # Check the first issue's metadata and message
@@ -452,6 +371,7 @@ class TestFetchIssues(IntegrationTestCase, CreateEventTestCase):
         assert first_issue["id"] == str(group.id)
 
 
+@freeze_time(FROZEN_TIME)
 class TestFetchIssuesFromRepoProjects(IntegrationTestCase, CreateEventTestCase):
     provider = GitHubIntegrationProvider
 
@@ -470,93 +390,45 @@ class TestFetchIssuesFromRepoProjects(IntegrationTestCase, CreateEventTestCase):
             repo=self.gh_repo,
         )
 
-    @patch("sentry.seer.fetch_issues.by_function_name._get_projects_and_filenames_from_source_file")
-    @patch("sentry.seer.fetch_issues.by_function_name._get_issues_for_file")
-    def test_no_projects_found_fallback(
-        self, mock_get_issues: MagicMock, mock_get_projects: MagicMock
-    ) -> None:
-        # Mock no projects found initially
-        mock_get_projects.return_value = (set(), {"test.py"})
-        mock_get_issues.return_value = []
-
+    def _fetch(self, projects: list[Project]) -> list[Group]:
         assert self.gh_repo.external_id is not None
-        repo_projects = RepoProjects(
-            organization_id=self.organization.id,
-            provider="integrations:github",
-            external_id=self.gh_repo.external_id,
-            repo=self.gh_repo,
-            repo_configs=[],
-            projects=[self.project],
-        )
-
-        _fetch_issues_from_repo_projects(
-            repo_projects=repo_projects,
+        return _fetch_issues_from_repo_projects(
+            repo_projects=RepoProjects(
+                organization_id=self.organization.id,
+                provider="integrations:github",
+                external_id=self.gh_repo.external_id,
+                repo=self.gh_repo,
+                repo_configs=[],
+                projects=projects,
+            ),
             filename="test.py",
             function_name="target_function",
         )
 
-        # Should fall back to using all repo projects
-        mock_get_issues.assert_called_once()
-        call_args = mock_get_issues.call_args[0]
-        assert self.project in call_args[0]  # Should use fallback projects
+    def test_no_projects_found_fallback(self) -> None:
+        self.code_mapping.update(source_root="unrelated/")
+        event = self._create_event(filenames=["test.py"], function_names=["target_function"])
 
-    @patch("sentry.seer.fetch_issues.by_function_name._get_projects_and_filenames_from_source_file")
-    @patch("sentry.seer.fetch_issues.by_function_name._get_issues_for_file")
-    def test_projects_found_no_fallback(
-        self, mock_get_issues: MagicMock, mock_get_projects: MagicMock
-    ) -> None:
-        # Mock projects found
-        mock_get_projects.return_value = ({self.project}, {"test.py"})
-        mock_get_issues.return_value = []
+        assert self._fetch([self.project]) == [event.group]
 
-        assert self.gh_repo.external_id is not None
-        repo_projects = RepoProjects(
-            organization_id=self.organization.id,
-            provider="integrations:github",
-            external_id=self.gh_repo.external_id,
-            repo=self.gh_repo,
-            repo_configs=[],
-            projects=[self.project],
-        )
-
-        _fetch_issues_from_repo_projects(
-            repo_projects=repo_projects,
-            filename="test.py",
-            function_name="target_function",
-        )
-
-        # Should use the found projects, not fallback
-        mock_get_issues.assert_called_once()
-        call_args = mock_get_issues.call_args[0]
-        assert call_args[0] == [self.project]
-
-    @patch("sentry.seer.fetch_issues.by_function_name._get_projects_and_filenames_from_source_file")
-    @patch("sentry.seer.fetch_issues.by_function_name._get_issues_for_file")
-    def test_drops_projects_outside_the_authorized_repo_projects(
-        self, mock_get_issues: MagicMock, mock_get_projects: MagicMock
-    ) -> None:
+    def test_projects_found_no_fallback(self) -> None:
         other_project = self.create_project(organization=self.organization)
-        mock_get_projects.return_value = ({self.project, other_project}, {"test.py"})
-        mock_get_issues.return_value = []
-
-        assert self.gh_repo.external_id is not None
-        repo_projects = RepoProjects(
-            organization_id=self.organization.id,
-            provider="integrations:github",
-            external_id=self.gh_repo.external_id,
-            repo=self.gh_repo,
-            repo_configs=[],
-            projects=[self.project],
+        event = self._create_event(filenames=["test.py"], function_names=["target_function"])
+        self._create_event(
+            filenames=["test.py"], function_names=["target_function"], project_id=other_project.id
         )
 
-        _fetch_issues_from_repo_projects(
-            repo_projects=repo_projects,
-            filename="test.py",
-            function_name="target_function",
+        assert self._fetch([self.project, other_project]) == [event.group]
+
+    def test_drops_projects_outside_the_authorized_repo_projects(self) -> None:
+        other_project = self.create_project(organization=self.organization)
+        self.create_code_mapping(project=other_project, repo=self.gh_repo)
+        event = self._create_event(filenames=["test.py"], function_names=["target_function"])
+        self._create_event(
+            filenames=["test.py"], function_names=["target_function"], project_id=other_project.id
         )
 
-        mock_get_issues.assert_called_once()
-        assert mock_get_issues.call_args[0][0] == [self.project]
+        assert self._fetch([self.project]) == [event.group]
 
     def test_fetch_issues_from_repo_projects_returns_groups(self) -> None:
         """Test that _fetch_issues_from_repo_projects returns a list of Group objects."""
