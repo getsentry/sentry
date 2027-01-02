@@ -69,6 +69,36 @@ class TestCreateIssueOccurrence(TestCase):
         assert occurrence.evidence_data["impact"] == shortened
         assert occurrence.evidence_data["evidence"] == shortened
 
+    @patch("sentry.tasks.llm_issue_detection.detection.produce_occurrence_to_kafka")
+    def test_create_issue_occurrence_groups_long_names_that_differ_by_id(
+        self, mock_produce: Any
+    ) -> None:
+        # The IDs start inside the limit and end past it.
+        prefix = "x" * (MAX_LLM_FIELD_LENGTH - 20)
+
+        for transaction_id in (
+            "11111111-1111-4111-8111-111111111111",
+            "22222222-2222-4222-8222-222222222222",
+        ):
+            create_issue_occurrence(
+                organization_id=self.organization.id,
+                project_id=self.project.id,
+                detected_issue={
+                    "title": "Inefficient HTTP Requests",
+                    "explanation": "Explanation",
+                    "impact": "Impact",
+                    "evidence": "Evidence",
+                    "offender_span_ids": ["span1"],
+                    "transaction_name": f"{prefix}/{transaction_id}",
+                    "verification_reason": "Reason",
+                    "group_for_fingerprint": "Group",
+                    "trace_id": "abc123",
+                },
+            )
+
+        first, second = (call.kwargs["occurrence"] for call in mock_produce.call_args_list)
+        assert first.fingerprint == second.fingerprint
+
     def test_create_issue_occurrence_invalid_data(self) -> None:
         with pytest.raises(ValidationError):
             create_issue_occurrence(
