@@ -4,10 +4,12 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {TeamFixture} from 'sentry-fixture/team';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import * as orgsActionCreators from 'sentry/actionCreators/organizations';
 import {openSudo} from 'sentry/actionCreators/sudoModal';
+import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -46,6 +48,8 @@ describe('OrganizationContext', () => {
     const teamMock = MockApiClient.addMockResponse({
       url: `/organizations/${org.slug}/teams/`,
       body: [team],
+      // Without the header, parsing the response fails and teams are never loaded
+      headers: {Link: ''},
     });
 
     return {orgMock, projectMock, teamMock};
@@ -121,6 +125,73 @@ describe('OrganizationContext', () => {
     expect(JSON.stringify(OrganizationStore.getState().organization)).toEqual(
       JSON.stringify(anotherOrg)
     );
+  });
+
+  it('loads an org again when switching back to it while it is cached', async () => {
+    const anotherOrg = OrganizationFixture({id: '99', slug: 'another-org'});
+    setupOrgMocks(anotherOrg);
+
+    const {router: testRouter} = render(
+      <OrganizationContextProvider>
+        <OrganizationName />
+      </OrganizationContextProvider>,
+      {initialRouterConfig}
+    );
+    expect(await screen.findByText(organization.slug)).toBeInTheDocument();
+
+    // Everything must be cached before leaving the org
+    await waitFor(() => expect(TeamStore.getState().loading).toBe(false));
+    await waitFor(() => expect(ProjectsStore.getState().loading).toBe(false));
+
+    act(() => testRouter.navigate(`/organizations/${anotherOrg.slug}/`));
+    expect(await screen.findByText(anotherOrg.slug)).toBeInTheDocument();
+
+    act(() => testRouter.navigate(`/organizations/${organization.slug}/`));
+    expect(await screen.findByText(organization.slug)).toBeInTheDocument();
+
+    expect(OrganizationStore.getState().organization?.slug).toBe(organization.slug);
+    expect(ProjectsStore.getState().loading).toBe(false);
+    expect(TeamStore.getState().loading).toBe(false);
+  });
+
+  it('drops filters of the previous org when switching back to a cached org', async () => {
+    act(() => PageFiltersStore.onReset());
+    const anotherOrg = OrganizationFixture({id: '99', slug: 'another-org'});
+    setupOrgMocks(anotherOrg);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${anotherOrg.slug}/projects/`,
+      body: [
+        ProjectFixture({id: '24', slug: 'foreign-one', environments: ['staging']}),
+        ProjectFixture({id: '25', slug: 'foreign-two'}),
+      ],
+    });
+
+    function FilteredPage() {
+      const org = useOrganization({allowNull: true});
+      return org ? (
+        <PageFiltersContainer>
+          <div>{`ready ${org.slug}`}</div>
+        </PageFiltersContainer>
+      ) : null;
+    }
+
+    const {router: testRouter} = render(
+      <OrganizationContextProvider>
+        <FilteredPage />
+      </OrganizationContextProvider>,
+      {initialRouterConfig}
+    );
+    expect(await screen.findByText(`ready ${organization.slug}`)).toBeInTheDocument();
+
+    const filters = '?environment=staging&project=24&statsPeriod=24h';
+    act(() => testRouter.navigate(`/organizations/${anotherOrg.slug}/${filters}`));
+    expect(await screen.findByText(`ready ${anotherOrg.slug}`)).toBeInTheDocument();
+    expect(testRouter.location.query.project).toBe('24');
+
+    act(() => testRouter.navigate(`/organizations/${organization.slug}/${filters}`));
+    expect(await screen.findByText(`ready ${organization.slug}`)).toBeInTheDocument();
+    await waitFor(() => expect(testRouter.location.query.project).not.toBe('24'));
+    expect(testRouter.location.query.environment).toBeUndefined();
   });
 
   it('opens sudo modal for superusers for nonmember org with active staff', async () => {

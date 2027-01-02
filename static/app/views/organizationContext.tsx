@@ -1,4 +1,4 @@
-import {useEffect, useRef, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import * as Sentry from '@sentry/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
@@ -68,20 +68,33 @@ export function OrganizationContextProvider({children}: Props) {
     ? lastOrganizationSlug
     : params.orgId || lastOrganizationSlug;
 
-  const {isPending: isOrganizationPending} = useBootstrapOrganizationQuery(orgSlug);
-  const {isPending: isTeamsPending} = useBootstrapTeamsQuery(orgSlug);
-  const {isPending: isProjectsPending} = useBootstrapProjectsQuery(orgSlug);
+  // The organization the stores were last cleared for. While it differs from
+  // `orgSlug` they still hold the previous organization and must be cleared
+  // before they are loaded again, even if the new data is already cached.
+  const [storesOrgSlug, setStoresOrgSlug] = useState(organization?.slug ?? orgSlug);
+  const skipStoreUpdate = storesOrgSlug !== orgSlug;
+
+  const {isPending: isOrganizationPending} = useBootstrapOrganizationQuery(orgSlug, {
+    skipStoreUpdate,
+  });
+  const {isPending: isTeamsPending} = useBootstrapTeamsQuery(orgSlug, {skipStoreUpdate});
+  const {isPending: isProjectsPending} = useBootstrapProjectsQuery(orgSlug, {
+    skipStoreUpdate,
+  });
   const bootstrapIsPending = isOrganizationPending || isTeamsPending || isProjectsPending;
 
   useEffect(() => {
     // Clear stores when the org slug changes
-    if (organization?.slug && organization?.slug !== orgSlug) {
+    if (skipStoreUpdate) {
       OrganizationStore.reset();
       ProjectsStore.reset();
       TeamStore.reset();
       PageFiltersStore.onReset();
+      // The stores are now empty, so the bootstrap queries may load into them.
+      // oxlint-disable-next-line react/set-state-in-effect
+      setStoresOrgSlug(orgSlug);
     }
-  }, [orgSlug, organization?.slug]);
+  }, [orgSlug, skipStoreUpdate]);
 
   useEffect(() => {
     if (!orgSlug) {
