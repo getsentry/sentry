@@ -216,7 +216,7 @@ def _get_detector_for_event(event: GroupEvent) -> Detector | None:
         return None
 
 
-def _get_detector_for_group(group: Group) -> Detector:
+def get_detector_for_group(group: Group) -> Detector | None:
     """
     Returns Detector associated with this group, either based on DetectorGroup,
     (project, type), or if those fail, returns the Issue Stream detector.
@@ -231,8 +231,9 @@ def _get_detector_for_group(group: Group) -> Detector:
     try:
         return Detector.objects.get(project_id=group.project_id, type=group.issue_type.slug)
     except (Detector.DoesNotExist, Detector.MultipleObjectsReturned):
-        # return issue stream detector
-        return Detector.objects.get(project_id=group.project_id, type=IssueStreamGroupType.slug)
+        return Detector.objects.get_or_none(
+            project_id=group.project_id, type=IssueStreamGroupType.slug
+        )
 
 
 def get_preferred_detector(event_data: WorkflowEventData) -> Detector:
@@ -242,13 +243,15 @@ def get_preferred_detector(event_data: WorkflowEventData) -> Detector:
     try:
         if isinstance(event_data.event, GroupEvent):
             event_detectors = get_detectors_for_event_data(event_data)
-            if event_detectors is None:
-                raise Detector.DoesNotExist("No detectors found for event")
-            return event_detectors.preferred_detector
+            if event_detectors is not None:
+                return event_detectors.preferred_detector
         elif isinstance(event_data.event, Activity):
-            return _get_detector_for_group(event_data.require_group())
+            detector = get_detector_for_group(event_data.require_group())
+            if detector is not None:
+                return detector
         else:
             raise TypeError(f"Cannot determine the detector from {type(event_data.event)}.")
+        raise Detector.DoesNotExist("No detectors found for event")
     except Detector.DoesNotExist:
         logger.exception(
             "Detector not found for event data",

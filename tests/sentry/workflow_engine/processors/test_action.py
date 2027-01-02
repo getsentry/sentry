@@ -582,6 +582,35 @@ class TestActionFrequencyEligibility(BaseWorkflowTest):
         assert eligible == {}
         assert not WorkflowActionGroupStatus.objects.exists()
 
+    def test_projectless_activity_only_records_supported_actions(self) -> None:
+        self.throttled.update(type=WorkflowType.INBOX)
+        inbox = self.create_workflow(type=WorkflowType.INBOX, config={"frequency": 0})
+        _, action = self.create_workflow_action(
+            inbox, action=self.create_action(type=Action.Type.ADD_TO_INBOX, config={}, data={})
+        )
+        detector = self.create_all_projects_detector(self.organization)
+        activity = self.create_group_activity(
+            group=self.group,
+            type=ActivityType.ASSIGNED.value,
+            data={"assignee": str(self.user.id), "assigneeType": "user"},
+        )
+        with (
+            self.feature("organizations:workflow-engine-activity-workflows"),
+            patch("sentry.workflow_engine.processors.action.trigger_action.apply_async") as enqueue,
+        ):
+            process_workflows(
+                DelayedWorkflowClient(),
+                WorkflowEventData(event=activity, group=self.group),
+                timezone.now(),
+                detector=detector,
+            )
+        assert not WorkflowActionGroupStatus.objects.exists()
+        assert WorkflowFireHistory.objects.get().workflow_id == inbox.id
+        enqueue.assert_called_once()
+        params = enqueue.call_args.kwargs["kwargs"]
+        assert params["action_id"] == action.id
+        assert params["detector_id"] == detector.id
+
     def test_mixed_activity_processing_preserves_throttle_and_notification_uuid(self) -> None:
         self.unthrottled.update(type=WorkflowType.INBOX)
         # Prime only the alert's throttle, then evaluate both workflows normally.

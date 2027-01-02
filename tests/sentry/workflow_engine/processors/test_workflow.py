@@ -29,7 +29,10 @@ from sentry.workflow_engine.buffer.batch_client import (
     DelayedWorkflowItem,
     ProjectDelayedWorkflowClient,
 )
-from sentry.workflow_engine.defaults.detectors import ensure_default_all_projects_detector
+from sentry.workflow_engine.defaults.detectors import (
+    ensure_default_all_projects_detector,
+    ensure_organization_activity_detector,
+)
 from sentry.workflow_engine.models import DataConditionGroup, Workflow
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.models.workflow_fire_history import WorkflowFireHistory
@@ -424,7 +427,7 @@ class TestProcessWorkflows(BaseWorkflowTest):
         self.event_data.group_state["is_new"] = True
 
         result = process_workflows(self.batch_client, self.event_data, FROZEN_TIME)
-        mock_filter.assert_called_with({workflow_filters}, self.event_data)
+        mock_filter.assert_called_with({workflow_filters}, self.event_data, activity_detector=None)
         assert result.evaluations[workflow.id].triggered
 
     def test_same_environment_only(self) -> None:
@@ -848,6 +851,47 @@ class TestActivityWorkflowSelection(BaseWorkflowTest):
     def test_activity_selection_does_not_require_detector_links(self) -> None:
         with self.feature("organizations:workflow-engine-activity-workflows"):
             assert select_workflows(self.event_data, [], None) == {self.inbox}
+
+    @override_options(
+        {"workflow_engine.group.type_id.disable_issue_stream_detector": [ErrorGroupType.type_id]}
+    )
+    def test_fallback_detector_does_not_contribute_alert_candidates(self) -> None:
+        fallback = ensure_organization_activity_detector(self.organization.id)
+        self.create_detector_workflow(detector=fallback, workflow=self.alert)
+        with self.feature("organizations:workflow-engine-activity-workflows"):
+            result = process_workflows(DelayedWorkflowClient(), self.event_data, FROZEN_TIME)
+        assert result.detector_id == fallback.id
+        assert result.evaluated_workflow_ids() == {self.inbox.id}
+
+    @override_options(
+        {
+            "workflow_engine.all_projects_detectors.rollout-rate": 1.0,
+            "workflow_engine.group.type_id.disable_issue_stream_detector": [ErrorGroupType.type_id],
+        }
+    )
+    def test_all_projects_detector_alone_does_not_select_activity_alerts(self) -> None:
+        detector = ensure_default_all_projects_detector(self.organization.id)
+        self.create_detector_workflow(detector=detector, workflow=self.alert)
+        activity = self.create_group_activity(
+            group=self.group, type=ActivityType.SET_RESOLVED.value
+        )
+        event_data = WorkflowEventData(event=activity, group=self.group)
+        with self.feature("organizations:workflow-engine-activity-workflows"):
+            for supplied_detector in (None, detector):
+                result = process_workflows(
+                    DelayedWorkflowClient(), event_data, FROZEN_TIME, detector=supplied_detector
+                )
+                assert result.evaluated_workflow_ids() == {self.inbox.id}
+
+    @override_options(
+        {"workflow_engine.group.type_id.disable_issue_stream_detector": [ErrorGroupType.type_id]}
+    )
+    def test_missing_candidates_do_not_provision_a_detector(self) -> None:
+        self.inbox.update(enabled=False)
+        with self.feature("organizations:workflow-engine-activity-workflows"):
+            result = process_workflows(DelayedWorkflowClient(), self.event_data, FROZEN_TIME)
+        assert result.outcome == WorkflowEvaluationOutcome.NO_WORKFLOWS
+        assert result.detector_id is None
 
     def test_lookup_does_not_match_activity_kinds(self) -> None:
         for activity_type in (ActivityType.NOTE, ActivityType.SEER_PR_READY_FOR_REVIEW):

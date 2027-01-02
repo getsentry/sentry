@@ -17,11 +17,13 @@ from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.utils import metrics
+from sentry.workflow_engine.handlers.action_validators import require_project_scoped_detector
 from sentry.workflow_engine.models import (
     Action,
     DataCondition,
     DataConditionGroup,
     DataConditionGroupAction,
+    Detector,
     WorkflowActionGroupStatus,
     WorkflowFireHistory,
 )
@@ -217,8 +219,17 @@ def update_workflow_action_group_statuses(
     )
 
 
-def _action_supports_event(action_type: str, event_data: WorkflowEventData) -> bool:
+def _action_supports_event(
+    action_type: str, event_data: WorkflowEventData, activity_detector: Detector | None = None
+) -> bool:
     handler = action_handler_registry.get(Action.Type(action_type))
+    # Check the handler's detector requirement before frequency and fire history are written.
+    if (
+        activity_detector is not None
+        and activity_detector.project_id is None
+        and require_project_scoped_detector in handler.invocation_validators
+    ):
+        return False
     try:
         handler.validate_event_data(event_data)
     except UnsupportedActionEvent:
@@ -275,6 +286,8 @@ def fire_actions(
     event_data: WorkflowEventData,
     workflow_uuid_map: dict[WorkflowId, str],
     action_to_workflow_id: dict[ActionId, WorkflowId],
+    *,
+    activity_detector_id: int | None = None,
 ) -> None:
     """Dispatch the eligible actions returned by get_eligible_actions."""
     deduped_actions = get_unique_active_actions(actions, event_data)
@@ -284,6 +297,8 @@ def fire_actions(
         task_params = build_trigger_action_task_params(
             action, event_data, workflow_uuid_map, workflow_id=workflow_id
         )
+        if activity_detector_id is not None:
+            task_params["detector_id"] = activity_detector_id
         trigger_action.apply_async(kwargs=task_params, headers={"sentry-propagate-traces": False})
 
 
@@ -319,7 +334,10 @@ def _filter_by_group_frequency(
 
 
 def _get_eligible_action_workflows(
-    filtered_action_groups: set[DataConditionGroup], event_data: WorkflowEventData
+    filtered_action_groups: set[DataConditionGroup],
+    event_data: WorkflowEventData,
+    *,
+    activity_detector: Detector | None = None,
 ) -> dict[Action, set[WorkflowId]]:
     """Return eligible workflow IDs per action, applying per-group frequency where configured."""
     organization = event_data.get_organization()
@@ -353,7 +371,9 @@ def _get_eligible_action_workflows(
         # Inactive actions count towards frequency and history, but may have retired handler types.
         if action.status == ObjectStatus.ACTIVE:
             if action_id not in supported_by_action_id:
-                supported_by_action_id[action_id] = _action_supports_event(action.type, event_data)
+                supported_by_action_id[action_id] = _action_supports_event(
+                    action.type, event_data, activity_detector
+                )
             if not supported_by_action_id[action_id]:
                 continue
         workflow_id = association.workflow_id
@@ -375,10 +395,15 @@ def _get_eligible_action_workflows(
 
 
 def get_eligible_actions(
-    filtered_action_groups: set[DataConditionGroup], event_data: WorkflowEventData
+    filtered_action_groups: set[DataConditionGroup],
+    event_data: WorkflowEventData,
+    *,
+    activity_detector: Detector | None = None,
 ) -> tuple[list[Action], dict[ActionId, WorkflowId], set[WorkflowId]]:
     """Return eligible actions, their dispatch attribution, and all workflows due for history."""
-    workflows_by_action = _get_eligible_action_workflows(filtered_action_groups, event_data)
+    workflows_by_action = _get_eligible_action_workflows(
+        filtered_action_groups, event_data, activity_detector=activity_detector
+    )
     action_to_workflow_id: dict[ActionId, WorkflowId] = {}
     eligible_workflow_ids: set[WorkflowId] = set()
     for action, workflow_ids in workflows_by_action.items():
@@ -395,10 +420,11 @@ def trigger_actions(
     *,
     is_delayed: bool,
     start_timestamp: datetime | None,
+    activity_detector: Detector | None = None,
 ) -> TriggeredActions:
     """Record eligible workflows before dispatching their actions."""
     actions, action_to_workflow_id, eligible_workflow_ids = get_eligible_actions(
-        action_groups, event_data
+        action_groups, event_data, activity_detector=activity_detector
     )
     if not actions:
         return TriggeredActions([], {}, [])
@@ -414,6 +440,7 @@ def trigger_actions(
         event_data,
         workflow_uuid_map=workflow_uuid_map,
         action_to_workflow_id=action_to_workflow_id,
+        activity_detector_id=activity_detector.id if activity_detector is not None else None,
     )
     return TriggeredActions(actions, action_to_workflow_id, histories)
 
