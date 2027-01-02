@@ -1,6 +1,6 @@
 import type * as React from 'react';
 
-import {Flex, Stack, type FlexProps} from '@sentry/scraps/layout';
+import {Flex, Stack, type FlexProps, type Responsive} from '@sentry/scraps/layout';
 import {Heading} from '@sentry/scraps/text/heading';
 import {Text, type TextProps} from '@sentry/scraps/text/text';
 
@@ -21,11 +21,11 @@ export function EmptyState({
   action,
   ...props
 }: EmptyStateProps) {
-  const switchOn = 'md';
+  const switchOn = 'lg';
   const textAlign: TextProps<'p'>['align'] = illustration
     ? {zero: 'center', [switchOn]: 'left'}
     : 'center';
-  const actionJustify: FlexProps['justify'] = illustration
+  const contentAlign: Responsive<'center' | 'start'> = illustration
     ? {zero: 'center', [switchOn]: 'start'}
     : 'center';
 
@@ -45,7 +45,7 @@ export function EmptyState({
             {illustration}
           </Flex>
         )}
-        <Stack gap="xl">
+        <Stack gap="xl" align={contentAlign}>
           <Stack gap={illustration ? 'md' : 'sm'} width="100%" maxWidth="48ch">
             <Heading as="h3" size="lg" align={textAlign}>
               {title}
@@ -57,7 +57,7 @@ export function EmptyState({
             )}
           </Stack>
           {action && (
-            <Flex gap="md" justify={actionJustify} wrap="wrap">
+            <Flex gap="md" justify={contentAlign} wrap="wrap">
               {action}
             </Flex>
           )}
