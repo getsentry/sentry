@@ -6,16 +6,13 @@ import {IconWarning} from '@sentry/icons/warning';
 import {Placeholder} from 'sentry/components/placeholder';
 import {ConditionBadge} from 'sentry/components/workflowEngine/ui/conditionBadge';
 import {t, tct} from 'sentry/locale';
-import {
-  ActionType,
-  type Action,
-  type ActionHandler,
-} from 'sentry/types/workflowEngine/actions';
+import {type Action, type ActionHandler} from 'sentry/types/workflowEngine/actions';
 import type {
   DataCondition,
   DataConditionGroup,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {useAvailableActionsQuery} from 'sentry/views/automations/hooks';
+import {findActionHandler} from 'sentry/views/automations/utils/findActionHandler';
 
 import {FILTER_MATCH_OPTIONS} from './actionFilters/constants';
 import {TRIGGER_MATCH_OPTIONS} from './triggers/constants';
@@ -60,18 +57,6 @@ export function ConditionsPanel({triggers, actionFilters}: ConditionsPanelProps)
       ))}
     </Panel>
   );
-}
-
-function findActionHandler(
-  action: Action,
-  availableActions: ActionHandler[]
-): ActionHandler | undefined {
-  if (action.type === ActionType.SENTRY_APP) {
-    return availableActions.find(
-      handler => handler.sentryApp?.id === action.config.targetIdentifier
-    );
-  }
-  return availableActions.find(handler => handler.type === action.type);
 }
 
 interface ActionFilterProps {

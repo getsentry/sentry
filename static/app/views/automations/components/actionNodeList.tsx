@@ -18,6 +18,7 @@ import type {DataCondition} from 'sentry/types/workflowEngine/dataConditions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useAvailableActionsQuery} from 'sentry/views/automations/hooks';
 import {useConnectedDetectors} from 'sentry/views/automations/hooks/useConnectedDetectors';
+import {findActionHandler} from 'sentry/views/automations/utils/findActionHandler';
 import {getIncompatibleActionWarnings} from 'sentry/views/automations/utils/getIncompatibleActionWarning';
 
 import {ActionNodeContext, useActionNodeContext} from './actionNodeContext';
@@ -38,24 +39,6 @@ interface ActionNodeListProps {
 interface Option {
   label: string;
   value: ActionHandler;
-}
-
-function getActionHandler(
-  action: Action,
-  availableActions: ActionHandler[]
-): ActionHandler | undefined {
-  if (action.type === ActionType.SENTRY_APP) {
-    return availableActions.find(handler => {
-      if (handler.type !== ActionType.SENTRY_APP) {
-        return false;
-      }
-      const {targetIdentifier} = action.config;
-      const sentryApp = handler.sentryApp;
-
-      return targetIdentifier === sentryApp?.id;
-    });
-  }
-  return availableActions.find(handler => handler.type === action.type);
 }
 
 export function ActionNodeList({
@@ -115,7 +98,7 @@ export function ActionNodeList({
         if (isLoadingActions) {
           return null;
         }
-        const handler = getActionHandler(action, availableActions);
+        const handler = findActionHandler(action, availableActions);
         if (!handler || handler.disabledReason) {
           const actionLabel = actionNodesMap.get(action.type)?.label;
           return (

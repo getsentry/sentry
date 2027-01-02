@@ -89,4 +89,5 @@ interface SentryAppContext {
 interface PluginService {
   name: string;
   slug: string;
+  sentryAppId?: string;
 }
