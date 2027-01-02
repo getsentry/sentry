@@ -10,11 +10,9 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 
 import {SubscriptionHeaderCard} from 'getsentry/views/subscriptionPage/headerCards/subscriptionHeaderCard';
-import {hasSpendVisibilityNotificationsFeature} from 'getsentry/views/subscriptionPage/utils';
 
 export function LinksCard({organization}: {organization: Organization}) {
   const hasBillingPerms = organization.access?.includes('org:billing');
-  const hasSpendNotifications = hasSpendVisibilityNotificationsFeature(organization);
 
   return (
     <SubscriptionHeaderCard
@@ -39,16 +37,14 @@ export function LinksCard({organization}: {organization: Organization}) {
               >
                 {t('View activity')}
               </LinkButton>
-              {hasSpendNotifications && (
-                <LinkButton
-                  variant="link"
-                  icon={<IconSubscribed />}
-                  to={`/settings/${organization.slug}/billing/notifications/`}
-                  size="xs"
-                >
-                  {t('Manage spend notifications')}
-                </LinkButton>
-              )}
+              <LinkButton
+                variant="link"
+                icon={<IconSubscribed />}
+                to={`/settings/${organization.slug}/billing/notifications/`}
+                size="xs"
+              >
+                {t('Manage spend notifications')}
+              </LinkButton>
             </Fragment>
           ) : (
             <LinkButton
