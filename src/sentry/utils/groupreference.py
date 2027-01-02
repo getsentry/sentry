@@ -15,8 +15,11 @@ _markdown_strip_re = re.compile(r"\[([^]]+)\]\([^)]+\)", re.I)
 _fix_keywords = r"(?:Fix|Fixes|Fixed|Close|Closes|Closed|Resolve|Resolves|Resolved)"
 _fix_keyword_re = re.compile(rf"\b{_fix_keywords}\b", re.I)
 
+# Horizontal whitespace only: a fix statement's ID list must stay on the
+# keyword's line, otherwise short-ID-shaped tokens in following prose
+# (e.g. "Backported from OTHER-456") are treated as fixed by the commit.
 _fixes_re = re.compile(
-    rf"\b{_fix_keywords}:?\s+([A-Za-z0-9_\-\s\,]+)\b",
+    rf"\b{_fix_keywords}:?[ \t]+([A-Za-z0-9_\-, \t]+)\b",
     re.I,
 )
 _short_id_re = re.compile(r"\b([A-Z0-9_-]+-[A-Z0-9]+)\b", re.I)

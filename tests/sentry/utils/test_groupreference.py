@@ -2,7 +2,7 @@ from urllib.parse import urlparse
 
 from sentry import options
 from sentry.testutils.cases import TestCase
-from sentry.utils.groupreference import find_fix_statements
+from sentry.utils.groupreference import find_fix_statements, find_referenced_groups
 
 
 class FindFixStatementsTest(TestCase):
@@ -130,3 +130,29 @@ class FindFixStatementsTest(TestCase):
         second = f"Fixes {self._url_prefix()}/issues/{group2.id}/"
 
         assert self._find(f"{first}\n{second}") == [first, second]
+
+
+class FindReferencedGroupsTest(TestCase):
+    def test_id_list_does_not_span_newlines(self) -> None:
+        group = self.create_group()
+        other_group = self.create_group()
+        text = (
+            f"Fixes {group.qualified_short_id}\n"
+            f"Backported from {other_group.qualified_short_id} for the release branch"
+        )
+
+        assert find_referenced_groups(text, self.organization.id) == {group}
+
+    def test_comma_separated_ids_on_one_line(self) -> None:
+        group = self.create_group()
+        other_group = self.create_group()
+        text = f"Fixes {group.qualified_short_id}, {other_group.qualified_short_id}"
+
+        assert find_referenced_groups(text, self.organization.id) == {group, other_group}
+
+    def test_each_line_can_have_its_own_fix_statement(self) -> None:
+        group = self.create_group()
+        other_group = self.create_group()
+        text = f"Fixes {group.qualified_short_id}\nCloses {other_group.qualified_short_id}"
+
+        assert find_referenced_groups(text, self.organization.id) == {group, other_group}
