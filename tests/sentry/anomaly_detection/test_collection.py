@@ -14,6 +14,7 @@ from sentry_protos.snuba.v1.endpoint_time_series_pb2 import (
 from snuba_sdk import Column, Condition, Function, Op
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ChangeType,
     Episode,
     Metric,
@@ -57,7 +58,6 @@ from sentry.utils import snuba_rpc
 from sentry.utils.snuba import SnubaError
 
 START = utc_minute(2025, 10, 1)
-MINUTE = timedelta(minutes=1)
 RAW_SNQL = "sentry.anomaly_detection.inputs.query.raw_snql_query"
 
 

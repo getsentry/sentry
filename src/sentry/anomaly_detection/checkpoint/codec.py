@@ -12,14 +12,13 @@ import zlib
 from collections import Counter, deque
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
 from types import GenericAlias
 from typing import Any, get_args, get_origin, get_type_hints
 
 import msgspec
 from sentry_sdk import traces
 
-from sentry.anomaly_detection.contracts import Episode, Minute, SeriesKey, as_minute
+from sentry.anomaly_detection.contracts import MINUTE, Episode, Minute, SeriesKey, as_minute
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorState
 from sentry.anomaly_detection.evaluation.series import MinuteSeries
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
@@ -28,7 +27,6 @@ logger = logging.getLogger(__name__)
 
 # Bump whenever a persisted type changes shape; other versions restart cold.
 CHECKPOINT_VERSION = 9
-_MINUTE = timedelta(minutes=1)
 
 _EPISODE_FIELDS = {
     name: hint for name, hint in get_type_hints(Episode.__init__).items() if name != "return"
@@ -148,7 +146,7 @@ def _dense(points: MinuteSeries) -> _DenseSeries | None:
         return None
     first, last = min(points), max(points)
     return first, [
-        points.get(first + offset * _MINUTE) for offset in range((last - first) // _MINUTE + 1)
+        points.get(first + offset * MINUTE) for offset in range((last - first) // MINUTE + 1)
     ]
 
 
@@ -157,4 +155,4 @@ def _sparse(dense: _DenseSeries | None) -> MinuteSeries:
         return {}
     first, values = dense
     as_minute(first)
-    return {first + offset * _MINUTE: value for offset, value in enumerate(values)}
+    return {first + offset * MINUTE: value for offset, value in enumerate(values)}

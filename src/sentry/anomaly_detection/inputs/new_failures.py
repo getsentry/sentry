@@ -44,6 +44,7 @@ from snuba_sdk import (
 )
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ChangeType,
     Episode,
     Metric,
@@ -86,7 +87,6 @@ _GROUP_LOOKBACK = 2 * _ISSUE_LIFETIME
 _MAX_REPORT_DELAY = timedelta(hours=1)
 # Relay replaces event timestamps further than this ahead of receive time.
 _MAX_FUTURE_SKEW = timedelta(minutes=1)
-_MINUTE = timedelta(minutes=1)
 _MAX_NEW_GROUPS = 500  # Highest-volume candidate groups per project.
 # Snuba alone cannot tell an old group that was quiet before the scan from a new
 # one, so discovery keeps headroom for the groups the onset check then drops.
@@ -112,7 +112,7 @@ def _minute_floor(timestamp: datetime) -> datetime:
 
 
 def _observed_at(timestamp: datetime) -> datetime:
-    return _minute_floor(timestamp) + _MINUTE
+    return _minute_floor(timestamp) + MINUTE
 
 
 class NewFailureThresholds:
@@ -133,7 +133,7 @@ class NewFailureThresholds:
             scopes = {*self._users.get(boundary - DAY, {}), *self._users.get(boundary, {})}
             for scope in sorted(scopes):
                 if math.ceil(self.at(scope, boundary)) < math.ceil(
-                    self.at(scope, boundary - _MINUTE)
+                    self.at(scope, boundary - MINUTE)
                 ):
                     yield scope
             boundary += DAY
@@ -660,7 +660,7 @@ def _replay_windows(candidate: TitleCandidate) -> tuple[ThresholdWindow, ...] | 
     last_observation = _observed_at(_window_end(candidate) - datetime.resolution)
     # Replay from issue onset, not the current poll's start. A prior crossing
     # must not become a new crossing just because the threshold changed.
-    windows = tuple(scope.threshold_windows(first_minute + _MINUTE, last_observation + _MINUTE))
+    windows = tuple(scope.threshold_windows(first_minute + MINUTE, last_observation + MINUTE))
     max_threshold = max(window.threshold for window in windows)
     if candidate.event_count < min(max_threshold, _MIN_NEW_USERS):
         return None

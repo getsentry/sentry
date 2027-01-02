@@ -4,6 +4,7 @@ from datetime import timedelta
 import pytest
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ChangeType,
     Episode,
     Metric,
@@ -16,7 +17,6 @@ from sentry.anomaly_detection.contracts import (
 from sentry.anomaly_detection.evaluation.novelty import Novelty, mask_dim
 
 T0 = utc_minute(2024, 11, 4, 8)
-MINUTE = timedelta(minutes=1)
 FLAPPY = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/flappy")
 QUIET = SeriesKey(1, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "db")
 

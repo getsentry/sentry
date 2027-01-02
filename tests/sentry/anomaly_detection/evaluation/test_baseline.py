@@ -4,6 +4,7 @@ from datetime import timedelta
 import pytest
 
 from sentry.anomaly_detection.contracts import (
+    HOUR,
     Hour,
     Metric,
     Minute,
@@ -16,7 +17,7 @@ from sentry.anomaly_detection.contracts import (
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline, BaselineConfig
 from sentry.anomaly_detection.evaluation.series import HourSeries, MinuteSeries
-from sentry.anomaly_detection.inputs.shapes import DAY, HOUR, compute, day_of
+from sentry.anomaly_detection.inputs.shapes import DAY, compute, day_of
 
 START = utc_minute(2024, 1, 8, 12)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)

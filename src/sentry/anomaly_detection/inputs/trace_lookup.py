@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from snuba_sdk import Column, Condition, Direction, Entity, Limit, Op, OrderBy, Query
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ChangeType,
     Episode,
     Metric,
@@ -78,7 +79,6 @@ _MAX_CALL_ROWS = 300  # For HTTP client spans, and again for transactions.
 # FOOTPRINT_DEFERRED.
 _MAX_LOOKUPS = 32
 
-_MINUTE = timedelta(minutes=1)
 # Sampling normally stops when the episode was detected, but no sooner than 3 and no
 # later than 15 minutes after it started.
 _MIN_SAMPLED_AFTER_ONSET = timedelta(minutes=3)
@@ -134,15 +134,15 @@ def _sample_window(
     detected = utc(detected_at)
     if episode.series_key.signal == Signal.NEW_ISSUE:
         # An issue can pass the user threshold long after it started, so sample near detection.
-        start = max(onset - _MINUTE, detected - _NEW_ISSUE_LOOKBACK)
+        start = max(onset - MINUTE, detected - _NEW_ISSUE_LOOKBACK)
         end = detected
     else:
         # From a minute before the episode started through the minute it was detected.
-        start = onset - _MINUTE
+        start = onset - MINUTE
         last_sampled_minute = min(
             max(detected, onset + _MIN_SAMPLED_AFTER_ONSET), onset + _MAX_SAMPLED_AFTER_ONSET
         )
-        end = last_sampled_minute + _MINUTE
+        end = last_sampled_minute + MINUTE
     end = min(end, utc(observation_end))
     return (start, end) if start < end else None
 

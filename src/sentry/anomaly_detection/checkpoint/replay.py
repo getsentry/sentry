@@ -9,9 +9,8 @@ from sentry.anomaly_detection.checkpoint.retention import (
     evict_stale_series,
     history_floor,
 )
-from sentry.anomaly_detection.contracts import Episode, Minute, SeriesKey, SeriesRow
+from sentry.anomaly_detection.contracts import MINUTE, Episode, Minute, SeriesKey, SeriesRow
 from sentry.anomaly_detection.correlation.correlator import FootprintSource
-from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
     Checkpoint,

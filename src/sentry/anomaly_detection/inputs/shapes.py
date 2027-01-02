@@ -34,6 +34,7 @@ import msgspec
 from sentry_sdk import traces
 
 from sentry.anomaly_detection.contracts import (
+    HOUR,
     Hour,
     Metric,
     SeriesKey,
@@ -54,7 +55,6 @@ if TYPE_CHECKING:
     from sentry.models.organization import Organization
     from sentry.models.project import Project
 
-HOUR = timedelta(hours=1)
 DAY = timedelta(days=1)
 SHAPE_DAYS = 14  # Same-hour history behind a shape.
 USER_DAYS = 15  # Hourly history behind a day's new failure thresholds.

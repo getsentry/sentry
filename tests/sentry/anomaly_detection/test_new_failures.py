@@ -6,6 +6,7 @@ from unittest import mock
 from snuba_sdk import And, Column, Condition, Direction, Function, Limit, Op, Or, OrderBy, Query
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ChangeType,
     Episode,
     Metric,
@@ -25,7 +26,6 @@ from sentry.types.group import GroupSubStatus
 from sentry.utils.snuba import UnqualifiedQueryError
 
 START = utc_minute(2025, 10, 1)
-MINUTE = timedelta(minutes=1)
 
 
 def _where_all(query: Query, lhs: Column | Function) -> list[Condition]:

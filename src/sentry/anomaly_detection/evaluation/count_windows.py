@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, NamedTuple
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ExpectedValue,
     Level,
     Minute,
@@ -16,7 +17,7 @@ from sentry.anomaly_detection.contracts import (
     expected_for,
     level_of,
 )
-from sentry.anomaly_detection.evaluation.baseline import MINUTE, weight_key
+from sentry.anomaly_detection.evaluation.baseline import weight_key
 from sentry.anomaly_detection.evaluation.distributions import (
     beta_binomial_sf,
     negative_binomial_sf,

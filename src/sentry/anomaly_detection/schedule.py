@@ -9,7 +9,7 @@ from taskbroker_client.retry import Retry
 
 from sentry import features, options
 from sentry.anomaly_detection.checkpoint import codec
-from sentry.anomaly_detection.contracts import Minute, as_minute
+from sentry.anomaly_detection.contracts import MINUTE, Minute, as_minute
 from sentry.anomaly_detection.detector import AnomalyDetectionDetectorHandler
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
 from sentry.anomaly_detection.inputs.runs import collect_run_inputs
@@ -35,7 +35,6 @@ from sentry.workflow_engine.processors.detector import process_detectors
 from sentry.workflow_engine.types import DetectorType
 
 FEATURE = "organizations:anomaly-detector"
-_MINUTE = timedelta(minutes=1)
 _INGEST_DELAY = timedelta(minutes=2)
 _MINUTE_WARMUP = timedelta(hours=5)
 _RESOLVED_STATE_RETENTION = timedelta(days=30)
@@ -178,7 +177,7 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
     end = target
     if resume_minute is None:
         # Collect warmup data, but only publish the active state at the boundary.
-        publish_from = end - _MINUTE
+        publish_from = end - MINUTE
         fetch_start = publish_from - _MINUTE_WARMUP
     else:
         fetch_start = publish_from = resume_minute

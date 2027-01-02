@@ -8,9 +8,15 @@ from dataclasses import dataclass
 from typing import override
 
 from sentry.anomaly_detection.checkpoint.replay import advance_org
-from sentry.anomaly_detection.contracts import AnomalyKey, Episode, Minute, SeriesKey, SeriesRow
+from sentry.anomaly_detection.contracts import (
+    MINUTE,
+    AnomalyKey,
+    Episode,
+    Minute,
+    SeriesKey,
+    SeriesRow,
+)
 from sentry.anomaly_detection.correlation.correlator import FootprintSource
-from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
     Checkpoint,

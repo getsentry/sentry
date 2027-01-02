@@ -10,7 +10,7 @@ from datetime import timedelta
 from itertools import chain, pairwise
 from typing import TYPE_CHECKING, Literal, Protocol
 
-from sentry.anomaly_detection.contracts import Episode, Metric, Minute, SeriesKey, Signal
+from sentry.anomaly_detection.contracts import MINUTE, Episode, Metric, Minute, SeriesKey, Signal
 from sentry.anomaly_detection.correlation import call_graph
 from sentry.anomaly_detection.correlation.call_graph import CallDirection
 from sentry.anomaly_detection.correlation.footprint import (
@@ -37,7 +37,6 @@ _ROUTINE_SLOW_RATIO = 3.0
 # Failures along a known call path have no trace share to measure.
 _CALL_PATH_STRENGTH = 0.5
 
-_MINUTE = timedelta(minutes=1)
 # Movement compares the changes between consecutive 10-minute bins, each the median of
 # its minutes.
 _MOVEMENT_BIN = timedelta(minutes=10)
@@ -464,8 +463,8 @@ def _binned_log_medians(
     while bin_start + _MOVEMENT_BIN <= end:
         values = sorted(
             math.log(value + offset)
-            for i in range(_MOVEMENT_BIN // _MINUTE)
-            if (value := series.get(bin_start + i * _MINUTE)) is not None and value >= 0
+            for i in range(_MOVEMENT_BIN // MINUTE)
+            if (value := series.get(bin_start + i * MINUTE)) is not None and value >= 0
         )
         yield values[len(values) // 2] if values else None
         bin_start += _MOVEMENT_BIN

@@ -4,6 +4,7 @@ from datetime import timedelta
 import pytest
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ChangeType,
     Episode,
     Metric,
@@ -25,7 +26,6 @@ ERROR_RATE = SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
 FAILED_RATE = SeriesKey(1, "prod", Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)
 # Origin of the step tests below; their series are built per minute from it.
 T0 = utc_minute(2024, 11, 4, 8)
-MINUTE = timedelta(minutes=1)
 
 
 def minute(i: int) -> Minute:

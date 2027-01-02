@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import Literal, Protocol
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     AnomalyKey,
     ChangeType,
     Episode,
@@ -823,7 +824,7 @@ class Correlator:
         """The member's trace footprint, loaded once; also learns the call map from it."""
         if self.footprints is not None and not member.footprint_loaded:
             footprint = self.footprints.footprint(
-                member.episode, member.detected_at, observation_minute + timedelta(minutes=1)
+                member.episode, member.detected_at, observation_minute + MINUTE
             )
             if footprint is FOOTPRINT_DEFERRED:
                 return None

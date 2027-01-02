@@ -5,6 +5,7 @@ from unittest import mock
 import pytest
 
 from sentry.anomaly_detection.contracts import (
+    HOUR,
     Hour,
     Metric,
     SeriesKey,
@@ -17,7 +18,6 @@ from sentry.anomaly_detection.evaluation.series import HourSeries
 from sentry.anomaly_detection.inputs import shapes
 from sentry.anomaly_detection.inputs.shapes import (
     DAY,
-    HOUR,
     LOOKBACK,
     SHAPE_TTL,
     build_shapes,
