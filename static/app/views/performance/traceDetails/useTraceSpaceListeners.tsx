@@ -38,8 +38,15 @@ export function useTraceSpaceListeners(props: {
         ]);
       };
 
-    const onTraceSpaceChange: TraceEvents['initialize trace space'] = view => {
+    const onTraceSpaceInitialize: TraceEvents['initialize trace space'] = view => {
       props.view.setTraceSpace(view);
+    };
+
+    const onTraceSpaceChange: TraceEvents['set trace space'] = view => {
+      if (props.view.updateTraceSpace(view)) {
+        // The view is stored relative to the start of the trace, which can have changed
+        props.viewManager.enqueueFOVQueryParamSync(props.view);
+      }
     };
 
     // These handlers have high priority because they are responsible for
@@ -58,7 +65,7 @@ export function useTraceSpaceListeners(props: {
     );
     props.traceScheduler.on(
       'initialize trace space',
-      onTraceSpaceChange,
+      onTraceSpaceInitialize,
       TraceEventPriority.HIGH
     );
 
@@ -66,7 +73,7 @@ export function useTraceSpaceListeners(props: {
       props.traceScheduler.off('set trace view', onTraceViewChange);
       props.traceScheduler.off('set trace space', onTraceSpaceChange);
       props.traceScheduler.off('set container physical space', onPhysicalSpaceChange);
-      props.traceScheduler.off('initialize trace space', onTraceSpaceChange);
+      props.traceScheduler.off('initialize trace space', onTraceSpaceInitialize);
     };
   }, [props.traceScheduler, props.view, props.viewManager]);
 }

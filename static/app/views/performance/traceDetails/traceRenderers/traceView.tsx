@@ -40,6 +40,25 @@ export class TraceView {
     this.trace_view = new DOMView(0, 0, space[2], space[3]);
   }
 
+  /**
+   * Updates the space of a trace that is already shown. If the user zoomed in, the same time range
+   * stays in view, as far as the trace still covers it. Otherwise the view keeps showing the entire
+   * trace. Returns whether the user was zoomed in.
+   */
+  updateTraceSpace(
+    space: [x: number, y: number, width: number, height: number]
+  ): boolean {
+    const {x, width} = this.trace_view;
+    const viewStart = this.to_origin + x;
+    const isZoomedIn = width < this.trace_space.width;
+
+    this.setTraceSpace(space);
+    if (isZoomedIn && width < this.trace_space.width) {
+      this.setTraceView({x: viewStart - this.to_origin, width});
+    }
+    return isZoomedIn;
+  }
+
   setTraceView(view: {width?: number; x?: number}) {
     // In cases where a trace might have a single error, there is no concept of a timeline
     if (this.trace_view.width === 0) {
