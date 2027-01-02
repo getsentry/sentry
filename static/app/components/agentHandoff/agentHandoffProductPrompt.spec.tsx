@@ -61,6 +61,7 @@ describe('AgentHandoffProductPrompt', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
 
     await waitFor(() => expect(onCopySuccess).toHaveBeenCalledWith(handoffId));
+    expect(screen.getByRole('button', {name: 'Copied prompt'})).toBeInTheDocument();
     expect(mint).toHaveBeenCalledWith(
       url,
       expect.objectContaining({data: {context, flow: 'add_feature'}})

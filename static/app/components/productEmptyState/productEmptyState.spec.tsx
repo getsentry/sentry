@@ -127,7 +127,7 @@ describe('ProductEmptyState', () => {
 
     // A second copy is a second event, but it reuses the handoff, so funnels
     // should count distinct handoff_id.
-    await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Copied prompt'}));
 
     await waitFor(() =>
       expect(

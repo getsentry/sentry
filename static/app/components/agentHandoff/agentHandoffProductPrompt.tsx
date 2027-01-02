@@ -1,4 +1,5 @@
 import styled from '@emotion/styled';
+import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCopy} from '@sentry/icons/copy';
 
 import {Button} from '@sentry/scraps/button';
@@ -31,7 +32,7 @@ export function AgentHandoffProductPrompt({
   onCopySuccess,
   onSelect,
 }: AgentHandoffProductPromptProps) {
-  const {copyPrompt, copyDisabled, handoff} = useHandoffPromptCopy({
+  const {copyPrompt, copyDisabled, handoff, isCopied} = useHandoffPromptCopy({
     flow: AgentHandoffFlow.ADD_FEATURE,
     context,
     onCopySuccess,
@@ -55,13 +56,13 @@ export function AgentHandoffProductPrompt({
 
           <Flex justify="end" paddingTop="xs">
             <Button
-              aria-label={t('Copy prompt')}
+              aria-label={isCopied ? t('Copied prompt') : t('Copy prompt')}
               disabled={copyDisabled}
-              icon={<IconCopy />}
+              icon={isCopied ? <IconCheckmark /> : <IconCopy />}
               variant="primary"
               onClick={copyPrompt}
             >
-              {t('Copy')}
+              {isCopied ? t('Copied') : t('Copy')}
             </Button>
           </Flex>
 

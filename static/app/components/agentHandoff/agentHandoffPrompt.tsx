@@ -1,3 +1,4 @@
+import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCopy} from '@sentry/icons/copy';
 
 import {Button} from '@sentry/scraps/button';
@@ -26,7 +27,7 @@ export function AgentHandoffPrompt<Flow extends AgentHandoffFlow>({
   onCopySuccess,
   onSelect,
 }: AgentHandoffPromptProps<Flow>) {
-  const {copyPrompt, copyDisabled, handoff} = useHandoffPromptCopy({
+  const {copyPrompt, copyDisabled, handoff, isCopied} = useHandoffPromptCopy({
     flow,
     context,
     onCopySuccess,
@@ -51,11 +52,11 @@ export function AgentHandoffPrompt<Flow extends AgentHandoffFlow>({
 
       <Button
         disabled={copyDisabled}
-        icon={<IconCopy />}
+        icon={isCopied ? <IconCheckmark /> : <IconCopy />}
         variant="primary"
         onClick={copyPrompt}
       >
-        {t('Copy prompt')}
+        {isCopied ? t('Copied prompt') : t('Copy prompt')}
       </Button>
 
       <Flex justify="end" paddingTop="xs">
