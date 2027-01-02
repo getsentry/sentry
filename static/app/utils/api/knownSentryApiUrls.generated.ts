@@ -28,6 +28,7 @@ export type KnownSentryApiUrls =
   | '/auth/2fa/'
   | '/auth/2fa/challenge/'
   | '/auth/config/'
+  | '/auth/confirm-email/'
   | '/auth/login/'
   | '/auth/login/verify/'
   | '/auth/oauth/authorize/'
