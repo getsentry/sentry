@@ -24,6 +24,7 @@ class ApiScopes(Sequence[str]):
         ("project:read"),
         ("project:write"),
         ("project:admin"),
+        ("project:create"),
         ("project:releases"),
         ("project:distribution"),
     )
