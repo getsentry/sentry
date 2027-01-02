@@ -1,7 +1,6 @@
 from unittest.mock import patch
 
 from sentry.integrations.source_code_management.repo_sync_status import (
-    FEATURE,
     RECORD_TTL_SECONDS,
     RepoSyncFailed,
     RepoSyncOk,
@@ -13,10 +12,8 @@ from sentry.integrations.source_code_management.repo_sync_status import (
     record_sync_requested,
     record_synced,
 )
-from sentry.organizations.services.organization import organization_service
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import control_silo_test
 from sentry.utils import redis
 
@@ -33,7 +30,6 @@ class RepoSyncStatusTestCase(TestCase):
 
 
 @control_silo_test
-@with_feature(FEATURE)
 class RepoSyncStatusTest(RepoSyncStatusTestCase):
     def test_done_once_synced_after_the_request(self) -> None:
         record_sync_requested(self.organization.id, INTEGRATION_ID, RepoSyncTrigger.INSTALL)
@@ -133,19 +129,3 @@ class RepoSyncStatusTest(RepoSyncStatusTestCase):
             record_sync_requested(organization_id, INTEGRATION_ID, RepoSyncTrigger.INSTALL)
             record_synced(organization_id, INTEGRATION_ID)
             assert get_status(organization_id, INTEGRATION_ID) is None
-
-    def test_feature_check_errors_are_logged_not_raised(self) -> None:
-        with patch.object(organization_service, "get_org_by_id", side_effect=ConnectionError):
-            record_sync_requested(self.organization.id, INTEGRATION_ID, RepoSyncTrigger.INSTALL)
-
-        assert not self._has_record()
-
-
-@control_silo_test
-class RepoSyncStatusWithoutFeatureTest(RepoSyncStatusTestCase):
-    def test_nothing_is_written(self) -> None:
-        record_sync_requested(self.organization.id, INTEGRATION_ID, RepoSyncTrigger.INSTALL)
-        record_synced(self.organization.id, INTEGRATION_ID, batches=1)
-
-        assert self._status() is None
-        assert not self._has_record()

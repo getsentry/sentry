@@ -7,13 +7,11 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
-from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.integrations.services.integration import integration_service
 from sentry.models.organization import Organization
 from sentry.models.repository import REPOSITORY_NAME_LENGTH
@@ -90,10 +88,6 @@ class OrganizationSeerRepoAccessEndpoint(OrganizationEndpoint):
         # call would pass as a browser session. Refuse it: only the UI checks this.
         if is_user_from_viewer_context(request):
             raise PermissionDenied("Repository access can only be checked from a user session.")
-        if not features.has(
-            "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
-        ):
-            raise ResourceDoesNotExist
         # The popup only shows in a Seer chat, so the check needs the same access as the chat.
         has_access, error = has_seer_agent_access_with_detail(organization, request.user)
         if not has_access:

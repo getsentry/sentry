@@ -7,12 +7,10 @@ A sync records each step it reaches:
 2. Synced: the sync read the provider's repositories and queued batches to add the new ones.
 3. Finished or failed: each batch finished, or the sync stopped early, such as when rate limited.
 
-Only Seer's connect source control popup reads the status, so only organizations with it
-(`FEATURE`) record a request. Steps 2 and 3 only update a record a request started, so the daily
-sync, and every sync for other organizations, writes nothing.
+Steps 2 and 3 only update a record a request started, so the daily sync writes nothing.
 
-A record lasts an hour after its last write. A Redis error, or a failure to check the feature,
-is logged, never raised, so it can't fail an install, webhook or job.
+A record lasts an hour after its last write. A Redis error is logged, never raised, so it can't
+fail an install, webhook or job.
 """
 
 from __future__ import annotations
@@ -25,13 +23,9 @@ from typing import Annotated, Literal
 from django.utils import timezone
 from pydantic import BaseModel, Field
 
-from sentry import features
-from sentry.organizations.services.organization import organization_service
 from sentry.utils import redis
 
 logger = logging.getLogger(__name__)
-
-FEATURE = "organizations:ask-seer-scm-connect-prompt"
 
 RECORD_TTL_SECONDS = 60 * 60
 SYNC_TIMEOUT_SECONDS = 5 * 60
@@ -66,10 +60,7 @@ RepoSyncStatus = Annotated[RepoSyncOk | RepoSyncFailed, Field(discriminator="sta
 def record_sync_requested(
     organization_id: int, integration_id: int, trigger: RepoSyncTrigger
 ) -> None:
-    """1. Requested: call right before queueing a sync. Does nothing for an organization without
-    `FEATURE`."""
-    if not _has_feature(organization_id):
-        return
+    """1. Requested: call right before queueing a sync."""
     _update_record(
         organization_id,
         integration_id,
@@ -112,19 +103,6 @@ def record_sync_failed(organization_id: int, integration_id: int, reason: str) -
     _update_record(
         organization_id, integration_id, set_fields={"failure": reason}, only_if_requested=True
     )
-
-
-def _has_feature(organization_id: int) -> bool:
-    try:
-        organization = organization_service.get_org_by_id(id=organization_id)
-        return organization is not None and features.has(FEATURE, organization)
-    except Exception:
-        logger.warning(
-            "scm_repo_sync_status.feature_check_failed",
-            extra={"organization_id": organization_id},
-            exc_info=True,
-        )
-        return False
 
 
 # Reading.

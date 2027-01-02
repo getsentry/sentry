@@ -5,7 +5,6 @@ import responses
 from sentry.integrations.github.integration import GitHubIntegrationProvider
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.source_code_management.repo_sync_status import (
-    FEATURE,
     RepoSyncOk,
     RepoSyncTrigger,
     get_status,
@@ -15,7 +14,6 @@ from sentry.models.repository import Repository
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import IntegrationTestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 
 
@@ -86,7 +84,6 @@ class GitHubIntegrationPostInstallTest(IntegrationTestCase):
             countdown=None,
         )
 
-    @with_feature(FEATURE)
     @responses.activate
     @patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
     def test_install_adds_repositories_and_reports_status(self, _: MagicMock) -> None:

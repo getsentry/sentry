@@ -7,7 +7,7 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import analytics, features
+from sentry import analytics
 from sentry.analytics.events.seer_scm_connect_events import SeerScmConnectRequestedEvent
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -165,13 +165,7 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
             if not provider_name:
                 return Response({"detail": f"Provider {provider_slug} not found"}, status=400)
 
-        if (
-            provider_type != CATEGORY_PROVIDER_TYPE
-            or provider_slug != SCM_CATEGORY
-            or not features.has(
-                "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
-            )
-        ):
+        if provider_type != CATEGORY_PROVIDER_TYPE or provider_slug != SCM_CATEGORY:
             repo_name = None
         elif not isinstance(repo_name, str):
             repo_name = ""

@@ -586,9 +586,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 enable_automation_tools=True,
                 # Members are asked too: they can't install integrations, but the popup lets them
                 # request one from the owners.
-                enable_scm_connect_prompt=features.has(
-                    "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
-                ),
+                enable_scm_connect_prompt=True,
                 reasoning_effort="medium",
             )
             if resolved is not None:
