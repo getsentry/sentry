@@ -3553,7 +3553,7 @@ describe('SearchQueryBuilder', () => {
       ).toBeInTheDocument();
       await waitFor(() => {
         expect(mockOnChange).toHaveBeenCalledWith(
-          'browser.name://firefox//',
+          'browser.name://^firefox$//',
           expect.anything()
         );
       });
@@ -3707,7 +3707,7 @@ describe('SearchQueryBuilder', () => {
       ).toBeInTheDocument();
       await waitFor(() => {
         expect(mockOnChange).toHaveBeenCalledWith(
-          'csv_headers[*]://foo//',
+          'csv_headers[*]://^foo$//',
           expect.anything()
         );
       });
@@ -3768,7 +3768,7 @@ describe('SearchQueryBuilder', () => {
 
       await waitFor(() => {
         expect(mockOnChange).toHaveBeenCalledWith(
-          '!browser.name://firefox//',
+          '!browser.name://^firefox$//',
           expect.anything()
         );
       });
