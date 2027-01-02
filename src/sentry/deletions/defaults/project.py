@@ -56,7 +56,7 @@ class ProjectDeletionTask(ModelDeletionTask[Project]):
         )
         from sentry.sentry_apps.models.servicehook import ServiceHook, ServiceHookProject
         from sentry.snuba.models import QuerySubscription
-        from sentry.workflow_engine.models import Detector
+        from sentry.workflow_engine.models import Detector, DetectorWorkflow, Workflow
 
         relations: list[BaseRelation] = [
             # ProjectKey gets revoked immediately, in bulk
@@ -146,6 +146,30 @@ class ProjectDeletionTask(ModelDeletionTask[Project]):
                 {"snuba_query__subscriptions__project": instance},
             )
         )
+
+        # Workflows are org-scoped, so they survive project deletion unless
+        # every detector they are linked to belongs to this project. Those
+        # orphaned workflows can never fire again and still count against
+        # the organization's alert limit, so delete them with the project.
+        # Workflows also linked to another project's detector (or to an
+        # all-projects detector with no project) are kept.
+        from django.db.models import Q
+
+        linked_workflow_ids = set(
+            DetectorWorkflow.objects.filter(detector__project_id=instance.id).values_list(
+                "workflow_id", flat=True
+            )
+        )
+        if linked_workflow_ids:
+            still_linked_workflow_ids = set(
+                DetectorWorkflow.objects.filter(workflow_id__in=linked_workflow_ids)
+                .filter(Q(detector__project__isnull=True) | ~Q(detector__project_id=instance.id))
+                .values_list("workflow_id", flat=True)
+            )
+            orphaned_workflow_ids = linked_workflow_ids - still_linked_workflow_ids
+            if orphaned_workflow_ids:
+                relations.append(ModelRelation(Workflow, {"id__in": orphaned_workflow_ids}))
+
         relations.append(ModelRelation(Detector, {"project_id": instance.id}))
 
         # Release needs to handle deletes after Group is cleaned up as the foreign
