@@ -41,6 +41,7 @@ from sentry.lang.native.flamegraphs import (
     FlamegraphExpansionLimitExceeded,
     Flamegraphs,
     _is_valid_flamegraph,
+    apply_stack_trace_rules,
     expand_inline_frames,
 )
 from sentry.lang.native.processing import (
@@ -281,6 +282,290 @@ def test_process_native_flamegraph(cached_flamegraph: CachedFlamegraph) -> None:
     ]
     assert processed["debug_meta"] == original["debug_meta"]
     assert processed["custom"] == "retained"
+
+
+def one_path(*frame_ids: int) -> dict[str, Any]:
+    # A single root-to-leaf path through the given frames, caller first.
+    nodes: list[dict[str, Any]] = [
+        {"frame_id": frame_id, "sample_count": 5, "children": [index + 1]}
+        for index, frame_id in enumerate(frame_ids)
+    ]
+    del nodes[-1]["children"]
+    return {"nodes": nodes, "trees": [{"roots": [0]}]}
+
+
+def unity_flamegraph_frames() -> list[dict[str, Any]]:
+    # A Unity IL2CPP build: game and IL2CPP runtime code share GameAssembly, the engine is
+    # UnityPlayer, and the executable is only a launcher. The SDK marked its executable in-app.
+    return [
+        {
+            "instruction_addr": "0x1000",
+            "function": "EnemyRouter_RerouteAll",
+            "package": "/opt/game/GameAssembly.so",
+            "abs_path": "/build/game/Assets/Scripts/EnemyRouter.cs",
+            "in_app": False,
+        },
+        {
+            "instruction_addr": "0x2000",
+            "function": "il2cpp::vm::Runtime::Invoke",
+            "package": "/opt/game/GameAssembly.so",
+            "abs_path": "/build/game/Library/Il2cppBuildCache/il2cppOutput/cpp/Runtime.cpp",
+            "in_app": False,
+        },
+        {
+            "instruction_addr": "0x3000",
+            "function": "PlayerMain",
+            "package": "/opt/game/UnityPlayer.so",
+            "abs_path": "/build/unity/Runtime/Player.cpp",
+            "in_app": False,
+        },
+    ]
+
+
+@django_db_all
+def test_flamegraph_frames_get_built_in_stack_trace_rules(default_project: Project) -> None:
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": unity_flamegraph_frames(),
+        **one_path(2, 1, 0),
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
+    # As in event stack traces: only GameAssembly frames from the project's `Assets/` are the
+    # developer's; the IL2CPP runtime and the engine are not.
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, False, False]
+    # Only `in_app` is stored: the rules' category and `orig_in_app` would grow the attachment.
+    assert all("data" not in frame for frame in payload["frames"])
+
+
+@django_db_all
+def test_flamegraph_frames_get_project_stack_trace_rules(default_project: Project) -> None:
+    default_project.update_option("sentry:grouping_enhancements", "stack.function:PlayerMain +app")
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": unity_flamegraph_frames(),
+        **one_path(2, 1, 0),
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, False, True]
+
+
+@django_db_all
+def test_flamegraph_frames_get_exception_stack_trace_rules(default_project: Project) -> None:
+    default_project.update_option(
+        "sentry:grouping_enhancements", "error.type:AppHang stack.function:PlayerMain +app"
+    )
+    event = {"exception": {"values": [{"type": "AppHang", "value": "App hanging for 2s"}]}}
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": unity_flamegraph_frames(),
+        **one_path(2, 1, 0),
+    }
+    apply_stack_trace_rules(default_project, event, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, False, True]
+
+
+@django_db_all
+def test_flamegraph_frames_keep_sdk_in_app_without_a_matching_rule(
+    default_project: Project,
+) -> None:
+    # The SDK marks its executable in-app; no rule matches it, so that stays, as in events.
+    frames = [
+        {
+            "instruction_addr": "0x1000",
+            "function": "update_world",
+            "package": "/opt/game/game",
+            "abs_path": "/build/game/src/world.c",
+            "in_app": True,
+        },
+        {
+            "instruction_addr": "0x2000",
+            "function": "nanosleep",
+            "package": "/opt/game/libhelper.so",
+            "in_app": False,
+        },
+    ]
+    payload: dict[str, Any] = {"platform": "native", "frames": frames, **one_path(0, 1)}
+    apply_stack_trace_rules(default_project, {}, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, False]
+
+
+@django_db_all
+def test_flamegraph_stack_trace_rules_run_per_path(default_project: Project) -> None:
+    # The SDK's frame table is in first-seen order: a throw in one sample, then the hang's own
+    # code in another. A built-in rule marks what `__cxa_throw` calls as not in-app; read as one
+    # stack, the table would put the second sample's frames under it.
+    def frame(function: str) -> dict[str, Any]:
+        return {"function": function, "package": "/opt/game/game", "in_app": True}
+
+    functions = ["main", "LoadLevel", "__cxa_throw", "FindPath", "ScoreTile"]
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": [frame(function) for function in functions],
+        "nodes": [
+            {"frame_id": 0, "sample_count": 3, "children": [1, 3]},
+            {"frame_id": 1, "sample_count": 1, "children": [2]},
+            {"frame_id": 2, "sample_count": 1},
+            {"frame_id": 3, "sample_count": 2, "children": [4]},
+            {"frame_id": 4, "sample_count": 2},
+        ],
+        "trees": [{"roots": [0]}],
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, True, False, True, True]
+
+
+@django_db_all
+@mock.patch("sentry.lang.native.flamegraphs.MAX_STACK_TRACE_RULE_FRAMES", 3)
+def test_flamegraph_stack_trace_rules_budget_goes_to_the_heaviest_paths(
+    default_project: Project,
+) -> None:
+    # Two paths of 3 frames end in `__cxa_throw`, which a built-in rule marks as not in-app.
+    # The budget covers one path: the heavier one gets the rule, the other keeps the SDK's value.
+    def frame(function: str) -> dict[str, Any]:
+        return {"function": function, "package": "/opt/game/game", "in_app": True}
+
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": [
+            frame("main"),
+            frame("LoadLevel"),
+            frame("__cxa_throw"),
+            frame("SaveGame"),
+            frame("__cxa_throw"),
+        ],
+        "nodes": [
+            # The walk visits the light path first: only the sort puts the heavy one first.
+            {"frame_id": 0, "sample_count": 10, "children": [3, 1]},
+            {"frame_id": 3, "sample_count": 1, "children": [2]},
+            {"frame_id": 4, "sample_count": 1},
+            {"frame_id": 1, "sample_count": 9, "children": [4]},
+            {"frame_id": 2, "sample_count": 9},
+        ],
+        "trees": [{"roots": [0]}],
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, True, False, True, True]
+
+
+class CountingList(list[dict[str, Any]]):
+    # Counts reads, to measure how much of the tree a walk touches.
+    reads = 0
+
+    def __getitem__(self, index: Any) -> Any:
+        self.reads += 1
+        return super().__getitem__(index)
+
+
+@django_db_all
+@mock.patch("sentry.lang.native.flamegraphs.MAX_STACK_TRACE_RULE_FRAMES", 1_000)
+def test_flamegraph_stack_trace_rules_stop_building_paths_at_the_budget(
+    default_project: Project,
+) -> None:
+    # A chain of 500 frames with a leaf at every level: its 500 paths hold about 125,000 frames
+    # together, far more than the budget, so only the heaviest few may be built.
+    depth = 500
+    chain = [
+        {"frame_id": level, "sample_count": depth - level, "children": [level + 1, depth + level]}
+        for level in range(depth)
+    ]
+    chain[-1]["children"] = [2 * depth - 1]
+    leaves = [{"frame_id": depth + level, "sample_count": 1} for level in range(depth)]
+    nodes = CountingList(chain + leaves)
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": [
+            {"function": f"f{index}", "package": "/opt/game/game", "in_app": True}
+            for index in range(2 * depth)
+        ],
+        "nodes": nodes,
+        "trees": [{"roots": [0]}],
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
+    # Walking the tree once and sorting its leaves is linear; building every path is not.
+    assert nodes.reads < 10_000
+
+
+@django_db_all
+@pytest.mark.parametrize("rules_fail", [False, True])
+def test_process_native_flamegraph_applies_stack_trace_rules(
+    cached_flamegraph: CachedFlamegraph, rules_fail: bool
+) -> None:
+    data, _, symbolicator = cached_flamegraph
+    frames = unity_flamegraph_frames()
+    payload: dict[str, Any] = {
+        "version": "1",
+        "platform": "native",
+        "debug_meta": {
+            "images": [
+                {
+                    "type": "elf",
+                    "debug_id": "84a04d24-0e60-3810-a8c0-90a65e2df61a",
+                    "image_addr": "0x0",
+                    "image_size": 65536,
+                }
+            ]
+        },
+        "frames": [
+            {"instruction_addr": frame["instruction_addr"], "in_app": False} for frame in frames
+        ],
+        "nodes": [
+            {"frame_id": 2, "sample_count": 5, "children": [1]},
+            {"frame_id": 1, "sample_count": 5, "children": [2]},
+            {"frame_id": 0, "sample_count": 5},
+        ],
+        "trees": [{"thread_attributed": True, "roots": [0]}],
+    }
+    store_attachments_for_event(
+        symbolicator.project,
+        data,
+        [
+            CachedAttachment(
+                type="event.flamegraph",
+                name="flamegraph.json",
+                content_type="application/json",
+                data=orjson.dumps(payload),
+            )
+        ],
+        timeout=60,
+    )
+    symbolicator.process_payload.return_value = {
+        "status": "completed",
+        "stacktraces": [
+            {
+                "frames": [
+                    {
+                        "status": "symbolicated",
+                        "function": frame["function"],
+                        "package": frame["package"],
+                        "abs_path": frame["abs_path"],
+                        "instruction_addr": frame["instruction_addr"],
+                    }
+                ]
+            }
+            for frame in frames
+        ],
+    }
+    with (
+        Feature({"organizations:flamegraph-attachments": True}),
+        mock.patch(
+            "sentry.lang.native.processing.apply_stack_trace_rules",
+            side_effect=RuntimeError("rules") if rules_fail else apply_stack_trace_rules,
+        ),
+        mock.patch("sentry.utils.metrics.incr") as incr,
+    ):
+        process_native_stacktraces(symbolicator, data)
+    processed = orjson.loads(next(get_attachments_for_event(data)).load_data(symbolicator.project))
+    # A failure in the rules still saves the symbolicated frames, with the SDK's `in_app`.
+    assert [frame["function"] for frame in processed["frames"]] == [
+        "EnemyRouter_RerouteAll",
+        "il2cpp::vm::Runtime::Invoke",
+        "PlayerMain",
+    ]
+    expected_in_app = [False, False, False] if rules_fail else [True, False, False]
+    assert [frame["in_app"] for frame in processed["frames"]] == expected_in_app
+    assert (
+        mock.call("process.native.flamegraph.stack_trace_rules_error") in incr.call_args_list
+    ) == rules_fail
 
 
 @django_db_all
@@ -719,6 +1004,8 @@ def test_process_javascript_flamegraph(
     ]
     original = deepcopy(payload)
     data.update(release="1.0", dist="42")
+    # Stack trace rules are for native flamegraphs: JavaScript keeps its source map heuristic.
+    symbolicator.project.update_option("sentry:grouping_enhancements", "stack.function:render -app")
     store_attachments_for_event(
         symbolicator.project,
         data,
