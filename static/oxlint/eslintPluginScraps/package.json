@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@oxlint/plugins": "catalog:",
-    "postcss-selector-parser": "7.1.8"
+    "postcss-selector-parser": "7.2.1"
   },
   "devDependencies": {
     "oxlint": "catalog:",
