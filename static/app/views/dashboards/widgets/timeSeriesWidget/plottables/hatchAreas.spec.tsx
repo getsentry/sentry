@@ -4,6 +4,8 @@ import type {
   CustomSeriesRenderItemParams,
 } from 'echarts';
 
+import {DataTimeline, type TimeRange} from 'sentry/utils/timeSeries/dataTimeline';
+
 import {HatchAreas} from './hatchAreas';
 
 describe('HatchAreas', () => {
@@ -14,26 +16,39 @@ describe('HatchAreas', () => {
     dataType: 'number' as const,
   };
 
-  it('clips areas to the bounds it is plotted with', () => {
-    const areas = new HatchAreas(
+  function timelineOf(...timeRanges: TimeRange[]) {
+    return new DataTimeline(timeRanges);
+  }
+
+  it('merges the low confidence timelines of its plottables', () => {
+    const areas = HatchAreas.fromPlottables(
       [
-        {start: -10, end: 10},
-        {start: 40, end: 120},
-        {start: 150, end: 160},
+        {lowConfidenceTimeline: timelineOf({start: 40, end: 60})},
+        {lowConfidenceTimeline: timelineOf({start: 0, end: 10}, {start: 50, end: 70})},
       ],
       config
     );
 
-    const [series] = areas.toSeries({bounds: {start: 0, end: 100}});
+    expect(areas.toSeries()[0]?.data).toEqual([
+      [0, 10],
+      [40, 70],
+    ]);
+  });
+
+  it('trims areas to the bounds it is plotted with', () => {
+    const [series] = new HatchAreas(
+      timelineOf({start: -50, end: 50}, {start: 80, end: 90}, {start: 100, end: 150}),
+      config
+    ).toSeries({bounds: {start: 0, end: 100}});
 
     expect(series?.data).toEqual([
-      [0, 10],
-      [40, 100],
+      [0, 50],
+      [80, 90],
     ]);
   });
 
   it('is empty without ranges', () => {
-    expect(new HatchAreas([], config).isEmpty).toBe(true);
+    expect(new HatchAreas(timelineOf(), config).isEmpty).toBe(true);
   });
 
   function renderItem(series: CustomSeriesOption | undefined, values = [1_000, 3_000]) {
@@ -50,7 +65,10 @@ describe('HatchAreas', () => {
   }
 
   it('draws hatched columns under the data and the grid lines', () => {
-    const [series] = new HatchAreas([{start: 1_000, end: 3_000}], config).toSeries();
+    const [series] = new HatchAreas(
+      timelineOf({start: 1_000, end: 3_000}),
+      config
+    ).toSeries();
 
     expect(series).toEqual(
       expect.objectContaining({
@@ -77,7 +95,10 @@ describe('HatchAreas', () => {
   });
 
   it('rises above the plot but stays within its sides', () => {
-    const [series] = new HatchAreas([{start: -1_000, end: 7_000}], config).toSeries();
+    const [series] = new HatchAreas(
+      timelineOf({start: -1_000, end: 7_000}),
+      config
+    ).toSeries();
 
     expect(renderItem(series, [-1_000, 7_000])).toEqual(
       expect.objectContaining({shape: {x: 0, y: 2, width: 500, height: 208}})
@@ -85,7 +106,10 @@ describe('HatchAreas', () => {
   });
 
   it('skips columns outside the plot', () => {
-    const [series] = new HatchAreas([{start: 6_000, end: 7_000}], config).toSeries();
+    const [series] = new HatchAreas(
+      timelineOf({start: 6_000, end: 7_000}),
+      config
+    ).toSeries();
 
     expect(renderItem(series, [6_000, 7_000])).toBeNull();
   });

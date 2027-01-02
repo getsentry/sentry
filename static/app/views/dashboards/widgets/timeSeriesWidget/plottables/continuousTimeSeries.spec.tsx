@@ -1,6 +1,7 @@
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
+import type {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
 import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 
 import {ContinuousTimeSeries} from './continuousTimeSeries';
@@ -212,8 +213,12 @@ describe('ContinuousTimeSeries', () => {
     });
   });
 
-  describe('lowConfidenceRanges', () => {
+  describe('timelines', () => {
     const interval = 1_000;
+
+    function timesOf({timeRanges}: DataTimeline<unknown>) {
+      return timeRanges.map(({start, end}) => ({start, end}));
+    }
 
     function timeSeriesWith(items: Array<Partial<TimeSeriesItem>>) {
       return new Dots(
@@ -236,7 +241,7 @@ describe('ContinuousTimeSeries', () => {
         {confidence: 'low'},
       ]);
 
-      expect(plottable.lowConfidenceRanges).toEqual([
+      expect(timesOf(plottable.lowConfidenceTimeline)).toEqual([
         {start: 500, end: 1_500},
         {start: 2_500, end: 3_500},
       ]);
@@ -251,7 +256,9 @@ describe('ContinuousTimeSeries', () => {
         {},
       ]);
 
-      expect(plottable.lowConfidenceRanges).toEqual([{start: 500, end: 3_500}]);
+      expect(timesOf(plottable.lowConfidenceTimeline)).toEqual([
+        {start: 500, end: 3_500},
+      ]);
     });
 
     it('ignores high, null, empty, and incomplete buckets', () => {
@@ -262,10 +269,10 @@ describe('ContinuousTimeSeries', () => {
         {confidence: 'low', incomplete: true},
       ]);
 
-      expect(plottable.lowConfidenceRanges).toEqual([]);
+      expect(timesOf(plottable.lowConfidenceTimeline)).toEqual([]);
     });
 
-    it('covers complete buckets, including empty ones, in completeRanges', () => {
+    it('covers complete buckets, including empty ones, in completeTimeline', () => {
       const plottable = timeSeriesWith([
         {confidence: 'high'},
         {confidence: 'low'},
@@ -274,7 +281,7 @@ describe('ContinuousTimeSeries', () => {
         {incomplete: true},
       ]);
 
-      expect(plottable.completeRanges).toEqual([{start: -500, end: 3_500}]);
+      expect(timesOf(plottable.completeTimeline)).toEqual([{start: -500, end: 3_500}]);
     });
   });
 

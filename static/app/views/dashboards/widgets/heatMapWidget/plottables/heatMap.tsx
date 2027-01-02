@@ -3,7 +3,7 @@ import type {CustomSeriesOption, CustomSeriesRenderItem, SeriesOption} from 'ech
 import type {Theme} from '@sentry/scraps/theme';
 
 import {defined} from 'sentry/utils/defined';
-import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
 import {isAPlottableTimeSeriesValueType} from 'sentry/views/dashboards/widgets/common/typePredicates';
 import type {
@@ -59,16 +59,16 @@ export class HeatMap implements HeatMapPlottable {
   }
 
   /**
-   * Stretches of time covered by low confidence X-axis buckets, merged where
-   * they touch
+   * The cells of low confidence X-axis buckets. A heat map draws a bucket from
+   * its timestamp, rather than centered on it
    */
-  get lowConfidenceRanges(): TimeRange[] {
+  get lowConfidenceTimeline(): DataTimeline<HeatMapItem> {
     const bucketSize = this.heatMapSeries.meta.xAxis.bucketSize * 1000;
 
-    return mergeTimeRanges(
+    return new DataTimeline(
       this.heatMapSeries.values
         .filter(isLowConfidenceHeatMapItem)
-        .map(({xAxis}) => ({start: xAxis, end: xAxis + bucketSize}))
+        .map(item => ({start: item.xAxis, end: item.xAxis + bucketSize, data: [item]}))
     );
   }
 

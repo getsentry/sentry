@@ -122,9 +122,22 @@ describe('Area', () => {
 
     // A plot from 0 to 1000 pixels on both axes, with data drawn at its value
     const coordSys = {type: 'cartesian2d', x: 0, y: 0, width: 1000, height: 1000};
-    const identityApi = {
-      coord: (point: number[]) => point,
-    } as unknown as CustomSeriesRenderItemAPI;
+    const identityCoord = (point: number[]) => point;
+
+    function renderStripe(
+      stripes: CustomSeriesOption | undefined,
+      dataIndex: number,
+      coord = identityCoord
+    ) {
+      const data = (stripes?.data ?? []) as number[][];
+      return stripes?.renderItem?.(
+        {dataIndex, coordSys} as unknown as CustomSeriesRenderItemParams,
+        {
+          value: (dimension: number) => data[dataIndex]?.[dimension],
+          coord,
+        } as unknown as CustomSeriesRenderItemAPI
+      );
+    }
 
     function stripesSeries(
       area: Area,
@@ -143,15 +156,14 @@ describe('Area', () => {
 
     function stripePolygons(
       stripes: CustomSeriesOption | undefined,
-      api = identityApi
+      coord = identityCoord
     ): number[][][] {
       const data = (stripes?.data ?? []) as unknown[];
-      return data.map((_, dataIndex) => {
-        const item = stripes?.renderItem?.(
-          {dataIndex, coordSys} as unknown as CustomSeriesRenderItemParams,
-          api
-        ) as {shape: {points: number[][]}};
-        return item.shape.points;
+      return data.flatMap((_, dataIndex) => {
+        const item = renderStripe(stripes, dataIndex, coord) as {
+          shape: {points: number[][]};
+        } | null;
+        return item ? [item.shape.points] : [];
       });
     }
 
@@ -163,7 +175,7 @@ describe('Area', () => {
       );
     }
 
-    it("stripes low confidence stretches over the area's own band of the stack", () => {
+    it("stripes low confidence time ranges over the area's own band of the stack", () => {
       const stripes = stripesSeries(
         new Area(lowTimeSeries),
         new YAxisOffsets().stack([
@@ -186,31 +198,45 @@ describe('Area', () => {
       // ECharts assigns the ID, since two areas can share a name
       expect(stripes?.id).toBeUndefined();
 
-      const item = stripes?.renderItem?.(
-        {dataIndex: 0, coordSys} as unknown as CustomSeriesRenderItemParams,
-        identityApi
-      );
-
-      expect(item).toEqual(
+      expect(renderStripe(stripes, 0)).toEqual(
         expect.objectContaining({
           type: 'polygon',
           z2: 0,
           shape: {
             points: [
-              [50, 20],
+              [0, 15],
               [100, 25],
-              [150, 30],
-              [150, 5],
+              [200, 35],
+              [200, 5],
               [100, 5],
-              [50, 5],
+              [0, 5],
             ],
           },
+          // Only the low confidence bucket shows
+          clipPath: {type: 'rect', shape: {x: 50, y: 0, width: 100, height: 1000}},
           style: expect.objectContaining({
             fill: 'transparent',
             decal: expect.objectContaining({color: '#140042', dashArrayY: [1, 5]}),
           }),
         })
       );
+    });
+
+    it('trims stripes to the bounds, so they do not lengthen the X axis', () => {
+      const [, stripes] = new Area(
+        TimeSeriesFixture({
+          values: [{timestamp: 100, value: 10, confidence: 'low'}],
+          meta,
+        })
+      ).toSeries({
+        color: '#7553ff',
+        unit: meta.valueUnit,
+        yAxisPosition: 'left',
+        lowConfidenceStripes: true,
+        bounds: {start: 0, end: 100},
+      });
+
+      expect(stripes?.data).toEqual([[50, 100]]);
     });
 
     it('starts a negative low confidence area on the negative total', () => {
@@ -293,10 +319,14 @@ describe('Area', () => {
 
       // A Y axis fitted to the data, from 100 at the bottom of the plot (pixel
       // 1000) to 400 at the top (pixel 0)
-      const fittedApi = {
-        coord: ([x = 0, value = 0]: number[]) => [x, ((400 - value) / 300) * 1000],
-      } as unknown as CustomSeriesRenderItemAPI;
-      const [polygon] = stripePolygons(stripesSeries(over, offsetsOf(under)), fittedApi);
+      const fittedCoord = ([x = 0, value = 0]: number[]) => [
+        x,
+        ((400 - value) / 300) * 1000,
+      ];
+      const [polygon] = stripePolygons(
+        stripesSeries(over, offsetsOf(under)),
+        fittedCoord
+      );
 
       // At timestamp 100 the area under has no value, so the stripes start on the
       // bottom of the plot, where 100 is, instead of at 0
@@ -307,7 +337,7 @@ describe('Area', () => {
       ]);
     });
 
-    it('stripes over an incomplete stretch of the area under', () => {
+    it('stripes over an incomplete part of the area under', () => {
       const under = new Area(
         TimeSeriesFixture({
           values: [
@@ -332,32 +362,14 @@ describe('Area', () => {
 
       expect(stripePolygons(stripesSeries(over, offsetsOf(under)))).toEqual([
         [
-          [50, 15],
+          [0, 15],
           [100, 15],
-          [150, 10.5],
-          [150, 7],
+          [200, 6],
+          [200, 4],
           [100, 10],
-          [50, 10],
+          [0, 10],
         ],
       ]);
-    });
-
-    it('interpolates only at the ends of a long stretch', () => {
-      const values = Array.from({length: 5000}, (_, index) => ({
-        timestamp: index * 100,
-        value: 10,
-        confidence: 'low' as const,
-      }));
-      const coord = jest.fn((point: number[]) => point);
-      const [polygon] = stripePolygons(
-        stripesSeries(new Area(TimeSeriesFixture({values, meta}))),
-        {coord} as unknown as CustomSeriesRenderItemAPI
-      );
-
-      expect(polygon).toHaveLength(10000);
-      // The zero line, then each data point's top. Nothing is under the area, so
-      // its bottom edge is the zero line
-      expect(coord).toHaveBeenCalledTimes(1 + 5000);
     });
 
     it('disables hover emphasis, which would lift the fill over the stripes', () => {

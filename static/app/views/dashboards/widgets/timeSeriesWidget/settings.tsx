@@ -23,3 +23,9 @@ export const FALLBACK_UNIT_FOR_FIELD_TYPE = {
 
 export const INCOMPLETE_BAR_OPACITY = 0.5;
 export const LOW_CONFIDENCE_OPACITY = 0.3;
+
+/**
+ * ECharts draws line series, areas included, at this `z`. Low confidence marks
+ * share it, so their `z2` can place them among the line series' own shapes
+ */
+export const LINE_SERIES_Z = 3;
