@@ -787,6 +787,8 @@ HEALTH_CHECK_GLOBS = [
     # Globs for Spring Boot: https://docs.spring.io/spring-boot/api/rest/actuator/health.html
     "*/actuator/health{/*,}",
     "*/manage/health{/*,}",
+    # gRPC health checking protocol: grpc.health.v1.Health/Check and /Watch
+    "*grpc.health.v1.Health/*",
 ]
 
 

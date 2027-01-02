@@ -111,6 +111,7 @@ config:
       - '*/up{/,}'
       - '*/actuator/health{/*,}'
       - '*/manage/health{/*,}'
+      - '*grpc.health.v1.Health/*'
   groupingConfig:
     enhancements: KLUv_SAd6QAAkwORuGFsbC1wbGF0Zm9ybXM6MjAyNi0wMS0yMJA#KLUv_SAd6QAAkwORuGFsbC1wbGF0Zm9ybXM6MjAyNi0wMS0yMJA#KLUv_SAd6QAAkwORuGFsbC1wbGF0Zm9ybXM6MjAyNi0wMS0yMJA
     id: newstyle:2026-01-20
