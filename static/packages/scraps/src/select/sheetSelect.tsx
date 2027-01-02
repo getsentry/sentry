@@ -37,9 +37,16 @@ export function SheetSelect<TValue, TOption extends SelectValue<TValue>>(
   const [focused, setFocused] = useState(false);
   const sheetId = useId();
   const {query, updateQuery} = useSelectQuery(props);
+  // Same as PopoverSelect: keep the sheet controlled so re-enabling a select
+  // that was disabled while open doesn't reopen it.
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  if (disabled && uncontrolledOpen) {
+    setUncontrolledOpen(false);
+  }
   const overlayState = useOverlayTriggerState({
-    isOpen: disabled ? false : props.isOpen,
+    isOpen: !disabled && (props.isOpen ?? uncontrolledOpen),
     onOpenChange: open => {
+      setUncontrolledOpen(open);
       if (!open) {
         updateQuery('', 'reset');
       }
