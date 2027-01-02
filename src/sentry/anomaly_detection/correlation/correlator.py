@@ -218,6 +218,8 @@ class Correlator:
         actions that report them.
         """
         promotions = promotions or {}
+        for _, episode in actions:
+            self.refresh(episode)
         self._emitted, self._independent_counts = [], {}
         opened: list[MemberState] = []
         new_routine: list[Episode] = []
@@ -797,7 +799,7 @@ class Correlator:
             localization += f" (shared with {', '.join(map(str, shared))})"
         if waiting := _waiting_on(key, best.footprint):
             localization += f", waiting on {waiting}"
-        if best.episode is anomaly.root and localization == anomaly.localization:
+        if best.episode.key == anomaly.root.key and localization == anomaly.localization:
             return False
         anomaly.root = best.episode
         anomaly.localization = localization
