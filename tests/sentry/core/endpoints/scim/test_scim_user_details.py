@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.test import override_settings
 from django.urls import reverse
+from rest_framework.response import Response
 
 from sentry import audit_log
 from sentry.conf.types.sentry_config import SentryMode
@@ -693,6 +694,73 @@ class SCIMMemberDetailsTests(SCIMTestCase):
             "status": "400",
             "detail": "Invalid Patch Operation.",
         }
+
+    def _patch_member(self, member: OrganizationMember, *operations: dict[str, Any]) -> Response:
+        return self.get_response(
+            self.organization.slug,
+            member.id,
+            raw_data={
+                "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+                "Operations": list(operations),
+            },
+            method="patch",
+        )
+
+    def test_patch_ignores_unsupported_attributes(self) -> None:
+        # What Microsoft Entra ID sends for an unchanged user on every sync.
+        member = self.create_member(user=self.create_user(), organization=self.organization)
+        enterprise = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
+        response = self._patch_member(
+            member,
+            {"op": "Add", "path": "active", "value": "True"},
+            {"op": "Add", "path": "name.givenName", "value": "Jane"},
+            {"op": "Add", "path": 'emails[type eq "work"].value', "value": "jane@example.com"},
+            {"op": "Replace", "path": "displayName", "value": "Jane Doe"},
+            {"op": "Add", "path": f"{enterprise}:department", "value": "Engineering"},
+            {"op": "Add", "value": {"externalId": "jane", enterprise: {"department": "Ops"}}},
+        )
+        assert response.status_code == 200, response.data
+        assert response.data["id"] == str(member.id)
+        assert OrganizationMember.objects.filter(id=member.id).exists()
+
+    def test_patch_add_inactive_deletes_member(self) -> None:
+        member = self.create_member(user=self.create_user(), organization=self.organization)
+        response = self._patch_member(
+            member,
+            {"op": "Add", "path": "displayName", "value": "Jane Doe"},
+            {"op": "Add", "path": "active", "value": "False"},
+        )
+        assert response.status_code == 204
+        assert not OrganizationMember.objects.filter(id=member.id).exists()
+
+    def test_patch_full_attribute_path_deletes_member(self) -> None:
+        member = self.create_member(user=self.create_user(), organization=self.organization)
+        response = self._patch_member(
+            member,
+            {
+                "op": "replace",
+                "path": "urn:ietf:params:scim:schemas:core:2.0:User:Active",
+                "value": False,
+            },
+        )
+        assert response.status_code == 204
+        assert not OrganizationMember.objects.filter(id=member.id).exists()
+
+    def test_patch_is_rejected_as_a_whole(self) -> None:
+        member = self.create_member(user=self.create_user(), organization=self.organization)
+        for invalid_operation in (
+            {"op": "replace", "path": "sentryOrgRole", "value": "manager"},
+            {"op": "replace", "path": "active", "value": "nope"},
+            {"op": "remove", "path": "displayName", "value": ""},
+            {"op": "add", "value": "Jane Doe"},
+        ):
+            response = self._patch_member(
+                member,
+                {"op": "replace", "path": "active", "value": False},
+                invalid_operation,
+            )
+            assert response.status_code == 400, invalid_operation
+            assert OrganizationMember.objects.filter(id=member.id).exists()
 
     def test_member_detail_patch_too_many_ops(self) -> None:
         member = self.create_member(user=self.create_user(), organization=self.organization)

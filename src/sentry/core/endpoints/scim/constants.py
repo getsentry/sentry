@@ -80,4 +80,38 @@ class TeamPatchOps(str, Enum):
 
 
 class MemberPatchOps(str, Enum):
+    ADD = "add"
     REPLACE = "replace"
+
+
+SCIM_SCHEMA_ENTERPRISE_USER = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
+
+# User attributes from RFC 7643 sections 3 and 4.1 that Sentry does not store or that are
+# read-only. Microsoft Entra ID patches some on every sync, and Okta includes the ID.
+SCIM_IGNORED_USER_ATTRIBUTES = frozenset(
+    {
+        "addresses",
+        "displayname",
+        "emails",
+        "entitlements",
+        "externalid",
+        "groups",
+        "id",
+        "ims",
+        "locale",
+        "meta",
+        "name",
+        "nickname",
+        "phonenumbers",
+        "photos",
+        "preferredlanguage",
+        "profileurl",
+        "roles",
+        "schemas",
+        "timezone",
+        "title",
+        "username",
+        "usertype",
+        "x509certificates",
+    }
+)
