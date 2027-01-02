@@ -147,6 +147,7 @@ class SeerWorkflow:
         strategy: Literal[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION],
         enabled: bool = ...,
         scope: SelectedMonitors,
+        environments: Sequence[str] = ...,
         name: str | None = ...,
         created_by_id: int | None = ...,
         extras: SeerWorkflowConfigExtras | None = ...,
@@ -211,7 +212,7 @@ class SeerWorkflow:
                     organization_id=organization_id,
                     strategy=strategy,
                     enabled=enabled,
-                    filters=SeerWorkflowFilters(environments=list(environments)).dict(),
+                    filters=SeerWorkflowFilters().dict(),
                     extras=extras.dict(exclude_none=True),
                 )
                 service_account_create_outbox(
@@ -231,9 +232,15 @@ class SeerWorkflow:
                 )
                 if definition.takes_action_settings or action_settings is not None:
                     update.set_action_settings(action_settings or {})
+                update.set_environments(environments)
                 update.set_scope(scope)
                 if triggers is not None:
                     update.set_triggers(triggers)
+                if update.workflow_dirty_fields:
+                    assert config.backing_workflow is not None
+                    config.backing_workflow.save(
+                        update_fields=[*sorted(update.workflow_dirty_fields), "date_updated"]
+                    )
                 if update.dirty_fields:
                     config.save(using=database, update_fields=sorted(update.dirty_fields))
                 definition.sync(config)
@@ -299,10 +306,10 @@ class SeerWorkflow:
             .order_by("-date_added", "-id")
         )
 
-    def matches_scope(self, project_id: int, environment: str | None) -> bool:
+    def matches_scope(self, project_id: int) -> bool:
         """Check the automation's scope before recording an admission decision."""
         config = self.get_config()
-        return get_definition(config.strategy).covers(config, project_id, environment)
+        return get_definition(config.strategy).covers(config, project_id)
 
     def get_project_ids(self) -> list[int]:
         """Return active project IDs in this workflow's scope, in ascending order."""

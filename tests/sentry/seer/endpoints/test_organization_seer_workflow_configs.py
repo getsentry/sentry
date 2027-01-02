@@ -1308,7 +1308,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug, workflow.config_id, method="put", enabled=True
         )
         assert response.data["enabled"] is True
-        assert workflow.matches_scope(self.project.id, None)
+        assert workflow.matches_scope(self.project.id)
         assert backing_workflow.get().enabled
         version = response.data["version"]
 
@@ -1321,7 +1321,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug, workflow.config_id, method="put", enabled=False
         )
         assert response.data["enabled"] is False
-        assert not workflow.matches_scope(self.project.id, None)
+        assert not workflow.matches_scope(self.project.id)
         assert response.data["monitorIds"] == [monitor.id]
         assert not backing_workflow.get().enabled
 
@@ -2123,6 +2123,31 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert swapped.data["monitorIds"] == [error_monitor.id]
         assert swapped.data["projects"] == [other_project.id]
 
+    def test_triggered_automation_environment_is_its_workflows(self) -> None:
+        production = self.create_environment(name="production")
+        created = self.get_success_response(
+            self.organization.slug,
+            strategy="triggered_investigation",
+            actionSettings=PROMPT,
+            triggers=["issue.created", "issue.resolved"],
+            projectIds=[self.project.id],
+            environments=["production"],
+            status_code=201,
+        )
+        assert created.data["environments"] == ["production"]
+        config = SeerWorkflowConfig.objects.get(id=created.data["id"])
+        assert config.backing_workflow is not None
+        assert config.backing_workflow.environment_id == production.id
+
+        url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{config.id}/"
+        unknown = self.client.put(url, {"environments": ["nope"]}, format="json")
+        assert unknown.status_code == 400
+        assert unknown.data["detail"] == "Environment is not part of this organization"
+        cleared = self.client.put(url, {"environments": []}, format="json")
+        assert cleared.data["environments"] == []
+        config.backing_workflow.refresh_from_db()
+        assert config.backing_workflow.environment_id is None
+
     @freeze_time("2024-03-08 12:00:00")
     def test_creates_config_with_defaults(self) -> None:
         response = self.get_success_response(
@@ -2639,6 +2664,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
 
     def test_breached_metric_creates_with_monitors(self) -> None:
         monitors = [self.create_metric_monitor(self.create_project()) for _ in range(2)]
+        production = self.create_environment(name="production")
 
         response = self.get_success_response(
             self.organization.slug,
@@ -2652,10 +2678,11 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
 
         config = SeerWorkflowConfig.objects.get(id=response.data["id"])
         assert config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
-        assert config.filters == {"all_projects": False, "environments": ["production"]}
+        assert config.filters == {"all_projects": False, "environments": []}
         assert config.extras == {}
         assert config.version == 1
         assert config.backing_workflow is not None
+        assert config.backing_workflow.environment_id == production.id
         assert config.backing_workflow.enabled is True
         assert config.backing_workflow.name == "Latency breaches"
         assert config.backing_workflow.created_by_id == self.user.id

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from sentry.constants import ObjectStatus
 from sentry.issues.grouptype import GroupType
+from sentry.models.environment import Environment
 from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
@@ -258,6 +259,17 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         """Replace the config's scope, marking ``update`` only when something changed."""
         ...
 
+    def environments(self, config: SeerWorkflowConfig) -> list[str]:
+        """The environments the automation covers. An empty list means all."""
+        return SeerWorkflowFilters.parse_obj(config.filters).environments
+
+    def set_environments(self, update: ConfigUpdate, environments: Sequence[str]) -> None:
+        filters = SeerWorkflowFilters.parse_obj(update.config.filters)
+        if filters.environments != list(environments):
+            filters.environments = list(environments)
+            update.config.filters = filters.dict()
+            update.mark("filters")
+
     def connected_monitors(
         self,
         configs: Sequence[SeerWorkflowConfig],
@@ -296,13 +308,8 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         # TODO(telkins): Cascade a deleted backing workflow to its automation.
         return workflow is not None and workflow.enabled and workflow.status == ObjectStatus.ACTIVE
 
-    def covers(self, config: SeerWorkflowConfig, project_id: int, environment: str | None) -> bool:
-        filters = SeerWorkflowFilters.parse_obj(config.filters)
-        return (
-            self.is_enabled(config)
-            and (not filters.environments or environment in filters.environments)
-            and self.projects(config).filter(id=project_id).exists()
-        )
+    def covers(self, config: SeerWorkflowConfig, project_id: int) -> bool:
+        return self.is_enabled(config) and self.projects(config).filter(id=project_id).exists()
 
     def validate_settings(self, extras: SeerWorkflowConfigExtras) -> None:
         """Raise when the trigger or action settings don't fit the automation."""
@@ -396,6 +403,30 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
     """An automation that starts when a trigger happens to an issue."""
 
     monitor_statuses: ClassVar[tuple[int, ...]] = (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
+
+    def environments(self, config: SeerWorkflowConfig) -> list[str]:
+        workflow = config.backing_workflow
+        if workflow is None or workflow.environment_id is None:
+            return []
+        return [Environment.objects.get_from_cache(id=workflow.environment_id).name]
+
+    def set_environments(self, update: ConfigUpdate, environments: Sequence[str]) -> None:
+        """Workflow engine only fires a workflow for events in its environment."""
+        workflow = update.config.backing_workflow
+        if workflow is None:
+            raise WorkflowUpdateError("The automation's workflow was deleted.")
+        environment = None
+        if environments:
+            (name,) = environments
+            try:
+                environment = Environment.objects.get(
+                    organization_id=update.config.organization_id, name=name
+                )
+            except Environment.DoesNotExist:
+                raise WorkflowUpdateError("Environment is not part of this organization")
+        if workflow.environment_id != (environment.id if environment else None):
+            workflow.environment = environment
+            update.mark_workflow("environment")
 
     def triggers(self, workflow: Workflow) -> list[IssueTrigger]:
         conditions = set(
@@ -524,7 +555,6 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
         config_id: int,
         *,
         project_id: int,
-        environment: str | None,
         trigger_key: str,
         inputs: Inputs,
     ) -> ActionAdmission:
@@ -535,7 +565,7 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
                     return IgnoredRun("config_disabled")
                 if not self.accepts(config, inputs):
                     return IgnoredRun("unsupported_trigger")
-                if not self.covers(config, project_id, environment):
+                if not self.covers(config, project_id):
                     return IgnoredRun("out_of_scope")
 
                 run = self.admit_run(
@@ -617,11 +647,7 @@ class ConfigUpdate:
 
     def set_environments(self, environments: Sequence[str]) -> None:
         """Replace the environments the automation covers. An empty list means all."""
-        filters = SeerWorkflowFilters.parse_obj(self.config.filters)
-        if filters.environments != list(environments):
-            filters.environments = list(environments)
-            self.config.filters = filters.dict()
-            self.mark("filters")
+        self.definition.set_environments(self, environments)
 
     def set_action_settings(self, action_settings: Mapping[str, Any]) -> None:
         """Replace the investigation action's prompt or skill, which the action's schema checks."""

@@ -221,9 +221,9 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         if trigger is None:
             return IgnoredRun("unsupported_trigger")
         elif isinstance(event, GroupEvent):
-            source, environment = EventSource(event_id=event.event_id), event.get_tag("environment")
+            source = EventSource(event_id=event.event_id)
         elif isinstance(event, Activity):
-            source, environment = ActivitySource(activity_id=event.id), None
+            source = ActivitySource(activity_id=event.id)
         else:
             return IgnoredRun("unsupported_trigger")
         inputs = IssueTriggerInputs(
@@ -239,7 +239,6 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             group.organization.id,
             config_id,
             project_id=group.project_id,
-            environment=environment,
             trigger_key=inputs.trigger_key,
             inputs=inputs,
         )

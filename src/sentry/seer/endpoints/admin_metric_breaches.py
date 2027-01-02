@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import Any, TypedDict
 from uuid import uuid4
 
+from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -124,11 +125,13 @@ def prepare_synthetic_breach(
         backing_workflow__status=ObjectStatus.ACTIVE,
         backing_workflow__enabled=True,
         backing_workflow__detectorworkflow__detector=detector,
+    ).filter(
+        Q(backing_workflow__environment_id=None)
+        | Q(backing_workflow__environment_id=query.environment_id)
     )
-    environment = query.environment.name if query.environment else None
     if not any(
         SeerWorkflow(config_id=config.id, organization_id=organization.id).matches_scope(
-            detector.project_id, environment
+            detector.project_id
         )
         for config in configs
     ):

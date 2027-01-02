@@ -494,6 +494,13 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         allow_empty=False,
     )
+    environments = serializers.ListField(
+        child=serializers.CharField(max_length=64),
+        default=list,
+        allow_empty=True,
+        max_length=1,
+        help_text="The environment to run in, at most one. `[]` means all environments.",
+    )
     actionSettings = PromptSettingsSerializer()
 
     def scope_project_ids(self, organization: Organization) -> list[int]:
@@ -525,6 +532,7 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
             extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
             action_settings=data.get("actionSettings"),
             triggers=[IssueTrigger(trigger) for trigger in data["triggers"]],
+            environments=data["environments"],
             service_account_grant=data["serviceAccount"],
         )
 
@@ -538,7 +546,11 @@ class MetricCreateSerializer(WorkflowConfigCreateSerializer):
         child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
     )
     environments = serializers.ListField(
-        child=serializers.CharField(max_length=64), default=list, allow_empty=True
+        child=serializers.CharField(max_length=64),
+        default=list,
+        allow_empty=True,
+        max_length=1,
+        help_text="The environment to run in, at most one. `[]` means all environments.",
     )
 
     def scope_project_ids(self, organization: Organization) -> list[int]:
@@ -610,6 +622,13 @@ class TriggeredUpdateSerializer(TriggeredScopeFields, WorkflowConfigUpdateSerial
         required=False,
         allow_empty=False,
     )
+    environments = serializers.ListField(
+        child=serializers.CharField(max_length=64),
+        required=False,
+        allow_empty=True,
+        max_length=1,
+        help_text="The environment to run in, at most one. `[]` means all environments.",
+    )
     actionSettings = PromptSettingsSerializer(required=False)
 
 
@@ -617,9 +636,12 @@ class MetricUpdateSerializer(WorkflowConfigUpdateSerializer):
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
     )
-    # [] selects all environments.
     environments = serializers.ListField(
-        child=serializers.CharField(max_length=64), required=False, allow_empty=True
+        child=serializers.CharField(max_length=64),
+        required=False,
+        allow_empty=True,
+        max_length=1,
+        help_text="The environment to run in, at most one. `[]` means all environments.",
     )
 
     def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
@@ -1149,7 +1171,8 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 config_all_projects = config_filters.all_projects
                 # Clients may resend the stored environments on every save; that is not a change.
                 environments_changed = (
-                    environments is not None and environments != config_filters.environments
+                    environments is not None
+                    and environments != update.definition.environments(update.config)
                 )
                 # Nor is resending the stored cron schedules or triggers.
                 trigger_settings: dict[str, Any] | None = None
@@ -1590,7 +1613,7 @@ def serialize_workflow_config(
         "projectIds": project_ids,
         "monitorIds": monitor_ids,
         "serviceAccount": service_account,
-        "environments": filters.environments,
+        "environments": get_definition(config.strategy).environments(config),
         "filters": convert_dict_key_case(
             {
                 key: value
