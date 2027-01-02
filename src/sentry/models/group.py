@@ -584,6 +584,7 @@ class GroupManager(BaseManager["Group"]):
         short_ids_raw: list[str],
         *,
         project_ids: Collection[int] | None,
+        follow_redirects: bool = False,
     ) -> Sequence[Group]:
         """
         Resolve qualified short ids (e.g. ``PROJECT-123``) to groups.
@@ -597,6 +598,10 @@ class GroupManager(BaseManager["Group"]):
         check. Pass ``project_ids=None`` ONLY when the caller legitimately operates
         organization-wide (e.g. commit/PR linking, system RPCs, or reads already scoped to the
         requested projects downstream); doing so is explicit and reviewable at the call site.
+
+        With ``follow_redirects``, a short id of a group that was merged away resolves to the
+        group it was merged into, as issue URLs do. The result can then hold a group whose own
+        short id was not requested.
         """
         short_ids = []
         for short_id_raw in short_ids_raw:
@@ -663,6 +668,41 @@ class GroupManager(BaseManager["Group"]):
             group_lookup.update(
                 ShortId(group.project.slug.lower(), group.short_id) for group in fallback_groups
             )
+
+        missing_short_ids = [sid for sid in short_ids if sid not in group_lookup]
+        if follow_redirects and missing_short_ids:
+            from sentry.models.groupredirect import GroupRedirect
+
+            redirects = list(
+                GroupRedirect.objects.filter(
+                    reduce(
+                        or_,
+                        [
+                            Q(
+                                previous_project_slug=sid.project_slug,
+                                previous_short_id=sid.short_id,
+                            )
+                            for sid in missing_short_ids
+                        ],
+                    ),
+                    organization_id=organization_id,
+                ).values_list("previous_project_slug", "previous_short_id", "group_id")
+            )
+            found_group_ids = {group.id for group in groups}
+            redirected_groups = {
+                group.id: group
+                for group in base_group_queryset.filter(
+                    id__in={group_id for _, _, group_id in redirects}
+                ).select_related("project")
+            }
+            for previous_slug, previous_short_id, group_id in redirects:
+                redirected_group = redirected_groups.get(group_id)
+                if redirected_group is None:
+                    continue
+                group_lookup.add(ShortId(previous_slug, previous_short_id))
+                if group_id not in found_group_ids:
+                    found_group_ids.add(group_id)
+                    groups.append(redirected_group)
 
         # Throw an error if we cannot find a group for any short id requested
         for short_id in short_ids:
