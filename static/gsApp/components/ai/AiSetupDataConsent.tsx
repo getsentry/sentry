@@ -62,8 +62,7 @@ export function AiSetupDataConsent({groupId}: AiSetupDataConsentProps) {
     ? getPotentialProductTrial(subscription?.productTrials ?? null, seerCategory)
     : null;
 
-  const shouldShowBilling =
-    organization.features.includes('seer-billing') && !hasAutofixQuota;
+  const shouldShowBilling = !hasAutofixQuota;
   const canStartTrial = Boolean(trial && !trial.isStarted);
   const hasSeerButNeedsPayg =
     shouldShowBilling && organization.features.includes('seer-added');

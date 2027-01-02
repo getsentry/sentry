@@ -52,7 +52,7 @@ export function SeerReservedBudgetCategoryFixture(props: ReservedBudgetCategoryP
   return {
     budgetCategoryType: 'SEER',
     apiName: ReservedBudgetCategoryType.SEER,
-    billingFlag: 'seer-billing',
+    billingFlag: null,
     canProductTrial: true,
     name: 'seer budget',
     docLink: 'https://docs.sentry.io/pricing/quotas/manage-seer-budget/',

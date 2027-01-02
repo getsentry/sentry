@@ -165,7 +165,6 @@ describe('ProjectSeer', () => {
   });
 
   it('shows settings with free Autofix access and no quota', async () => {
-    organization = OrganizationFixture({features: ['seer-billing']});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/setup-check/`,
       method: 'GET',
@@ -173,6 +172,18 @@ describe('ProjectSeer', () => {
         hasFreeAutofixAccess: true,
         billing: {hasAutofixQuota: false, hasScannerQuota: false},
       },
+    });
+
+    render(<ProjectSeer />, {organization, outletContext: {project}});
+
+    expect(await screen.findByText('Scan Issues')).toBeInTheDocument();
+  });
+
+  it('shows settings when the Seer setup check fails', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/setup-check/`,
+      method: 'GET',
+      statusCode: 500,
     });
 
     render(<ProjectSeer />, {organization, outletContext: {project}});

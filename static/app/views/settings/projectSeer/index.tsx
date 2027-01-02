@@ -527,12 +527,10 @@ function ProjectSeer({
   organization: Organization;
   project: DetailedProject;
 }) {
-  const {billing, hasFreeAutofixAccess, isLoading} = useOrganizationSeerSetup();
+  const {billing, hasFreeAutofixAccess, isError, isLoading} = useOrganizationSeerSetup();
 
-  const needsSetup =
-    !hasFreeAutofixAccess &&
-    !billing.hasAutofixQuota &&
-    organization.features.includes('seer-billing');
+  // A failed setup check reports no quota, so don't read it as unsubscribed.
+  const needsSetup = !isError && !hasFreeAutofixAccess && !billing.hasAutofixQuota;
 
   if (organization.hideAiFeatures) {
     return <NoAccess />;
