@@ -63,6 +63,7 @@ describe('Link without a router', () => {
         preventScrollReset
         reloadDocument
         state={{source: 'test'}}
+        underline
       >
         Issues
       </Link>,
@@ -76,6 +77,7 @@ describe('Link without a router', () => {
       'preventScrollReset',
       'reloadDocument',
       'state',
+      'underline',
     ]) {
       expect(link).not.toHaveAttribute(attribute);
     }

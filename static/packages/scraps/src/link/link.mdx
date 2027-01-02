@@ -6,6 +6,7 @@ source: '@sentry/scraps/link'
 resources:
   js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/link/link.tsx
   a11y:
+    WCAG 1.4.1: https://www.w3.org/TR/WCAG22/#use-of-color
     WCAG 2.4.4: https://www.w3.org/TR/WCAG22/#link-purpose-in-context
     WCAG 2.4.9: https://www.w3.org/TR/WCAG22/#link-purpose-link-only
     WCAG 3.2.4: https://www.w3.org/TR/WCAG22/#consistent-identification
@@ -102,21 +103,30 @@ Use the `disabled` prop to disable link navigation while maintaining visual pres
 
 Both `<Link>` and `<ExternalLink>` components can be used inline in `<Text>` components to give a styled link.
 
+Pass `underline` to a link that sits inside a sentence. Without it, the link differs from the text around it only by color, which some readers can't see.
+
 <Storybook.Demo>
   <Container padding="md">
     <Text>
       This is a paragraph with an{' '}
-      <Link to="/organizations/sentry/issues/">inline link</Link> that inherits text
-      styling.
+      <Link to="/organizations/sentry/issues/" underline>
+        inline link
+      </Link>{' '}
+      that inherits text styling.
     </Text>
   </Container>
 </Storybook.Demo>
 ```jsx
 <Text>
-  This is a paragraph with an <Link to="/organizations/sentry/issues/">inline link</Link>{' '}
+  This is a paragraph with an{' '}
+  <Link to="/organizations/sentry/issues/" underline>
+    inline link
+  </Link>{' '}
   that inherits text styling.
 </Text>
 ```
+
+Links inside an `<Alert>` are already underlined, so they don't need `underline`.
 
 ## See Also
 
