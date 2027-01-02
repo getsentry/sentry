@@ -1,0 +1,14 @@
+[Tab] to the delete button
+  Delete project button
+
+[Enter] to open the dialog
+  Delete project? web dialog Delete button content information
+
+[Escape] to back out
+  Delete project button main
+
+[Enter] to open the dialog again
+  Delete project? web dialog Delete button content information
+
+[Enter] to confirm
+  Delete project button main

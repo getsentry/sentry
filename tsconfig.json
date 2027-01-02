@@ -50,6 +50,7 @@
     "scripts"
   ],
   "exclude": [
+    "tests/js/screen-reader/dist",
     "./node_modules",
     "**/*.figma.tsx",
     "static/app/serviceWorker/worker",

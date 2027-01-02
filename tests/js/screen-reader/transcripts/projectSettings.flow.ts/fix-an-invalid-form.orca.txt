@@ -1,0 +1,14 @@
+[Tab] to the name field
+  form. Name entry. Shown in the sidebar. Focus mode
+
+[Tab] to the alerts switch
+  Send alerts check box not checked. Browse mode
+
+[Space] to turn alerts on
+  checked
+
+[Tab] to the submit button
+  Save changes button
+
+[Enter] to submit without a name
+  Name entry. Shown in the sidebar. Focus mode
