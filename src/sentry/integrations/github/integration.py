@@ -588,10 +588,10 @@ class GitHubIntegration(
         context = organization_service.get_organization_by_id(
             id=self.organization_id, include_projects=False, include_teams=False
         )
-        assert context, "organizationcontext must exist to get org"
-        organization = context.organization
-
-        has_issue_sync = features.has("organizations:integrations-issue-sync", organization)
+        # The installation can outlive its organization until the tombstone is processed.
+        has_issue_sync = context is not None and features.has(
+            "organizations:integrations-issue-sync", context.organization
+        )
 
         if not has_issue_sync:
             for field in config:

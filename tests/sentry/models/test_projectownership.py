@@ -25,6 +25,9 @@ from sentry.utils.cache import cache
 pytestmark = requires_snuba
 
 
+DELETED_USER_ID = 2**31
+
+
 def actor_key(actor: Actor) -> int:
     return actor.id
 
@@ -977,6 +980,27 @@ class ProjectOwnershipTestCase(TestCase):
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.user.is_active = False
             self.user.save()
+
+        ProjectOwnership.handle_auto_assignment(self.project.id, event)
+        assert not GroupAssignee.objects.filter(group=event.group).exists()
+
+    def test_handle_auto_assignment_skips_deleted_user(self) -> None:
+        event = self.store_event(data=self.python_event_data(), project_id=self.project.id)
+        assert event.group is not None
+
+        ProjectOwnership.objects.create(
+            project_id=self.project.id, suspect_committer_auto_assignment=True
+        )
+        # The owner outlives the user until the user's tombstone is processed.
+        GroupOwner.objects.create(
+            group=event.group,
+            type=GroupOwnerType.SUSPECT_COMMIT.value,
+            user_id=DELETED_USER_ID,
+            team_id=None,
+            project=self.project,
+            organization=self.project.organization,
+            context={"commitId": 1},
+        )
 
         ProjectOwnership.handle_auto_assignment(self.project.id, event)
         assert not GroupAssignee.objects.filter(group=event.group).exists()

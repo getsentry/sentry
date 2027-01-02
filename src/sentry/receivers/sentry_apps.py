@@ -22,6 +22,7 @@ from sentry.signals import (
     issue_resolved,
     issue_unresolved,
 )
+from sentry.types.actor import Actor
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
 
@@ -32,7 +33,11 @@ def send_issue_assigned_webhook(
 ) -> None:
     assignee = GroupAssignee.objects.get(group_id=group.id).assigned_actor()
 
-    actor: RpcUser | Team = assignee.resolve()
+    try:
+        actor: RpcUser | Team = assignee.resolve()
+    except Actor.InvalidActor:
+        # The assignment outlives a deleted user until the tombstone is processed.
+        return
 
     data = {
         "assignee": {"type": str(assignee.actor_type).lower(), "name": actor.name, "id": actor.id}

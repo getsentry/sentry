@@ -15,6 +15,7 @@ from sentry.models.groupassignee import GroupAssignee
 from sentry.models.grouplink import GroupLink
 from sentry.models.release import Release
 from sentry.models.repository import Repository
+from sentry.signals import issue_assigned
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode
@@ -258,6 +259,16 @@ class TestIssueAssigned(APITestCase):
                 }
             },
         )
+
+    def test_skips_deleted_assignee(self, delay: MagicMock) -> None:
+        # The assignment outlives the user until the user's tombstone is processed.
+        GroupAssignee.objects.create(group=self.issue, project=self.project, user_id=2**31)
+
+        issue_assigned.send(
+            project=self.project, group=self.issue, user=self.user, sender=self.__class__
+        )
+
+        delay.assert_not_called()
 
     def test_after_issue_reassigned(self, delay: MagicMock) -> None:
         GroupAssignee.objects.assign(self.issue, self.assignee, self.user)

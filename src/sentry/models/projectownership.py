@@ -281,7 +281,6 @@ class ProjectOwnership(Model):
         from sentry.models.groupassignee import GroupAssignee
         from sentry.models.groupowner import GroupOwner, GroupOwnerType
         from sentry.models.team import Team
-        from sentry.users.models.user import User
         from sentry.users.services.user import RpcUser
 
         if logging_extra is None:
@@ -321,7 +320,7 @@ class ProjectOwnership(Model):
             logging_extra["owner"] = actor
             try:
                 owner = actor.resolve()
-            except (User.DoesNotExist, Team.DoesNotExist):
+            except Actor.InvalidActor:
                 logger.info("handle_auto_assignment.no_resolved_owner", extra=logging_extra)
                 return
             logging_extra["resolved_owner"] = owner
