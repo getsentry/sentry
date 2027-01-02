@@ -62,6 +62,19 @@ export const inputStyles = ({
       MozAppearance: 'textfield',
       fontVariantNumeric: 'tabular-nums',
     },
+    // On native date and time controls, iOS Safari forces `box-sizing: content-box`,
+    // which makes them overflow their container. `appearance: none` prevents that.
+    // The grid centers the value and keeps the picker icon at the end.
+    "&:is([type='date'], [type='datetime-local'], [type='month'], [type='time'], [type='week'])":
+      {
+        appearance: 'none',
+        display: 'grid',
+        alignItems: 'center',
+        paddingTop: 0,
+        paddingBottom: 0,
+      },
+    // iOS Safari centers the value by default.
+    '&::-webkit-date-and-time-value': {textAlign: 'start'},
     '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
       WebkitAppearance: 'none',
       margin: 0,

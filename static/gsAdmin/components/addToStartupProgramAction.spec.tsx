@@ -150,6 +150,27 @@ describe('AddToStartupProgramAction', () => {
     await userEvent.click(screen.getByText('accelfam'));
     await userEvent.click(screen.getByText('a16z'));
     expect(expiry).toHaveValue('2019-10-17');
+
+    await userEvent.click(screen.getByText('a16z'));
+    await userEvent.click(screen.getByText('betaworks'));
+    expect(expiry).toHaveValue('2018-10-17');
+
+    await userEvent.click(screen.getByText('betaworks'));
+    await userEvent.click(screen.getByText('afore capital'));
+    expect(expiry).toHaveValue('2019-10-17');
+  });
+
+  it('explains how the expiry date applies when removing credit', async () => {
+    triggerAddToStartupProgramModal(modalProps);
+    renderGlobalModal();
+
+    const expiry = await screen.findByLabelText('Expires On');
+    expect(expiry).toHaveAccessibleDescription(/Leave blank for no expiry/);
+
+    const amount = screen.getByRole('spinbutton', {name: 'Credit Amount'});
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '-500');
+    expect(expiry).toHaveAccessibleDescription(/Only credit with this date is removed/);
   });
 
   it('submits an edited expiry date', async () => {
