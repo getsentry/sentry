@@ -164,6 +164,7 @@ interface FakeComment {
 interface RunOptions {
   checkFailed?: boolean;
   comments?: FakeComment[];
+  headRef?: string;
   // the pings already hidden, by node id
   hidden?: string[];
   pingsEnabled?: boolean;
@@ -179,6 +180,7 @@ async function run(
   {
     comments = [],
     checkFailed = false,
+    headRef = 'feature',
     hidden = [],
     pingsEnabled = false,
     sha = 'deadbeef',
@@ -233,7 +235,7 @@ async function run(
     repo: {owner: 'getsentry', repo: 'sentry'},
     serverUrl: 'https://github.com',
     runId: 7,
-    payload: {pull_request: {number: 42, head: {sha}}},
+    payload: {pull_request: {number: 42, head: {sha, ref: headRef}}},
   };
   const core = {info: () => {}};
 
@@ -585,6 +587,20 @@ describe('syncNewApiFindingsComment', () => {
         '- [src/sentry/api/endpoints/example.py#L12](https://github.com/getsentry/sentry/blob/deadbeef/src/sentry/api/endpoints/example.py#L12)'
       )
     );
+    assert.ok(
+      calls.create[1]!.body!.includes('<details>\n<summary><b>What to fix</b></summary>')
+    );
+    assert.ok(calls.create[1]!.body!.endsWith('</details>'));
+  });
+
+  it('posts the comment on a Junior fix PR without pinging Junior', async () => {
+    const calls = await run(writeFindings([FINDING]), {
+      headRef: 'jr-api-fix/example',
+      pingsEnabled: true,
+    });
+
+    assert.equal(calls.create.length, 1);
+    assert.ok(calls.create[0]!.body!.startsWith('<!-- NEW_API_FINDINGS -->'));
   });
 
   it('pings a finding without a line as plain text', async () => {

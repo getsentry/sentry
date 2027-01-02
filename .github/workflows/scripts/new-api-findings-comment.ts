@@ -4,8 +4,8 @@
  * the comment and only rewrites that one, so two tools' runs don't wipe each
  * other's findings. A section a tool hasn't written for the head commit shows as
  * running, so the comment never resolves before every tool reports. Once they all
- * have, findings the PR hasn't had before get one comment asking Junior to suggest
- * fixes, and earlier asks whose findings are all fixed get hidden.
+ * have, findings the PR hasn't had before get one comment asking Junior to fix
+ * them, and earlier asks whose findings are all fixed get hidden.
  *
  * Invoked via actions/github-script from `.github/workflows/api-findings-comment.yml`,
  * which each tool's workflow calls after uploading its findings file.
@@ -138,7 +138,7 @@ interface SyncArgs {
     repo: {owner: string; repo: string};
     serverUrl: string;
     runId: number;
-    payload: {pull_request: {number: number; head: {sha: string}}};
+    payload: {pull_request: {number: number; head: {sha: string; ref: string}}};
   };
   core: {info: (message: string) => void};
   // the tool whose findings these are, so only its section of the comment is rewritten
@@ -166,6 +166,8 @@ const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
 // the signatures a ping asked about, so it can be hidden once they're all fixed
 const PING_SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_PING_SIGNATURES: ';
 const MAX_PINGS = 3;
+// Junior's fix PRs don't ping it. Checks the branch, since its other PRs should still ping
+const JUNIOR_FIX_BRANCH_PREFIX = 'jr-api-fix/';
 // turns the Junior pings off if its suggestions are bad. Signatures are still recorded
 // while it's off, so turning it back on doesn't ping old findings
 const JUNIOR_PINGS_ENABLED = true;
@@ -757,22 +759,26 @@ function pingLines(findings: Finding[], blobUrl: string): string {
 }
 
 /**
- * The comment asking Junior to suggest fixes
+ * The comment asking Junior to fix the new findings
  * `parts` each tool's ping lines
  * `signatures` the signatures the lines list
- * Returns the body, listing only the new findings so Junior doesn't redo the old ones
+ * Returns the body, listing only the new findings so Junior doesn't redo the old ones. The list
+ * is collapsed since the findings comment already shows it, and Junior still reads it
  */
 function pingBody(parts: string[], signatures: Set<string>): string {
   const sorted = [...signatures].sort();
+  // markdown isn't rendered inside <summary>, so it's bolded with <b>. The blank lines let the
+  // list render as markdown inside <details>
   return `${PING_MARKER}
 ${PING_SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}
-@sentry-junior please suggest fixes for these new API findings.
+@sentry-junior please fix these new API findings.
 
-- Use \`suggestion\` blocks for lines in the diff, and a regular comment with a diff for anything outside it.
-- If a finding looks like a false positive, don't suggest a fix for it. Reply with one line starting with "this may be a false positive:" and why, and still suggest fixes for the others.
-- Don't react to any comment.
+<details>
+<summary><b>What to fix</b></summary>
 
-${parts.join('\n')}`;
+${parts.join('\n')}
+
+</details>`;
 }
 
 /**
@@ -1058,7 +1064,7 @@ export async function syncNewApiFindingsComment({
 }
 
 /**
- * Asks Junior to suggest fixes for the findings it hasn't been asked about
+ * Asks Junior to fix the findings it hasn't been asked about
  * `args` the github client and PR
  * `comments` the PR's comments, to count earlier pings
  * `parts` each tool's ping lines, empty when nothing is new
@@ -1081,6 +1087,10 @@ async function pingJunior(
     core.info('Junior pings are off.');
     return;
   }
+  if (pr.head.ref.startsWith(JUNIOR_FIX_BRANCH_PREFIX)) {
+    core.info(`#${pr.number} is a Junior fix PR, so it doesn't ping Junior.`);
+    return;
+  }
   let pings = 0;
   for (const comment of comments) {
     if (comment.body?.includes(PING_MARKER)) {
@@ -1098,5 +1108,5 @@ async function pingJunior(
     issue_number: pr.number,
     body: pingBody(parts, signatures),
   });
-  core.info(`Asked Junior to suggest fixes on #${pr.number}.`);
+  core.info(`Asked Junior to fix the findings on #${pr.number}.`);
 }
