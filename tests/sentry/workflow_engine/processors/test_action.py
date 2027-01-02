@@ -486,8 +486,8 @@ class TestActionFrequencyEligibility(BaseWorkflowTest):
         self.activity = Activity(
             project=self.project,
             group=self.group,
-            type=ActivityType.ASSIGNED.value,
-            data={"assignee": str(self.user.id)},
+            type=ActivityType.SET_RESOLVED.value,
+            data={},
         )
         self.activity.save()
         self.event_data = WorkflowEventData(event=self.activity, group=self.group)

@@ -8,27 +8,33 @@ from sentry.models.group import Group
 from sentry.seer.smart_assignment.models import SMART_ASSIGNMENT_ACTIVITIES
 from sentry.types.activity import ActivityType
 from sentry.utils import metrics
+from sentry.utils.safe import safe_execute
+from sentry.workflow_engine.handlers.condition.activity_type_in_handler import (
+    get_issue_activity_kind,
+)
 from sentry.workflow_engine.models import Detector
-from sentry.workflow_engine.processors.detector import get_preferred_detector
+from sentry.workflow_engine.processors.detector import get_detector_for_group
+from sentry.workflow_engine.processors.workflow import (
+    INBOX_ONLY_ACTIVITY_TYPES,
+    is_activity_workflow_enabled,
+)
 from sentry.workflow_engine.registry import workflow_activity_registry
 from sentry.workflow_engine.tasks.workflows import process_workflow_activity
-from sentry.workflow_engine.types import DetectorId, GroupId, WorkflowEventData
+from sentry.workflow_engine.types import DetectorId, GroupId
 
 logger = logging.getLogger(__name__)
 
 
 def schedule_process_workflow_activity(
-    *, activity_id: int, group_id: GroupId, detector_id: DetectorId
+    *, activity_id: int, group_id: GroupId, detector_id: DetectorId | None
 ) -> None:
-    transaction.on_commit(
-        partial(
-            process_workflow_activity.delay,
-            activity_id=activity_id,
-            group_id=group_id,
-            detector_id=detector_id,
-        ),
-        using=router.db_for_write(Activity),
+    enqueue = partial(
+        process_workflow_activity.delay,
+        activity_id=activity_id,
+        group_id=group_id,
+        detector_id=detector_id,
     )
+    transaction.on_commit(partial(safe_execute, enqueue), using=router.db_for_write(Activity))
 
 
 # Seer runs on an issue and reaches the stage...
@@ -41,6 +47,8 @@ SEER_WORKFLOW_ACTIVITIES = [
 
 # Activity types handled by the generic activity_handler.
 SUPPORTED_ACTIVITIES = [
+    ActivityType.ASSIGNED,
+    ActivityType.NOTE,
     ActivityType.SET_RESOLVED,
     ActivityType.SET_RESOLVED_IN_RELEASE,
     ActivityType.SET_RESOLVED_BY_AGE,
@@ -48,6 +56,23 @@ SUPPORTED_ACTIVITIES = [
     # We omit SET_RESOLVED_IN_PULL_REQUEST because it's a misnomer.
     # When it fires, it means the issue was referenced in a pull request, not resolved.
 ]
+
+
+def _schedule_gated_activity(
+    group: Group, activity: Activity, detector_id: DetectorId | None
+) -> bool:
+    if not is_activity_workflow_enabled(group.project.organization):
+        return False
+    schedule_process_workflow_activity(
+        activity_id=activity.id, group_id=group.id, detector_id=detector_id
+    )
+    return True
+
+
+def _get_activity_detector(group: Group, detector_id: DetectorId | None) -> Detector | None:
+    if detector_id is not None:
+        return Detector.objects.get_or_none(pk=detector_id)
+    return get_detector_for_group(group)
 
 
 @workflow_activity_registry.register("seer_activity")
@@ -74,17 +99,12 @@ def seer_activity_handler(
     if activity_type not in SEER_WORKFLOW_ACTIVITIES:
         return
 
-    event_data = WorkflowEventData(event=activity, group=group)
-
-    try:
-        if detector_id is not None:
-            detector = Detector.objects.get(pk=detector_id)
-        else:
-            detector = get_preferred_detector(event_data=event_data)
-    except Detector.DoesNotExist:
-        logger.exception(
-            "workflow_engine.seer_activity_handler.missing_detector", extra=logging_ctx
-        )
+    detector = _get_activity_detector(group, detector_id)
+    if detector is None:
+        if not _schedule_gated_activity(group, activity, None):
+            logger.error(
+                "workflow_engine.seer_activity_handler.missing_detector", extra=logging_ctx
+            )
         return
 
     logging_ctx["detector_id"] = detector.id
@@ -157,7 +177,7 @@ def activity_handler(
     detector_id: DetectorId | None = None,
 ) -> None:
     """
-    Generic handler for group status change activities.
+    Handle resolution activities and gated issue assignments and mentions.
 
     To add a new activity, add it to SUPPORTED_ACTIVITIES.
     Then, add a roll out flag after the supported activity filter.
@@ -185,18 +205,15 @@ def activity_handler(
     if activity_type not in SUPPORTED_ACTIVITIES:
         return
 
-    event_data = WorkflowEventData(event=activity, group=group)
+    if activity.type in INBOX_ONLY_ACTIVITY_TYPES:
+        if get_issue_activity_kind(activity) is not None:
+            _schedule_gated_activity(group, activity, detector_id)
+        return
 
-    try:
-        if detector_id is not None:
-            detector = Detector.objects.get(pk=detector_id)
-        else:
-            detector = get_preferred_detector(event_data=event_data)
-    except Detector.DoesNotExist:
-        logger.exception(
-            "workflow_engine.activity_handler.missing_detector",
-            extra=logging_ctx,
-        )
+    detector = _get_activity_detector(group, detector_id)
+    if detector is None:
+        if not _schedule_gated_activity(group, activity, None):
+            logger.error("workflow_engine.activity_handler.missing_detector", extra=logging_ctx)
         return
 
     logging_ctx["detector_id"] = detector.id

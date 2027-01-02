@@ -171,8 +171,8 @@ class SeerActivityHandlerTest(TestCase):
         "sentry.workflow_engine.handlers.workflow.workflow_activity_handlers.schedule_process_workflow_activity"
     )
     @mock.patch(
-        "sentry.workflow_engine.handlers.workflow.workflow_activity_handlers.get_preferred_detector",
-        side_effect=Detector.DoesNotExist,
+        "sentry.workflow_engine.handlers.workflow.workflow_activity_handlers.get_detector_for_group",
+        return_value=None,
     )
     def test_skips_when_no_detector(
         self, mock_get_detector: MagicMock, mock_schedule_process_workflow_activity: MagicMock
@@ -306,8 +306,8 @@ class GenericActivityHandlerTest(TestCase):
         "sentry.workflow_engine.handlers.workflow.workflow_activity_handlers.schedule_process_workflow_activity"
     )
     @mock.patch(
-        "sentry.workflow_engine.handlers.workflow.workflow_activity_handlers.get_preferred_detector",
-        side_effect=Detector.DoesNotExist,
+        "sentry.workflow_engine.handlers.workflow.workflow_activity_handlers.get_detector_for_group",
+        return_value=None,
     )
     def test_skips_when_no_detector(
         self, mock_get_detector: MagicMock, mock_schedule_process_workflow_activity: MagicMock
