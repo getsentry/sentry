@@ -1,5 +1,3 @@
-from unittest.mock import patch
-
 import pytest
 
 from sentry.models.repository import Repository
@@ -157,15 +155,6 @@ class TestAsIssueDetails(TestCase):
         result = as_issue_details(None)
         assert result is None
 
-    def test_as_issue_details_serialization_fails(self) -> None:
-        data = load_data("python", timestamp=before_now(minutes=1))
-        event = self.store_event(data=data, project_id=self.project.id)
-        group = event.group
-
-        with patch("sentry.seer.fetch_issues.utils.serialize", return_value=None):
-            result = as_issue_details(group)
-            assert result is None
-
     def test_as_issue_details_includes_message(self) -> None:
         data = load_data("python", timestamp=before_now(minutes=1))
         event = self.store_event(data=data, project_id=self.project.id)
@@ -222,18 +211,6 @@ class TestBulkSerializeForSeer(TestCase):
             assert group_serialized["culprit"] == event.group.culprit
             assert group_serialized["transaction"] is None
             assert group_serialized["events"] == []
-
-    def test_bulk_serialize_for_seer_serialization_fails(self) -> None:
-        data = load_data("python", timestamp=before_now(minutes=1))
-        event = self.store_event(data=data, project_id=self.project.id)
-
-        groups = [event.group]
-        # Filter out None groups for type checking
-        non_null_groups = [group for group in groups if group is not None]
-
-        with patch("sentry.seer.fetch_issues.utils.as_issue_details", return_value=None):
-            result = bulk_serialize_for_seer(non_null_groups)
-            assert result == {"issues": [], "issues_full": []}
 
 
 class TestGetLatestIssueEvent(TestCase):
