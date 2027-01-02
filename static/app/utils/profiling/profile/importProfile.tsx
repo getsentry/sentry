@@ -259,23 +259,28 @@ export function eventedProfileToSampledProfile(
     {};
 
   for (const profile of input) {
+    const events = profile.events;
+    if (!events?.length) {
+      continue;
+    }
+
     let stackId = 0;
     const stack: number[] = [];
 
     thread_metadata[profile.threadID] = {name: profile.name};
 
-    stack.push(profile.events[0]!.frame);
+    stack.push(events[0]!.frame);
     samples.push({
       stack_id: stackId,
       thread_id: String(profile.threadID),
-      timestamp: profileTimestamp + profile.events[0]!.at * 1e-9,
+      timestamp: profileTimestamp + events[0]!.at * 1e-9,
     });
     stacks[stackId] = stack.toReversed();
     stackId++;
 
-    for (let i = 1; i < profile.events.length; i++) {
-      const current = profile.events[i]!;
-      const previous = profile.events[i - 1] ?? current;
+    for (let i = 1; i < events.length; i++) {
+      const current = events[i]!;
+      const previous = events[i - 1] ?? current;
 
       if (current.type === 'O') {
         stack.push(current.frame);
@@ -308,8 +313,7 @@ export function eventedProfileToSampledProfile(
       samples.push({
         stack_id: stackId,
         thread_id: String(profile.threadID),
-        timestamp:
-          profileTimestamp + profile.events[profile.events.length - 1]!.at * 1e-9,
+        timestamp: profileTimestamp + events[events.length - 1]!.at * 1e-9,
       });
       stacks[stackId] = stack.toReversed();
       stackId++;
