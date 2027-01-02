@@ -24,7 +24,6 @@ import {openConnectScmModal, useConnectScmModalFromUrl} from './connectScmModal'
 jest.mock('sentry/utils/analytics');
 
 const organization = OrganizationFixture();
-const withPrompt = OrganizationFixture({features: ['ask-seer-scm-connect-prompt']});
 
 function mockRepoAccess(status: string, repoName = 'acme/app') {
   return MockApiClient.addMockResponse({
@@ -207,7 +206,7 @@ describe('useConnectScmModalFromUrl', () => {
 
   function renderFromUrl(
     query: Record<string, string>,
-    org: ReturnType<typeof OrganizationFixture> = withPrompt
+    org: ReturnType<typeof OrganizationFixture> = organization
   ) {
     renderGlobalModal({organization: org});
     return render(<ConnectScmModalFromUrl />, {
@@ -305,10 +304,7 @@ describe('useConnectScmModalFromUrl', () => {
   });
 
   it("lets a member, who can't install integrations, request them", async () => {
-    const member = OrganizationFixture({
-      access: ['org:read'],
-      features: ['ask-seer-scm-connect-prompt'],
-    });
+    const member = OrganizationFixture({access: ['org:read']});
     mockRepoAccess('scm_account_not_connected', 'acme-labs/app');
     const request = MockApiClient.addMockResponse({
       url: `/organizations/${member.slug}/integration-requests/`,
@@ -333,10 +329,7 @@ describe('useConnectScmModalFromUrl', () => {
   });
 
   it("lets a member request access when only the repo isn't in Sentry", async () => {
-    const member = OrganizationFixture({
-      access: ['org:read'],
-      features: ['ask-seer-scm-connect-prompt'],
-    });
+    const member = OrganizationFixture({access: ['org:read']});
     mockRepoAccess('repo_not_in_sentry', 'acme-labs/app');
     const request = MockApiClient.addMockResponse({
       url: `/organizations/${member.slug}/integration-requests/`,
@@ -372,10 +365,7 @@ describe('useConnectScmModalFromUrl', () => {
     'shows a member an error instead of offering a request when $problem',
     async ({access, message}) => {
       const error = jest.spyOn(toast, 'error');
-      const member = OrganizationFixture({
-        access: ['org:read'],
-        features: ['ask-seer-scm-connect-prompt'],
-      });
+      const member = OrganizationFixture({access: ['org:read']});
       MockApiClient.addMockResponse({
         url: `/organizations/${member.slug}/seer/repo-access/`,
         body: {connectedAccounts: [], ...access},
@@ -386,11 +376,4 @@ describe('useConnectScmModalFromUrl', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     }
   );
-
-  it("doesn't open without the Seer chat's source control prompt", async () => {
-    const {router} = renderFromUrl({connectScmRepo: 'acme-labs/app'}, organization);
-
-    await waitFor(() => expect(router.location.query).toEqual({}));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
 });
