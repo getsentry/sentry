@@ -431,6 +431,28 @@ class OrganizationTraceItemsAttributesRankedEndpointTest(
         mock_compare_distributions.assert_not_called()
 
     @patch("sentry.api.endpoints.organization_trace_item_attributes_ranked.compare_distributions")
+    def test_empty_suspect_cohort_returns_empty_response(
+        self, mock_compare_distributions: MagicMock
+    ) -> None:
+        self._store_span(tags={"browser": "chrome", "user": "user1"}, duration=50)
+        self._store_span(tags={"browser": "firefox", "user": "user2"}, duration=200)
+
+        # The aggregate filter drops the suspect total to 0 while its distribution buckets
+        # are still populated.
+        response = self.do_request(
+            query={
+                "query_1": "span.duration:<=100 count_unique(user):>1",
+                "query_2": "count_unique(user):>1",
+            }
+        )
+
+        assert response.status_code == 200, response.data
+        assert response.data["rankedAttributes"] == []
+        assert response.data["cohort1Total"] == 0
+        assert response.data["cohort2Total"] == 2
+        mock_compare_distributions.assert_not_called()
+
+    @patch("sentry.api.endpoints.organization_trace_item_attributes_ranked.compare_distributions")
     def test_failure_rate_filters_to_failed_spans_only(
         self, mock_compare_distributions: MagicMock
     ) -> None:
