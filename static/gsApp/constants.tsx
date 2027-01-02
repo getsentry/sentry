@@ -154,7 +154,6 @@ export const BILLED_DATA_CATEGORY_INFO = {
   [DataCategoryExact.UPTIME]: {
     ...DEFAULT_BILLED_DATA_CATEGORY_INFO[DataCategoryExact.UPTIME],
     freeEventsMultiple: 1,
-    feature: 'uptime-billing',
     tallyType: 'seat',
     hasPerCategory: true,
     checkoutTooltip: t(
