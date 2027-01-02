@@ -437,6 +437,44 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
         }
         assert writers == {"manager", "owner"}
 
+    def test_scopes_with_member_project_creation(self) -> None:
+        members = {
+            role: self.create_member(
+                organization=self.organization, role=role, email=f"{role}@example.com"
+            )
+            for role in ("member", "admin", "manager", "owner")
+        }
+        team = self.create_team(organization=self.organization)
+        team_memberships = {
+            role: self.create_team_membership(
+                team,
+                member=self.create_member(
+                    organization=self.organization, role="member", email=f"team-{role}@example.com"
+                ),
+                role=role,
+            )
+            for role in ("contributor", "admin")
+        }
+
+        def creators() -> set[str]:
+            return {role for role, m in members.items() if "project:create" in m.get_scopes()}
+
+        def team_creators() -> set[str]:
+            return {
+                role
+                for role, omt in team_memberships.items()
+                if "project:create" in omt.get_scopes()
+            }
+
+        assert creators() == {"member", "admin", "manager", "owner"}
+        assert team_creators() == {"contributor", "admin"}
+
+        self.organization.flags.disable_member_project_creation = True
+        self.organization.save()
+
+        assert creators() == {"admin", "manager", "owner"}
+        assert team_creators() == {"admin"}
+
     def test_can_role_read_attachments(self) -> None:
         assert self.organization.can_role_read_attachments("member")
         assert self.organization.can_role_read_attachments(None)

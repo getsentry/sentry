@@ -608,6 +608,8 @@ class Organization(ReplicatedCellModel):
             scopes.discard("event:admin")
         if not self.get_option("sentry:alerts_member_write", ALERTS_MEMBER_WRITE_DEFAULT):
             scopes.discard("alerts:write")
+        if self.flags.disable_member_project_creation:
+            scopes.discard("project:create")
         return frozenset(scopes)
 
     def can_role_read_attachments(self, role_id: str | None) -> bool:
