@@ -6,6 +6,11 @@ class SentryAppService:
         self.service = obj
 
     @property
+    def id(self) -> int:
+        _id: int = self.service.id
+        return _id
+
+    @property
     def slug(self) -> str:
         _slug: str = self.service.slug
         return _slug

@@ -97,6 +97,12 @@ class AvailableActionIntegration(TypedDict):
 class AvailableWebhookService(TypedDict):
     slug: Annotated[str, ApiDescription("Slug of the webhook service")]
     name: Annotated[str, ApiDescription("Name of the webhook service")]
+    sentryAppId: Annotated[
+        str,
+        ApiDescription(
+            "ID of the Sentry app behind the service. Sentry app actions refer to the app by this ID"
+        ),
+    ]
 
 
 class ActionHandlerSerializerResponse(TypedDict):
@@ -194,7 +200,11 @@ class ActionHandlerSerializer(Serializer[ActionHandlerSerializerResponse]):
         services = kwargs.get("services")
         if services:
             services_list: list[AvailableWebhookService] = [
-                {"slug": service.slug, "name": self.transform_title(service.title)}
+                {
+                    "slug": service.slug,
+                    "name": self.transform_title(service.title),
+                    "sentryAppId": str(service.id),
+                }
                 for service in services
             ]
             services_list.sort(key=lambda x: x["name"])
