@@ -24,6 +24,7 @@ from sentry.uptime.autodetect.ranking import (
     add_base_url_to_rank,
     get_organization_bucket,
     get_project_base_url_rank_key,
+    set_failed_onboarding_organization,
 )
 from sentry.uptime.autodetect.tasks import (
     LAST_PROCESSED_KEY,
@@ -197,6 +198,44 @@ class ProcessOrganizationUrlRankingTest(UptimeTestCase):
             mock_get_candidate_urls_for_project.assert_not_called()
             assert all(not redis.exists(key) for key in keys)
 
+    def test_failed_onboarding_organization(self) -> None:
+        url = make_unique_test_url()
+        add_base_url_to_rank(self.project, url)
+        set_failed_onboarding_organization(self.organization.id)
+
+        with mock.patch(
+            "sentry.uptime.autodetect.tasks.get_candidate_urls_for_project"
+        ) as mock_get_candidate_urls_for_project:
+            process_organization_url_ranking(self.organization.id)
+            mock_get_candidate_urls_for_project.assert_not_called()
+        assert not get_cluster().exists(get_project_base_url_rank_key(self.project))
+
+    @with_feature("organizations:uptime")
+    def test_onboarding_monitor_blocks_another(self) -> None:
+        url = make_unique_test_url()
+        project_2 = self.create_project()
+        onboarding_detector = self.create_uptime_detector(
+            project=project_2,
+            uptime_subscription=self.create_uptime_subscription(url=make_unique_test_url()),
+            mode=UptimeMonitorMode.AUTO_DETECTED_ONBOARDING,
+        )
+        for _ in range(10):
+            add_base_url_to_rank(self.project, url)
+
+        with mock.patch(
+            "sentry.uptime.autodetect.tasks.check_url_robots_txt", return_value=True
+        ) as mock_check_url_robots_txt:
+            process_organization_url_ranking(self.organization.id)
+            mock_check_url_robots_txt.assert_not_called()
+
+        assert not is_url_auto_monitored_for_project(self.project, url)
+        assert list(
+            Detector.objects.filter(
+                project__organization=self.organization,
+                config__mode=UptimeMonitorMode.AUTO_DETECTED_ONBOARDING.value,
+            )
+        ) == [onboarding_detector]
+
 
 @freeze_time()
 class ProcessProjectUrlRankingTest(UptimeTestCase):
@@ -246,8 +285,9 @@ class ProcessCandidateUrlTest(UptimeTestCase):
         assert not is_url_auto_monitored_for_project(self.project, url)
         assert process_candidate_url(self.project, 100, url, 50)
         assert is_url_auto_monitored_for_project(self.project, url)
-        assert self.project.get_option("sentry:uptime_autodetection") is False
-        assert self.organization.get_option("sentry:uptime_autodetection") is False
+        # Autodetection is only turned off once the onboarding monitor graduates
+        assert self.project.get_option("sentry:uptime_autodetection") is None
+        assert self.organization.get_option("sentry:uptime_autodetection") is None
 
     def test_succeeds_new_no_option(self) -> None:
         url = make_unique_test_url()
@@ -278,8 +318,9 @@ class ProcessCandidateUrlTest(UptimeTestCase):
         assert not is_url_auto_monitored_for_project(self.project, url)
         assert process_candidate_url(self.project, 100, url, 50)
         assert is_url_auto_monitored_for_project(self.project, url)
-        assert self.project.get_option("sentry:uptime_autodetection") is False
-        assert self.organization.get_option("sentry:uptime_autodetection") is False
+        # Autodetection is only turned off once the onboarding monitor graduates
+        assert self.project.get_option("sentry:uptime_autodetection") is None
+        assert self.organization.get_option("sentry:uptime_autodetection") is None
 
     @with_feature("organizations:uptime")
     def test_succeeds_existing_subscription_this_project(self) -> None:
@@ -289,8 +330,8 @@ class ProcessCandidateUrlTest(UptimeTestCase):
         assert process_candidate_url(self.project, 100, url, 50)
         new_detector = get_auto_monitored_detectors_for_project(self.project)[0]
         assert detector.id == new_detector.id
-        assert self.project.get_option("sentry:uptime_autodetection") is False
-        assert self.organization.get_option("sentry:uptime_autodetection") is False
+        assert self.project.get_option("sentry:uptime_autodetection") is None
+        assert self.organization.get_option("sentry:uptime_autodetection") is None
 
     def test_below_thresholds(self) -> None:
         url = make_unique_test_url()

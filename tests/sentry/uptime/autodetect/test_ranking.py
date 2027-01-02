@@ -5,14 +5,18 @@ from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.testutils.cases import UptimeTestCase
 from sentry.uptime.autodetect.ranking import (
+    FAILED_ONBOARDING_ORGANIZATION_RETRY_FREQ,
     add_base_url_to_rank,
     build_org_projects_key,
     delete_candidate_urls_for_project,
     delete_organization_bucket,
     get_candidate_projects_for_org,
     get_candidate_urls_for_project,
+    get_failed_onboarding_organization_key,
     get_organization_bucket,
     get_project_base_url_rank_key,
+    is_failed_onboarding_organization,
+    set_failed_onboarding_organization,
     should_autodetect_for_organization,
     should_autodetect_for_project,
 )
@@ -206,3 +210,17 @@ class ShouldDetectForOrgTest(UptimeTestCase):
         assert not should_autodetect_for_organization(self.organization)
         detector.delete()
         assert should_autodetect_for_organization(self.organization)
+
+
+class FailedOnboardingOrganizationTest(UptimeTestCase):
+    def test(self) -> None:
+        other_organization = self.create_organization()
+        set_failed_onboarding_organization(self.organization.id)
+        assert is_failed_onboarding_organization(self.organization.id)
+        assert not is_failed_onboarding_organization(other_organization.id)
+        # The pause is checked by the scheduled ranking task, not the per-event gate
+        assert should_autodetect_for_organization(self.organization)
+
+        key = get_failed_onboarding_organization_key(self.organization.id)
+        expected_ttl = FAILED_ONBOARDING_ORGANIZATION_RETRY_FREQ.total_seconds()
+        assert abs(get_cluster().ttl(key) - expected_ttl) <= 1
