@@ -2,6 +2,7 @@ import type {ReactNode} from 'react';
 import {toast as sonnerToast} from 'sonner';
 
 import {checkOverlayHostMounted} from '../overlayHosts';
+import {notifyToast} from '../toastSignal';
 
 import {Toast} from './toast';
 import type {ToastOptions, ToastVariant} from './types';
@@ -36,6 +37,7 @@ function dismissOtherVariants(variant: ToastVariant, toastIdToUpdate?: ToastId) 
 
 function show(variant: ToastVariant, message: ReactNode, options: ToastOptions = {}) {
   checkOverlayHostMounted('ToastProvider', 'toast()');
+  notifyToast();
   const {action, duration, id, onDismiss} = options;
 
   dismissOtherVariants(variant, id);
