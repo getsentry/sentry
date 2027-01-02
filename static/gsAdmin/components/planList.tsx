@@ -1,20 +1,23 @@
-import styled from '@emotion/styled';
+import {useMutation} from '@tanstack/react-query';
+import {z} from 'zod';
 
-import {Container} from '@sentry/scraps/layout';
+import {Button} from '@sentry/scraps/button';
+import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {InputField} from 'sentry/components/forms/fields/inputField';
-import {RadioField} from 'sentry/components/forms/fields/radioField';
-import {SelectField} from 'sentry/components/forms/fields/selectField';
-import {TextField} from 'sentry/components/forms/fields/textField';
-import {Form} from 'sentry/components/forms/form';
-import type {FormModel} from 'sentry/components/forms/model';
-import type {Data, OnSubmitCallback} from 'sentry/components/forms/types';
+import type {DataCategory} from 'sentry/types/core';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
+import {fetchMutation} from 'sentry/utils/queryClient';
+import {RequestError} from 'sentry/utils/requestError/requestError';
+import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import {ANNUAL} from 'getsentry/constants';
-import type {BillingConfig, Plan, Subscription} from 'getsentry/types';
+import type {Plan, Subscription} from 'getsentry/types';
 import {
   getPlanCategoryName,
   isByteCategory,
@@ -23,176 +26,259 @@ import {
 import {formatCurrency} from 'getsentry/utils/formatCurrency';
 
 type Props = {
-  activePlan: Plan | null;
-  formModel: FormModel;
   onCancel: () => void;
-  onPlanChange: (plan: Plan) => void;
-  onSubmit: OnSubmitCallback;
-  onSubmitError: (error: any) => void;
-  onSubmitSuccess: (data: Data) => void;
+  onSuccess: () => void;
+  orgSlug: string;
+  /**
+   * Every plan in the billing config, used to look up the selected plan even
+   * after the billing interval hides it from the selectable list.
+   */
+  plans: Plan[];
+  selectablePlans: Plan[];
   subscription: Subscription;
-  tierPlans: BillingConfig['planList'];
 };
 
-function validateTicketUrl({
-  id,
-  form,
-}: {
-  form: Record<string, any>;
-  id: string;
-}): Array<[string, string]> {
-  const result = ticketUrlSchema.safeParse(form[id] ?? '');
-  return result.success ? [] : [[id, 'Invalid ticket URL']];
+const schema = z.object({
+  plan: z.string().min(1, 'Select a plan'),
+  reserved: z.record(z.string(), z.number()),
+  ticketUrl: ticketUrlSchema,
+  notes: z.string(),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+const defaultValues: FormValues = {plan: '', reserved: {}, ticketUrl: '', notes: ''};
+
+const reservedVolumeSchema = z.number({error: 'Select a reserved volume'});
+
+type ReservedKey = `reserved${string}`;
+
+type ChangePlanData = {notes: string; plan: string; 'ticket-url': string} & Partial<
+  Record<ReservedKey, number>
+>;
+
+function getReservedKey(category: string): ReservedKey {
+  return `reserved${toTitleCase(category, {allowInnerUpperCase: true})}`;
+}
+
+/**
+ * Find the closest volume tier in the plan for a given category and current
+ * volume, preferring the next higher tier when there is no exact match.
+ */
+function findClosestTier(
+  plan: Plan,
+  category: DataCategory,
+  currentValue: number
+): number | null {
+  const tiers = (plan.planCategories[category] ?? [])
+    .map(bucket => bucket.events)
+    .toSorted((a, b) => a - b);
+
+  if (tiers.includes(currentValue)) {
+    return currentValue;
+  }
+  return tiers.find(tier => tier > currentValue) ?? tiers.at(-1) ?? null;
+}
+
+/**
+ * Initial reserved volumes for a newly selected plan, based on the
+ * subscription's current reserved volumes.
+ */
+function getInitialReservedVolumes(
+  plan: Plan,
+  subscription: Subscription
+): FormValues['reserved'] {
+  const reserved: FormValues['reserved'] = {};
+  for (const category of plan.categories) {
+    const currentReserved = subscription.categories[category]?.reserved;
+    if (!currentReserved || !isCheckoutCategory(category, plan)) {
+      continue;
+    }
+    const closestTier = findClosestTier(plan, category, currentReserved);
+    if (closestTier) {
+      reserved[category] = closestTier;
+    }
+  }
+  return reserved;
+}
+
+function hasReservedVolumeTiers(plan: Plan) {
+  return (plan.planCategories.transactions ?? plan.planCategories.spans ?? []).length > 1;
 }
 
 export function PlanList({
-  activePlan,
+  orgSlug,
   subscription,
-  onSubmit,
+  plans,
+  selectablePlans,
   onCancel,
-  onSubmitSuccess,
-  onSubmitError,
-  formModel,
-  tierPlans,
-  onPlanChange,
+  onSuccess,
 }: Props) {
+  const mutation = useMutation({
+    mutationFn: (data: ChangePlanData) =>
+      fetchMutation({
+        url: getApiUrl('/customers/$organizationIdOrSlug/subscription/', {
+          path: {organizationIdOrSlug: orgSlug},
+        }),
+        method: 'PUT',
+        data,
+      }),
+    onMutate: () => toast.loading('Updating plan\u2026'),
+    onSuccess: (_response, data) => {
+      toast.success(`Customer account has been updated with ${JSON.stringify(data)}.`);
+      onSuccess();
+    },
+  });
+
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues,
+    validators: {onDynamic: schema},
+    onSubmit: async ({value, formApi}) => {
+      const reserved = Object.fromEntries(
+        Object.entries(value.reserved).map(([category, volume]) => [
+          getReservedKey(category),
+          volume,
+        ])
+      );
+      try {
+        await mutation.mutateAsync({
+          plan: value.plan,
+          ...reserved,
+          'ticket-url': value.ticketUrl,
+          notes: value.notes,
+        });
+      } catch (error) {
+        if (!(error instanceof RequestError)) {
+          toast.error('Unable to change plan');
+          return;
+        }
+        const detail: unknown = error.responseJSON?.detail;
+        toast.error(typeof detail === 'string' ? detail : 'Unable to change plan');
+        setFieldErrors(formApi, requestErrorToFieldErrors(error, formApi.state.values));
+      }
+    },
+  });
+
   return (
-    <Form
-      onSubmit={onSubmit}
-      onCancel={onCancel}
-      submitLabel="Change Plan"
-      submitVariant="danger"
-      model={formModel}
-      onSubmitSuccess={onSubmitSuccess}
-      onSubmitError={onSubmitError}
-    >
-      <StyledFormSection>
-        <RadioField
-          name="plan"
-          required
-          choices={tierPlans.map(plan => [
-            plan.id,
-            <PlanLabel key={plan.id} data-test-id={`change-plan-label-${plan.id}`}>
-              <div>
-                <strong>{plan.name}</strong> <SubText>— {plan.id}</SubText>
-                <br />
-                <small>
-                  {formatCurrency(plan.totalPrice)} /{' '}
-                  {plan.billingInterval === ANNUAL ? 'annually' : 'monthly'}
-                </small>
-              </div>
-            </PlanLabel>,
-          ])}
-          onChange={value => {
-            const plan = tierPlans.find(p => p.id === value);
-            if (plan) {
-              onPlanChange(plan);
+    <form.AppForm form={form}>
+      <Stack gap="xl">
+        <form.AppField name="plan">
+          {field => (
+            <field.RadioGroup
+              value={field.state.value}
+              onChange={planId => {
+                field.handleChange(planId);
+                const plan = plans.find(p => p.id === planId);
+                form.setFieldValue(
+                  'reserved',
+                  plan ? getInitialReservedVolumes(plan, subscription) : {}
+                );
+              }}
+            >
+              {({Item}) => (
+                <field.Layout.Stack label="Plan" required>
+                  <Stack gap="md">
+                    {selectablePlans.map(plan => (
+                      <Item
+                        key={plan.id}
+                        value={plan.id}
+                        description={`${formatCurrency(plan.totalPrice)} / ${
+                          plan.billingInterval === ANNUAL ? 'annually' : 'monthly'
+                        }`}
+                      >
+                        <span data-test-id={`change-plan-label-${plan.id}`}>
+                          <Text bold>{plan.name}</Text>{' '}
+                          <Text variant="muted">— {plan.id}</Text>
+                        </span>
+                      </Item>
+                    ))}
+                  </Stack>
+                </field.Layout.Stack>
+              )}
+            </field.RadioGroup>
+          )}
+        </form.AppField>
+        <form.Subscribe selector={state => state.values.plan}>
+          {planId => {
+            const activePlan = plans.find(p => p.id === planId);
+            if (!activePlan || !hasReservedVolumeTiers(activePlan)) {
+              return null;
             }
+            return (
+              <Stack gap="lg">
+                <Heading as="h4">Reserved Volumes</Heading>
+                {activePlan.categories
+                  .filter(category => isCheckoutCategory(category, activePlan))
+                  .map(category => {
+                    const categoryName = getPlanCategoryName({
+                      plan: activePlan,
+                      category,
+                    });
+                    const unit = isByteCategory(category) ? 'GB' : '';
+                    const currentReserved = subscription.categories?.[category]?.reserved;
+                    return (
+                      <form.AppField
+                        key={category}
+                        name={`reserved.${category}`}
+                        validators={{onDynamic: reservedVolumeSchema}}
+                      >
+                        {field => (
+                          <field.Layout.Stack
+                            label={unit ? `${categoryName} (${unit})` : categoryName}
+                            hintText={
+                              defined(currentReserved)
+                                ? `Current: ${currentReserved.toLocaleString()} ${unit}`.trim()
+                                : 'Current: None'
+                            }
+                            required
+                          >
+                            <field.Select
+                              value={field.state.value ?? null}
+                              onChange={field.handleChange}
+                              options={(activePlan.planCategories[category] ?? []).map(
+                                bucket => ({
+                                  label: bucket.events.toLocaleString(),
+                                  value: bucket.events,
+                                })
+                              )}
+                            />
+                          </field.Layout.Stack>
+                        )}
+                      </form.AppField>
+                    );
+                  })}
+              </Stack>
+            );
           }}
-          value={activePlan?.id ?? null}
-        />
-      </StyledFormSection>
-      {activePlan &&
-        (
-          activePlan?.planCategories.transactions ||
-          activePlan?.planCategories.spans ||
-          []
-        ).length > 1 && (
-          <StyledFormSection>
-            <h4>Reserved Volumes</h4>
-            {activePlan.categories
-              .filter(category => isCheckoutCategory(category, activePlan))
-              .map(category => {
-                const titleCategory = getPlanCategoryName({plan: activePlan, category});
-                const reservedKey = `reserved${toTitleCase(category, {
-                  allowInnerUpperCase: true,
-                })}`;
-                const label = isByteCategory(category)
-                  ? `${titleCategory} (GB)`
-                  : titleCategory;
-                const reservedValue = subscription.categories?.[category]?.reserved;
-                const currentValueDisplay = defined(reservedValue) ? (
-                  <CurrentValueText>
-                    Current: {reservedValue.toLocaleString()}{' '}
-                    {isByteCategory(category) ? 'GB' : ''}
-                  </CurrentValueText>
-                ) : (
-                  <CurrentValueText>Current: None</CurrentValueText>
-                );
-                return (
-                  <Container position="relative" key={`test-${category}`}>
-                    <SelectField
-                      inline={false}
-                      stacked
-                      name={reservedKey}
-                      label={label}
-                      options={(activePlan.planCategories[category] || []).map(
-                        (level: {events: {toLocaleString: () => any}}) => ({
-                          label: level.events.toLocaleString(),
-                          value: level.events,
-                        })
-                      )}
-                      required
-                    />
-                    {currentValueDisplay}
-                  </Container>
-                );
-              })}
-          </StyledFormSection>
-        )}
-      <Container marginTop="xl">
-        <InputField
-          data-test-id="url-field"
-          name="ticket-url"
-          type="url"
-          label="TicketUrl"
-          validate={validateTicketUrl}
-          inline={false}
-          stacked
-          flexibleControlStateSize
-        />
-        <TextField
-          data-test-id="notes-field"
-          name="notes"
-          label="Notes"
-          inline={false}
-          stacked
-          flexibleControlStateSize
-          maxLength={500}
-        />
-      </Container>
-    </Form>
+        </form.Subscribe>
+        <form.AppField name="ticketUrl">
+          {field => (
+            <field.Layout.Stack label="TicketUrl">
+              <field.Input
+                type="url"
+                value={field.state.value}
+                onChange={field.handleChange}
+              />
+            </field.Layout.Stack>
+          )}
+        </form.AppField>
+        <form.AppField name="notes">
+          {field => (
+            <field.Layout.Stack label="Notes">
+              <field.Input
+                maxLength={500}
+                value={field.state.value}
+                onChange={field.handleChange}
+              />
+            </field.Layout.Stack>
+          )}
+        </form.AppField>
+        <Flex justify="end" gap="md">
+          <Button onClick={onCancel}>Cancel</Button>
+          <form.SubmitButton variant="danger">Change Plan</form.SubmitButton>
+        </Flex>
+      </Stack>
+    </form.AppForm>
   );
 }
-
-const StyledFormSection = styled('div')`
-  margin: ${p => p.theme.space.md} 0;
-
-  & > h4 {
-    margin: ${p => p.theme.space.xl} 0;
-  }
-`;
-
-const PlanLabel = styled('label')`
-  margin-bottom: 0;
-
-  display: flex;
-  align-items: flex-start;
-
-  & > div {
-    margin-right: ${p => p.theme.space['2xl']};
-  }
-`;
-
-const SubText = styled('small')`
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  color: #999;
-`;
-
-const CurrentValueText = styled('div')`
-  color: #666;
-  font-size: 0.9em;
-  margin-top: -${p => p.theme.space.md};
-  margin-bottom: ${p => p.theme.space.lg};
-  font-style: italic;
-`;

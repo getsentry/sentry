@@ -5,7 +5,12 @@ import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
 import {MetricHistoryFixture} from 'getsentry-test/fixtures/metricHistory';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
-import {renderGlobalModal, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {
+  renderGlobalModal,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -64,6 +69,30 @@ describe('ChangePlanAction', () => {
     const modal = renderGlobalModal();
     expect(await screen.findByRole('button', {name: 'Change Plan'})).toBeInTheDocument();
     return modal;
+  }
+
+  async function selectAm3ReservedVolumes() {
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Errors'}), '100,000');
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Replays'}), '50');
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Spans'}), '10,000,000');
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Cron monitors'}), '1');
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Uptime monitors'}),
+      '1'
+    );
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Attachments (GB)'}),
+      '1'
+    );
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Logs (GB)'}), '5');
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Size analysis builds'}),
+      '100'
+    );
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Build distribution installs'}),
+      '-1'
+    );
   }
 
   it('loads the billing config and displays plan options', async () => {
@@ -144,48 +173,92 @@ describe('ChangePlanAction', () => {
 
   it('completes form submission flow', async () => {
     mockOrg.features = [];
-    // Mock the PUT endpoint response
+    const onSuccess = jest.fn();
     const putMock = MockApiClient.addMockResponse({
       url: `/customers/${mockOrg.slug}/subscription/`,
       method: 'PUT',
       body: {success: true},
     });
 
-    openAndLoadModal();
+    const {waitForModalToHide} = await openAndLoadModal({onSuccess});
 
-    // Select an AM3 plan from the flat list
-    await userEvent.click(await screen.findByRole('radio', {name: /am3_business\b/}));
+    await userEvent.click(screen.getByRole('radio', {name: /am3_business\b/}));
 
-    // Select reserved volumes
-    await selectEvent.select(screen.getByRole('combobox', {name: 'Errors'}), '100,000');
-    await selectEvent.select(screen.getByRole('combobox', {name: 'Replays'}), '50');
-    await selectEvent.select(screen.getByRole('combobox', {name: 'Spans'}), '10,000,000');
-    await selectEvent.select(screen.getByRole('combobox', {name: 'Cron monitors'}), '1');
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Uptime monitors'}),
-      '1'
-    );
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Attachments (GB)'}),
-      '1'
-    );
-    await selectEvent.select(screen.getByRole('combobox', {name: 'Logs (GB)'}), '5');
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Size analysis builds'}),
-      '100'
-    );
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Build distribution installs'}),
-      '-1'
-    );
+    // Reserved errors are prefilled from the subscription's current volume
+    expect(screen.getByText('Current: 1,000,000')).toBeInTheDocument();
 
-    expect(screen.getByRole('button', {name: 'Change Plan'})).toBeEnabled();
+    await selectAm3ReservedVolumes();
+    await userEvent.type(screen.getByRole('textbox', {name: 'Notes'}), 'upgrade');
+
     await userEvent.click(screen.getByRole('button', {name: 'Change Plan'}));
 
-    // Verify the PUT API was called
-    expect(putMock).toHaveBeenCalled();
-    const requestData = putMock.mock.calls[0][1].data;
-    expect(requestData).toHaveProperty('plan', 'am3_business');
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(putMock).toHaveBeenCalledWith(
+      `/customers/${mockOrg.slug}/subscription/`,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          plan: 'am3_business',
+          reservedErrors: 100_000,
+          reservedReplays: 50,
+          reservedSpans: 10_000_000,
+          reservedAttachments: 1,
+          notes: 'upgrade',
+        }),
+      })
+    );
+    await waitForModalToHide();
+  });
+
+  it('requires a plan before submitting', async () => {
+    const putMock = MockApiClient.addMockResponse({
+      url: `/customers/${mockOrg.slug}/subscription/`,
+      method: 'PUT',
+      body: {success: true},
+    });
+
+    await openAndLoadModal();
+    await userEvent.click(screen.getByRole('button', {name: 'Change Plan'}));
+
+    expect(await screen.findByText('Select a plan')).toBeInTheDocument();
+    expect(putMock).not.toHaveBeenCalled();
+  });
+
+  it('requires every reserved volume of the selected plan', async () => {
+    const putMock = MockApiClient.addMockResponse({
+      url: `/customers/${mockOrg.slug}/subscription/`,
+      method: 'PUT',
+      body: {success: true},
+    });
+
+    await openAndLoadModal();
+    await userEvent.click(screen.getByRole('radio', {name: /am3_business\b/}));
+    await userEvent.click(screen.getByRole('button', {name: 'Change Plan'}));
+
+    expect(
+      (await screen.findAllByText('Select a reserved volume')).length
+    ).toBeGreaterThan(0);
+    expect(putMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the modal open and shows the error when the update fails', async () => {
+    const onSuccess = jest.fn();
+    MockApiClient.addMockResponse({
+      url: `/customers/${mockOrg.slug}/subscription/`,
+      method: 'PUT',
+      statusCode: 400,
+      body: {plan: ['The chosen plan is not valid for this account.']},
+    });
+
+    await openAndLoadModal({onSuccess});
+    await userEvent.click(screen.getByRole('radio', {name: /am3_business\b/}));
+    await selectAm3ReservedVolumes();
+    await userEvent.click(screen.getByRole('button', {name: 'Change Plan'}));
+
+    expect(
+      await screen.findByText('The chosen plan is not valid for this account.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Change Plan'})).toBeInTheDocument();
+    expect(onSuccess).not.toHaveBeenCalled();
   });
 
   it('rejects a ticket URL that is not http or https', async () => {
