@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from typing import Any, cast, get_type_hints
 
+from drf_spectacular.drainage import get_override
 from drf_spectacular.extensions import (
     OpenApiAuthenticationExtension,
     OpenApiSerializerExtension,
@@ -12,6 +13,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import Direction
 
 from sentry.api.serializers.rest_framework.base import snake_to_camel_case
+from sentry.apidocs.msgspec_schema import msgspec_struct_schema
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 from sentry.conf.server import GRANULAR_SCOPES
 
@@ -339,6 +341,35 @@ class SentryInlineResponseSerializerExtension(_TypedExtension, OpenApiSerializer
 
     def map_serializer(self, auto_schema: AutoSchema, direction: Direction) -> Any:
         return resolve_type_hint(self.target.typeSchema)
+
+
+class MsgspecStructSerializerExtension(_TypedExtension, OpenApiSerializerExtension):
+    target_class = "msgspec.Struct"
+    match_subclasses = True
+
+    def get_name(self, auto_schema: AutoSchema, direction: Direction) -> str:
+        return self.target.__name__
+
+    def map_serializer(self, auto_schema: AutoSchema, direction: Direction) -> dict[str, Any]:
+        schema = msgspec_struct_schema(self.target)
+        excluded = set(get_override(self.target, "exclude_fields", []) or [])
+        deprecated = set(get_override(self.target, "deprecate_fields", []) or [])
+        properties = schema.get("properties")
+        if isinstance(properties, dict):
+            for field_name in excluded:
+                properties.pop(field_name, None)
+            for field_name in deprecated:
+                property_schema = properties.get(field_name)
+                if isinstance(property_schema, dict):
+                    property_schema["deprecated"] = True
+        required = schema.get("required")
+        if isinstance(required, list) and excluded:
+            remaining = [name for name in required if name not in excluded]
+            if remaining:
+                schema["required"] = remaining
+            else:
+                schema.pop("required", None)
+        return schema
 
 
 class SentryAppIssueActionSerializerExtension(_TypedExtension, OpenApiSerializerExtension):
