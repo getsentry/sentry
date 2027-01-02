@@ -3,6 +3,7 @@ export const SUPPORTED_PROVIDERS = [
   'slack',
   'slack_staging',
   'msteams',
+  'push',
 ] as const;
 export type SupportedProviders = (typeof SUPPORTED_PROVIDERS)[number];
 
@@ -27,6 +28,8 @@ export type NotificationProvidersObject = NotificationBaseObject & {
 export interface DefaultSettings {
   providerDefaults: SupportedProviders[];
   typeDefaults: Record<string, ProviderValue>;
+  // Replaces providerDefaults for these types.
+  providerDefaultsByType?: Partial<Record<string, SupportedProviders[]>>;
 }
 
 export const NOTIFICATION_SETTINGS_TYPES = [

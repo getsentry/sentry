@@ -26,6 +26,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
@@ -179,6 +180,7 @@ function getSelectionTriggerLabel(
 
 export function NotificationSettingsByType({notificationType}: Props) {
   const organizations = useStore(OrganizationsStore, state => state.organizations);
+  const currentOrganization = useOrganization({allowNull: true});
   const queryClient = useQueryClient();
   const notificationOptions = apiOptions.as<NotificationOptionsObject[]>()(
     '/users/$userId/notification-options/',
@@ -303,6 +305,12 @@ export function NotificationSettingsByType({notificationType}: Props) {
     if (provider === 'email') {
       return true;
     }
+    if (provider === 'push') {
+      return (
+        notificationType === 'inbox' &&
+        !!currentOrganization?.features.includes('inbox-push-notifications')
+      );
+    }
     return getLinkedOrgs(provider).length > 0;
   };
 
@@ -311,6 +319,10 @@ export function NotificationSettingsByType({notificationType}: Props) {
       option => option.scopeType === 'user' && option.type === notificationType
     );
 
+    const providerDefaults =
+      defaultSettings?.providerDefaultsByType?.[notificationType] ??
+      defaultSettings?.providerDefaults;
+
     return SUPPORTED_PROVIDERS.filter(isProviderSupported).filter(provider => {
       const providerSetting = relevantProviderSettings.find(
         option => option.provider === provider
@@ -318,7 +330,7 @@ export function NotificationSettingsByType({notificationType}: Props) {
       // if there is a matched setting use that, otherwise check provider defaults
       return providerSetting
         ? providerSetting.value === 'always'
-        : defaultSettings?.providerDefaults.includes(provider);
+        : providerDefaults?.includes(provider);
     });
   };
 
@@ -474,7 +486,7 @@ export function NotificationSettingsByType({notificationType}: Props) {
     .map(([value, label]) => ({value, label}));
 
   const providerSchema = z.object({provider: z.array(z.string()).min(1)});
-  // Inbox items always show up in the Inbox, so email and Slack are both optional.
+  // Inbox items always show up in the Inbox, so every delivery method is optional.
   const inboxProviderSchema = z.object({provider: z.array(z.string())});
   const assignmentRecipientsSchema = z.object({
     assignmentRecipients: z.array(z.string()),
@@ -490,6 +502,12 @@ export function NotificationSettingsByType({notificationType}: Props) {
           scopeType: 'user',
           scopeIdentifier: ConfigStore.get('user').id,
           providers: data.provider,
+          // The API turns off the other providers when they're left out, but not push, because
+          // older frontends always leave it out.
+          disabledProviders:
+            isProviderSupported('push') && !data.provider.includes('push')
+              ? ['push']
+              : undefined,
         },
       }),
     onSuccess: () => {
