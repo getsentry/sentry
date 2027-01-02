@@ -29,6 +29,7 @@ import {
   type Subscription,
 } from 'getsentry/types';
 import {
+  displayBudgetName,
   getBestActionToIncreaseEventLimits,
   isTokenBilledSeer,
   UsageAction,
@@ -39,6 +40,7 @@ import {
   listDisplayNames,
   sortCategoriesWithKeys,
 } from 'getsentry/utils/dataCategory';
+import {isProfilingPaygIneligible} from 'getsentry/utils/profiling';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 const COMMON_BUTTON_PROPS: Partial<ButtonProps> = {size: 'xs'};
@@ -75,18 +77,69 @@ function getPaygIneligibleSubheader(
   return tct('[categories] - Quota Exceeded', {categories: paygIneligibleCategoryList});
 }
 
+/**
+ * Who a PAYG-ineligible organization contacts for more quota. Sales sells more of
+ * the categories that self-serve plans can't buy. Support lifts the profiling block
+ * on organizations whose shared budget doesn't cover profiling.
+ */
+type PaygIneligibleContact = 'sales' | 'support';
+
 function getPaygIneligibleBodyCopy(
   paygIneligibleCategories: DataCategory[],
-  subscription: Subscription
+  subscription: Subscription,
+  contact: PaygIneligibleContact
 ): React.ReactNode {
   const paygIneligibleCategoryList = listDisplayNames({
     plan: subscription.planDetails,
     categories: paygIneligibleCategories,
     hadCustomDynamicSampling: subscription.hadCustomDynamicSampling,
   });
+  if (contact === 'support') {
+    return tct(
+      "Your organization has used your full quota of [categories] this billing period. Your [budgetTerm] budget doesn't cover profiling, so new profiling data is paused until your quota resets. To increase your profiling quota, contact support:",
+      {
+        categories: paygIneligibleCategoryList,
+        budgetTerm: displayBudgetName(subscription.planDetails),
+      }
+    );
+  }
   return tct(
     'Your organization has used your full quota of [categories] this billing period. Your quota will reset when the next billing period begins. For an unlimited quota, you can contact sales to discuss custom pricing available on the Enterprise plan:',
     {categories: paygIneligibleCategoryList}
+  );
+}
+
+function PaygIneligibleSection({
+  categories,
+  contact,
+  subscription,
+  children,
+}: {
+  categories: DataCategory[];
+  contact: PaygIneligibleContact;
+  subscription: Subscription;
+  children?: React.ReactNode;
+}) {
+  return (
+    <Fragment>
+      <Title>{getPaygIneligibleSubheader(categories, subscription)}</Title>
+      <Description>
+        {getPaygIneligibleBodyCopy(categories, subscription, contact)}
+      </Description>
+      <Flex justify={children ? 'between' : 'start'} align="center">
+        <LinkButton
+          variant="primary"
+          href={
+            contact === 'support' ? 'mailto:support@sentry.io' : 'mailto:sales@sentry.io'
+          }
+          external
+          size="xs"
+        >
+          {contact === 'support' ? t('Contact Support') : t('Contact Sales')}
+        </LinkButton>
+        {children}
+      </Flex>
+    </Fragment>
   );
 }
 
@@ -159,9 +212,19 @@ function QuotaExceededContent({
   subscription: Subscription;
 }) {
   // Separate PAYG-ineligible categories from other categories
-  const paygIneligibleCategories = exceededCategories.filter(isPaygIneligibleCategory);
+  const salesCategories = exceededCategories.filter(isPaygIneligibleCategory);
+  const supportCategories = exceededCategories.filter(category =>
+    isProfilingPaygIneligible(organization, subscription, category)
+  );
+  const paygIneligibleGroups = (
+    [
+      {contact: 'sales', categories: salesCategories},
+      {contact: 'support', categories: supportCategories},
+    ] as const
+  ).filter(group => group.categories.length > 0);
+  const paygIneligibleCategories = [...salesCategories, ...supportCategories];
   const otherCategories = exceededCategories.filter(
-    cat => !isPaygIneligibleCategory(cat)
+    cat => !paygIneligibleCategories.includes(cat)
   );
 
   const seatCategories: DataCategory[] = [];
@@ -199,7 +262,7 @@ function QuotaExceededContent({
     hadCustomDynamicSampling: subscription.hadCustomDynamicSampling,
   });
 
-  // If ONLY PAYG-ineligible categories are exceeded, show Contact Sales content
+  // If ONLY PAYG-ineligible categories are exceeded, show Contact Sales or Support content
   if (paygIneligibleCategories.length > 0 && otherCategories.length === 0) {
     return (
       <Container background="primary">
@@ -207,37 +270,30 @@ function QuotaExceededContent({
           <HeaderTitle>{t('Billing Status')}</HeaderTitle>
         </Header>
         <Body>
-          <Title>
-            {getPaygIneligibleSubheader(paygIneligibleCategories, subscription)}
-          </Title>
-          <Description>
-            {getPaygIneligibleBodyCopy(paygIneligibleCategories, subscription)}
-          </Description>
-          <Flex justify="between" align="center">
-            <LinkButton
-              variant="primary"
-              href="mailto:sales@sentry.io"
-              external
-              size="xs"
+          {paygIneligibleGroups.map((group, index) => (
+            <PaygIneligibleSection
+              key={group.contact}
+              categories={group.categories}
+              contact={group.contact}
+              subscription={subscription}
             >
-              {t('Contact Sales')}
-            </LinkButton>
-            {!isDismissed && (
-              <Button
-                aria-label={t('Dismiss alert for the rest of the billing cycle')}
-                onClick={() =>
-                  onClick({
-                    eventTypes: paygIneligibleEventTypes,
-                    categories: paygIneligibleCategories,
-                    isManual: true,
-                  })
-                }
-                {...COMMON_BUTTON_PROPS}
-              >
-                {t('Dismiss')}
-              </Button>
-            )}
-          </Flex>
+              {index === paygIneligibleGroups.length - 1 && !isDismissed && (
+                <Button
+                  aria-label={t('Dismiss alert for the rest of the billing cycle')}
+                  onClick={() =>
+                    onClick({
+                      eventTypes: paygIneligibleEventTypes,
+                      categories: paygIneligibleCategories,
+                      isManual: true,
+                    })
+                  }
+                  {...COMMON_BUTTON_PROPS}
+                >
+                  {t('Dismiss')}
+                </Button>
+              )}
+            </PaygIneligibleSection>
+          ))}
         </Body>
       </Container>
     );
@@ -251,23 +307,15 @@ function QuotaExceededContent({
           <HeaderTitle>{t('Billing Status')}</HeaderTitle>
         </Header>
         <Body>
-          {/* PAYG-ineligible categories section */}
-          <Title>
-            {getPaygIneligibleSubheader(paygIneligibleCategories, subscription)}
-          </Title>
-          <Description>
-            {getPaygIneligibleBodyCopy(paygIneligibleCategories, subscription)}
-          </Description>
-          <Flex justify="start" align="center">
-            <LinkButton
-              variant="primary"
-              href="mailto:sales@sentry.io"
-              external
-              size="xs"
-            >
-              {t('Contact Sales')}
-            </LinkButton>
-          </Flex>
+          {/* PAYG-ineligible categories sections */}
+          {paygIneligibleGroups.map(group => (
+            <PaygIneligibleSection
+              key={group.contact}
+              categories={group.categories}
+              contact={group.contact}
+              subscription={subscription}
+            />
+          ))}
 
           {/* Standard categories section */}
           <Title>

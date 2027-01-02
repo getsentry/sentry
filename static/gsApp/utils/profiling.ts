@@ -1,6 +1,8 @@
 import {DataCategory} from 'sentry/types/core';
+import type {Organization} from 'sentry/types/organization';
 
-import type {Subscription} from 'getsentry/types';
+import {OnDemandBudgetMode, type Subscription} from 'getsentry/types';
+import {isContinuousProfiling} from 'getsentry/utils/dataCategory';
 
 export enum BudgetUsage {
   EXCEEDED = 'exceeded',
@@ -38,4 +40,21 @@ export function checkBudgetUsageFor(
   }
 
   return BudgetUsage.UNAVAILABLE;
+}
+
+/**
+ * Whether the category is profiling hours that the organization can't buy with its
+ * shared pay-as-you-go budget. Sentry blocks this profiling past included and gifted
+ * hours, so a bigger budget doesn't help and the organization has to contact support.
+ */
+export function isProfilingPaygIneligible(
+  organization: Organization,
+  subscription: Subscription,
+  category: DataCategory
+): boolean {
+  return (
+    isContinuousProfiling(category) &&
+    organization.features.includes('profiling-payg-ineligible') &&
+    subscription.onDemandBudgets?.budgetMode === OnDemandBudgetMode.SHARED
+  );
 }
