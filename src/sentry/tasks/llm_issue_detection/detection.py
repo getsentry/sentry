@@ -9,7 +9,7 @@ import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.db.models import F
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, validator
 from urllib3 import BaseHTTPResponse
 
 from sentry import features, options
@@ -34,6 +34,7 @@ from sentry.seer.signed_seer_api import SeerViewerContext, make_signed_seer_api_
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_tasks
 from sentry.utils import json
+from sentry.utils.strings import truncatechars
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 logger = logging.getLogger("sentry.tasks.llm_issue_detection")
@@ -57,17 +58,29 @@ seer_issue_detection_connection_pool = connection_from_url(
 
 class DetectedIssue(BaseModel):
     # LLM generated fields
-    title: str = Field(..., max_length=MAX_LLM_FIELD_LENGTH)
-    explanation: str = Field(..., max_length=MAX_LLM_FIELD_LENGTH)
-    impact: str = Field(..., max_length=MAX_LLM_FIELD_LENGTH)
-    evidence: str = Field(..., max_length=MAX_LLM_FIELD_LENGTH)
+    title: str
+    explanation: str
+    impact: str
+    evidence: str
     offender_span_ids: list[str]
-    transaction_name: str = Field(..., max_length=MAX_LLM_FIELD_LENGTH)
-    verification_reason: str = Field(..., max_length=MAX_LLM_FIELD_LENGTH)
-    group_for_fingerprint: str = Field(..., max_length=MAX_LLM_FIELD_LENGTH)
+    transaction_name: str
+    verification_reason: str
+    group_for_fingerprint: str
     project_id: int | None = None
     # context field, not LLM generated
     trace_id: str
+
+    @validator(
+        "title",
+        "explanation",
+        "impact",
+        "evidence",
+        "verification_reason",
+        "group_for_fingerprint",
+    )
+    def _truncate(cls, value: str) -> str:
+        # Seer doesn't limit these, and rejecting a long one would lose the whole issue.
+        return truncatechars(value, MAX_LLM_FIELD_LENGTH)
 
 
 class TraceMetadataWithSpanCount(BaseModel):
@@ -189,7 +202,10 @@ def create_issue_occurrence_from_detection(
     occurrence_id = uuid4().hex
     detection_time = datetime.now(UTC)
     trace_id = detected_issue.trace_id
-    transaction_name = normalize_description(detected_issue.transaction_name)
+    # Shorten after normalizing, so a cut-off ID can't end up in the fingerprint.
+    transaction_name = truncatechars(
+        normalize_description(detected_issue.transaction_name), MAX_LLM_FIELD_LENGTH
+    )
     transaction_slug = transaction_name.strip().lower().replace(" ", "-")
 
     fingerprint = [f"1-{group_type.type_id}-{transaction_slug}"]
