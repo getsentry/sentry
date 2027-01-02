@@ -555,7 +555,11 @@ class OrganizationAvailableActionAPITestCase(APITestCase):
                 "configSchema": {},
                 "dataSchema": {},
                 "services": [
-                    {"slug": self.webhook_sentry_app.slug, "name": self.webhook_sentry_app.name},
+                    {
+                        "slug": self.webhook_sentry_app.slug,
+                        "name": self.webhook_sentry_app.name,
+                        "sentryAppId": str(self.webhook_sentry_app.id),
+                    },
                 ],
             }
         ]
@@ -601,10 +605,12 @@ class OrganizationAvailableActionAPITestCase(APITestCase):
                     {
                         "slug": self.no_component_sentry_app.slug,
                         "name": self.no_component_sentry_app.name,
+                        "sentryAppId": str(self.no_component_sentry_app.id),
                     },
                     {
                         "slug": self.webhook_sentry_app.slug,
                         "name": self.webhook_sentry_app.name,
+                        "sentryAppId": str(self.webhook_sentry_app.id),
                     },
                 ],
             },
