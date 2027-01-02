@@ -71,7 +71,7 @@ function ConnectChatModal(modalProps: ModalRenderProps) {
               'Send high priority issue alerts to Slack, Discord, or Teams. Email alerts will stay on even if you skip, and you can change these settings anytime.'
             )}
           </Text>
-          <Stack gap="md">
+          <Stack gap="lg">
             {providers.map((resolvedProvider, index) => (
               <ScmMessagingProviderButton
                 key={resolvedProvider.providerKey}
