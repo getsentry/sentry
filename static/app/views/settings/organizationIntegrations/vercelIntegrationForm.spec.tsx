@@ -86,11 +86,7 @@ describe('VercelIntegrationForm', () => {
         integration={integration}
         mutationOptions={mutationOptions}
       />,
-      {
-        organization: OrganizationFixture({
-          features: ['integrations-vercel-token-rotation'],
-        }),
-      }
+      {organization: org}
     );
     renderGlobalModal();
     await userEvent.click(screen.getByRole('button', {name: 'Rotate auth token'}));
@@ -117,11 +113,7 @@ describe('VercelIntegrationForm', () => {
         integration={integration}
         mutationOptions={mutationOptions}
       />,
-      {
-        organization: OrganizationFixture({
-          features: ['integrations-vercel-token-rotation'],
-        }),
-      }
+      {organization: org}
     );
     renderGlobalModal();
     await userEvent.click(screen.getByRole('button', {name: 'Rotate auth token'}));
