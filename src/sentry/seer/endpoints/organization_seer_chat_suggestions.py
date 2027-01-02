@@ -6,7 +6,6 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from urllib3.exceptions import HTTPError
@@ -16,12 +15,8 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
-from sentry.api.exceptions import ResourceDoesNotExist
-from sentry.api.utils import to_valid_int_id
 from sentry.auth.principal import acting_user_id
 from sentry.constants import ALL_ACCESS_PROJECT_ID
-from sentry.dashboards.endpoints.organization_dashboards import OrganizationDashboardsPermission
-from sentry.models.dashboard import Dashboard
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
@@ -32,18 +27,6 @@ from sentry.seer.models import SeerApiError
 from sentry.seer.oneshot import run_oneshot
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
-from sentry.workflow_engine.endpoints.organization_detector_details import (
-    check_metric_detector_allowed,
-)
-from sentry.workflow_engine.endpoints.validators.utils import (
-    ORGANIZATION_WORKFLOW_WRITE_SCOPES,
-    can_edit_detector,
-    can_edit_workflows,
-    enforce_workflow_access,
-    should_include_all_projects_detector,
-)
-from sentry.workflow_engine.models import Detector, Workflow
-from sentry.workflow_engine.types import WorkflowType
 
 logger = logging.getLogger(__name__)
 
@@ -66,9 +49,6 @@ class ChatSuggestionsSerializer(serializers.Serializer):
     page_context = serializers.CharField(allow_blank=True, trim_whitespace=False)
     project_ids = serializers.ListField(
         child=serializers.IntegerField(), required=False, default=list
-    )
-    route_params = serializers.DictField(
-        child=serializers.CharField(), required=False, default=dict
     )
 
 
@@ -108,7 +88,6 @@ class OrganizationSeerChatSuggestionsEndpoint(OrganizationEndpoint):
             return Response(serializer.errors, status=400)
 
         data = dict(serializer.validated_data)
-        route_params = data.pop("route_params")
         project_ids = set(data.pop("project_ids"))
 
         # Only explicit selections: My/All Projects can be thousands of projects in large orgs.
@@ -118,9 +97,6 @@ class OrganizationSeerChatSuggestionsEndpoint(OrganizationEndpoint):
                 request, organization, project_ids=set(sorted(project_ids)[:MAX_PROJECTS])
             )
 
-        actions_enabled = features.has(
-            "organizations:seer-chat-suggestions-actions", organization, actor=request.user
-        )
         payload = {
             **data,
             "page_context": data["page_context"][:MAX_PAGE_CONTEXT_LENGTH],
@@ -128,17 +104,8 @@ class OrganizationSeerChatSuggestionsEndpoint(OrganizationEndpoint):
                 {"slug": project.slug, "platform": project.platform} for project in projects
             ],
             "code_mode": True,
-            "actions_enabled": actions_enabled,
+            "actions_enabled": False,
         }
-        if actions_enabled:
-            # Whether the user has permission to create alerts and monitors.
-            payload["can_create_alerts"] = any(
-                request.access.has_scope(scope) for scope in ORGANIZATION_WORKFLOW_WRITE_SCOPES
-            )
-            # The page's context node type, if the user can edit its item.
-            payload["can_edit_node_type"] = self._can_edit_node_type(
-                request, organization, route_params
-            )
 
         try:
             result = run_oneshot(
@@ -184,71 +151,3 @@ class OrganizationSeerChatSuggestionsEndpoint(OrganizationEndpoint):
             "seer.chat_suggestions", tags={"result": "success" if suggestions else "empty"}
         )
         return Response({"suggestions": [s.dict() for s in suggestions]})
-
-    def _can_edit_node_type(
-        self,
-        request: Request,
-        organization: Organization,
-        route_params: dict[str, str],
-    ) -> str | None:
-        """The page's context node type, if the user can edit the item on that page."""
-        if dashboard_id := _to_valid_int_id("dashboardId", route_params.get("dashboardId")):
-            dashboard = Dashboard.objects.get_or_none(
-                id=dashboard_id, organization_id=organization.id
-            )
-            if dashboard and OrganizationDashboardsPermission().has_object_permission(
-                request, self, dashboard
-            ):
-                return "dashboard"
-
-        elif workflow_id := _to_valid_int_id("automationId", route_params.get("automationId")):
-            workflow = Workflow.objects.get_or_none(
-                id=workflow_id,
-                organization_id=organization.id,
-                type=WorkflowType.ALERT,
-            )
-            if workflow:
-                try:
-                    enforce_workflow_access(workflow, organization, request)
-                except PermissionDenied:
-                    return None
-                if can_edit_workflows([workflow], request):
-                    return "alert-detail"
-
-        elif detector_id := _to_valid_int_id("detectorId", route_params.get("detectorId")):
-            detector = (
-                Detector.objects.by_organization(organization.id)
-                .with_type_filters()
-                .select_related("project")
-                .filter(id=detector_id)
-                .first()
-            )
-            if detector is None:
-                return None
-
-            if detector.project is None:
-                if not should_include_all_projects_detector(
-                    organization=organization, request=request
-                ):
-                    return None
-            elif not request.access.has_project_access(detector.project):
-                return None
-
-            try:
-                check_metric_detector_allowed(detector, organization)
-            except ResourceDoesNotExist:
-                return None
-            if can_edit_detector(detector, request):
-                return "monitor-detail"
-
-        return None
-
-
-def _to_valid_int_id(name: str, value: str | None) -> int | None:
-    """Like `to_valid_int_id`, but returns None for a missing or invalid id."""
-    if value is None:
-        return None
-    try:
-        return to_valid_int_id(name, value)
-    except DRFValidationError:
-        return None
