@@ -354,6 +354,87 @@ class TestFireActionsEndpointTest(APITestCase, BaseWorkflowTest):
         _, project_arg = mock_test_fire_actions.call_args[0]
         assert project_arg == admin_project
 
+    @mock.patch("sentry.workflow_engine.endpoints.organization_test_fire_action.test_fire_actions")
+    def test_member_without_team_allowed_with_open_membership(
+        self,
+        mock_test_fire_actions: mock.MagicMock,
+    ) -> None:
+        mock_test_fire_actions.return_value = (None, None)
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        self.organization.update_option("sentry:alerts_member_write", True)
+        member_user = self.create_user()
+        self.create_member(user=member_user, organization=self.organization, teams=[])
+        self.login_as(member_user)
+
+        action_data = [
+            {
+                "type": Action.Type.EMAIL.value,
+                "data": {},
+                "config": {"target_type": "issue_owners"},
+            }
+        ]
+
+        self.get_success_response(
+            self.organization.slug, actions=action_data, project_slug=self.project.slug
+        )
+        _, project_arg = mock_test_fire_actions.call_args[0]
+        assert project_arg == self.project
+
+    @mock.patch("sentry.workflow_engine.endpoints.organization_test_fire_action.test_fire_actions")
+    def test_member_without_team_denied_with_closed_membership(
+        self,
+        mock_test_fire_actions: mock.MagicMock,
+    ) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        self.organization.update_option("sentry:alerts_member_write", True)
+        member_user = self.create_user()
+        self.create_member(user=member_user, organization=self.organization, teams=[])
+        self.login_as(member_user)
+
+        action_data = [
+            {
+                "type": Action.Type.EMAIL.value,
+                "data": {},
+                "config": {"target_type": "issue_owners"},
+            }
+        ]
+
+        response = self.get_error_response(
+            self.organization.slug,
+            actions=action_data,
+            project_slug=self.project.slug,
+            status_code=400,
+        )
+        assert response.data == {
+            "detail": "No projects found for this organization that the user has access to"
+        }
+        mock_test_fire_actions.assert_not_called()
+
+    @mock.patch("sentry.workflow_engine.endpoints.organization_test_fire_action.test_fire_actions")
+    def test_project_of_another_organization_denied(
+        self,
+        mock_test_fire_actions: mock.MagicMock,
+    ) -> None:
+        other_project = self.create_project(organization=self.create_organization())
+
+        action_data = [
+            {
+                "type": Action.Type.EMAIL.value,
+                "data": {},
+                "config": {"target_type": "issue_owners"},
+            }
+        ]
+
+        self.get_error_response(
+            self.organization.slug,
+            actions=action_data,
+            project_slug=other_project.slug,
+            status_code=400,
+        )
+        mock_test_fire_actions.assert_not_called()
+
     def test_invalid_project_slug(self) -> None:
         """Test that an invalid project_slug returns with a 400 error"""
         action_data = [

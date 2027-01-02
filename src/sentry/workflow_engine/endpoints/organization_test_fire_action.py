@@ -16,7 +16,6 @@ from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.apidocs.constants import RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.principal import require_user
 from sentry.constants import ObjectStatus
 from sentry.issues.action_log import (
     action_context_scope,
@@ -96,7 +95,8 @@ class OrganizationTestFireActionsEndpoint(OrganizationEndpoint):
         """
         Test fires a list of actions without saving them to the database.
 
-        The actions will be fired against a sample event in the first project of the organization.
+        The actions will be fired against a sample event in the given project, or in the first
+        project that the user can edit alerts for.
         """
         serializer = TestActionsValidator(data=request.data, context={"organization": organization})
 
@@ -105,19 +105,20 @@ class OrganizationTestFireActionsEndpoint(OrganizationEndpoint):
 
         data = serializer.validated_data
 
-        user_id = require_user(request).id
-        qs = Project.objects.filter(
-            organization=organization,
-            teams__organizationmember__user_id=user_id,
-            status=ObjectStatus.ACTIVE,
-        ).order_by("slug")
+        # Alerts are shared across the organization, so which projects can be used follows
+        # the requester's access rather than their team membership.
+        projects = (
+            Project.objects.filter(organization=organization, status=ObjectStatus.ACTIVE)
+            .prefetch_related("teams")
+            .order_by("slug")
+        )
 
         project_slug = data.get("project_slug")
         if project_slug:
-            qs = qs.filter(slug=project_slug)
+            projects = projects.filter(slug=project_slug)
 
-        projects = list(qs)
-        if not projects:
+        accessible_projects = [p for p in projects if request.access.has_project_access(p)]
+        if not accessible_projects:
             return Response(
                 {"detail": "No projects found for this organization that the user has access to"},
                 status=HTTP_400_BAD_REQUEST,
@@ -127,7 +128,7 @@ class OrganizationTestFireActionsEndpoint(OrganizationEndpoint):
         project = next(
             (
                 p
-                for p in projects
+                for p in accessible_projects
                 if request.access.has_any_project_scope(p, ORGANIZATION_WORKFLOW_WRITE_SCOPES)
             ),
             None,
