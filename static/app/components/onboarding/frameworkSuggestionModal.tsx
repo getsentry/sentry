@@ -354,7 +354,9 @@ export function FrameworkSuggestionModal({
   });
 
   useEffect(() => {
-    const documentElement = document.querySelector('[role="dialog"] [role="document"]');
+    const documentElement = document.querySelector(
+      '[role="dialog"] [data-modal-content]'
+    );
     if (
       !(documentElement instanceof HTMLElement) ||
       listEntriesWithVanilla.length <= COLLAPSE_COUNT
@@ -555,13 +557,13 @@ const RadioBox = styled(Radio)`
 // Style the modals document and section elements as flex containers
 // to allow the list of frameworks to dynamically grow and shrink with the dialog / screen height
 export const modalCss = css`
-  [role='document'] {
+  [data-modal-content] {
     display: flex;
     flex-direction: column;
     max-height: 80vh;
     min-height: 550px;
   }
-  [role='document'] > form {
+  [data-modal-content] > form {
     display: flex;
     flex-direction: column;
     min-height: 0;

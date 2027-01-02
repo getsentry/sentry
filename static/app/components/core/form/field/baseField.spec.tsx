@@ -226,6 +226,31 @@ describe('BaseField indicator', () => {
       expect(screen.getByText('Must be at least 3 characters')).toBeInTheDocument();
     });
   });
+
+  it('describes the input with its error, then its hint', async () => {
+    const validationSchema = z.object({
+      testField: z.string().min(3, 'Must be at least 3 characters'),
+    });
+
+    render(
+      <TestForm
+        label="Username"
+        hintText="Shown on your profile"
+        defaultValue="ab"
+        validator={validationSchema}
+      />
+    );
+
+    const input = screen.getByRole('textbox');
+    await userEvent.click(input);
+    await userEvent.tab(); // blur to trigger validation
+
+    await waitFor(() => {
+      expect(input).toHaveAccessibleDescription(
+        'Must be at least 3 characters Shown on your profile'
+      );
+    });
+  });
 });
 
 describe('BaseField onBlur', () => {

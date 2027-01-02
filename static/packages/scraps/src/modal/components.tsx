@@ -40,6 +40,8 @@ export const ModalFooter = styled((props: React.HTMLAttributes<HTMLElement>) => 
     <Flex
       {...props}
       as="footer"
+      // A dialog's footer is not a landmark of the page.
+      role="none"
       justify="end"
       align="center"
       gap="md"
@@ -105,6 +107,8 @@ export const makeClosableHeader = (
       <Flex
         {...props}
         as="header"
+        // A dialog's header is not a landmark of the page.
+        role="none"
         // oxlint-disable-next-line react/todo
         css={(theme: Theme) => css`
           margin: -${theme.space['3xl']} -${theme.space['2xl']} ${theme.space['2xl']};

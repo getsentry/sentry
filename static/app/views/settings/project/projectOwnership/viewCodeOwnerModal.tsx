@@ -46,7 +46,7 @@ export const modalCss = (theme: Theme) => css`
   @media (min-width: ${theme.breakpoints.sm}) {
     width: 80%;
   }
-  [role='document'] {
+  [data-modal-content] {
     overflow: initial;
   }
 `;

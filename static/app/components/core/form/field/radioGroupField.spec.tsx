@@ -378,6 +378,52 @@ describe('RadioGroupField a11y', () => {
     expect(screen.getByText('Choose the priority level')).toBeInTheDocument();
   });
 
+  it('describes the focused option with the error after an invalid submit', async () => {
+    function RequiredForm() {
+      const form = useScrapsForm({
+        ...defaultFormOptions,
+        defaultValues: {priority: ''},
+        validators: {
+          onDynamic: z.object({priority: z.string().min(1, 'Pick a priority')}),
+        },
+      });
+
+      return (
+        <form.AppForm form={form}>
+          <form.AppField name="priority">
+            {field => (
+              <field.RadioGroup value={field.state.value} onChange={field.handleChange}>
+                {({Item}) => (
+                  <field.Layout.Row label="Priority" hintText="Used for alerts">
+                    <Item value="high" description="Urgent issues">
+                      High
+                    </Item>
+                    <Item value="low">Low</Item>
+                  </field.Layout.Row>
+                )}
+              </field.RadioGroup>
+            )}
+          </form.AppField>
+          <form.SubmitButton>Save</form.SubmitButton>
+        </form.AppForm>
+      );
+    }
+    render(<RequiredForm />);
+
+    const group = screen.getByRole('radiogroup', {name: 'Priority'});
+    const option = screen.getByRole('radio', {name: /High/});
+    expect(option).toHaveAccessibleDescription('Urgent issues');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => expect(option).toHaveFocus());
+    expect(option).toHaveAccessibleDescription('Pick a priority Urgent issues');
+    expect(group).toHaveAccessibleDescription('Used for alerts');
+
+    await userEvent.click(option);
+    await waitFor(() => expect(option).toHaveAccessibleDescription('Urgent issues'));
+  });
+
   it('clicking on label selects the radio', async () => {
     render(<TestForm label="Priority" />);
 

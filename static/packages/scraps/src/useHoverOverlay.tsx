@@ -173,6 +173,11 @@ export interface UseHoverOverlayProps {
    */
   forceVisible?: boolean | 'delayed';
   /**
+   * Overrides the generated id of the overlay, so that elements other than the
+   * trigger can reference it.
+   */
+  id?: string;
+  /**
    * Offset along the main axis.
    */
   offset?: number;
@@ -261,6 +266,7 @@ const tooltipUnderline = (theme: Theme, underlineColor: UnderlineColor = 'muted'
  * A hook used to trigger a positioned overlay on hover.
  */
 export function useHoverOverlay({
+  id,
   className,
   style,
   delay,
@@ -278,7 +284,8 @@ export function useHoverOverlay({
   onBlur,
 }: UseHoverOverlayProps) {
   const theme = useTheme();
-  const describeById = useId();
+  const generatedId = useId();
+  const describeById = id ?? generatedId;
   const group = useContext(DelayGroupContext);
   // Stable identity for this instance — used by warmUpGroup to tell each
   // listener whether it's the one that just opened (skip self-close) or a

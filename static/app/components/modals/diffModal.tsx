@@ -52,7 +52,7 @@ export const modalCss = (theme: Theme) => css`
   inset: ${theme.space['2xl']};
   width: calc(100% - 2 * ${theme.space['2xl']});
 
-  [role='document'] {
+  [data-modal-content] {
     height: 100%;
     display: flex;
     flex-direction: column;

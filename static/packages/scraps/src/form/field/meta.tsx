@@ -10,7 +10,7 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
-import {useFieldId, useHintTextId, useLabelId} from './fieldIds';
+import {useErrorId, useFieldId, useHintTextId, useLabelId} from './fieldIds';
 import {useGroupContext} from './groupContext';
 
 function HintText(props: {children: React.ReactNode}) {
@@ -70,6 +70,7 @@ function Label(props: {
 
 function FieldStatus({disabled, error}: {disabled?: boolean | string; error?: string}) {
   const field = useFieldContext();
+  const errorId = useErrorId();
 
   const errorMessage =
     error ??
@@ -80,7 +81,13 @@ function FieldStatus({disabled, error}: {disabled?: boolean | string; error?: st
   if (errorMessage) {
     return (
       <Flex flexShrink={0}>
-        <Tooltip position="bottom" title={errorMessage} forceVisible skipWrapper>
+        <Tooltip
+          id={errorId}
+          position="bottom"
+          title={errorMessage}
+          forceVisible
+          skipWrapper
+        >
           <IconWarning variant="danger" size="sm" />
         </Tooltip>
       </Flex>

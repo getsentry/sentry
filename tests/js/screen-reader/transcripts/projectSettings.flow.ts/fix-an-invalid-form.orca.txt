@@ -11,4 +11,4 @@
   Save changes button
 
 [Enter] to submit without a name
-  Name entry. Shown in the sidebar. Focus mode
+  Name entry. Name must be at least 2 characters Shown in the sidebar. Focus mode

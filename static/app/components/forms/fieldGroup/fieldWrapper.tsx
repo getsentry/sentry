@@ -56,7 +56,7 @@ export const FieldWrapper = styled('div')<FieldWrapperProps>`
   ${p =>
     !p.hasControlState &&
     css`
-      [role='document'] & {
+      [data-modal-content] & {
         padding-right: 0;
       }
     `}

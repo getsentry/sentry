@@ -2,7 +2,7 @@ import type * as React from 'react';
 import {useId} from 'react';
 
 import {useAutoSaveContext} from '@sentry/scraps/form/autoSaveContext';
-import {useLabelId} from '@sentry/scraps/form/field/fieldIds';
+import {useErrorId, useHintTextId, useLabelId} from '@sentry/scraps/form/field/fieldIds';
 import {
   GroupProvider,
   useGroupItemContext,
@@ -30,6 +30,8 @@ export interface RadioGroupProps<T extends string> {
 function RadioGroup({children, value, onChange, disabled}: RadioGroupProps<string>) {
   const field = useFieldContext();
   const labelId = useLabelId();
+  const hintTextId = useHintTextId();
+  const errorId = useErrorId();
   const autoSaveContext = useAutoSaveContext();
   const indicator = useAutoSaveIndicator();
 
@@ -50,11 +52,19 @@ function RadioGroup({children, value, onChange, disabled}: RadioGroupProps<strin
     onBlur: field.handleBlur,
     disabled: isDisabled,
     'aria-invalid': !field.state.meta.isValid,
+    // An invalid form focuses an option, not the group, so the option has the error.
+    'aria-describedby': field.state.meta.isValid ? undefined : errorId,
   };
 
   return (
     <GroupProvider value={contextValue}>
-      <Flex role="radiogroup" aria-labelledby={labelId} gap="sm" align="center">
+      <Flex
+        role="radiogroup"
+        aria-labelledby={labelId}
+        aria-describedby={hintTextId}
+        gap="sm"
+        align="center"
+      >
         {children(radioGroupComponents)}
         {indicator ?? (autoSaveContext ? <Flex width="14px" flexShrink={0} /> : null)}
         <FieldMeta.Status disabled={disabled} />
@@ -70,14 +80,22 @@ interface RadioItemProps<T extends string> {
 }
 
 function RadioItem({children, value, description}: RadioItemProps<string>) {
-  const {checked, onChange, ...fieldProps} = useGroupItemContext(value);
+  const {
+    checked,
+    onChange,
+    'aria-describedby': errorId,
+    ...fieldProps
+  } = useGroupItemContext(value);
   const descriptionId = useId();
+  const describedBy = [errorId, description ? descriptionId : undefined]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <Flex as="label" gap="sm" align="start" margin="0">
       <Radio
         {...fieldProps}
-        aria-describedby={description ? descriptionId : undefined}
+        aria-describedby={describedBy || undefined}
         value={value}
         checked={checked}
         onChange={() => onChange(value, true)}

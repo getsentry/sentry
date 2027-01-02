@@ -9,7 +9,7 @@ export const widgetViewerModalCss = css`
     margin-top: 0;
   }
 
-  [role='document'] {
+  [data-modal-content] {
     height: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
