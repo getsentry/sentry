@@ -296,7 +296,6 @@ describe('AskSeerPollingComboBox results', () => {
       organization: {
         features: [
           'enable-harness-v2',
-          'seer-assisted-query-cross-event-explorer',
           'use-harness-v2-for-assisted-query',
           'visibility-explore-view',
         ],
