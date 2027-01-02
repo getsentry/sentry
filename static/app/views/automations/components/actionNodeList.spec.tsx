@@ -10,6 +10,7 @@ import {Form} from 'sentry/components/forms/form';
 import {FormModel} from 'sentry/components/forms/model';
 import {
   ActionGroup,
+  ActionTarget,
   ActionType,
   type ActionHandler,
 } from 'sentry/types/workflowEngine/actions';
@@ -185,6 +186,43 @@ describe('ActionNodeList', () => {
       )
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Delete row'})).toBeInTheDocument();
+  });
+
+  it('shows Sentry apps that are only available as webhook services', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/available-actions/`,
+      body: [
+        ActionHandlerFixture({
+          type: ActionType.WEBHOOK,
+          handlerGroup: ActionGroup.OTHER,
+          integrations: undefined,
+          services: [
+            {slug: 'other-app', name: 'Other App', sentryAppId: '1'},
+            {slug: 'webhook-app', name: 'Webhook App', sentryAppId: '2'},
+          ],
+        }),
+      ],
+    });
+
+    const sentryAppAction = ActionFixture({
+      type: ActionType.SENTRY_APP,
+      config: {
+        targetType: ActionTarget.SENTRY_APP,
+        targetIdentifier: '2',
+        targetDisplay: null,
+      },
+    });
+    render(
+      <AutomationBuilderTestProvider>
+        <ActionNodeList {...defaultProps} actions={[sentryAppAction]} />
+      </AutomationBuilderTestProvider>,
+      {organization}
+    );
+
+    expect(await screen.findByText(/Webhook App/)).toBeInTheDocument();
+    expect(
+      screen.queryByText('This action is no longer available. Remove it to save changes.')
+    ).not.toBeInTheDocument();
   });
 
   it('flags actions the plan does not include', async () => {
