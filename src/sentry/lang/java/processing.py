@@ -6,6 +6,12 @@ from sentry.lang.java.exceptions import Exceptions
 from sentry.lang.java.utils import JAVA_PLATFORMS, get_jvm_images, get_proguard_images
 from sentry.lang.java.view_hierarchies import ViewHierarchies
 from sentry.lang.native.error import SymbolicationFailed, write_error
+from sentry.lang.native.flamegraphs import (
+    MAX_SYMBOLICATION_FRAMES,
+    FlamegraphSymbolicationInput,
+    Stacktrace,
+    expand_inline_frames,
+)
 from sentry.lang.native.symbolicator import FrameOrder, Symbolicator
 from sentry.models.eventerror import EventErrorType
 from sentry.models.project import Project
@@ -116,6 +122,70 @@ def _normalize_frame(raw_frame: dict[str, Any], index: int) -> dict[str, Any]:
     return frame
 
 
+def get_flamegraph_stacktraces(payload: dict[str, Any]) -> FlamegraphSymbolicationInput:
+    modules: list[dict[str, object]] = [
+        {"uuid": uuid, "type": "proguard"} for uuid in sorted(get_proguard_images(payload))
+    ]
+    if not modules:
+        return FlamegraphSymbolicationInput(modules=[], frame_ids=[], stacktraces=[])
+    frame_ids = []
+    stacktraces: list[Stacktrace] = []
+    for frame_id, frame in enumerate(payload["frames"][:MAX_SYMBOLICATION_FRAMES]):
+        if not all(
+            isinstance(frame.get(field), str) and frame[field] for field in ("function", "module")
+        ):
+            continue
+        if any(
+            frame.get(field) is not None and not isinstance(frame[field], str)
+            for field in ("abs_path", "filename")
+        ):
+            continue
+        lineno = frame.get("lineno")
+        if lineno is not None and (type(lineno) is not int or not 0 <= lineno < 2**32):
+            continue
+        if _handles_frame(frame, payload["platform"]):
+            frame_ids.append(frame_id)
+            stacktraces.append({"frames": [_normalize_frame(frame, 0)]})
+    return FlamegraphSymbolicationInput(
+        modules=modules, frame_ids=frame_ids, stacktraces=stacktraces
+    )
+
+
+def merge_flamegraph_frames(
+    payload: dict[str, Any],
+    frame_ids: list[int],
+    stacktraces: list[dict[str, Any]],
+    release_package: str | None = None,
+) -> dict[str, Any]:
+    output = {**payload, "frames": list(payload["frames"])}
+    chains = {}
+    for frame_id, stacktrace in zip(frame_ids, stacktraces):
+        original = payload["frames"][frame_id]
+        resolved = stacktrace.get("frames") or []
+        if not resolved:
+            continue
+        chain = []
+        for position, returned in enumerate(resolved):
+            merged = dict(original) if position == 0 else {}
+            for field in ("platform", "in_app"):
+                if field in original:
+                    merged[field] = original[field]
+            if "data" in merged:
+                merged["data"] = dict(merged["data"])
+            _merge_frame(merged, returned)
+            fixup_frame_in_app(merged, release_package)
+            if position == 0:
+                output["frames"][frame_id] = merged
+                chain.append(frame_id)
+            else:
+                chain.append(len(output["frames"]))
+                output["frames"].append(merged)
+        chains[frame_id] = chain
+    output["nodes"] = expand_inline_frames(payload["nodes"], chains)
+    output["_symbolication"] = {"status": "completed"}
+    return output
+
+
 def _handle_response_status(event_data: Any, response_json: dict[str, Any]) -> bool | None:
     """Checks the response from Symbolicator and reports errors.
     Returns `True` on success."""
@@ -137,7 +207,7 @@ def _handle_response_status(event_data: Any, response_json: dict[str, Any]) -> b
     return None
 
 
-def _get_release_package(project: Project, release_name: str | None) -> str | None:
+def get_release_package(project: Project, release_name: str | None) -> str | None:
     """Gets the release package for the given project and release."""
 
     if not release_name:
@@ -230,7 +300,7 @@ def process_jvm_stacktraces(symbolicator: Symbolicator, data: Any) -> Any:
         metrics.incr("proguard.symbolicator.events.skipped")
         return
 
-    release_package = _get_release_package(symbolicator.project, data.get("release"))
+    release_package = get_release_package(symbolicator.project, data.get("release"))
     metrics.incr("process.java.symbolicate.request")
     response = symbolicator.process_jvm(
         platform=data.get("platform"),
