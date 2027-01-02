@@ -162,6 +162,31 @@ def test_app_no_matches(frame: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(
+    "package,in_app,expected",
+    [
+        # A statically linked dependency in a binary built under /Users keeps the SDK's
+        # out-of-app marking; the binary's location alone does not make it app code.
+        ("/Users/dev/project/target/debug/myapp", False, False),
+        # The developer's own frames in the same binary keep their in-app marking.
+        ("/Users/dev/project/target/debug/myapp", True, True),
+        # An app bundle installed under /Users is still marked in-app.
+        ("/Users/dev/Applications/MyApp.app/Contents/MacOS/MyApp", False, True),
+    ],
+)
+def test_native_users_package_does_not_override_client_in_app(
+    package: str, in_app: bool, expected: bool
+) -> None:
+    enhancements = ENHANCEMENT_BASES[DEFAULT_ENHANCEMENTS_BASE]
+    frame: dict[str, Any] = {
+        "function": "tokio::runtime::park",
+        "package": package,
+        "in_app": in_app,
+    }
+    enhancements.apply_category_and_updated_in_app_to_frames([frame], "native", {})
+    assert frame["in_app"] is expected
+
+
+@pytest.mark.parametrize(
     "test_input,expected",
     [
         (["stack.abs_path:**/project/**.c"], True),
