@@ -37,10 +37,6 @@ export enum BillingConfigTier {
   ALL = 'all',
 }
 
-// While we no longer offer or support unlimited ondemand we still
-// need to render billing history records that have unlimited ondemand.
-export const UNLIMITED_ONDEMAND = -1;
-
 // Default PAYG budgets for Business and Team plans
 export const PAYG_BUSINESS_DEFAULT = 300_00;
 export const PAYG_TEAM_DEFAULT = 100_00;
