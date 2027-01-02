@@ -58,6 +58,40 @@ class PreprodSizeAnalysisDetectorValidatorTest(TestCase):
         assert detector.is_valid(), detector.errors
         detector.save()
 
+    def _data_with_query(self, query: str) -> dict[str, Any]:
+        condition_group = self.create_data_condition_group(organization=self.project.organization)
+        return {
+            "name": "Test Detector",
+            "type": PreprodSizeAnalysisGroupType.slug,
+            "conditionGroup": {
+                "logicType": condition_group.logic_type,
+                "conditions": [
+                    {
+                        "type": Condition.GREATER,
+                        "comparison": 100,
+                        "conditionResult": DetectorPriorityLevel.HIGH,
+                    },
+                ],
+            },
+            "config": {
+                "threshold_type": "absolute",
+                "measurement": "install_size",
+                "query": query,
+            },
+        }
+
+    def test_create_detector_with_valid_query(self) -> None:
+        data = self._data_with_query("build_configuration_name:production")
+        detector = PreprodSizeAnalysisDetectorValidator(data=data, context=self.context)
+        assert detector.is_valid(), detector.errors
+
+    def test_create_detector_with_invalid_query_key(self) -> None:
+        data = self._data_with_query("build_configuration:production")
+        detector = PreprodSizeAnalysisDetectorValidator(data=data, context=self.context)
+        assert not detector.is_valid()
+        assert "config" in detector.errors
+        assert "build_configuration" in str(detector.errors["config"])
+
 
 @cell_silo_test
 class PreprodSizeAnalysisDetectorHandlerTest(TestCase):
