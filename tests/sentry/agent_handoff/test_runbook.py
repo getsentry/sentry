@@ -41,6 +41,8 @@ def member_context(scopes: list[str]) -> RpcUserOrganizationContext:
 
 MEMBER_CONTEXT = member_context(["org:read", "org:integrations"])
 
+HANDOFF_CODE = "sntryh_" + "a" * 43
+
 
 def test_claim_runbook_installs_cli_with_handoff() -> None:
     guide = render_claim_runbook(sentry_url="https://sentry.io")
@@ -62,6 +64,29 @@ def test_claim_runbook_targets_self_hosted_instance() -> None:
     assert (
         "$env:SENTRY_HOST = 'https://sentry.example.com'\n$env:SENTRY_HANDOFF = 'HANDOFF_CODE'\n"
         "irm https://cli.sentry.dev/install.ps1 | iex"
+    ) in guide
+
+
+def test_claim_runbook_with_code_installs_through_handoff_installers() -> None:
+    guide = render_claim_runbook(sentry_url="https://sentry.io", handoff_code=HANDOFF_CODE)
+
+    assert f"curl -fsSL https://cli.sentry.dev/install/{HANDOFF_CODE} | bash" in guide
+    assert f"irm https://cli.sentry.dev/install.ps1/{HANDOFF_CODE} | iex" in guide
+    assert "SENTRY_HANDOFF" not in guide
+    assert "SENTRY_HOST" not in guide
+    assert "handoff code" not in guide
+
+
+def test_claim_runbook_with_code_targets_self_hosted_instance() -> None:
+    guide = render_claim_runbook(sentry_url="https://sentry.example.com", handoff_code=HANDOFF_CODE)
+
+    assert (
+        f"curl -fsSL https://cli.sentry.dev/install/{HANDOFF_CODE} | "
+        "SENTRY_HOST=https://sentry.example.com bash"
+    ) in guide
+    assert (
+        "$env:SENTRY_HOST = 'https://sentry.example.com'\n"
+        f"irm https://cli.sentry.dev/install.ps1/{HANDOFF_CODE} | iex"
     ) in guide
 
 

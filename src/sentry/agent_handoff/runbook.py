@@ -40,21 +40,30 @@ def _powershell_command(command: str, environment: Mapping[str, str]) -> str:
     return _code_block("\n".join(lines), "powershell")
 
 
-def render_claim_runbook(*, sentry_url: str) -> str:
+def render_claim_runbook(*, sentry_url: str, handoff_code: str | None = None) -> str:
+    """
+    Render the public setup guide. With a handoff code, the install commands fetch
+    installers that claim it, so the agent never has to carry the code over itself.
+    """
     # The CLI claims against sentry.io unless told otherwise, so other instances must name
     # themselves or their codes would be sent to the wrong host.
-    setup_variables = {
-        **({} if sentry_url.rstrip("/") == "https://sentry.io" else {"SENTRY_HOST": sentry_url}),
-        "SENTRY_HANDOFF": "HANDOFF_CODE",
-    }
-    setup_environment = " ".join(
-        f"{name}={shlex.quote(value)}" for name, value in setup_variables.items()
+    host_variables = (
+        {} if sentry_url.rstrip("/") == "https://sentry.io" else {"SENTRY_HOST": sentry_url}
+    )
+    if handoff_code is None:
+        setup_variables = {**host_variables, "SENTRY_HANDOFF": "HANDOFF_CODE"}
+        unix_url = "https://cli.sentry.dev/install"
+        windows_url = "https://cli.sentry.dev/install.ps1"
+    else:
+        setup_variables = host_variables
+        unix_url = f"https://cli.sentry.dev/install/{handoff_code}"
+        windows_url = f"https://cli.sentry.dev/install.ps1/{handoff_code}"
+
+    setup_environment = "".join(
+        f"{name}={shlex.quote(value)} " for name, value in setup_variables.items()
     )
     return MARKDOWN_JINJA_ENV.get_template("sentry/agent_handoff/claim.md").render(
-        unix_installer=_code_block(
-            f"curl -fsSL https://cli.sentry.dev/install | {setup_environment} bash"
-        ),
-        windows_installer=_powershell_command(
-            "irm https://cli.sentry.dev/install.ps1 | iex", setup_variables
-        ),
+        has_handoff_code=handoff_code is not None,
+        unix_installer=_code_block(f"curl -fsSL {unix_url} | {setup_environment}bash"),
+        windows_installer=_powershell_command(f"irm {windows_url} | iex", setup_variables),
     )
