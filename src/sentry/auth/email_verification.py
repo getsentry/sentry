@@ -59,6 +59,16 @@ def is_verification_send_rate_limited(email: str, email_hash: str | None = None)
     )
 
 
+def build_signup_verification_url(email: str, url_name: str, max_age_minutes: int) -> str:
+    """Sign {email, expires_at} into the verification link for url_name."""
+    payload = {
+        "email": email,
+        "expires_at": time.time() + (max_age_minutes * 60),
+    }
+    signed_data = sign(salt=settings.SIGNUP_VERIFICATION_EMAIL_SALT, **payload)
+    return absolute_uri(reverse(url_name, args=[signed_data]))
+
+
 def send_signup_verification_email(
     email: str,
     url_name: str,
@@ -80,13 +90,7 @@ def send_signup_verification_email(
 
     Pass email_hash if the caller has already hashed the email, to avoid re-hashing it.
     """
-    payload = {
-        "email": email,
-        "expires_at": time.time() + (max_age_minutes * 60),
-    }
-    signed_data = sign(salt=settings.SIGNUP_VERIFICATION_EMAIL_SALT, **payload)
-
-    url = absolute_uri(reverse(url_name, args=[signed_data]))
+    url = build_signup_verification_url(email, url_name, max_age_minutes)
 
     context = {
         "confirm_email": email,
