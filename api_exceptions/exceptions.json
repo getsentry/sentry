@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generated": "2026-12-29",
-  "commit": "74f3913316ba516f748b19fb323bf9489a6ed6a8",
+  "generated": "2027-01-02",
+  "commit": "f6bf8d1e8aef0cb0563be64f35e8f543eda64c90",
   "entries": [
     {
       "rule": "S026",
@@ -5812,6 +5812,18 @@
       "first_seen": "2026-11-19"
     },
     {
+      "rule": "S026",
+      "path": "src/sentry/issues/endpoints/group_integration_details.py",
+      "scope": "GroupIntegrationDetailsEndpoint.post",
+      "key": "body:description",
+      "count": 1,
+      "owner": "integration-platform",
+      "publish_status": "public",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2027-01-02"
+    },
+    {
       "rule": "S028",
       "path": "src/sentry/issues/endpoints/group_integration_details.py",
       "scope": "GroupIntegrationDetailsEndpoint.post",
@@ -5846,6 +5858,18 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S036",
       "first_seen": "2026-11-25"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/issues/endpoints/group_integration_details.py",
+      "scope": "GroupIntegrationDetailsEndpoint.put",
+      "key": "body:comment",
+      "count": 1,
+      "owner": "integration-platform",
+      "publish_status": "public",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2027-01-02"
     },
     {
       "rule": "S026",
@@ -8588,7 +8612,7 @@
       "path": "src/sentry/sentry_apps/api/endpoints/sentry_app_authorizations.py",
       "scope": "SentryAppAuthorizationsEndpoint.post",
       "key": "body:grant_type",
-      "count": 3,
+      "count": 1,
       "owner": "integration-platform",
       "publish_status": "private",
       "status": "debt-breaking",
