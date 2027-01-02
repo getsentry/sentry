@@ -40,9 +40,8 @@ class SeerRunMilestoneType(models.TextChoices):
 @cell_silo_model
 class SeerRun(DefaultFieldsModel):
     """
-    Sentry-side mirror of Seer's DbRunState. One row per run regardless of
-    type. Conversation content (DbRunState.value JSON) intentionally stays in
-    Seer and is not mirrored here.
+    Sentry-side mirror of a Seer run or harness conversation. Conversation
+    content stays in Seer.
     """
 
     __relocation_scope__ = RelocationScope.Excluded
@@ -56,9 +55,11 @@ class SeerRun(DefaultFieldsModel):
     # External id so we don't leak seer run count.
     uuid = models.UUIDField(default=uuid4, unique=True, editable=False)
 
-    # FK value from Seer's DbRunState.id.
-    # Nullable to support outbox writing
+    # Seer's DbRunState.id, populated by the outbox for legacy runs.
     seer_run_state_id = BoundedBigIntegerField(null=True, unique=True)
+
+    # Seer's DbConversation.id, shared by all turns in a harness conversation.
+    conversation_id = models.CharField(max_length=255, null=True)
 
     type = models.CharField(max_length=256, choices=SeerRunType.choices)
     mirror_status = models.CharField(
@@ -93,6 +94,13 @@ class SeerRun(DefaultFieldsModel):
             models.Index(fields=["organization", "referrer", "-last_triggered_at"]),
             # TTL/cleanup scans across all orgs.
             models.Index(fields=["last_triggered_at"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "conversation_id"],
+                condition=models.Q(conversation_id__isnull=False),
+                name="seer_unique_org_conversation",
+            ),
         ]
 
     __repr__ = sane_repr("organization_id", "seer_run_state_id", "type", "referrer")
