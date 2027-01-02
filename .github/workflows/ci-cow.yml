@@ -1,0 +1,87 @@
+name: Backend copy-on-write experiment
+
+on:
+  push:
+    branches: [perf/ci-tinysentry-integration]
+    paths: [.github/workflows/scripts/cow-trial.json]
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 2
+    outputs:
+      trials: ${{ steps.select.outputs.trials }}
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
+      - id: select
+        run: python3 .github/workflows/scripts/cow_trial.py select >> "$GITHUB_OUTPUT"
+
+  trial:
+    permissions:
+      contents: read
+    needs: select
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.select.outputs.trials) }}
+    env:
+      SNUBA_NO_WORKERS: 1
+      SENTRY_SKIP_SELENIUM_PLUGIN: '1'
+      SENTRY_OPENAPI_RESPONSE_CHECK: report
+      TEST_GROUP_STRATEGY: roundrobin
+      PYTHONHASHSEED: '0'
+      XDIST_PER_WORKER_SNUBA: '1'
+      XDIST_WORKERS: '4'
+      MATRIX_INSTANCE_TOTAL: ${{ matrix.total }}
+      BOOTSTRAP: .github/workflows/scripts/bootstrap-snuba.py
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
+      - run: python3 .github/workflows/scripts/monitor-resources.py --start
+      - run: python3 "$BOOTSTRAP" --start
+        env:
+          DEVSERVICES_STATUS_FILE: ${{ runner.temp }}/devservices-ci/up.exit
+      - uses: $/.github/actions/setup-sentry
+        with:
+          mode: backend-ci
+          early-devservices: 'true'
+      - run: .github/workflows/scripts/reconnect-postgres-socket.sh
+      - run: .github/workflows/scripts/install-odiff.sh
+      - run: python3 "$BOOTSTRAP" --wait
+      - name: Make the Kafka healthcheck cheap
+        run: |
+          real=$(docker exec kafka-kafka-1 sh -c 'command -v kafka-topics')
+          docker exec -u 0 kafka-kafka-1 mv "$real" "$real.real"
+          docker cp .github/workflows/scripts/kafka-topics-healthcheck.sh "kafka-kafka-1:$real"
+      - run: python3 .github/workflows/scripts/monitor-resources.py --phase tests
+      - name: Execute stock backend shard
+        env:
+          SELECTED_TESTS_FILE: ${{ matrix.selected }}
+          PYTHONPATH: ${{ github.workspace }}/.github/workflows/scripts
+          PYTEST_PLUGINS: cow_metrics
+        run: python3 .github/workflows/scripts/cow_trial.py run
+      - if: always()
+        run: python3 .github/workflows/scripts/monitor-resources.py --stop
+      - run: python3 .github/workflows/scripts/cow_trial.py verify
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cow-${{ github.run_attempt }}-${{ matrix.instance }}-of-${{ matrix.total }}
+          path: |
+            .artifacts/cow/*.json
+            .artifacts/cow/*.jsonl
+            .artifacts/resource-usage.jsonl
+            .artifacts/resource-usage-summary.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
