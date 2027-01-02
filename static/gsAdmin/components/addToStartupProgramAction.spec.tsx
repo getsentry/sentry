@@ -160,6 +160,19 @@ describe('AddToStartupProgramAction', () => {
     expect(expiry).toHaveValue('2019-10-17');
   });
 
+  it('explains how the expiry date applies when removing credit', async () => {
+    triggerAddToStartupProgramModal(modalProps);
+    renderGlobalModal();
+
+    const expiry = await screen.findByLabelText('Expires On');
+    expect(expiry).toHaveAccessibleDescription(/Leave blank for no expiry/);
+
+    const amount = screen.getByRole('spinbutton', {name: 'Credit Amount'});
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '-500');
+    expect(expiry).toHaveAccessibleDescription(/Only credit with this date is removed/);
+  });
+
   it('submits an edited expiry date', async () => {
     const updateMock = MockApiClient.addMockResponse({
       url: `/_admin/customers/${organization.slug}/balance-changes/`,

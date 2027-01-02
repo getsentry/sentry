@@ -4,7 +4,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Stack} from '@sentry/scraps/layout';
+import {Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
@@ -154,36 +154,12 @@ function AddToStartupProgramModal({
             <Text bold>Current Balance: </Text>
             {formatBalance(subscription.accountBalance)}
           </Text>
-          <form.AppField name="creditAmount">
-            {field => (
-              <field.Layout.Stack
-                label="Credit Amount"
-                hintText="Add or remove credit, in dollars"
-                required
-              >
-                <field.Number
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  disabled={mutation.isPending}
-                />
-              </field.Layout.Stack>
-            )}
-          </form.AppField>
-          <form.AppField name="ticketUrl">
-            {field => (
-              <field.Layout.Stack label="Ticket URL">
-                <field.Input
-                  type="url"
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  disabled={mutation.isPending}
-                />
-              </field.Layout.Stack>
-            )}
-          </form.AppField>
           <form.AppField name="notes">
             {field => (
-              <field.Layout.Stack label="Notes">
+              <field.Layout.Stack
+                label="Program"
+                hintText="Saved as the note on this credit. Changing it resets the expiry date."
+              >
                 <field.Select
                   value={field.state.value}
                   onChange={program => {
@@ -214,14 +190,54 @@ function AddToStartupProgramModal({
               ) : null
             }
           </form.Subscribe>
-          <form.AppField name="expiresAt">
+          <Grid
+            columns={{zero: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))'}}
+            gap="lg"
+          >
+            <form.AppField name="creditAmount">
+              {field => (
+                <field.Layout.Stack
+                  label="Credit Amount"
+                  hintText="In dollars. Enter a negative amount to remove credit."
+                  required
+                >
+                  <field.Number
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    disabled={mutation.isPending}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+            <form.Subscribe selector={state => (state.values.creditAmount ?? 0) < 0}>
+              {isRemoving => (
+                <form.AppField name="expiresAt">
+                  {field => (
+                    <field.Layout.Stack
+                      label="Expires On"
+                      hintText={
+                        isRemoving
+                          ? 'Only credit with this date is removed. Leave blank to remove the earliest to expire.'
+                          : 'Credit stops working at 00:00 UTC on this date. Leave blank for no expiry.'
+                      }
+                    >
+                      <field.Input
+                        type="date"
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        disabled={mutation.isPending}
+                      />
+                    </field.Layout.Stack>
+                  )}
+                </form.AppField>
+              )}
+            </form.Subscribe>
+          </Grid>
+          <form.AppField name="ticketUrl">
             {field => (
-              <field.Layout.Stack
-                label="Expires On"
-                hintText="Set from the selected program. Added credit stops working at 00:00 UTC on this date. Leave blank for credit that never expires. When removing credit, only credit with this date is removed, or the earliest to expire if blank."
-              >
+              <field.Layout.Stack label="Ticket URL">
                 <field.Input
-                  type="date"
+                  type="url"
                   value={field.state.value}
                   onChange={field.handleChange}
                   disabled={mutation.isPending}
