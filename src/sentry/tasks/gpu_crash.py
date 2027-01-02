@@ -17,7 +17,11 @@ import sentry_sdk
 from sentry import options
 from sentry.killswitches import killswitch_matches_context
 from sentry.lang.native.gpu import apply_gpu_crash_symbolication
-from sentry.lang.native.sources import get_internal_source
+from sentry.lang.native.sources import (
+    filter_ignored_sources,
+    get_custom_sources,
+    get_internal_source,
+)
 from sentry.lang.native.teapot import TeapotAttachment, TeapotUnavailable, submit_to_teapot
 from sentry.lang.native.utils import (
     find_all_shader_debug_attachments,
@@ -138,6 +142,11 @@ def _try_symbolicate(data: MutableMapping[str, Any], project_id: int, event_id: 
         sources = (
             [get_internal_source(project)] if options.get("teapot.shader-sources.enabled") else None
         )
+        # Then the project's own HTTP servers and S3 buckets, the only types teapot reads.
+        if sources and options.get("teapot.custom-sources.enabled"):
+            sources += filter_ignored_sources(
+                [s for s in get_custom_sources(project, event_id) if s["type"] in ("http", "s3")]
+            )
         try:
             with metrics.timer("tasks.gpu_crash.teapot"):
                 response = submit_to_teapot(

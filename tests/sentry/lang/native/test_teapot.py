@@ -598,6 +598,58 @@ def test_client_redacts_source_tokens_from_errors(
     assert token not in str(record.__dict__)
 
 
+def test_client_redacts_custom_source_credentials_from_errors(
+    mock_objectstore: mock.Mock, caplog: pytest.LogCaptureFixture
+) -> None:
+    basic = "Basic dXNlcjpodW50ZXIyLXNlY3JldA=="
+    api_key = "custom-api-key-0123456789"
+    source = {
+        "type": "http",
+        "id": "custom",
+        "url": "https://symbols.example.com/",
+        "headers": {
+            "authorization": basic,
+            "X-Api-Key": api_key,
+            "x-sentry-project-id": "4242",
+        },
+    }
+    s3_secret = "s3-secret-key-0123456789"
+    bucket = {
+        "type": "s3",
+        "id": "bucket",
+        "bucket": "symbols",
+        "region": "us-east-1",
+        "access_key": "AKIAEXAMPLE0123",
+        "secret_key": s3_secret,
+    }
+    echoed = (
+        f'{{"error": {{"message": "last read: {basic} {api_key} '
+        f'AKIAEXAMPLE0123 {s3_secret} project 4242"}}}}'
+    )
+    with (
+        _configured_teapot(),
+        mock.patch("sentry.lang.native.teapot.requests.post") as mock_post,
+        caplog.at_level(logging.WARNING, logger="sentry.lang.native.teapot"),
+    ):
+        mock_post.return_value = _FakeResponse(400, echoed)
+        with pytest.raises(TeapotRequestError) as exc:
+            TeapotClient(_FakeProject(), "abc").symbolicate(
+                _FakeAttachment(stored_id="dump"), sources=[source, bucket]
+            )
+
+    message = str(exc.value)
+    assert basic not in message
+    assert api_key not in message
+    assert s3_secret not in message
+    assert "AKIAEXAMPLE0123" not in message
+    # The ids Sentry adds are not secrets and stay readable.
+    assert "project 4242" in message
+    (record,) = [r for r in caplog.records if r.getMessage() == "teapot.request_failed"]
+    assert basic not in str(record.__dict__)
+    assert api_key not in str(record.__dict__)
+    assert s3_secret not in str(record.__dict__)
+
+
 def test_client_signs_request_when_secret_set(mock_objectstore: mock.Mock) -> None:
     from django.conf import settings
 

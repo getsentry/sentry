@@ -185,6 +185,20 @@ class TeapotClient:
             secrets = [
                 s["token"] for s in sources if isinstance(s.get("token"), str) and s["token"]
             ]
+            # And the custom sources' credentials: S3 keys, and every header but the
+            # ids normalize_user_source adds, which are not secret.
+            secrets += [
+                s[key]
+                for s in sources
+                for key in ("access_key", "secret_key")
+                if isinstance(s.get(key), str) and s[key]
+            ]
+            secrets += [
+                value
+                for s in sources
+                for name, value in (s.get("headers") or {}).items()
+                if isinstance(value, str) and value and not name.lower().startswith("x-sentry-")
+            ]
         data = orjson.dumps(body)
         headers = {
             "X-Teapot-Version": "1",

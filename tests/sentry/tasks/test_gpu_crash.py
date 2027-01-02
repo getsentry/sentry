@@ -12,6 +12,7 @@ from sentry.tasks.gpu_crash import _try_symbolicate, symbolicate_gpu_crash_event
 from sentry.testutils.helpers import Feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.pytest.fixtures import django_db_all
+from sentry.utils import json
 
 # Patch where used (gpu_crash binds these names via top-level imports), not at
 # their source modules.
@@ -376,3 +377,130 @@ def test_preprocess_sheds_gpu_event_when_killswitch_matches(default_project: Pro
         )
 
     assert submit_gpu.call_count == 0
+
+
+def _http_source(source_id: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "type": "http",
+        "id": source_id,
+        "name": source_id,
+        "url": f"https://{source_id}.example.com/symbols/",
+        "layout": {"type": "native", "casing": "default"},
+        **extra,
+    }
+
+
+def _sources_sent_to_teapot(project: Project, enabled: dict[str, bool]) -> Any:
+    data: dict[str, Any] = {"event_id": "e", "project": project.id}
+    with (
+        override_options({"teapot.enabled": True, **enabled}),
+        mock.patch(FIND_DUMP, return_value=_FakeAttachment()),
+        mock.patch(FIND_SHADERS, return_value=[]),
+        mock.patch(SUBMIT_TEAPOT, return_value=_completed()) as teapot,
+        mock.patch(APPLY, return_value=data),
+    ):
+        _try_symbolicate(data, project.id, "e")
+    assert teapot.call_count == 1
+    return teapot.call_args.kwargs["sources"]
+
+
+BOTH_ON = {"teapot.shader-sources.enabled": True, "teapot.custom-sources.enabled": True}
+
+
+@django_db_all
+def test_try_symbolicate_sends_the_projects_http_and_s3_sources(default_project: Project) -> None:
+    default_project.update_option(
+        "sentry:symbol_sources",
+        json.dumps(
+            [
+                _http_source("first", username="user", password="hunter2"),
+                {
+                    "type": "s3",
+                    "id": "bucket",
+                    "name": "bucket",
+                    "bucket": "b",
+                    "region": "us-east-1",
+                    "access_key": "a",
+                    "secret_key": "s",
+                    "layout": {"type": "native"},
+                },
+                {
+                    "type": "gcs",
+                    "id": "gcs",
+                    "name": "gcs",
+                    "bucket": "b",
+                    "client_email": "c@example.com",
+                    "private_key": "k",
+                    "layout": {"type": "native"},
+                },
+                _http_source("second"),
+            ]
+        ),
+    )
+    default_project.update_option("sentry:builtin_symbol_sources", ["microsoft"])
+
+    with Feature("organizations:custom-symbol-sources"):
+        sources = _sources_sent_to_teapot(default_project, BOTH_ON)
+
+    # Sentry first, then the project's HTTP servers and S3 buckets in order;
+    # gcs and builtins left out.
+    assert [s["id"] for s in sources] == ["sentry:project", "first", "bucket", "second"]
+    assert sources[2]["secret_key"] == "s"
+    first = sources[1]
+    assert "username" not in first
+    assert "password" not in first
+    assert first["headers"]["authorization"] == "Basic dXNlcjpodW50ZXIy"
+    assert first["headers"]["x-sentry-project-id"] == str(default_project.id)
+    assert first["headers"]["x-sentry-event-id"] == "e"
+
+
+@django_db_all
+def test_try_symbolicate_sends_no_custom_sources_without_the_option(
+    default_project: Project,
+) -> None:
+    default_project.update_option("sentry:symbol_sources", json.dumps([_http_source("first")]))
+    with Feature("organizations:custom-symbol-sources"):
+        sources = _sources_sent_to_teapot(default_project, {"teapot.shader-sources.enabled": True})
+    assert [s["id"] for s in sources] == ["sentry:project"]
+
+
+@django_db_all
+def test_try_symbolicate_custom_sources_need_the_shader_sources_option(
+    default_project: Project,
+) -> None:
+    default_project.update_option("sentry:symbol_sources", json.dumps([_http_source("first")]))
+    with Feature("organizations:custom-symbol-sources"):
+        sources = _sources_sent_to_teapot(default_project, {"teapot.custom-sources.enabled": True})
+    assert sources is None
+
+
+@django_db_all
+def test_try_symbolicate_sends_no_custom_sources_without_the_feature(
+    default_project: Project,
+) -> None:
+    default_project.update_option("sentry:symbol_sources", json.dumps([_http_source("first")]))
+    with Feature({"organizations:custom-symbol-sources": False}):
+        sources = _sources_sent_to_teapot(default_project, BOTH_ON)
+    assert [s["id"] for s in sources] == ["sentry:project"]
+
+
+@django_db_all
+def test_try_symbolicate_leaves_out_ignored_sources(default_project: Project) -> None:
+    default_project.update_option(
+        "sentry:symbol_sources",
+        json.dumps([_http_source("first"), _http_source("blocked")]),
+    )
+    with (
+        Feature("organizations:custom-symbol-sources"),
+        override_options({"symbolicator.ignored_sources": ["blocked"]}),
+    ):
+        sources = _sources_sent_to_teapot(default_project, BOTH_ON)
+    assert [s["id"] for s in sources] == ["sentry:project", "first"]
+
+
+@django_db_all
+def test_try_symbolicate_survives_a_broken_source_config(default_project: Project) -> None:
+    default_project.update_option("sentry:symbol_sources", "not json")
+    with Feature("organizations:custom-symbol-sources"):
+        sources = _sources_sent_to_teapot(default_project, BOTH_ON)
+    assert [s["id"] for s in sources] == ["sentry:project"]
