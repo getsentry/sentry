@@ -1049,7 +1049,7 @@ describe('Add Modal with ourlogs-enabled', () => {
     await userEvent.keyboard('{Enter}');
 
     expect(
-      await screen.findByText('Enter an attribute name without single quotes.')
+      await screen.findByText('Enter an attribute name, not a full selector.')
     ).toBeInTheDocument();
     expect(put).not.toHaveBeenCalled();
   });
@@ -1088,10 +1088,10 @@ describe('Add Modal with ourlogs-enabled', () => {
 
     const attribute = await screen.findByRole('textbox', {name: 'Attribute'});
     expect(attribute).toHaveValue('');
-    await userEvent.type(attribute, "can't");
+    await userEvent.type(attribute, "$log.attributes.'user.email'.value");
     await userEvent.tab();
     expect(
-      await screen.findByText('Enter an attribute name without single quotes.')
+      await screen.findByText('Enter an attribute name, not a full selector.')
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getByLabelText('Errors, Transactions, Attachments'));

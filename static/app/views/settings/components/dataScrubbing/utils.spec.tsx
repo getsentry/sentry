@@ -27,6 +27,12 @@ describe('data scrubbing rule sources', () => {
       'user.email',
     ],
     ["$trace_metric.attributes.'foo'.value", AllowedDataScrubbingDatasets.METRICS, 'foo'],
+    ["$log.attributes.'it''s'.value", AllowedDataScrubbingDatasets.LOGS, "it's"],
+    [
+      "$trace_metric.attributes.'**.''e-mail'''.value",
+      AllowedDataScrubbingDatasets.METRICS,
+      "**.'e-mail'",
+    ],
   ])('round trips %s through the attribute picker', (selector, dataset, field) => {
     const parsed = parseRuleSource(selector);
     expect(parsed).toEqual({dataset, source: field});

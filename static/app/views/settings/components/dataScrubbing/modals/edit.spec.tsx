@@ -378,6 +378,7 @@ describe('Edit Modal with ourlogs-enabled', () => {
       "$log.attributes.'message'.value",
     ],
     ['$log.body', 'message', 'url.full', "$log.attributes.'url.full'.value"],
+    ["$log.attributes.'it''s'.value", "it's", "can't", "$log.attributes.'can''t'.value"],
   ])(
     'keeps invalid input editable and saves a single selector for %s',
     async (source, field, corrected, expected) => {
@@ -408,7 +409,7 @@ describe('Edit Modal with ourlogs-enabled', () => {
       expect(input).toHaveValue(selector.slice(0, -1));
       await userEvent.tab();
       expect(
-        await screen.findByText('Enter an attribute name without single quotes.')
+        await screen.findByText('Enter an attribute name, not a full selector.')
       ).toBeInTheDocument();
       const save = screen.getByRole('button', {name: 'Save Rule'});
       await userEvent.click(save);
